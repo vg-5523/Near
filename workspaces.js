@@ -16,7 +16,7 @@
  */
 
 import { readdirSync, readFileSync } from "node:fs";
-import { join, posix } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import ts from "typescript";
 
 /** The repository root, as an absolute path. */
@@ -104,17 +104,17 @@ export const WORKSPACES = rootWorkspaces.map((entry) => {
   return { folder, name, isPackage: folder.startsWith("packages/") };
 });
 
+/** How many `extends` steps `namesInputs` follows before it gives up. */
+const MAX_EXTENDS = 8;
+
 /**
- * Whether a tsconfig names inputs of its own: a non-empty `include` or `files`.
- *
- * A tsconfig without them would check whatever TypeScript's default or an
- * extended file says, which is a shared base's job, not a project's.
+ * Reads a tsconfig file as JSON with comments.
  *
  * @param {string} path the tsconfig, absolute
- * @returns {boolean}
+ * @returns {unknown}
  * @throws {Error} when it cannot be parsed
  */
-export function hasOwnInputs(path) {
+function readTsconfig(path) {
   const text = readFileSync(path, "utf8");
   /** @type {ReturnType<typeof ts.parseConfigFileTextToJson>} */
   let result;
@@ -132,19 +132,50 @@ export function hasOwnInputs(path) {
   }
   /** @type {unknown} */
   const parsed = result.config;
-  if (typeof parsed !== "object" || parsed === null) {
-    return false;
+  return parsed;
+}
+
+/**
+ * Whether a tsconfig names its inputs: a non-empty `include` or `files` of
+ * its own, or one it inherits through a relative `extends` from a tsconfig
+ * that names its own, as a variant of a project does.
+ *
+ * A tsconfig whose chain names none would check whatever TypeScript's default
+ * takes, which is a shared base's case, not a project's.
+ *
+ * @param {string} path the tsconfig, absolute
+ * @returns {boolean}
+ * @throws {Error} when one in the chain cannot be parsed
+ */
+export function namesInputs(path) {
+  let current = path;
+  for (let step = 0; step <= MAX_EXTENDS; step++) {
+    const parsed = readTsconfig(current);
+    if (typeof parsed !== "object" || parsed === null) {
+      return false;
+    }
+    const config = /** @type {Record<string, unknown>} */ (parsed);
+    if (
+      ["include", "files"].some((key) => {
+        const value = config[key];
+        return Array.isArray(value) && value.length > 0;
+      })
+    ) {
+      return true;
+    }
+    const parent = config["extends"];
+    if (typeof parent !== "string" || !parent.startsWith(".")) {
+      return false;
+    }
+    current = resolve(dirname(current), parent);
   }
-  return ["include", "files"].some((key) => {
-    const value = /** @type {Record<string, unknown>} */ (parsed)[key];
-    return Array.isArray(value) && value.length > 0;
-  });
+  return false;
 }
 
 /**
  * Every TypeScript project, relative to the root: the root's own
  * `tsconfig.json`, then every `tsconfig*.json` in each workspace folder. Each
- * must name inputs of its own.
+ * must name its inputs, itself or through what it extends.
  *
  * @type {readonly string[]}
  */
@@ -159,9 +190,9 @@ export const TSCONFIGS = [
 ];
 
 for (const tsconfig of TSCONFIGS) {
-  if (!hasOwnInputs(join(ROOT, tsconfig))) {
+  if (!namesInputs(join(ROOT, tsconfig))) {
     throw new Error(
-      `${tsconfig} has no include or files of its own, so the type check would not know what it checks. Give it an include, or, if it is a shared base, name it without the tsconfig prefix.`,
+      `${tsconfig} names no include or files, of its own or through a tsconfig it extends, so the type check would not know what it checks. Give it an include, or, if it is a shared base, name it without the tsconfig prefix.`,
     );
   }
 }
