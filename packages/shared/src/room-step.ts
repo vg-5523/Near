@@ -1,0 +1,634 @@
+/**
+ * Rule 6 of `docs/specs/002-core-loop.md` as pure code: one calculation, which
+ * turns the groups of spec 001 into lasting rooms, and the test of rule 5's
+ * skip.
+ *
+ * `advanceRooms` takes what lasts between calculations (the rooms, the holds,
+ * the next room counter, and who was eligible and live at the last
+ * calculation) and the newest report of every user, and does steps 6a to 6f in
+ * the spec's order. It returns the new state and, per user whose situation
+ * changed, what step 6g must tell them. It speaks only in user ids and room
+ * ids: nicknames, member keys and connections are the server's.
+ *
+ * Pure: it reads no clock and uses no randomness. Every sort of user ids uses
+ * `compareUserIds`. A room id is `<serverStartMs>-<counter>`, and "lower id"
+ * compares counters as numbers.
+ *
+ * Owns: rooms, holds, claims, destinations and what changed.
+ * Delegates: who is eligible and which groups exist, to spec 001's
+ * `eligibleUsers` and `formGroups`.
+ * Invariants: a user is a member of at most one room. A hold exists only for a
+ * user who is in a room. No error thrown here carries a user id in its message.
+ */
+
+import { eligibleUsers, type PositionReport } from "./eligibility.ts";
+import {
+  formGroups,
+  type GroupParameters,
+  STARTING_GROUP_PARAMETERS,
+} from "./groups.ts";
+import { InvalidParameterError, describeValue } from "./refusal.ts";
+import { compareUserIds } from "./user-order.ts";
+
+/** The settings one calculation runs with. */
+export interface RoomSettings {
+  /** `ACTIVE_WINDOW`: how recent a user's newest report must be for them to be eligible. */
+  readonly activeWindowMs: number;
+  /** `LIVE_WINDOW`: how recent a user's newest report must be for them to be live. */
+  readonly liveWindowMs: number;
+  /** `ROOM_HOLD`: how long a change of room must last before it happens. */
+  readonly roomHoldMs: number;
+  /** Spec 001's four parameters. */
+  readonly groupParameters: GroupParameters;
+}
+
+/** The starting values of the settings, from specs 001 and 002. */
+export const STARTING_ROOM_SETTINGS: RoomSettings = Object.freeze({
+  activeWindowMs: 30 * 60_000,
+  liveWindowMs: 60_000,
+  roomHoldMs: 60_000,
+  groupParameters: STARTING_GROUP_PARAMETERS,
+});
+
+/**
+ * A user's newest report, as the step reads it.
+ *
+ * `sequence` rises with every report the server receives. It is read only to
+ * tell whether a report arrived since the last calculation, never to decide a
+ * room, so the order reports arrive in does not change the rooms.
+ */
+export interface RoomReport extends PositionReport {
+  readonly sequence: number;
+}
+
+/** A lasting room. */
+export interface RoomRecord {
+  /** `<serverStartMs>-<counter>`. */
+  readonly id: string;
+  readonly counter: number;
+  readonly beganAtMs: number;
+  /** The members' user ids, in `compareUserIds` order. */
+  readonly memberIds: readonly string[];
+}
+
+/** Where a user's group says they should be (step 6d). */
+export type Destination =
+  | { readonly kind: "room"; readonly roomId: string }
+  | { readonly kind: "newRoom" }
+  | { readonly kind: "none" };
+
+/** A user held in their room while their destination is elsewhere (step 6e). */
+export interface Hold {
+  readonly destination: Destination;
+  /** The `nowMs` of the calculation where this destination first appeared. */
+  readonly startedAtMs: number;
+}
+
+/** Everything that lasts from one calculation to the next, and nothing else. */
+export interface RoomStepState {
+  /** The rooms, in counter order. */
+  readonly rooms: readonly RoomRecord[];
+  /** Each held user's hold, by user id. */
+  readonly holds: ReadonlyMap<string, Hold>;
+  /** The counter the next room to begin is given. */
+  readonly nextCounter: number;
+  /** Who was eligible at the last calculation. */
+  readonly eligibleIds: ReadonlySet<string>;
+  /** Who was live at the last calculation. */
+  readonly liveIds: ReadonlySet<string>;
+  /** The highest report `sequence` the last calculation read; `-1` before any. */
+  readonly lastSequence: number;
+}
+
+/** What one calculation is given. */
+export interface RoomStepInput {
+  readonly nowMs: number;
+  readonly serverStartMs: number;
+  /** The newest report of every user the server knows, one each. */
+  readonly reports: readonly RoomReport[];
+  readonly settings: RoomSettings;
+}
+
+/** What changed for one user at a calculation, as step 6g tells it. */
+export type RoomChange =
+  | { readonly kind: "entered"; readonly roomId: string }
+  | { readonly kind: "left" }
+  | {
+      readonly kind: "members";
+      readonly roomId: string;
+      /** User ids that arrived in the room, in `compareUserIds` order. */
+      readonly arrivedIds: readonly string[];
+      /** User ids that left the room, in `compareUserIds` order. */
+      readonly leftIds: readonly string[];
+      /** How many rooms ended at this calculation with at least one of their members moving into this one. */
+      readonly roomsEndedInto: number;
+      /** Whether nothing changed but whether members are live. */
+      readonly isLivenessOnly: boolean;
+    };
+
+/** One user's change. */
+export interface UserRoomChange {
+  readonly userId: string;
+  readonly change: RoomChange;
+}
+
+/** The result of one calculation. */
+export interface RoomStepResult {
+  readonly state: RoomStepState;
+  /** The users whose situation changed, in `compareUserIds` order. */
+  readonly changes: readonly UserRoomChange[];
+}
+
+/** The state before the first calculation: no rooms, nobody eligible or live. */
+export function initialRoomState(): RoomStepState {
+  const state: RoomStepState = {
+    rooms: [],
+    holds: new Map<string, Hold>(),
+    nextCounter: 1,
+    eligibleIds: new Set<string>(),
+    liveIds: new Set<string>(),
+    lastSequence: -1,
+  };
+  return Object.freeze(state);
+}
+
+/**
+ * Checks every setting a calculation runs with.
+ *
+ * @throws InvalidParameterError naming the first setting outside its valid range.
+ */
+export function checkRoomSettings(settings: RoomSettings): void {
+  // Spec 001's calculations check their own parameters before reading any input.
+  eligibleUsers([], 0, settings.activeWindowMs);
+  formGroups([], settings.groupParameters);
+  if (!Number.isFinite(settings.liveWindowMs) || settings.liveWindowMs <= 0) {
+    throw new InvalidParameterError(
+      "LIVE_WINDOW",
+      `LIVE_WINDOW must be a number of milliseconds above 0 (got ${describeValue(settings.liveWindowMs)}).`,
+    );
+  }
+  if (!Number.isFinite(settings.roomHoldMs) || settings.roomHoldMs < 0) {
+    throw new InvalidParameterError(
+      "ROOM_HOLD",
+      `ROOM_HOLD must be a number of milliseconds, 0 or more (got ${describeValue(settings.roomHoldMs)}).`,
+    );
+  }
+}
+
+/** The ids of the users eligible at `nowMs`: spec 001's calculation 1, the one comparison that decides it. */
+function eligibleIdsAt(input: RoomStepInput): Set<string> {
+  return new Set(
+    eligibleUsers(
+      input.reports,
+      input.nowMs,
+      input.settings.activeWindowMs,
+    ).map((user) => user.userId),
+  );
+}
+
+/** The ids of the users live at `nowMs`: the same comparison as eligibility, with `LIVE_WINDOW`. */
+function liveIdsAt(input: RoomStepInput): Set<string> {
+  return new Set(
+    eligibleUsers(input.reports, input.nowMs, input.settings.liveWindowMs).map(
+      (user) => user.userId,
+    ),
+  );
+}
+
+function highestSequence(reports: readonly RoomReport[]): number {
+  let highest = -1;
+  for (const report of reports) {
+    highest = Math.max(highest, report.sequence);
+  }
+  return highest;
+}
+
+function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) {
+    return false;
+  }
+  for (const item of a) {
+    if (!b.has(item)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Whether a calculation at `input.nowMs` has anything to do (rule 5): a report
+ * arrived since the last one, the eligible or the live users would differ, or a
+ * hold is running. A tick for which this is false is skipped.
+ */
+export function needsCalculation(
+  state: RoomStepState,
+  input: RoomStepInput,
+): boolean {
+  return (
+    highestSequence(input.reports) > state.lastSequence ||
+    state.holds.size > 0 ||
+    !sameSet(eligibleIdsAt(input), state.eligibleIds) ||
+    !sameSet(liveIdsAt(input), state.liveIds)
+  );
+}
+
+/** Whether two destinations are the same; every "a new room" is the same destination. */
+function sameDestination(a: Destination, b: Destination): boolean {
+  if (a.kind === "room" && b.kind === "room") {
+    return a.roomId === b.roomId;
+  }
+  return a.kind === b.kind;
+}
+
+/** A room while a calculation changes it. */
+interface WorkingRoom {
+  readonly id: string;
+  readonly counter: number;
+  readonly beganAtMs: number;
+  readonly memberIds: Set<string>;
+}
+
+/** The rooms while a calculation changes them, with each user's room. */
+class Rooms {
+  readonly byId = new Map<string, WorkingRoom>();
+  readonly roomOf = new Map<string, string>();
+
+  constructor(rooms: readonly RoomRecord[]) {
+    for (const room of rooms) {
+      this.byId.set(room.id, { ...room, memberIds: new Set(room.memberIds) });
+      for (const userId of room.memberIds) {
+        this.roomOf.set(userId, room.id);
+      }
+    }
+  }
+
+  begin(id: string, counter: number, beganAtMs: number): void {
+    this.byId.set(id, { id, counter, beganAtMs, memberIds: new Set() });
+  }
+
+  join(userId: string, roomId: string): void {
+    this.leave(userId);
+    this.byId.get(roomId)?.memberIds.add(userId);
+    this.roomOf.set(userId, roomId);
+  }
+
+  leave(userId: string): void {
+    const roomId = this.roomOf.get(userId);
+    if (roomId !== undefined) {
+      this.byId.get(roomId)?.memberIds.delete(userId);
+      this.roomOf.delete(userId);
+    }
+  }
+}
+
+/** What a group shares with one room, for step 6c. */
+interface Share {
+  counted: number;
+  live: number;
+}
+
+/**
+ * Step 6c for one group: the room it claims, or `null` when it is marked for a
+ * new room.
+ */
+function claimFor(
+  groupIds: readonly string[],
+  rooms: Rooms,
+  liveIds: ReadonlySet<string>,
+  liveCountOf: ReadonlyMap<string, number>,
+): WorkingRoom | null {
+  const shares = new Map<string, Share>();
+  for (const userId of groupIds) {
+    const roomId = rooms.roomOf.get(userId);
+    if (roomId === undefined) {
+      continue;
+    }
+    const share = shares.get(roomId) ?? { counted: 0, live: 0 };
+    const isLive = liveIds.has(userId);
+    const hasLiveMember = (liveCountOf.get(roomId) ?? 0) > 0;
+    // Counted members are the live ones, or all of them if none is live.
+    if (isLive || !hasLiveMember) {
+      share.counted += 1;
+    }
+    if (isLive) {
+      share.live += 1;
+    }
+    shares.set(roomId, share);
+  }
+
+  let best: { room: WorkingRoom; live: number } | null = null;
+  for (const [roomId, share] of shares) {
+    const room = rooms.byId.get(roomId);
+    if (room === undefined) {
+      continue;
+    }
+    const liveCount = liveCountOf.get(roomId) ?? 0;
+    const countedSize = liveCount > 0 ? liveCount : room.memberIds.size;
+    // More than half of the counted members.
+    if (2 * share.counted <= countedSize) {
+      continue;
+    }
+    if (
+      best === null ||
+      share.live > best.live ||
+      (share.live === best.live &&
+        (room.beganAtMs < best.room.beganAtMs ||
+          (room.beganAtMs === best.room.beganAtMs &&
+            room.counter < best.room.counter)))
+    ) {
+      best = { room, live: share.live };
+    }
+  }
+  return best === null ? null : best.room;
+}
+
+function liveCounts(
+  rooms: Rooms,
+  liveIds: ReadonlySet<string>,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const room of rooms.byId.values()) {
+    let count = 0;
+    for (const userId of room.memberIds) {
+      if (liveIds.has(userId)) {
+        count += 1;
+      }
+    }
+    counts.set(room.id, count);
+  }
+  return counts;
+}
+
+/** A group as step 6e reads it: its members' ids, and whether it is marked for a new room. */
+interface PlacedGroup {
+  readonly memberIds: readonly string[];
+  readonly isMarked: boolean;
+}
+
+/** Steps 6b to 6d: the groups, their claims, and each eligible user's destination. */
+function destinationsOf(
+  input: RoomStepInput,
+  rooms: Rooms,
+  liveIds: ReadonlySet<string>,
+): { groups: PlacedGroup[]; destinations: Map<string, Destination> } {
+  const eligible = eligibleUsers(
+    input.reports,
+    input.nowMs,
+    input.settings.activeWindowMs,
+  );
+  const result = formGroups(eligible, input.settings.groupParameters);
+  const liveCountOf = liveCounts(rooms, liveIds);
+  const destinations = new Map<string, Destination>();
+  const groups: PlacedGroup[] = [];
+  for (const group of result.groups) {
+    const memberIds = group.members.map((member) => member.userId);
+    const claimed = claimFor(memberIds, rooms, liveIds, liveCountOf);
+    const destination: Destination =
+      claimed === null
+        ? { kind: "newRoom" }
+        : { kind: "room", roomId: claimed.id };
+    for (const userId of memberIds) {
+      destinations.set(userId, destination);
+    }
+    groups.push({ memberIds, isMarked: claimed === null });
+  }
+  for (const userId of result.unplacedUserIds) {
+    destinations.set(userId, { kind: "none" });
+  }
+  return { groups, destinations };
+}
+
+/**
+ * Step 6e: applies each user's destination with the hold, then begins the
+ * marked groups' new rooms. Changes `rooms` in place and returns the new holds.
+ */
+function applyDestinations(
+  input: RoomStepInput,
+  state: RoomStepState,
+  rooms: Rooms,
+  placed: {
+    groups: readonly PlacedGroup[];
+    destinations: ReadonlyMap<string, Destination>;
+  },
+): { holds: Map<string, Hold>; nextCounter: number } {
+  const { nowMs, settings } = input;
+  const holds = new Map<string, Hold>();
+  const isFree = new Set<string>();
+  const hadNoRoom = new Set<string>();
+  const userIds = [...placed.destinations.keys()].sort(compareUserIds);
+
+  for (const userId of userIds) {
+    const destination = placed.destinations.get(userId);
+    if (destination === undefined) {
+      continue;
+    }
+    const current = rooms.roomOf.get(userId) ?? null;
+    if (current === null) {
+      hadNoRoom.add(userId);
+      if (destination.kind === "room") {
+        rooms.join(userId, destination.roomId);
+      }
+      continue;
+    }
+    if (destination.kind === "room" && destination.roomId === current) {
+      continue;
+    }
+    const previous = state.holds.get(userId);
+    const startedAtMs =
+      previous !== undefined &&
+      sameDestination(previous.destination, destination)
+        ? previous.startedAtMs
+        : nowMs;
+    if (nowMs - startedAtMs < settings.roomHoldMs) {
+      holds.set(userId, { destination, startedAtMs });
+      continue;
+    }
+    if (destination.kind === "room") {
+      rooms.join(userId, destination.roomId);
+    } else if (destination.kind === "none") {
+      rooms.leave(userId);
+    } else {
+      holds.set(userId, { destination, startedAtMs });
+      isFree.add(userId);
+    }
+  }
+
+  let nextCounter = state.nextCounter;
+  for (const group of placed.groups) {
+    if (!group.isMarked) {
+      continue;
+    }
+    const ready = group.memberIds.filter(
+      (userId) => isFree.has(userId) || hadNoRoom.has(userId),
+    );
+    if (ready.length < settings.groupParameters.minRoomSize) {
+      continue;
+    }
+    const counter = nextCounter;
+    nextCounter += 1;
+    const roomId = `${String(input.serverStartMs)}-${String(counter)}`;
+    rooms.begin(roomId, counter, nowMs);
+    for (const userId of ready) {
+      rooms.join(userId, roomId);
+      holds.delete(userId);
+    }
+    // The group's other users keep their holds, now for the room that began.
+    for (const userId of group.memberIds) {
+      const hold = holds.get(userId);
+      if (hold !== undefined && hold.destination.kind === "newRoom") {
+        holds.set(userId, {
+          destination: { kind: "room", roomId },
+          startedAtMs: hold.startedAtMs,
+        });
+      }
+    }
+  }
+  return { holds, nextCounter };
+}
+
+/**
+ * One calculation (rule 6, steps 6a to 6f), and what step 6g must tell.
+ *
+ * @throws InvalidParameterError when a setting is outside its valid range.
+ */
+export function advanceRooms(
+  state: RoomStepState,
+  input: RoomStepInput,
+): RoomStepResult {
+  checkRoomSettings(input.settings);
+  const eligibleIds = eligibleIdsAt(input);
+  const liveIds = liveIdsAt(input);
+  const rooms = new Rooms(state.rooms);
+
+  // 6a. Remove the timed out.
+  for (const userId of [...rooms.roomOf.keys()]) {
+    if (!eligibleIds.has(userId)) {
+      rooms.leave(userId);
+    }
+  }
+
+  // 6b to 6d. Calculate, claim, and find each user's destination.
+  const placed = destinationsOf(input, rooms, liveIds);
+
+  // 6e. Apply, with a hold.
+  const applied = applyDestinations(input, state, rooms, placed);
+
+  // 6f. End empty rooms.
+  const ended = new Set<string>();
+  for (const room of [...rooms.byId.values()]) {
+    if (room.memberIds.size === 0) {
+      rooms.byId.delete(room.id);
+      ended.add(room.id);
+    }
+  }
+
+  const records = [...rooms.byId.values()]
+    .sort((a, b) => a.counter - b.counter)
+    .map((room) =>
+      Object.freeze({
+        id: room.id,
+        counter: room.counter,
+        beganAtMs: room.beganAtMs,
+        memberIds: Object.freeze([...room.memberIds].sort(compareUserIds)),
+      }),
+    );
+  const next: RoomStepState = Object.freeze({
+    rooms: Object.freeze(records),
+    holds: applied.holds,
+    nextCounter: applied.nextCounter,
+    eligibleIds,
+    liveIds,
+    lastSequence: Math.max(state.lastSequence, highestSequence(input.reports)),
+  });
+
+  return Object.freeze({
+    state: next,
+    changes: changesBetween(state, next, ended),
+  });
+}
+
+/** The room each user is in, by user id. */
+function roomIndex(rooms: readonly RoomRecord[]): Map<string, RoomRecord> {
+  const index = new Map<string, RoomRecord>();
+  for (const room of rooms) {
+    for (const userId of room.memberIds) {
+      index.set(userId, room);
+    }
+  }
+  return index;
+}
+
+/** Step 6g's input: what changed for each user between two states, given the rooms that ended. */
+function changesBetween(
+  before: RoomStepState,
+  after: RoomStepState,
+  ended: ReadonlySet<string>,
+): readonly UserRoomChange[] {
+  const roomBefore = roomIndex(before.rooms);
+  const roomAfter = roomIndex(after.rooms);
+
+  // For each room, the ended rooms that at least one of its new members came from.
+  const endedInto = new Map<string, Set<string>>();
+  for (const [userId, room] of roomAfter) {
+    const came = roomBefore.get(userId);
+    if (came !== undefined && came.id !== room.id && ended.has(came.id)) {
+      const set = endedInto.get(room.id) ?? new Set<string>();
+      set.add(came.id);
+      endedInto.set(room.id, set);
+    }
+  }
+
+  const userIds = [
+    ...new Set([...roomBefore.keys(), ...roomAfter.keys()]),
+  ].sort(compareUserIds);
+  const changes: UserRoomChange[] = [];
+  for (const userId of userIds) {
+    const was = roomBefore.get(userId);
+    const now = roomAfter.get(userId);
+    if (now === undefined) {
+      changes.push({ userId, change: { kind: "left" } });
+      continue;
+    }
+    if (was === undefined || was.id !== now.id) {
+      changes.push({ userId, change: { kind: "entered", roomId: now.id } });
+      continue;
+    }
+    const wasIds = new Set(was.memberIds);
+    const nowIds = new Set(now.memberIds);
+    const arrivedIds = now.memberIds.filter((id) => !wasIds.has(id));
+    const leftIds = was.memberIds.filter((id) => !nowIds.has(id));
+    const roomsEndedInto = endedInto.get(now.id)?.size ?? 0;
+    const isLivenessChanged = now.memberIds.some(
+      (id) =>
+        wasIds.has(id) && before.liveIds.has(id) !== after.liveIds.has(id),
+    );
+    const isListChanged = arrivedIds.length > 0 || leftIds.length > 0;
+    if (isListChanged || isLivenessChanged) {
+      changes.push({
+        userId,
+        change: {
+          kind: "members",
+          roomId: now.id,
+          arrivedIds,
+          leftIds,
+          roomsEndedInto,
+          isLivenessOnly: !isListChanged,
+        },
+      });
+    }
+  }
+  return Object.freeze(changes);
+}
+
+/** The room `userId` is in, in `state`. Returns `null` when they have none. */
+export function roomOfUser(
+  state: RoomStepState,
+  userId: string,
+): RoomRecord | null {
+  for (const room of state.rooms) {
+    if (room.memberIds.includes(userId)) {
+      return room;
+    }
+  }
+  return null;
+}

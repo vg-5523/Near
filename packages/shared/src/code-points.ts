@@ -9,6 +9,6 @@
 
 /** The number of Unicode code points in `text`. A lone surrogate counts as one. */
 export function countCodePoints(text: string): number {
-  // A string's iterator yields one code point at a time.
+  // eslint-disable-next-line @typescript-eslint/no-misused-spread -- the spec counts code points, which is exactly what spreading a string yields
   return [...text].length;
 }

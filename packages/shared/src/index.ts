@@ -28,3 +28,21 @@ export {
 } from "./groups.ts";
 export { InvalidParameterError, RepeatedUserError } from "./refusal.ts";
 export { countCodePoints } from "./code-points.ts";
+export {
+  STARTING_ROOM_SETTINGS,
+  advanceRooms,
+  checkRoomSettings,
+  initialRoomState,
+  needsCalculation,
+  roomOfUser,
+  type Destination,
+  type Hold,
+  type RoomChange,
+  type RoomRecord,
+  type RoomReport,
+  type RoomSettings,
+  type RoomStepInput,
+  type RoomStepResult,
+  type RoomStepState,
+  type UserRoomChange,
+} from "./room-step.ts";
