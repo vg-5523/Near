@@ -37,4 +37,9 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** both are typed `any`. A JSDoc `@type` naming a specific type on the assignment does not stop the rule: it sees an `any` assigned to a typed variable.
 - **Fix:** annotate the variable `/** @type {unknown} */`, then narrow it with a check, or cast it with `/** @type {T} */ (value)` only where it has just been validated (a lint rule's options are validated against its `meta.schema`).
 
+### error: failed to delete '<the worktree's path>': Directory not empty
+- **Where:** `git worktree remove <path>`, while landing a branch on Windows.
+- **Cause:** the builder's own agent session was still alive with the worktree as its working directory, and Windows does not delete a folder a process stands in. Git had already unregistered the worktree by then: `git worktree list` no longer showed it, and the folder was left partly deleted. Confirmed: once the remaining files were removed, the empty folder alone still refused with `Device or resource busy`, and the only process naming that folder was that session.
+- **Fix:** read `git worktree list`. If the path is gone from it, the landing is complete: delete the branch with `git branch -d`, and remove what is left of the folder. The empty folder itself goes when the session standing in it ends. Never add `--force`.
+
 ## Devices and networks
