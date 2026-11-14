@@ -14,7 +14,12 @@
     "check:lint": "eslint --max-warnings 0 .",
     "check:format": "prettier --check .",
     "check:test": "vitest run",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "slot": "node scripts/slot.ts",
+    "setup": "node scripts/worktree-setup.ts",
+    "dev:start": "node scripts/dev-start.ts",
+    "dev:stop": "node scripts/dev-stop.ts",
+    "land": "node scripts/land.ts"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
