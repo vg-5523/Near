@@ -121,12 +121,38 @@ describe("spec 004", () => {
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
-  it("spec 004 case 4: asking for another gives a nickname never given in that room, every connected member is told at once, each as themselves, and a report's reply then shows it", async () => {
+  it("spec 004 case 4: asking for another gives a nickname never given in that room, every connected member is told at once, each as themselves with their own reach from the last calculation, and a report's reply then shows it", async () => {
     const scene = await start();
-    const formed = await scene.roomAt(["Ada", "Ben", "Cy"], ORIGIN);
+    const names = ["Ada", "Ben", "Cy"];
+    // A chain 45 m apart, so each member is told a reach of their own.
+    const beforeRoom = await scene.mark();
+    await scene.arrive({
+      Ada: spot(0, 90),
+      Ben: spot(45, 90),
+      Cy: spot(90, 90),
+    });
+    await scene.tick();
+    const formed = single(await scene.statesSince("Ada", beforeRoom), "state");
     const roomId = idOfRoomIn(formed);
     const givenHere = new Set(nicknamesOf(formed));
     const benKey = scene.keyOf("Ben");
+    const othersOf = (name: string) => names.filter((other) => other !== name);
+    const reachBefore = new Map(
+      names.map((name) => [name, scene.expectedReachM(name, othersOf(name))]),
+    );
+    expect.soft(new Set(reachBefore.values()).size).toBeGreaterThan(1);
+    // Cy moves to another square with no calculation after: a push read from
+    // the newest reports would tell some member another number.
+    await scene.move({ Cy: spot(300, 90) });
+    expect
+      .soft(
+        names.some(
+          (name) =>
+            scene.expectedReachM(name, othersOf(name)) !==
+            reachBefore.get(name),
+        ),
+      )
+      .toBe(true);
 
     for (
       let asked = 1;
@@ -151,16 +177,13 @@ describe("spec 004", () => {
             : member,
         ),
       };
-      for (const name of ["Ada", "Ben", "Cy"]) {
+      for (const name of names) {
         const pushed = single(await scene.statesSince(name, since), "state");
         expect.soft(pushed).toEqual({
           reason: "members",
           you: scene.keyOf(name),
           room,
-          reachM: scene.expectedReachM(
-            name,
-            ["Ada", "Ben", "Cy"].filter((other) => other !== name),
-          ),
+          reachM: reachBefore.get(name),
           arrived: [],
           left: [],
           roomsEndedInto: 0,

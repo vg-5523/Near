@@ -7,7 +7,7 @@ Recorded by the builder, 2026-11-14, from the lead's brief of that day. The team
 - Rule 1: the server gives each member of a room a nickname of two words, an adjective and an animal ("Mellow Otter"), never given before in that room. When no free pair is found, a number is added ("Mellow Otter 2"). The app no longer makes, keeps or sends a nickname of its own.
 - Rule 2's reservation: no nickname is ever given twice in one room, so one a member has dropped, or had when they left, never passes to another member of the same conversation.
 - The half of rule 3 that asks for another generated nickname: a member presses one control and the server gives them another, up to `NICKNAME_CHANGES_PER_ROOM` times in one room.
-- Rule 5: a member gets a new nickname in every room they enter, a room they return to included, and never the one they held in the room they just left (the lead's call, 2026-11-14: "new" means different).
+- Rule 5: a member gets a new nickname in every room they enter, a room they return to included, and, at a direct move from one room to another, never the one they held in the room they left (the lead's call, 2026-11-14: "new" means different). A member who moves and then asks for another, or who leaves to no room and enters a room at a later calculation, can draw their old nickname again, about once in the number of pairs.
 - Rule 8: a nickname is sent only to the members of its room.
 
 **Not built:** a nickname the member types (the rest of rule 3, and rule 4), and flagging and automatic moderation (rules 6 and 7). They are with the author to define.
@@ -24,7 +24,7 @@ Recorded by the builder, 2026-11-14, from the lead's brief of that day. The team
 - The words are about 100 adjectives of mood or energy and about 100 well-known animals, written out by hand in the server, with their rules at the top of `apps/server/src/rooms/nicknameWords.ts`. Every pair must be acceptable to a person of 14 to 22, not only every word.
 - A message on screen shows its sender's nickname as it is now while the sender is still a member of the room; once they have left, the last nickname the app saw for them in this room (the lead's call, 2026-11-14). So one member is one name on a screen, however often they change it. A sender the app never saw in a room state shows the nickname the message arrived with.
 - The reader is told their own nickname in the room's header, besides their marked chip.
-- The control is shown only in a room. It is off with no usable connection, while a request is on its way, and in a room the server has said is at its limit, for as long as the app runs. It never asks again by itself: a request that was not answered in time may still have been handled. What an answer says stays on screen only for that stay in the room; that the limit is reached stays for the room.
+- The control is shown only in a room. It is off with no usable connection, while a request is on its way, and in a room the server has said is at its limit, while the chat screen stays mounted. It never asks again by itself: a request that was not answered in time may still have been handled. What an answer says stays on screen only for that stay in the room; that the limit is reached stays for the room.
 - When a member's nickname changes, every connected member of the room is sent the room as it is now, at once.
 
 **What is accepted (the lead's, 2026-11-14):**
@@ -32,6 +32,7 @@ Recorded by the builder, 2026-11-14, from the lead's brief of that day. The team
 - A member who has not moved is renamed whenever their room becomes a different room: an even split, being left behind by the majority, a return after timing out.
 - A member key stays the same in every room for as long as the server runs, so a modified app can tell that two nicknames in two rooms are one person.
 - One change of nickname sends the whole room to every member of it.
+- A sentence from an earlier request can stay on screen beside a new nickname, when the app was offline past `ACTIVE_WINDOW` and the reply that would have told it "no room" was lost: the app never saw the stay end.
 
 # Feature: Room-only member labels
 

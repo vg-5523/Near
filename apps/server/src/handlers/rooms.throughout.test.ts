@@ -118,9 +118,11 @@ describe("spec 002: throughout", () => {
         coordinateLines("client 0", String(at.lat), at.lat),
       ],
       [
+        // The latitude's four-decimal text is not inside its full text, so
+        // only the four-decimal search finds it.
         "a coordinate to four decimals",
-        { text: at.lng.toFixed(4) },
-        [`client 0 holds ${at.lng.toFixed(4)}`],
+        { text: at.lat.toFixed(4) },
+        [`client 0 holds ${at.lat.toFixed(4)}`],
       ],
       [
         "a fraction",
@@ -133,6 +135,11 @@ describe("spec 002: throughout", () => {
         ["client 0 holds a key named lat"],
       ],
       [
+        "a key named lng",
+        { payload: { lng: 1 } },
+        ["client 0 holds a key named lng"],
+      ],
+      [
         "a key named userId",
         { payload: { userId: 1 } },
         ["client 0 holds a key named userId"],
@@ -143,6 +150,7 @@ describe("spec 002: throughout", () => {
         ["client 0 holds a key named position"],
       ],
     ];
+    expect(String(at.lat)).not.toContain(at.lat.toFixed(4));
     for (const [label, entry, lines] of planted) {
       expect.soft(lines, label).not.toEqual([]);
       expect.soft(scanForPrivateData(withEntry(entry)), label).toEqual(lines);

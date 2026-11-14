@@ -42,9 +42,6 @@ Built:
 - **A room knows when it began.** Nothing said before you arrived is shown to you, and nothing is kept when the server restarts.
 - **Roughly how big your room is,** from where you stand.
 - **Names the app gives:** two words, different from everyone else's in the room, new in every room, and you can ask for another one a few times. Nobody types a name.
-
-Being built now (2026-11-14):
-
 - **Which member you are:** your own name and your own messages are marked on your screen.
 
 ## What follows from that

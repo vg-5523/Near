@@ -6,6 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import type { RoomState } from "@proximity/shared/protocol";
 import { STARTING_ROOM_CONFIG } from "../config.ts";
 import {
   OFF_TICK_MS,
@@ -148,7 +149,11 @@ describe("readerProblems", () => {
   });
 
   it("finds a state with no reader", () => {
-    const noReader = withoutReader(noRoomReply("m1"));
+    // Only `you` is missing: the state is otherwise whole, its reach included.
+    const noReader: { -readonly [K in keyof RoomState]?: RoomState[K] } = {
+      ...noRoomReply("m1"),
+    };
+    delete noReader.you;
     expect(
       readerProblems({
         ...cleanScan(),

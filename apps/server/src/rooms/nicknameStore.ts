@@ -129,8 +129,11 @@ export class NicknameStore {
    * releases the nickname of every user who left a room or entered another,
    * then gives one to each user who entered a room, in the order of
    * `changes`, and forgets every room not in `roomIds`, the rooms after it.
-   * A user who entered is never given the nickname they held in the room
-   * they left, so a new room always means a new nickname.
+   * A user who moves directly from one room to another at this calculation is
+   * never given the nickname they held in the room they left. Nothing else
+   * keeps it from them: one who asks for another after a move, or who enters
+   * a room at a later calculation than the one at which they left, can draw it
+   * again.
    *
    * Nothing changes if it throws.
    */

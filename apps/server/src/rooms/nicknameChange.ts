@@ -74,8 +74,10 @@ function tellRoom(
  * Gives the asker another nickname and tells their room, or refuses with the
  * first code that applies.
  *
- * @throws RoomViewError when the asker is in a room and has no nickname, which
- *   no path leaves a member without.
+ * @throws RoomViewError when the refusal let through an asker with no room, or
+ *   the asker is in a room and has no nickname; no path leads to either.
+ * @throws NicknameError when the store cannot make the nickname: the random
+ *   source drew outside its bound, or nothing is kept for the asker's room.
  */
 export function changeNickname(
   request: NicknameRequest,

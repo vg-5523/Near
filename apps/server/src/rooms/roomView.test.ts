@@ -19,8 +19,10 @@ import { RoomViewError, createRoomView } from "./roomView.ts";
 
 const HERE: Position = { lat: 48.8566, lng: 2.3522 };
 
-/** How the stores here name members: the test server's deterministic walk. */
-const NAMING = { random: createWalkRandom(), tries: 20 };
+/** How a store here names members: the test server's deterministic walk, a source of its own for each store. */
+function naming() {
+  return { random: createWalkRandom(), tries: 20 };
+}
 
 /** The changes of a calculation at which every member of `state`'s rooms entered them, so the store names each. */
 function everyoneEntered(state: RoomStepState): UserRoomChange[] {
@@ -44,7 +46,7 @@ function oneRoom(memberIds: readonly string[]): RoomStepState {
 
 describe("the room view's reach", () => {
   it("spec 003 case 2: a room of 200 tells each member their own reach and 200 members", () => {
-    const store = new RoomStore(1, NAMING);
+    const store = new RoomStore(1, naming());
     const ids = Array.from({ length: 200 }, (_, i) => `u-${String(i)}`);
     const positions = new Map(
       ids.map((id, i) => [id, positionAt(HERE, 3 * i, (i * 53) % 360)]),
@@ -80,7 +82,7 @@ describe("the room view's reach", () => {
         return userId === "u-beta" ? null : super.calculatedPositionOf(userId);
       }
     }
-    const store = new StoreWithoutBetaPosition(1, NAMING);
+    const store = new StoreWithoutBetaPosition(1, naming());
     store.setReport("u-alpha", HERE, 10);
     store.setReport("u-beta", positionAt(HERE, 500, 0), 10);
     const state = oneRoom(["u-alpha", "u-beta"]);
@@ -95,7 +97,7 @@ describe("the room view's reach", () => {
     // The reader stands near the top of their 250 m square, and the other
     // member just across it: the reader's own square centre is farther from
     // them than the other's, so counting the reader would tell 200 m.
-    const store = new RoomStore(1, NAMING);
+    const store = new RoomStore(1, naming());
     const reader = positionAt(HERE, 98, 0);
     const other = positionAt(reader, 3, 0);
     const settings = { ...STARTING_ROOM_CONFIG, privacyCellM: 250 };
@@ -112,7 +114,7 @@ describe("the room view's reach", () => {
   });
 
   it("tells no reach with no room", () => {
-    const store = new RoomStore(1, NAMING);
+    const store = new RoomStore(1, naming());
     store.setReport("u-alpha", HERE, 10);
     const state = oneRoom(["u-alpha"]);
     store.setStepState(state, everyoneEntered(state));

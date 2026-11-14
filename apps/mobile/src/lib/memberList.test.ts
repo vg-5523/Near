@@ -112,16 +112,29 @@ describe("senderNickname", () => {
     );
   });
 
-  it("starts again in another room or with none, and keeps the delivered nickname for a message of another room", () => {
-    expect(senderNickname(message, after(ROOM, null))).toBe("Old Name");
-    expect(senderNickname(message, after(ROOM, { ...ROOM, id: "1-8" }))).toBe(
-      "Old Name",
-    );
+  it("forgets the old room's nicknames after a change of room: a key the new room's states never held shows the nickname its message was delivered with", () => {
+    // m1 was seen in 1-7; the new room 1-8 has never held m1.
+    const newRoom: Room = {
+      ...ROOM,
+      id: "1-8",
+      members: ROOM.members.filter((member) => member.memberKey !== "m1"),
+    };
+    expect(
+      senderNickname({ ...message, roomId: "1-8" }, after(ROOM, newRoom)),
+    ).toBe("Old Name");
+    // A member the new room does hold shows the nickname seen there.
     expect(
       senderNickname(
         { ...message, roomId: "1-8" },
         after(renamed("Elsewhere"), { ...ROOM, id: "1-8" }),
       ),
     ).toBe("Kind Owl");
+  });
+
+  it("keeps the delivered nickname with no room, or for a message of a room other than the one seen", () => {
+    expect(senderNickname(message, after(ROOM, null))).toBe("Old Name");
+    expect(senderNickname(message, after(ROOM, { ...ROOM, id: "1-8" }))).toBe(
+      "Old Name",
+    );
   });
 });

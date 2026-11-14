@@ -352,6 +352,11 @@ describe("RoomStore nicknames", () => {
       },
     };
     const store = storeWith(random, 1);
+    const ids = ["a", "b", "c", "d", "e"];
+    const at = (i: number) => ({ lat: HERE.lat + i / 10_000, lng: HERE.lng });
+    ["a", "b", "c"].forEach((id, i) => {
+      store.setReport(id, at(i), 10);
+    });
     const ready = stateWith({ r1: ["a", "b", "c"] });
     store.setStepState(ready, [
       entered("a", "r1"),
@@ -359,6 +364,13 @@ describe("RoomStore nicknames", () => {
       entered("c", "r1"),
     ]);
     const before = nicknames(store, ["a", "b", "c"]);
+    // Reports since the calculation: a moves, d and e arrive.
+    store.setReport("a", at(9), 20);
+    store.setReport("d", at(3), 20);
+    store.setReport("e", at(4), 20);
+    const reportsBefore = store.newestReports();
+    const positionsBefore = ids.map((id) => store.calculatedPositionOf(id));
+    expect(positionsBefore).toEqual([at(0), at(1), at(2), null, null]);
     expect(() => {
       store.setStepState(stateWith({ r1: ["b", "c", "d", "e"] }), [
         left("a"),
@@ -370,11 +382,13 @@ describe("RoomStore nicknames", () => {
     }).toThrow(/outside its bound/u);
     expect(next).toBe(9);
     expect(store.stepState()).toBe(ready);
-    expect(nicknames(store, ["a", "b", "c", "d", "e"])).toEqual([
-      ...before,
-      null,
-      null,
-    ]);
+    expect(nicknames(store, ids)).toEqual([...before, null, null]);
+    // Neither the reports nor the kept positions moved on: a, no longer
+    // eligible in the failed state, still has her report.
+    expect(store.newestReports()).toEqual(reportsBefore);
+    expect(ids.map((id) => store.calculatedPositionOf(id))).toEqual(
+      positionsBefore,
+    );
 
     // The nickname drawn for d in the failed calculation is still free.
     store.setStepState(stateWith({ r1: ["a", "b", "c", "d"] }), [
