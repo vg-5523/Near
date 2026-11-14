@@ -8,9 +8,16 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { devServices, type DevService } from "./dev-services.ts";
 import { WORKTREE_ROOT } from "./lib/cli.ts";
+import { MACHINE_REACH, type Reach } from "./lib/reach.ts";
 import { slotEnv } from "./lib/slots.ts";
 
 const slot = slotEnv(7);
+const network: Reach = {
+  kind: "network",
+  address: "192.168.1.50",
+  adapter: "Wi-Fi",
+  why: "given with --address",
+};
 
 function row(name: string): DevService {
   const found = devServices(WORKTREE_ROOT).find((s) => s.name === name);
@@ -33,16 +40,25 @@ describe("the dev services table", () => {
     const server = row("server");
     expect(existsSync(server.entry)).toBe(true);
     expect(server.portKey).toBe("SERVER_PORT");
-    expect(server.env(slot)).toEqual({ SERVER_PORT: "3107", DEV_SLOT: "7" });
+    expect(server.env(slot, MACHINE_REACH)).toEqual({
+      SERVER_PORT: "3107",
+      SERVER_HOST: "127.0.0.1",
+      DEV_SLOT: "7",
+    });
     expect(server.proof).toEqual({ kind: "whoami" });
   });
 
   it("runs Expo's own entry on the slot's app port, never with CI", () => {
     const app = row("app");
     expect(existsSync(app.entry)).toBe(true);
-    expect(app.args(slot)).toEqual(["start", "--port", "8107"]);
+    expect(app.args(slot, MACHINE_REACH)).toEqual([
+      "start",
+      "--port",
+      "8107",
+      "--localhost",
+    ]);
     expect(app.cwd).toBe(join(WORKTREE_ROOT, "apps", "mobile"));
-    const env = app.env(slot);
+    const env = app.env(slot, MACHINE_REACH);
     expect(env).toMatchObject({
       EXPO_PUBLIC_SERVER_PORT: "3107",
       EXPO_PUBLIC_DEV_SLOT: "7",
@@ -51,6 +67,7 @@ describe("the dev services table", () => {
       EXPO_OFFLINE: "1",
     });
     expect(Object.keys(env)).not.toContain("CI");
+    expect(Object.keys(env)).not.toContain("REACT_NATIVE_PACKAGER_HOSTNAME");
     expect(env["EXPO_PUBLIC_DEV_WORKTREE"]).not.toBe("");
     expect(app.proof).toEqual({
       kind: "header",
@@ -58,5 +75,27 @@ describe("the dev services table", () => {
       header: "X-React-Native-Project-Root",
       value: join(WORKTREE_ROOT, "apps", "mobile"),
     });
+  });
+
+  it("serves the server and the app to the network at the chosen address, and the sandbox never", () => {
+    expect(row("server").env(slot, network)).toMatchObject({
+      SERVER_HOST: "0.0.0.0",
+    });
+    const app = row("app");
+    expect(app.args(slot, network)).toEqual([
+      "start",
+      "--port",
+      "8107",
+      "--lan",
+    ]);
+    expect(app.env(slot, network)).toMatchObject({
+      REACT_NATIVE_PACKAGER_HOSTNAME: "192.168.1.50",
+      EXPO_PUBLIC_SERVER_PORT: "3107",
+    });
+    expect(
+      devServices(WORKTREE_ROOT)
+        .filter((s) => s.servesPhones)
+        .map((s) => s.name),
+    ).toEqual(["server", "app"]);
   });
 });

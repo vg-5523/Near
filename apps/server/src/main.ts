@@ -3,21 +3,25 @@
  *
  * Wiring only. It makes the logger, reads the config and the server's identity,
  * builds the server with the real clock, scheduler and randomness and every feature, and
- * listens on `SERVER_PORT` on every interface. The one `listening` line carries
+ * listens on `SERVER_PORT` at `SERVER_HOST`. The one `listening` line carries
  * the port actually bound.
  */
 
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { systemClock, systemScheduler } from "./clock.ts";
-import { ConfigError, loadConfig, type ServerConfig } from "./config.ts";
+import {
+  ConfigError,
+  loadConfig,
+  loadListenHost,
+  type ListenHost,
+  type ServerConfig,
+} from "./config.ts";
 import { FEATURES } from "./handlers/index.ts";
 import { readGitIdentity } from "./identity.ts";
 import { createLogger, stdoutSink } from "./log.ts";
 import { systemRandom } from "./random.ts";
 import { createServer } from "./server.ts";
-
-const HOST = "0.0.0.0";
 
 const startedAtMs = systemClock.now();
 const bootLog = createLogger({
@@ -27,8 +31,10 @@ const bootLog = createLogger({
 });
 
 let config: ServerConfig;
+let host: ListenHost;
 try {
   config = loadConfig();
+  host = loadListenHost();
 } catch (error: unknown) {
   if (!(error instanceof ConfigError)) {
     throw error;
@@ -65,5 +71,5 @@ const server = createServer({
   features: FEATURES,
 });
 
-const port = await server.listen(config.port, HOST);
-log.info("listening", { port, host: HOST, pid: process.pid });
+const port = await server.listen(config.port, host);
+log.info("listening", { port, host, pid: process.pid });

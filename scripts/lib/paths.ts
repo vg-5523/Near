@@ -47,3 +47,8 @@ export function installMarkerPath(root: string): string {
 export function serviceLogPath(root: string, service: string): string {
   return join(devDir(root), "logs", `${service}.log`);
 }
+
+/** The guide phone mode writes: what a person does next on a phone. */
+export function phoneGuidePath(root: string): string {
+  return join(devDir(root), "logs", "phone.log");
+}

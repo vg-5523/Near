@@ -64,6 +64,8 @@ A cloud build is needed only for an Android development build, which is needed o
 
 Without all three, scanning the QR code gives an error on the phone and nothing in the terminal.
 
+How a checkout is served to phones, what a person does on the phone, and the likely failures are in `docs/PHONES.md`: `npm run dev:start -- --phone` serves it, and `npm run dev:start -- --emulator <serial>` opens it on an Android emulator. Both are built; neither has run on a phone or an emulator yet.
+
 T3 Code has device tools that list and open Android emulators and iPhone simulators for an agent. Agent device access is switched off on this machine (seen 2026-11-13); it is turned on under Settings, Integrations, Devices. What they can do here is unverified.
 
 ## This machine, as found on 2026-11-13
@@ -71,7 +73,7 @@ T3 Code has device tools that list and open Android emulators and iPhone simulat
 | Item | State |
 |---|---|
 | Node | 24.15.0, above the 22.13 the SDK needs. The gate and the tooling scripts are TypeScript that Node runs directly, which needs a Node that strips types without a flag. **This exact version crashes now and then on Windows:** its libuv (1.51.0) has a fault in connecting to a loopback address, which ends the process with exit code 3221226505. A builder confirmed it on 2026-11-14 under a debugger and with a script that loads none of this project's code. It makes `npm run check` fail a few runs in a hundred, in the server's tests. Node 24.16.0 or later has the fix; installing it is system software and the owner's to do. `docs/KNOWN-ERRORS.md` has the exact text Since 2026-11-14 a second copy, v24.22.3 (libuv 1.52.1), is in `C:\Users\leofo\tools\node24`, and the gate is run with that folder first on the path: `PATH="/c/Users/leofo/tools/node24:$PATH" npm run check` in the Bash tool. npm stays the system's. |
-| Windows Firewall | `node.exe` is allowed inbound on the Public profile only, and the Ethernet connection is on the Public profile (seen 2026-11-13). If that connection's profile changes, phones stop reaching the dev servers until a rule is added, which is a system setting and the owner's to change |
+| Windows Firewall | `node.exe` is allowed inbound on the Public profile only, and the Ethernet connection is on the Public profile (seen 2026-11-13). On 2026-11-14 a builder read the rules: both `C:\Program Files\nodejs\node.exe` and `C:\Users\leofo\tools\node24\node.exe` are allowed inbound on Public; a third copy of Node would be asked about the first time it listens on the network. If that connection's profile changes, phones stop reaching the dev servers until a rule is added, which is a system setting and the owner's to change |
 | git, npm | present |
 | Android Studio, the Android SDK, `adb` | **not installed** |
 | Android emulators | none created |
@@ -108,6 +110,9 @@ Each says how it is known. None of it has run on a phone.
 - `expo install --check` runs with no network, against the list inside the installed `expo` package. That list says what the SDK supports, not what Expo Go contains.
 - A random id from `crypto.randomUUID` fails on a page served over plain `http` at a LAN address, which is how a phone's browser opens the web build. The app uses `getRandomValues`.
 - In a phone's browser the web build's keyboard handling does nothing, so a field pinned to the bottom may sit under the keyboard. Read in the installed web library's source.
+- The dev server binds every interface unless it is started with `--localhost`, which binds `127.0.0.1`; `EXPO_OFFLINE` leaves the host type at "lan". Read in `@expo/cli` 58.1.20 (`resolveOptions`, `MetroBundlerDevServer`), and seen: before `dev:start` passed `--localhost`, slot 1's dev server listened on `::` and answered at the machine's network address, while its log said `Waiting on http://localhost:8101`.
+- The manifest's `hostUri` is the host the request came in on, unless `REACT_NATIVE_PACKAGER_HOSTNAME` is set, which replaces it for every request. `Constants.expoConfig` is the manifest's `extra.expoClient`. Read in `UrlCreator`, `ManifestMiddleware` and `expo-constants`; seen from this machine: asked the way Expo Go asks, phone mode's manifest gave `192.168.1.87:8101`, and with `Host: 10.0.2.2:8101` and no override it gave `10.0.2.2:8101`.
+- Expo's own open on Android runs `adb reverse` on every attached device, and its Expo Go installer, run without a terminal, uninstalls a copy of another version without asking, then downloads one from Expo's servers. Read in `adbReverse.js` and `ExpoGoInstaller.js`. The emulator command uses neither.
 
 ## Not confirmed
 
@@ -115,6 +120,6 @@ Each says how it is known. None of it has run on a phone.
 - Which tunnel `expo start --tunnel` uses on this SDK, and how well it holds on a restrictive network.
 - Which of Expo's constants holds the dev server's host inside Expo Go. The installed source says `expoConfig.hostUri`, as `<host>:<port>`; it has run on no phone. The app's debug screen shows the raw value and the property it came from.
 - Whether socket.io connects from inside Expo Go. Only the web build has been seen to.
-- Whether the dev server, asked to open Android, picks the emulator itself. `docs/PARALLEL.md` assumes it may.
+- That an emulator reaches this machine's `127.0.0.1` at `10.0.2.2`, which the emulator command relies on. It is Android's documented emulator network; not seen here.
 - Faking an iPhone's position from Windows over USB. Tools exist (reported), but the in-app override makes them unnecessary.
 - Prices and minimum terms for rented Macs, which matter only if the recommendation above is rejected.

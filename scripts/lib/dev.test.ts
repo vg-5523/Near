@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DevService, Proof } from "../dev-services.ts";
@@ -35,6 +35,7 @@ import {
   type ProcessRecord,
   type StopReport,
 } from "./processes.ts";
+import { MACHINE_REACH, type Reach } from "./reach.ts";
 import { slotEnv } from "./slots.ts";
 
 let root: string;
@@ -63,6 +64,7 @@ function service(
     proof: { kind: "answers" },
     proofTimeoutMs: 1000,
     startsByDefault: true,
+    servesPhones: true,
     ...overrides,
   };
 }
@@ -196,14 +198,20 @@ describe("dev:start decisions", () => {
     const { system, calls } = fakeSystem(new Map([[50, INSIDE_US]]));
     expect(
       await startServices(
-        { root, services: [service("a")], slot, names: [] },
+        {
+          root,
+          services: [service("a")],
+          slot,
+          reach: MACHINE_REACH,
+          names: [],
+        },
         system,
       ),
     ).toBe(false);
     expect(calls.probed.length).toBeGreaterThan(1);
     expect(new Set(calls.probed)).toEqual(new Set(["127.0.0.1:3101"]));
     expect(lines.join("\n")).toMatch(
-      /a: recorded as running, pid 50, started 1970-01-01T00:16:40\.005Z, but its proof \(answers\) does not hold on port 3101/u,
+      /a: recorded as running, pid 50, started 1970-01-01T00:16:40\.005Z, but its proof \(answers\) does not hold at http:\/\/127\.0\.0\.1:3101\. Stop it/u,
     );
     expect(readRecords(root)).toEqual([record("a", 50)]);
   }, 30_000);
@@ -213,7 +221,13 @@ describe("dev:start decisions", () => {
     const { system, calls } = fakeSystem(new Map());
     await expect(
       startServices(
-        { root, services: [service("a")], slot, names: [] },
+        {
+          root,
+          services: [service("a")],
+          slot,
+          reach: MACHINE_REACH,
+          names: [],
+        },
         system,
       ),
     ).rejects.toThrow(
@@ -228,11 +242,17 @@ describe("dev:start decisions", () => {
     let probes = 0;
     const slow: DevSystem = {
       ...system,
-      probe: () => Promise.resolve(++probes >= 3),
+      probe: (host) => Promise.resolve(host === "127.0.0.1" && ++probes >= 3),
     };
     expect(
       await startServices(
-        { root, services: [service("a")], slot, names: [] },
+        {
+          root,
+          services: [service("a")],
+          slot,
+          reach: MACHINE_REACH,
+          names: [],
+        },
         slow,
       ),
     ).toBe(true);
@@ -253,7 +273,13 @@ describe("dev:start decisions", () => {
     };
     expect(
       await startServices(
-        { root, services: [service("a")], slot, names: [] },
+        {
+          root,
+          services: [service("a")],
+          slot,
+          reach: MACHINE_REACH,
+          names: [],
+        },
         unanswered,
       ),
     ).toBe(false);
@@ -271,7 +297,13 @@ describe("dev:start decisions", () => {
     });
     expect(
       await startServices(
-        { root, services: [service("a")], slot, names: ["a", "a"] },
+        {
+          root,
+          services: [service("a")],
+          slot,
+          reach: MACHINE_REACH,
+          names: ["a", "a"],
+        },
         system,
       ),
     ).toBe(true);
@@ -288,7 +320,13 @@ describe("dev:start decisions", () => {
     const { system, calls } = fakeSystem("unknown");
     await expect(
       startServices(
-        { root, services: [service("a")], slot, names: [] },
+        {
+          root,
+          services: [service("a")],
+          slot,
+          reach: MACHINE_REACH,
+          names: [],
+        },
         system,
       ),
     ).rejects.toThrow(ToolError);
@@ -303,7 +341,13 @@ describe("dev:start decisions", () => {
     });
     expect(
       await startServices(
-        { root, services: [service("a")], slot, names: ["a"] },
+        {
+          root,
+          services: [service("a")],
+          slot,
+          reach: MACHINE_REACH,
+          names: ["a"],
+        },
         system,
       ),
     ).toBe(false);
@@ -320,6 +364,99 @@ describe("dev:start decisions", () => {
     );
   });
 
+  const lan: Reach = {
+    kind: "network",
+    address: "192.168.1.5",
+    adapter: "Ethernet",
+    why: "given with --address",
+  };
+
+  it("refuses, for this machine only, a running service that also answers at a network address", async () => {
+    writeRecords(root, [record("a", 50)]);
+    const { system } = fakeSystem(new Map([[50, INSIDE_US]]), {
+      accepting: ["127.0.0.1", "192.168.1.5"],
+    });
+    expect(
+      await startServices(
+        {
+          root,
+          services: [service("a")],
+          slot,
+          reach: MACHINE_REACH,
+          names: [],
+        },
+        system,
+      ),
+    ).toBe(false);
+    expect(lines.join("\n")).toMatch(
+      /a: asked for this machine only, but pid 50 also answers at http:\/\/192\.168\.1\.5:3101/u,
+    );
+    expect(readRecords(root)).toEqual([record("a", 50)]);
+  }, 30_000);
+
+  it("proves a running service for phones at the network address, not at loopback", async () => {
+    writeRecords(root, [record("a", 50)]);
+    const atLan = fakeSystem(new Map([[50, INSIDE_US]]), {
+      accepting: ["192.168.1.5"],
+    });
+    expect(
+      await startServices(
+        { root, services: [service("a")], slot, reach: lan, names: [] },
+        atLan.system,
+      ),
+    ).toBe(true);
+    expect(new Set(atLan.calls.probed)).toEqual(new Set(["192.168.1.5:3101"]));
+
+    const loopbackOnly = fakeSystem(new Map([[50, INSIDE_US]]), {
+      accepting: ["127.0.0.1"],
+    });
+    expect(
+      await startServices(
+        { root, services: [service("a")], slot, reach: lan, names: [] },
+        loopbackOnly.system,
+      ),
+    ).toBe(false);
+    expect(lines.join("\n")).toMatch(
+      /does not hold at http:\/\/192\.168\.1\.5:3101 \(it may have been started for this machine only\)/u,
+    );
+  }, 30_000);
+
+  it("refuses, for phones, a port held by a process it did not start", async () => {
+    const { system, calls } = fakeSystem(new Map(), {
+      accepting: ["192.168.1.5"],
+    });
+    expect(
+      await startServices(
+        { root, services: [service("a")], slot, reach: lan, names: [] },
+        system,
+      ),
+    ).toBe(false);
+    expect(calls.stopped).toEqual([]);
+    expect(readRecords(root)).toEqual([]);
+    expect(lines.join("\n")).toMatch(
+      /a: port 3101 is held, at 192\.168\.1\.5, by a process dev:start did not start and may not stop\. Not started\./u,
+    );
+  });
+
+  it("refuses to serve to phones a service that serves this machine only", async () => {
+    const { system, calls } = fakeSystem(new Map());
+    await expect(
+      startServices(
+        {
+          root,
+          services: [service("a", { servesPhones: false })],
+          slot,
+          reach: lan,
+          names: [],
+        },
+        system,
+      ),
+    ).rejects.toThrow(
+      /a serves this machine only and cannot be served to phones\. Nothing was started\./u,
+    );
+    expect(calls.probed).toEqual([]);
+  });
+
   it("starts nothing by default when no row is marked so", async () => {
     const { system, calls } = fakeSystem(new Map());
     expect(
@@ -328,6 +465,7 @@ describe("dev:start decisions", () => {
           root,
           services: [service("a", { startsByDefault: false })],
           slot,
+          reach: MACHINE_REACH,
           names: [],
         },
         system,
@@ -523,7 +661,7 @@ const STAND_IN = [
   '    response.setHeader("content-type", "application/json");',
   '    response.setHeader("x-project-root", "C:%5Cwork%5Ctree");',
   '    response.end(JSON.stringify({ pid: mode === "other-pid" ? process.pid + 1 : process.pid }));',
-  '  }).listen(Number(process.env.SERVER_PORT), "127.0.0.1");',
+  "  }).listen(Number(process.env.SERVER_PORT), process.env.STAND_IN_HOST);",
   "}",
 ].join("\n");
 
@@ -563,11 +701,16 @@ async function answeredDuring<T>(
   return { answered: state.answered, result };
 }
 
+/**
+ * A stand-in's start input. It listens at `listenHost`, `127.0.0.1` unless
+ * given, and is started as `reach`.
+ */
 async function standIn(
   name: string,
   mode: string,
   proof: Proof,
   proofTimeoutMs: number,
+  placement: { readonly listenHost?: string; readonly reach?: Reach } = {},
 ) {
   const entry = join(root, "stand-in.mjs");
   writeFileSync(entry, STAND_IN);
@@ -580,12 +723,14 @@ async function standIn(
         env: (s) => ({
           SERVER_PORT: String(s.SERVER_PORT),
           STAND_IN_MODE: mode,
+          STAND_IN_HOST: placement.listenHost ?? "127.0.0.1",
         }),
         proof,
         proofTimeoutMs,
       }),
     ],
     slot: { ...slotEnv(1), SERVER_PORT: port },
+    reach: placement.reach ?? MACHINE_REACH,
     names: [],
   };
 }
@@ -776,3 +921,69 @@ describe("real starts and stops of a stand-in service", () => {
     }
   }, 60_000);
 });
+
+/** One of this machine's own network addresses, or null when it has none. */
+function ownNetworkAddress(): string | null {
+  for (const addresses of Object.values(networkInterfaces())) {
+    for (const address of addresses ?? []) {
+      if (address.family === "IPv4" && !address.internal) {
+        return address.address;
+      }
+    }
+  }
+  return null;
+}
+
+const OWN_ADDRESS = ownNetworkAddress();
+
+describe.skipIf(OWN_ADDRESS === null)(
+  "real starts of a stand-in bound to every interface",
+  () => {
+    it("stops a service asked for this machine only that answers at a network address", async () => {
+      const input = await standIn("open", "serve", { kind: "whoami" }, 15_000, {
+        listenHost: "0.0.0.0",
+      });
+      const system = loggingRealSystem();
+      try {
+        expect(await startServices(input, system)).toBe(false);
+        expect(readRecords(root)).toEqual([]);
+        expect(system.stops.length).toBe(1);
+        expect(lines.join("\n")).toMatch(
+          /open: asked for this machine only, but pid [0-9]+ also answers at http:\/\/[0-9.]+:[0-9]+/u,
+        );
+      } finally {
+        await stopLeftovers();
+      }
+    }, 60_000);
+
+    it("proves a service for phones at this machine's network address", async () => {
+      const address = OWN_ADDRESS ?? "";
+      const input = await standIn(
+        "phone",
+        "serve",
+        { kind: "whoami" },
+        15_000,
+        {
+          listenHost: "0.0.0.0",
+          reach: {
+            kind: "network",
+            address,
+            adapter: "test",
+            why: "given with --address",
+          },
+        },
+      );
+      const system = loggingRealSystem();
+      try {
+        expect(await startServices(input, system)).toBe(true);
+        const text = lines.join("\n");
+        expect(text).toContain(
+          `phone: up at http://${address}:${String(input.slot.SERVER_PORT)}, proven by whoami`,
+        );
+        expect(text).toMatch(/which does not prove a phone can reach it/u);
+      } finally {
+        await stopLeftovers();
+      }
+    }, 60_000);
+  },
+);

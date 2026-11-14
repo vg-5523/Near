@@ -8,6 +8,7 @@ import {
   STARTING_ROOM_CONFIG,
   checkRoomConfig,
   parseConfig,
+  parseListenHost,
 } from "./config.ts";
 
 describe("parseConfig", () => {
@@ -275,5 +276,26 @@ describe("parseConfig", () => {
     ],
   ])("refuses %s", (_label, env) => {
     expect(() => parseConfig(env)).toThrow(ConfigError);
+  });
+});
+
+describe("parseListenHost", () => {
+  it("listens on every interface when SERVER_HOST is unset or empty", () => {
+    expect(parseListenHost({})).toBe("0.0.0.0");
+    expect(parseListenHost({ SERVER_HOST: "" })).toBe("0.0.0.0");
+  });
+
+  it("reads this machine only and every interface", () => {
+    expect(parseListenHost({ SERVER_HOST: "127.0.0.1" })).toBe("127.0.0.1");
+    expect(parseListenHost({ SERVER_HOST: "0.0.0.0" })).toBe("0.0.0.0");
+  });
+
+  it("refuses any other address, naming the setting", () => {
+    expect(() => parseListenHost({ SERVER_HOST: "192.168.1.5" })).toThrow(
+      /SERVER_HOST must be one of/u,
+    );
+    expect(() => parseListenHost({ SERVER_HOST: "localhost" })).toThrow(
+      ConfigError,
+    );
   });
 });

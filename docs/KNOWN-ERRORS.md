@@ -92,7 +92,13 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** the Bash tool, on one command that wrote a long TypeScript file through a quoted heredoc and then ran a second heredoc.
 - **Also seen:** building the names feature, 2026-11-14, on one command that ran a `python - <<'EOF'` heredoc holding Python triple-quoted strings with backticks and `${...}` in them; nothing was applied. The same script written with the Write tool and run as a file applied every edit.
 - **Cause:** not confirmed. The same text written with the Write tool and applied by a script file worked.
+- **Also seen:** building phone mode, 2026-11-14, on a `python3 - <<'EOF'` heredoc whose strings held backticks and `${...}`; nothing was applied.
 - **Fix:** write a long file, or a script that edits one, with the Write tool, and run it as a file (`py -3 -I <path>`).
+
+### Symptom: a file edited by a Python script shows as every line changed, and git warns `CRLF will be replaced by LF`
+- **Where:** a Python script run from the Bash tool that read and wrote a source file with `open(p, 'w')`, 2026-11-14.
+- **Cause:** confirmed by git's warning and the diff: Python's text mode on Windows writes each line feed as a carriage return and a line feed.
+- **Fix:** open with `newline=''` (or in binary), or turn the endings back into line feeds before committing.
 
 ### error TS1294: This syntax is not allowed when 'erasableSyntaxOnly' is enabled.
 - **Where:** `tsc -p apps/server/tsconfig.json`, on a class constructor's parameter property (`constructor(readonly serverStartMs: number) {}`) in `apps/server/src/rooms/roomStore.ts`.
@@ -123,6 +129,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 ### npm error code EUNKNOWNCONFIG / npm error Unknown cli flag: --forget
 - **Where:** `npm run dev:stop --forget <name>`, written without the `--`.
 - **Cause:** npm 12 reads a flag before `--` as its own setting and refuses one it does not know, before the script runs. Measured with a stand-in script: the script never started, and npm exited 1.
+- **Also seen:** `npm run dev:start --phone`, 2026-11-14, as `Unknown cli flag: --phone`. Write `npm run dev:start -- --phone`; `dev:start` refuses the same way when npm took `--phone`, `--address`, `--emulator` or `--expo-go-apk`.
 - **Fix:** write `npm run dev:stop -- --forget <name>`. `dev:stop` also refuses when npm's environment shows it took `--forget` as its own setting, for an npm that accepts unknown flags.
 
 ### Error: [vitest-pool]: Worker forks emitted error. Caused by: Error: Worker exited unexpectedly with exit code 3221226505 during started state while running test file …/apps/server/src/testing/harness.test.ts
@@ -149,3 +156,13 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Fix:** run it again from PowerShell. Read the exit code: a start that printed only the slot started nothing.
 
 ## Devices and networks
+
+### Symptom: `npm run dev:start` served the slot's app and server to the whole network, while the app's log said `Waiting on http://localhost:8101`
+- **Where:** `npm run dev:start` in a builder's worktree, slot 1, 2026-11-14, before phone mode was added. The recorded ids listened on `::` (the app's dev server) and `0.0.0.0` (the server), and `/whoami` answered at `http://192.168.1.87:3101` from this machine.
+- **Cause:** confirmed by reading `@expo/cli` 58.1.20 and by the listening sockets: Expo's dev server binds every interface unless it is given `--localhost`, and `EXPO_OFFLINE` does not change that; the server listened on `0.0.0.0` in its code. The log line names `localhost` whatever the binding.
+- **Fix:** `dev:start` gives Expo `--localhost` and the server `SERVER_HOST=127.0.0.1`, and fails a start whose service answers at a network address. `npm run dev:start -- --phone` is the way to serve phones. A checkout started before this fix still serves the network until it is stopped and started again.
+
+### Symptom: `ANDROID_HOME is not set in this program's environment`, though Android Studio is installed and the variable is set
+- **Where:** `npm run dev:start -- --emulator <serial>` from an agent session that started before the owner set `ANDROID_HOME`, 2026-11-14.
+- **Cause:** a program keeps the environment it started with; the variable was set for the user later. The message names the SDK it found at `%LOCALAPPDATA%\Android\Sdk` and does not use it.
+- **Fix:** open a new terminal or session, or give it for the one command (Bash: `ANDROID_HOME='C:\Users\leofo\AppData\Local\Android\Sdk' npm run dev:start -- --emulator <serial>`).

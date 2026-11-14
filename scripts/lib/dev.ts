@@ -5,8 +5,10 @@
  *
  * A start refuses a port anything already accepts on, spawns the service
  * detached with its output in `.dev/logs/<service>.log`, records it in the same
- * tick, and waits for the row's proof. A service already recorded as alive is
- * left running only if its proof holds. A stop acts on each record by the
+ * tick, and waits for the row's proof at the address it is served at. A
+ * service served to this machine only must also not answer at any of this
+ * machine's network addresses. A service already recorded as alive is left
+ * running only if both hold. A stop acts on each record by the
  * verdict of the stop call: alive is stopped and confirmed gone, gone is
  * dropped, an id reused by another program is left running and dropped, and
  * unknown keeps the record and says that what was stopped is not known.
@@ -43,6 +45,7 @@ import {
   type ProcessRecord,
   type StopReport,
 } from "./processes.ts";
+import type { Reach } from "./reach.ts";
 import type { SlotEnv } from "./slots.ts";
 
 const PROOF_POLL_MS = 250;
@@ -193,10 +196,29 @@ function logTail(path: string): string {
   }
 }
 
-/** A GET on `127.0.0.1`; null when nothing answered in time. */
-async function request(port: number, path: string): Promise<Response | null> {
+/** The address a service served as `reach` is proven at. */
+export function proofHost(reach: Reach): string {
+  return reach.kind === "machine" ? "127.0.0.1" : reach.address;
+}
+
+function isLoopbackHost(host: string): boolean {
+  return host === "::1" || host.startsWith("127.");
+}
+
+/** A URL to `host`:`port`, with an IPv6 host in brackets. */
+function urlOf(host: string, port: number, path = ""): string {
+  const shown = host.includes(":") ? `[${host}]` : host;
+  return `http://${shown}:${String(port)}${path}`;
+}
+
+/** A GET on `host`; null when nothing answered in time. */
+async function request(
+  host: string,
+  port: number,
+  path: string,
+): Promise<Response | null> {
   try {
-    return await fetch(`http://127.0.0.1:${String(port)}${path}`, {
+    return await fetch(urlOf(host, port, path), {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch {
@@ -221,15 +243,16 @@ function decoded(value: string): string {
  */
 type ProofResult = "holds" | "fails" | "unknown";
 
-/** Checks a proof once. */
+/** Checks a proof once, at `host`. */
 async function checkProof(
   proof: Proof,
   record: ProcessRecord,
+  host: string,
   port: number,
   system: DevSystem,
 ): Promise<ProofResult> {
   if (proof.kind === "whoami") {
-    const response = await request(port, "/whoami");
+    const response = await request(host, port, "/whoami");
     if (response === null) {
       return "fails";
     }
@@ -248,7 +271,7 @@ async function checkProof(
       : "fails";
   }
   if (proof.kind === "header") {
-    const response = await request(port, proof.path);
+    const response = await request(host, port, proof.path);
     if (response === null) {
       return "fails";
     }
@@ -260,7 +283,7 @@ async function checkProof(
     const value = response.headers.get(proof.header);
     return value !== null && decoded(value) === proof.value ? "holds" : "fails";
   }
-  if (!(await system.probe("127.0.0.1", port))) {
+  if (!(await system.probe(host, port))) {
     return "fails";
   }
   const state = processState(record, system.queryTimes([record.pid]));
@@ -368,12 +391,58 @@ async function stopAndConfirm(
   );
 }
 
+/**
+ * The first of this machine's network addresses at which a service still
+ * answers as itself, or null when it answers at none.
+ */
+async function networkAnswer(
+  service: DevService,
+  record: ProcessRecord,
+  port: number,
+  system: DevSystem,
+): Promise<string | null> {
+  for (const host of system.hosts.filter((h) => !isLoopbackHost(h))) {
+    if (
+      (await checkProof(service.proof, record, host, port, system)) === "holds"
+    ) {
+      return host;
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether a proven service is served as asked: one served to this machine only
+ * must not answer at a network address. Says what it found when it is not.
+ */
+async function servedAsAsked(
+  input: StartInput,
+  service: DevService,
+  record: ProcessRecord,
+  system: DevSystem,
+): Promise<boolean> {
+  if (input.reach.kind === "network") {
+    return true;
+  }
+  const port = input.slot[service.portKey];
+  const host = await networkAnswer(service, record, port, system);
+  if (host === null) {
+    return true;
+  }
+  system.log(
+    `${service.name}: asked for this machine only, but pid ${String(record.pid)} also answers at ${urlOf(host, port)}, an address other machines can reach (it may have been started for phones)`,
+  );
+  return false;
+}
+
 /** What a start needs besides the system. */
 interface StartInput {
   /** The worktree whose `.dev/` holds the records and logs. */
   readonly root: string;
   readonly services: readonly DevService[];
   readonly slot: SlotEnv;
+  /** Who the services are served to. */
+  readonly reach: Reach;
   /** The services asked for; empty means those that start by default. */
   readonly names: readonly string[];
 }
@@ -389,6 +458,12 @@ export async function startServices(
   system: DevSystem,
 ): Promise<boolean> {
   const wanted = servicesToStart(input.services, input.names);
+  const notForPhones = wanted.filter((s) => !s.servesPhones);
+  if (input.reach.kind === "network" && notForPhones.length > 0) {
+    throw new ToolError(
+      `${notForPhones.map((s) => s.name).join(", ")} serves this machine only and cannot be served to phones. Nothing was started.`,
+    );
+  }
   if (wanted.length === 0) {
     system.log(
       `No service starts by default. Name one: npm run dev:start -- <${input.services.map((s) => s.name).join("|")}>`,
@@ -453,11 +528,12 @@ async function confirmRunning(
       ? "at an unknown time"
       : new Date(createdUs / US_PER_MS).toISOString();
   const port = input.slot[service.portKey];
+  const host = proofHost(input.reach);
   const deadline = Date.now() + CONFIRM_TIMEOUT_MS;
-  let result = await checkProof(service.proof, record, port, system);
+  let result = await checkProof(service.proof, record, host, port, system);
   while (result !== "holds" && Date.now() < deadline) {
     await sleep(PROOF_POLL_MS);
-    result = await checkProof(service.proof, record, port, system);
+    result = await checkProof(service.proof, record, host, port, system);
   }
   if (result === "unknown") {
     system.log(
@@ -467,7 +543,13 @@ async function confirmRunning(
   }
   if (result === "fails") {
     system.log(
-      `${service.name}: recorded as running, pid ${String(record.pid)}, started ${started}, but its proof (${service.proof.kind}) does not hold on port ${String(port)}. Stop it with npm run dev:stop -- ${service.name}, then start it again.`,
+      `${service.name}: recorded as running, pid ${String(record.pid)}, started ${started}, but its proof (${service.proof.kind}) does not hold at ${urlOf(host, port)}${input.reach.kind === "network" ? " (it may have been started for this machine only)" : ""}. Stop it with npm run dev:stop -- ${service.name}, then start it again.`,
+    );
+    return false;
+  }
+  if (!(await servedAsAsked(input, service, record, system))) {
+    system.log(
+      `${service.name}: left running. Stop it with npm run dev:stop -- ${service.name}, then start it again.`,
     );
     return false;
   }
@@ -503,10 +585,10 @@ async function startOne(
       input.root,
       service.name,
       process.execPath,
-      [service.entry, ...service.args(input.slot)],
+      [service.entry, ...service.args(input.slot, input.reach)],
       {
         cwd: service.cwd,
-        env: { ...cleanChildEnv(), ...service.env(input.slot) },
+        env: { ...cleanChildEnv(), ...service.env(input.slot, input.reach) },
         detached: true,
         stdio: ["ignore", logFd, logFd],
         windowsHide: true,
@@ -524,13 +606,26 @@ async function startOne(
   system.log(
     `${service.name}: started pid ${String(record.pid)} on port ${String(port)}; waiting for proof (${service.proof.kind})`,
   );
+  const host = proofHost(input.reach);
   const deadline = Date.now() + service.proofTimeoutMs;
   while (Date.now() < deadline && exitCode === undefined) {
-    if ((await checkProof(service.proof, record, port, system)) === "holds") {
+    if (
+      (await checkProof(service.proof, record, host, port, system)) === "holds"
+    ) {
+      if (!(await servedAsAsked(input, service, record, system))) {
+        system.log(`${service.name}: stopping it`);
+        await stopAndConfirm(input.root, record, system);
+        return false;
+      }
       system.log(
         service.proof.kind === "answers"
-          ? `${service.name}: up at http://127.0.0.1:${String(port)} (weaker proof: the process is alive and the port answers, which does not show the answer came from it)`
-          : `${service.name}: up at http://127.0.0.1:${String(port)}, proven by ${service.proof.kind}`,
+          ? `${service.name}: up at ${urlOf(host, port)} (weaker proof: the process is alive and the port answers, which does not show the answer came from it)`
+          : `${service.name}: up at ${urlOf(host, port)}, proven by ${service.proof.kind}`,
+      );
+      system.log(
+        input.reach.kind === "machine"
+          ? `${service.name}: served to this machine only; it does not answer at this machine's network addresses`
+          : `${service.name}: served to the network; it answered at ${host} from this machine, which does not prove a phone can reach it`,
       );
       return true;
     }
