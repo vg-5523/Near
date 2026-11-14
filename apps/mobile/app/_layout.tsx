@@ -11,7 +11,10 @@
 import { Stack, type ErrorBoundaryProps } from "expo-router";
 import type { ReactNode } from "react";
 import { KeyboardAvoidingView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { AppButton } from "../src/components/AppButton";
 import { AppText } from "../src/components/AppText";
 import { OverrideBar } from "../src/components/OverrideBar";
@@ -22,10 +25,21 @@ import { useLogFailure } from "../src/hooks/useLogFailure";
 import { colors } from "../src/theme/tokens";
 import { say } from "../src/wording";
 
-/** The area every screen sits in: under the status bar, above the keyboard. */
+/**
+ * The area every screen sits in: under the status bar, above the keyboard.
+ *
+ * A screen frame keeps its content clear of the bottom inset itself, and the
+ * keyboard covers that inset, so the inset is taken off the keyboard's padding
+ * through `keyboardVerticalOffset`; otherwise the two would add up.
+ */
 function RootFrame({ children }: { readonly children: ReactNode }) {
+  const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.root}>
+    <KeyboardAvoidingView
+      behavior="padding"
+      keyboardVerticalOffset={-insets.bottom}
+      style={styles.root}
+    >
       <SafeAreaView style={styles.root} edges={["top"]}>
         {children}
       </SafeAreaView>

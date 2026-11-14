@@ -46,7 +46,9 @@ describe("the app's dependencies", () => {
       typeof sdkMap === "object" && sdkMap !== null ? Object.keys(sdkMap) : [],
     );
     expect(inSdk.size).toBeGreaterThan(0);
-    const outside = keysOf(manifest, "dependencies").filter(
+    const dependencies = keysOf(manifest, "dependencies");
+    expect(dependencies).toContain("expo");
+    const outside = dependencies.filter(
       (name) => !inSdk.has(name) && !(name in ALLOWED_OUTSIDE_THE_SDK_MAP),
     );
     expect(outside).toEqual([]);

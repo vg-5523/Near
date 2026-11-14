@@ -25,8 +25,13 @@ export interface DeviceSource {
   hasPermission(): Promise<boolean>;
   /** Asks for the "while using" location permission; resolves to whether it was granted. */
   requestPermission(): Promise<boolean>;
-  /** Reads one fix. Resolves to `null` when the fix is not a valid position. */
+  /**
+   * Reads one fix, and may show the system's own dialog asking the user to turn
+   * on better location. Resolves to `null` when the fix is not a valid position.
+   */
   readFix(): Promise<Position | null>;
+  /** Reads one fix without showing any dialog. Resolves to `null` when the fix is not a valid position. */
+  readFixWithoutDialog(): Promise<Position | null>;
 }
 
 /** The position to report, or why there is none. */
@@ -89,30 +94,33 @@ export function withDeadline<T>(
   });
 }
 
-/** How the device is asked whether it may be read. */
-type PermissionQuestion = (device: DeviceSource) => Promise<boolean>;
+/** How the device is asked: whether it may be read, and then for a fix. */
+interface DeviceQuestions {
+  readonly isAllowed: (device: DeviceSource) => Promise<boolean>;
+  readonly readFix: (device: DeviceSource) => Promise<Position | null>;
+}
 
 function chooseWith(
   sources: PositionSources,
-  isAllowed: PermissionQuestion,
+  questions: DeviceQuestions,
 ): Promise<PositionChoice> {
   const madeUp = madeUpPosition(sources.address, sources.saved);
   if (madeUp !== null) {
     return Promise.resolve({ kind: "position", ...madeUp, isMadeUp: true });
   }
-  return withDeadline(readDevice(sources.device, isAllowed), DEVICE_WAIT_MS, {
+  return withDeadline(readDevice(sources.device, questions), DEVICE_WAIT_MS, {
     kind: "unavailable",
   });
 }
 
 async function readDevice(
   device: DeviceSource,
-  isAllowed: PermissionQuestion,
+  questions: DeviceQuestions,
 ): Promise<PositionChoice> {
-  if (!(await isAllowed(device))) {
+  if (!(await questions.isAllowed(device))) {
     return { kind: "permissionRefused" };
   }
-  const position = await device.readFix();
+  const position = await questions.readFix(device);
   if (position === null) {
     return { kind: "unavailable" };
   }
@@ -134,16 +142,23 @@ export interface PositionSources {
 export function choosePosition(
   sources: PositionSources,
 ): Promise<PositionChoice> {
-  return chooseWith(sources, (device) => device.requestPermission());
+  return chooseWith(sources, {
+    isAllowed: (device) => device.requestPermission(),
+    readFix: (device) => device.readFix(),
+  });
 }
 
 /**
  * Chooses the position to report without asking for the location permission:
- * "permission refused" when it was not already given. For reports the user did
- * not start, which must never put a permission prompt in front of them.
+ * "permission refused" when it was not already given. The fix is read without
+ * any system dialog either. For reports the user did not start, which must
+ * never put a prompt in front of them.
  */
 export function choosePositionWithoutAsking(
   sources: PositionSources,
 ): Promise<PositionChoice> {
-  return chooseWith(sources, (device) => device.hasPermission());
+  return chooseWith(sources, {
+    isAllowed: (device) => device.hasPermission(),
+    readFix: (device) => device.readFixWithoutDialog(),
+  });
 }

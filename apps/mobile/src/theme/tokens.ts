@@ -48,6 +48,9 @@ export const radius = {
 /** The widest a screen's content grows, so a wide browser window stays readable. */
 export const maxContentWidth = 640;
 
+/** The tallest a multiline field grows before it scrolls, in density-independent pixels. */
+export const maxFieldHeight = 132;
+
 /** The smallest touch target, in density-independent pixels. */
 export const minTouchSize = 44;
 

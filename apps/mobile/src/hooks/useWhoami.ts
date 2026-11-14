@@ -64,7 +64,10 @@ export function useWhoami(): WhoamiState {
     setState({ kind: "loading" });
     void fetchWhoami(server.url, controller.signal)
       .catch((error: unknown): WhoamiState => {
-        log.warn("whoami fetch failed", { error });
+        // A fetch this hook aborted on cleanup is not a failure; its answer is dropped below.
+        if (generation.current === mine) {
+          log.warn("whoami fetch failed", { error });
+        }
         return { kind: "failed" };
       })
       .then((next) => {

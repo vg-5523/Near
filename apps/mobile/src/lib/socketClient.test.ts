@@ -146,6 +146,26 @@ describe("the connection state", () => {
   });
 });
 
+describe("subscribers", () => {
+  it("are all told of a change, though one throws, from a socket event, the offline timer and a stop", async () => {
+    vi.useFakeTimers();
+    const socket = start();
+    const seen: string[] = [];
+    current().subscribe(() => {
+      throw new Error("planted subscriber failure");
+    });
+    current().subscribe(() => {
+      seen.push(current().snapshot().state);
+    });
+    socket.fire("connect");
+    socket.fire("disconnect", "transport close");
+    await vi.advanceTimersByTimeAsync(OFFLINE_AFTER_MS);
+    socket.fire("connection:replaced", {});
+    expect(seen).toEqual(["connected", "reconnecting", "offline", "replaced"]);
+    expect(socket.disconnectCalls).toBe(1);
+  });
+});
+
 describe("request", () => {
   it("gives the server's reply", async () => {
     const socket = start();
@@ -206,6 +226,16 @@ describe("on", () => {
 });
 
 describe("close", () => {
+  it("leaves no timer running when closed while still reconnecting", async () => {
+    vi.useFakeTimers();
+    start();
+    expect(vi.getTimerCount()).toBe(1);
+    current().close();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(OFFLINE_AFTER_MS);
+    expect(current().snapshot().state).toBe("reconnecting");
+  });
+
   it("leaves no timer running", () => {
     vi.useFakeTimers();
     const socket = start();

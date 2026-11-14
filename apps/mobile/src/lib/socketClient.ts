@@ -16,8 +16,9 @@
  * connection or refuses the handshake, since the socket then tries no more.
  * `close` stops it and leaves no timer.
  * Invariants: a lost connection is a state, never a thrown error. Every
- * subscription returns its own way to stop. A listener that throws is logged
- * and the next event still arrives.
+ * subscription returns its own way to stop. A listener or subscriber that
+ * throws is logged, and the others are still told and the next event still
+ * arrives.
  */
 
 import { io } from "socket.io-client";
@@ -221,7 +222,11 @@ export function createSocketClient(options: {
     }
     snapshot = { ...snapshot, ...change };
     for (const listener of listeners) {
-      listener();
+      try {
+        listener();
+      } catch (error: unknown) {
+        log.error("connection subscriber failed", { error });
+      }
     }
   }
 

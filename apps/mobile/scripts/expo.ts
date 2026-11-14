@@ -35,7 +35,10 @@ const COMMANDS: Readonly<Record<string, ExpoCommand>> = {
 };
 
 const name = process.argv[2] ?? "";
-const command = process.argv.length === 3 ? COMMANDS[name] : undefined;
+const command =
+  process.argv.length === 3 && Object.hasOwn(COMMANDS, name)
+    ? COMMANDS[name]
+    : undefined;
 if (command === undefined) {
   process.stderr.write(
     `Usage: node scripts/expo.ts ${Object.keys(COMMANDS).join("|")}\n`,

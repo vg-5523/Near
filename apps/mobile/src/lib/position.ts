@@ -55,17 +55,25 @@ const deviceSource: DeviceSource = {
     const permission = await Location.requestForegroundPermissionsAsync();
     return permission.granted;
   },
-  async readFix() {
-    const fix = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
-    const parsed = positionSchema.safeParse({
-      lat: fix.coords.latitude,
-      lng: fix.coords.longitude,
-    });
-    return parsed.success ? parsed.data : null;
-  },
+  readFix: () => readLocation({ mayShowUserSettingsDialog: true }),
+  // On Android a fix may otherwise raise the system's "turn on location accuracy" dialog.
+  readFixWithoutDialog: () =>
+    readLocation({ mayShowUserSettingsDialog: false }),
 };
+
+async function readLocation(options: {
+  readonly mayShowUserSettingsDialog: boolean;
+}): Promise<Position | null> {
+  const fix = await Location.getCurrentPositionAsync({
+    accuracy: Location.Accuracy.Balanced,
+    mayShowUserSettingsDialog: options.mayShowUserSettingsDialog,
+  });
+  const parsed = positionSchema.safeParse({
+    lat: fix.coords.latitude,
+    lng: fix.coords.longitude,
+  });
+  return parsed.success ? parsed.data : null;
+}
 
 async function logged(
   choosing: Promise<PositionChoice>,

@@ -241,22 +241,33 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
         "The device was asked although a made-up position was set.",
       );
     },
+    readFixWithoutDialog: () => {
+      throw new Error(
+        "The device was asked although a made-up position was set.",
+      );
+    },
   };
 
-  /** A device whose permission is `isGranted` and whose fix is `fix`, counting prompts. */
+  /** A device whose permission is `isGranted` and whose fix is `fix`, counting permission prompts and fixes that may show a dialog. */
   function device(
     isGranted: boolean,
     fix: () => Promise<Position | null>,
-  ): DeviceSource & { prompts: () => number } {
+  ): DeviceSource & { prompts: () => number; dialogs: () => number } {
     let prompts = 0;
+    let dialogs = 0;
     return {
       hasPermission: () => Promise.resolve(isGranted),
       requestPermission: () => {
         prompts += 1;
         return Promise.resolve(isGranted);
       },
-      readFix: fix,
+      readFix: () => {
+        dialogs += 1;
+        return fix();
+      },
+      readFixWithoutDialog: fix,
       prompts: () => prompts,
+      dialogs: () => dialogs,
     };
   }
 
@@ -326,6 +337,7 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
       }),
     ).resolves.toMatchObject({ kind: "position", position: real });
     expect(refused.prompts() + granted.prompts()).toBe(0);
+    expect(granted.dialogs()).toBe(0);
   });
 
   it("gives unavailable when the fix fails, is invalid, or the permission request fails", async () => {
@@ -336,6 +348,7 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
         hasPermission: () => Promise.resolve(true),
         requestPermission: () => Promise.reject(new Error("no module")),
         readFix: () => Promise.resolve(real),
+        readFixWithoutDialog: () => Promise.resolve(real),
       },
     ]) {
       await expect(
@@ -355,6 +368,7 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
         hasPermission: () => Promise.resolve(false),
         requestPermission: () => new Promise<boolean>(() => undefined),
         readFix: () => Promise.resolve(real),
+        readFixWithoutDialog: () => Promise.resolve(real),
       }),
     ],
   ])(
