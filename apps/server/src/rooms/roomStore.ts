@@ -42,6 +42,7 @@ export class RoomStore {
   private readonly nicknames: NicknameStore;
   private calculatedPositions: ReadonlyMap<string, Position> = new Map();
   private readonly memberKeys = new Map<string, MemberKey>();
+  private readonly userIdsByKey = new Map<string, string>();
   private nextMemberNumber = 1;
   private nextReportSequence = 0;
   private nextMessageNumber = 1;
@@ -65,7 +66,9 @@ export class RoomStore {
     });
     if (!this.memberKeys.has(userId)) {
       const number = this.nextMemberNumber++;
-      this.memberKeys.set(userId, { key: `m${String(number)}`, number });
+      const key = `m${String(number)}`;
+      this.memberKeys.set(userId, { key, number });
+      this.userIdsByKey.set(key, userId);
     }
   }
 
@@ -77,6 +80,11 @@ export class RoomStore {
   /** The user's member key. Returns `null` for a user who has never reported. */
   memberKeyOf(userId: string): MemberKey | null {
     return this.memberKeys.get(userId) ?? null;
+  }
+
+  /** The user id behind a member key. Returns `null` for a key the server has given nobody. */
+  userIdOf(memberKey: string): string | null {
+    return this.userIdsByKey.get(memberKey) ?? null;
   }
 
   /** The user's nickname in their room, as it is now. Returns `null` for a user with no room. */

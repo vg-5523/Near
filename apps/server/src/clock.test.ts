@@ -3,7 +3,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { systemScheduler } from "./clock.ts";
+import { MAX_DELAY_MS, systemScheduler } from "./clock.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -26,6 +26,42 @@ describe("systemScheduler", () => {
     cancel();
     expect(mostAtOnce).toBe(1);
     expect(runs).toBeGreaterThan(1);
+  });
+
+  it("runs a one-off task once, at its time", async () => {
+    vi.useFakeTimers();
+    let runs = 0;
+    systemScheduler.after(100, () => {
+      runs += 1;
+      return Promise.resolve();
+    });
+    await vi.advanceTimersByTimeAsync(99);
+    expect(runs).toBe(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(runs).toBe(1);
+  });
+
+  it("does not run a one-off task cancelled before its time", async () => {
+    vi.useFakeTimers();
+    let runs = 0;
+    const cancel = systemScheduler.after(100, () => {
+      runs += 1;
+      return Promise.resolve();
+    });
+    cancel();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(runs).toBe(0);
+  });
+
+  it("refuses a delay below 0, above the longest a timer waits, or not a number", () => {
+    const task = () => Promise.resolve();
+    expect(() => systemScheduler.after(-1, task)).toThrow(RangeError);
+    expect(() => systemScheduler.after(MAX_DELAY_MS + 1, task)).toThrow(
+      RangeError,
+    );
+    expect(() => systemScheduler.after(Number.NaN, task)).toThrow(RangeError);
+    systemScheduler.after(0, task)();
+    systemScheduler.after(MAX_DELAY_MS, task)();
   });
 
   it("stops when cancelled", async () => {

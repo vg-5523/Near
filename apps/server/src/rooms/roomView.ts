@@ -48,6 +48,12 @@ export interface RoomView {
   ): RoomState;
   /** The room state step 6g sends to `userId` for their change. */
   changedRoomState(userId: string, change: RoomChange): RoomState;
+  /** The room with this id, as its members are told it. Returns `null` when the calculation left no such room. */
+  room(roomId: string): Room | null;
+  /** The id of the room `userId` is in. Returns `null` when they have none. */
+  roomIdOf(userId: string): string | null;
+  /** The user ids of the room's members. Returns `null` when the calculation left no such room. */
+  memberIdsOf(roomId: string): readonly string[] | null;
 }
 
 /** The user's member key; throws when they have none, which a user who has reported always has, and every room member and every user told a room state has reported. */
@@ -60,7 +66,7 @@ function requireMemberKey(store: RoomStore, userId: string): MemberKey {
 }
 
 /** Member-key order: by the keys' numbers, so that `m10` comes after `m9`. */
-function byMemberKey(a: MemberKey, b: MemberKey): number {
+export function byMemberKey(a: MemberKey, b: MemberKey): number {
   return a.number - b.number;
 }
 
@@ -88,14 +94,16 @@ function buildRoom(
     };
   });
   members.sort((a, b) => byMemberKey(a.memberKey, b.memberKey));
-  return {
+  // Frozen whole: the one built room is shared by every reader of this view, features included.
+  return Object.freeze({
     id: room.id,
     beganAtMs: room.beganAtMs,
-    members: members.map((member) => ({
-      ...member,
-      memberKey: member.memberKey.key,
-    })),
-  };
+    members: Object.freeze(
+      members.map((member) =>
+        Object.freeze({ ...member, memberKey: member.memberKey.key }),
+      ),
+    ),
+  });
 }
 
 /** The position a room member had at the last calculation; throws when there is none, which a room member always has. */
@@ -134,6 +142,12 @@ export function createRoomView(
   reach: ReachSettings,
 ): RoomView {
   const built = new Map<string, Room>();
+  const records = new Map(state.rooms.map((room) => [room.id, room]));
+  const roomIdsByUser = new Map(
+    state.rooms.flatMap((room) =>
+      room.memberIds.map((userId) => [userId, room.id] as const),
+    ),
+  );
 
   function roomFor(room: RoomRecord): Room {
     let cached = built.get(room.id);
@@ -145,7 +159,7 @@ export function createRoomView(
   }
 
   function recordOf(roomId: string): RoomRecord {
-    const room = state.rooms.find((candidate) => candidate.id === roomId);
+    const room = records.get(roomId);
     if (room === undefined) {
       throw new RoomViewError("A change names a room the state does not hold.");
     }
@@ -170,6 +184,12 @@ export function createRoomView(
 
   return {
     plainRoomState,
+    room(roomId) {
+      const record = records.get(roomId);
+      return record === undefined ? null : roomFor(record);
+    },
+    roomIdOf: (userId) => roomIdsByUser.get(userId) ?? null,
+    memberIdsOf: (roomId) => records.get(roomId)?.memberIds ?? null,
     changedRoomState(userId, change) {
       switch (change.kind) {
         case "left":

@@ -26,6 +26,7 @@ import {
 } from "@proximity/shared/protocol";
 import type { Clock, Scheduler } from "./clock.ts";
 import type { ServerConfig } from "./config.ts";
+import type { Rooms } from "./featureRooms.ts";
 import type { Logger } from "./log.ts";
 import type { Random } from "./random.ts";
 
@@ -63,6 +64,14 @@ export interface FeatureContext {
  */
 export interface FeatureStart extends FeatureContext {
   readonly scheduler: Scheduler;
+  /**
+   * The rooms, as a feature other than the rooms feature may know and use
+   * them (`featureRooms.ts`).
+   *
+   * @throws FeatureWiringError when read by a feature listed before the one
+   *   that offers the rooms, which stops the server from being built.
+   */
+  readonly rooms: Rooms;
 }
 
 /** What a request handler is given: the feature context, for the connection it serves. */
@@ -98,6 +107,8 @@ export interface RequestHandler {
 export interface Feature {
   readonly name: string;
   readonly requests: readonly RequestHandler[];
+  /** The rooms this feature offers every feature listed after it. Only the rooms feature sets it; a second feature that does is refused. */
+  readonly rooms?: Rooms;
   /** Called when a user who had no connection opens one, after the connection's welcome. A replacement connection does not call it. */
   readonly onUserConnected?: (
     context: FeatureContext,

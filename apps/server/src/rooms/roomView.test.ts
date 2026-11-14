@@ -125,3 +125,62 @@ describe("the room view's reach", () => {
     ).toBeNull();
   });
 });
+
+describe("the room view's lookups for the rooms offer", () => {
+  /** A view of rooms 1 and 2, with u-a and u-b in room 1 and u-c in room 2, and u-d reported but in none. */
+  function twoRooms() {
+    const store = new RoomStore(1, naming());
+    for (const id of ["u-b", "u-a", "u-c", "u-d"]) {
+      store.setReport(id, HERE, 10);
+    }
+    const state: RoomStepState = {
+      ...initialRoomState(),
+      rooms: [
+        { id: "1-1", counter: 1, beganAtMs: 1, memberIds: ["u-a", "u-b"] },
+        { id: "1-2", counter: 2, beganAtMs: 1, memberIds: ["u-c"] },
+      ],
+      eligibleIds: new Set(["u-a", "u-b", "u-c", "u-d"]),
+      liveIds: new Set(["u-a", "u-b", "u-c", "u-d"]),
+    };
+    store.setStepState(state, everyoneEntered(state));
+    return { store, view: createRoomView(store, state, STARTING_ROOM_CONFIG) };
+  }
+
+  it("finds a room by id, as its members are told it, and the same object each time", () => {
+    const { view } = twoRooms();
+    const room = view.room("1-1");
+    expect(room?.members.map((member) => member.memberKey)).toEqual([
+      "m1",
+      "m2",
+    ]);
+    expect(view.room("1-1")).toBe(room);
+    expect(view.room("1-9")).toBeNull();
+  });
+
+  it("freezes a built room, which every reader shares", () => {
+    const room = twoRooms().view.room("1-1");
+    expect(Object.isFrozen(room)).toBe(true);
+    expect(Object.isFrozen(room?.members)).toBe(true);
+    expect(Object.isFrozen(room?.members[0])).toBe(true);
+  });
+
+  it("finds a user's room id, and none for a user in no room", () => {
+    const { view } = twoRooms();
+    expect(view.roomIdOf("u-c")).toBe("1-2");
+    expect(view.roomIdOf("u-d")).toBeNull();
+    expect(view.roomIdOf("u-nobody")).toBeNull();
+  });
+
+  it("finds a room's member ids, and none for no such room", () => {
+    const { view } = twoRooms();
+    expect(view.memberIdsOf("1-1")).toEqual(["u-a", "u-b"]);
+    expect(view.memberIdsOf("1-9")).toBeNull();
+  });
+
+  it("finds the user id behind a member key in the store, and none for a key given to nobody", () => {
+    const { store } = twoRooms();
+    expect(store.userIdOf("m1")).toBe("u-b");
+    expect(store.userIdOf("m4")).toBe("u-d");
+    expect(store.userIdOf("m5")).toBeNull();
+  });
+});

@@ -12,12 +12,18 @@
  * reply and every message is built from the last calculation's
  * rooms and liveness, with the nicknames as they are when it is built.
  *
+ * It offers every later feature the rooms (`featureRooms.ts`): a feature's
+ * `roomsChanged` listeners are told after every room state of a calculation
+ * that moved someone has been sent, and its `messageDelivered` listeners after
+ * a delivery and before its reply.
+ *
  * Owns: wiring the store, the room step and the transport together, and
  * replacing the view whenever what it shows changes.
  * Delegates: every rule about rooms, to `advanceRooms` and `needsCalculation`
  * in `@proximity/shared`; a member's message, to `deliverMessage`;
  * a request for another nickname, to `changeNickname`; nicknames, to the
- * store; what a phone sees, to `roomView.ts`.
+ * store; what a phone sees, to `roomView.ts`; who moved, to `roomMoves`; the
+ * offer and its listeners, to `roomsOffer.ts`.
  * Invariants: this feature logs room ids and counts only. The step's state and
  * its changes hold user ids as values and as keys, and the logger drops fields
  * by name only, so neither is ever logged. A nickname is never logged either.
@@ -26,6 +32,7 @@
 import {
   advanceRooms,
   needsCalculation,
+  roomMoves,
   roomOfUser,
   type RoomStepInput,
 } from "@proximity/shared";
@@ -40,8 +47,9 @@ import { deliverMessage } from "../rooms/messageDelivery.ts";
 import { changeNickname } from "../rooms/nicknameChange.ts";
 import { RoomStore } from "../rooms/roomStore.ts";
 import { createRoomView } from "../rooms/roomView.ts";
+import { createRoomsOffer } from "../rooms/roomsOffer.ts";
 
-/** Answers `position:report`, `message:send` and `nickname:another`, and recalculates the rooms every `RECALC_INTERVAL`. */
+/** Answers `position:report`, `message:send` and `nickname:another`, recalculates the rooms every `RECALC_INTERVAL`, and offers the rooms to every later feature. */
 export const roomsFeature: FeatureFactory = (start) => {
   const settings = start.config.rooms;
   checkRoomConfig(settings);
@@ -51,6 +59,12 @@ export const roomsFeature: FeatureFactory = (start) => {
   });
   const log = start.log.child({ feature: "rooms" });
   let view = createRoomView(store, store.stepState(), settings);
+  const offer = createRoomsOffer({
+    store,
+    view: () => view,
+    context: start,
+    log: log.child({ module: "roomsOffer" }),
+  });
 
   function recalculate(): void {
     const input: RoomStepInput = {
@@ -87,6 +101,9 @@ export const roomsFeature: FeatureFactory = (start) => {
         });
       }
     }
+    if (result.changes.some(({ change }) => change.kind !== "members")) {
+      offer.calculated(roomMoves(before, result.state), input.nowMs);
+    }
     log.debug("rooms recalculated", {
       rooms: result.state.rooms.length,
       changes: result.changes.length,
@@ -102,6 +119,7 @@ export const roomsFeature: FeatureFactory = (start) => {
 
   return {
     name: "rooms",
+    rooms: offer.rooms,
     requests: [
       handle(positionReport, (context, payload) => {
         store.setReport(context.userId, payload.position, context.clock.now());
@@ -120,6 +138,9 @@ export const roomsFeature: FeatureFactory = (start) => {
           store,
           maxLength: settings.maxMessageLength,
           payload,
+          onDelivered: (notice) => {
+            offer.delivered(notice);
+          },
         }),
       ),
       handle(nicknameAnother, (context, payload) =>

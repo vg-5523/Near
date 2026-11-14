@@ -5,8 +5,9 @@
  * From the check to the reply it runs without an `await`, so no calculation
  * runs in the middle: the message goes to the room the sender is in when it is
  * handled. It is refused with the first code that applies, or delivered to
- * every connected member of the sender's room, the sender included, and then
- * answered. Each send is guarded, so one failure leaves no other member
+ * every connected member of the sender's room, the sender included, then
+ * told to `onDelivered`, and then answered. A refused message is told to
+ * nobody. Each send is guarded, so one failure leaves no other member
  * untold.
  *
  * Owns: the order of a delivery and its reply.
@@ -22,6 +23,7 @@ import type {
   SchemaOutput,
   messageSend,
 } from "@proximity/shared/protocol";
+import type { MessageNotice } from "../featureRooms.ts";
 import type { RequestContext } from "../feature.ts";
 import { messageRefusal } from "./messageRefusal.ts";
 import type { RoomStore } from "./roomStore.ts";
@@ -34,6 +36,8 @@ export interface MessageRequest {
   /** `MAX_MESSAGE_LENGTH`. */
   readonly maxLength: number;
   readonly payload: SchemaOutput<(typeof messageSend)["payload"]>;
+  /** Told of the message once every member has been sent it, before the reply. Never throws. */
+  readonly onDelivered: (notice: MessageNotice) => void;
 }
 
 /**
@@ -93,5 +97,6 @@ export function deliverMessage(
     members: room.memberIds.length,
     failed,
   });
+  request.onDelivered({ roomId: room.id, sentAtMs: delivered.sentAtMs });
   return { ok: true, data: {} };
 }

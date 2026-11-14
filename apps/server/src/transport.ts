@@ -34,6 +34,7 @@ import {
 } from "@proximity/shared/protocol";
 import type { Cancel, Clock, Scheduler } from "./clock.ts";
 import type { ServerConfig } from "./config.ts";
+import type { Rooms } from "./featureRooms.ts";
 import type {
   Feature,
   FeatureContext,
@@ -75,7 +76,7 @@ export interface Transport {
   close(): Promise<void>;
 }
 
-/** Two features declare a handler for the same request. */
+/** The features are wired wrongly: two declare a handler for the same request, two offer the rooms, a feature reads the rooms before any is offered, or listens to them twice or late. */
 export class FeatureWiringError extends Error {
   override name = "FeatureWiringError";
 }
@@ -121,15 +122,32 @@ async function guard(
 /**
  * A scheduler over `base` whose tasks are guarded and logged with `taskLog()`,
  * whose cancels are kept in `cancels` for the close, and which schedules
- * nothing once closing has begun.
+ * nothing once closing has begun. A one-off task's cancel leaves `cancels` once
+ * the task has started or been cancelled, so a feature that sets one per move
+ * keeps no more than are waiting. Exported for its own test, which reads
+ * `cancels`.
  */
-function guardedScheduler(
+export function guardedScheduler(
   base: Scheduler,
   cancels: Set<Cancel>,
   isClosing: () => boolean,
   taskLog: () => Logger,
 ): Scheduler {
   return {
+    after(delayMs, task) {
+      if (isClosing()) {
+        return () => undefined;
+      }
+      const cancel = base.after(delayMs, () => {
+        cancels.delete(cancel);
+        return guard(taskLog(), "scheduled task failed", task);
+      });
+      cancels.add(cancel);
+      return () => {
+        cancel();
+        cancels.delete(cancel);
+      };
+    },
     every(intervalMs, task) {
       if (isClosing()) {
         return () => undefined;
@@ -181,20 +199,12 @@ export function attachTransport(options: {
     isConnected: (userId) => connections.has(userId),
   });
 
-  const features = options.features.map((factory) => {
-    // The feature's name is known once its factory returns; tasks run later and log with it.
-    let featureLog = options.logger.child({ module: "feature" });
-    const feature = factory({
-      ...contextFor(featureLog),
-      scheduler: guardedScheduler(
-        options.scheduler,
-        cancels,
-        () => isClosing,
-        () => featureLog,
-      ),
-    });
-    featureLog = options.logger.child({ feature: feature.name });
-    return feature;
+  const features = buildFeatures({
+    factories: options.features,
+    logger: options.logger,
+    contextFor,
+    scheduler: (taskLog) =>
+      guardedScheduler(options.scheduler, cancels, () => isClosing, taskLog),
   });
   const hookRun: HookRun = {
     features,
@@ -287,6 +297,50 @@ export function attachTransport(options: {
       await Promise.all(hookQueues.values());
     },
   };
+}
+
+/**
+ * Calls each feature's factory once, in order, and hands each the rooms an
+ * earlier feature offered through a getter on its start object, which throws
+ * when none has.
+ *
+ * @throws FeatureWiringError when a factory reads the rooms before any feature
+ *   offers them, or a second feature offers them.
+ */
+function buildFeatures(parts: {
+  readonly factories: readonly FeatureFactory[];
+  readonly logger: Logger;
+  readonly contextFor: ContextFactory;
+  /** The guarded scheduler a feature is given, logging its tasks with `taskLog()`. */
+  readonly scheduler: (taskLog: () => Logger) => Scheduler;
+}): Feature[] {
+  let offered: Rooms | null = null;
+  return parts.factories.map((factory) => {
+    // The feature's name is known once its factory returns; tasks run later and log with it.
+    let featureLog = parts.logger.child({ module: "feature" });
+    const feature = factory({
+      ...parts.contextFor(featureLog),
+      scheduler: parts.scheduler(() => featureLog),
+      get rooms(): Rooms {
+        if (offered === null) {
+          throw new FeatureWiringError(
+            "A feature read the rooms, and no feature listed before it offers them.",
+          );
+        }
+        return offered;
+      },
+    });
+    featureLog = parts.logger.child({ feature: feature.name });
+    if (feature.rooms !== undefined) {
+      if (offered !== null) {
+        throw new FeatureWiringError(
+          `The feature ${feature.name} offers the rooms, which an earlier feature offers.`,
+        );
+      }
+      offered = feature.rooms;
+    }
+    return feature;
+  });
 }
 
 /** What running one user's hooks needs. */
