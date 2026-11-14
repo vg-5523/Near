@@ -192,12 +192,12 @@ describe("spec 005: room polls", () => {
       const roomId =
         (await scene.roomAt(["Ana", "Ben", "Cy", "Eli"], ORIGIN)).room?.id ??
         "";
-      await openPoll(scene, "Ana", roomId, "First?", ["a", "b"]);
+      await openPoll(scene, "Ana", roomId, "First?", ["sun", "rain"]);
       await scene.advance(3 * MINUTE);
-      await openPoll(scene, "Ben", roomId, "Second?", ["a", "b"]);
-      await openPoll(scene, "Cy", roomId, "Third?", ["a", "b"]);
+      await openPoll(scene, "Ben", roomId, "Second?", ["sun", "rain"]);
+      await openPoll(scene, "Cy", roomId, "Third?", ["sun", "rain"]);
       expect
-        .soft(await openPoll(scene, "Eli", roomId, "Fourth?", ["a", "b"]))
+        .soft(await openPoll(scene, "Eli", roomId, "Fourth?", ["sun", "rain"]))
         .toEqual({ ok: false, code: "ROOM_FULL" });
       const held = await lastPolls(scene, "Eli", null);
       // What the app counts "a place is free in" from: the earliest close, 2 minutes on.

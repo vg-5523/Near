@@ -131,43 +131,53 @@ export async function pollsInTwoRooms(
 }
 
 /**
- * What is wrong with every poll event `names` received: a member key
- * anywhere but as a poll's creator. A vote is told only as a count, and the
- * reader's own answer as an index.
+ * Every member key in `value` that is not a poll's `creator`, as a value or
+ * as a key, with where it was found. A vote is told only as a count, and the
+ * reader's own answer as an index, so a poll event holds no other.
+ */
+export function votersIn(value: unknown, path: string): string[] {
+  if (typeof value === "string") {
+    return memberKeySchema.safeParse(value).success &&
+      !path.endsWith(".creator")
+      ? [`${path} names ${value}`]
+      : [];
+  }
+  if (Array.isArray(value)) {
+    return (value as unknown[]).flatMap((item, i) =>
+      votersIn(item, `${path}[${String(i)}]`),
+    );
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.entries(value).flatMap(([key, item]) => [
+      ...(memberKeySchema.safeParse(key).success
+        ? [`${path} has the key ${key}`]
+        : []),
+      ...votersIn(item, `${path}.${key}`),
+    ]);
+  }
+  return [];
+}
+
+/**
+ * What `votersIn` finds in every poll event and reply `names` received, read
+ * from the wire as it arrived and not through a schema, which would strip a
+ * field nobody declared. Fails when there was no poll event to read.
  */
 export async function votersNamed(
   scene: RoomScene,
   names: readonly string[],
 ): Promise<string[]> {
+  await scene.settle();
   const problems: string[] = [];
-  const check = (value: unknown, path: string): void => {
-    if (typeof value === "string") {
-      if (
-        memberKeySchema.safeParse(value).success &&
-        !path.endsWith(".creator")
-      ) {
-        problems.push(`${path} names ${value}`);
-      }
-    } else if (Array.isArray(value)) {
-      (value as unknown[]).forEach((item, i) => {
-        check(item, `${path}[${String(i)}]`);
-      });
-    } else if (typeof value === "object" && value !== null) {
-      for (const [key, item] of Object.entries(value)) {
-        if (memberKeySchema.safeParse(key).success) {
-          problems.push(`${path} has the key ${key}`);
-        }
-        check(item, `${path}.${key}`);
-      }
-    }
-  };
+  let read = 0;
   for (const name of names) {
-    for (const state of await scene.eventsOf(name, pollChangedEvent, null)) {
-      check(state, `${name} poll:changed`);
-    }
-    for (const closed of await closedFor(scene, name, null)) {
-      check(closed, `${name} poll:closed`);
+    for (const entry of scene.client(name).transcript()) {
+      if (entry.name.startsWith("poll:")) {
+        read += 1;
+        const value = entry.kind === "event" ? entry.payload : entry.reply;
+        problems.push(...votersIn(value, `${name} ${entry.name}`));
+      }
     }
   }
-  return problems;
+  return read === 0 ? ["no poll event or reply to read"] : problems;
 }
