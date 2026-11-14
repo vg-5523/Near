@@ -174,6 +174,7 @@ From the owner's NoDriver and Chromium rules, these were not carried over, becau
 5. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
 6. Does anyone on the team already have a paid Apple Developer membership? Only that makes push notifications on an iPhone possible.
 7. The two word lists for generated names, for a person of the app's own age range to strike words from: `apps/server/src/rooms/nicknameWords.ts` 93 adjectives and 103 animals, one a line. Reviewers struck eleven; what they called matters of taste is left for this reader (among them Chirpy, Peppy, Zippy, Merry, Breezy, Quiet, Wandering, Pony, Otter, Panda, Bison, Yak, and little-known animals such as Ermine, Stoat, Okapi and Ibex). Asked 2026-11-14.
+8. Ethan's 20 specs, taken in on 2026-11-14: eleven wait on the owner before anything else, and the eight questions, each with a recommendation, are in `C:\Users\leofo\plans\proximity-chat\specs-intake\ethan-01\SUMMARY.md` under "For the owner". The first three were asked in the thread that day: accounts on the phone's own identity instead of a phone number and an SMS service; what may happen to points (bought, cashed out, given, staked); and which of Shout, the five tags that ask for names or contact, private threads and the radar are in.
 
 **Before the app has real users** (the lead's list, 2026-11-14)
 
