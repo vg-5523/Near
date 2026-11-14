@@ -86,4 +86,9 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Fix:** run on a Node whose bundled libuv has libuv PR #5107: Node 24.16.0 or later on the 24 line. Installing Node is system software and needs the owner's word. No change to the project's code fixes it, and the gate must not retry, skip or tolerate it. Until Node is moved, any `npm run check` here can fail this way a few times in a hundred; run it again and read that the failure is this one.
 - **How to see it again:** run the tests under `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe -o -G -cf <commands>` with the commands `sxe -c2 ".exr -1; kn 60; .kill; q" c0000409`, `sxn ibp`, `sxn epr`, `sxn cpr`, `sxn ld`, `sxn ud`, `sxn ct`, `sxn et` and `g`, looping until one run is caught (it took 21 runs). `-o` follows the forked workers; without `-g` the commands run at the initial breakpoint. Point `.sympath` at `C:\Program Files\nodejs` so nothing is downloaded: `node.exe`'s exported names are enough to read the stack, though a name past the export table is only the nearest export.
 
+### Error: apps/mobile/tsconfig.web.json has no include or files of its own, so the type check would not know what it checks.
+- **Where:** `npm run check`, on loading `workspaces.js`, before any step ran, after `main` brought in the app's web variant of its tsconfig.
+- **Cause:** `workspaces.js` asked every workspace tsconfig to name its inputs itself. `apps/mobile/tsconfig.web.json` is a project variant: it extends `./tsconfig.json` and inherits its `include`, which TypeScript honours, so the rule was narrower than TypeScript.
+- **Fix:** a tsconfig now passes when it names an `include` or `files` itself or inherits one through a relative `extends` chain; one whose whole chain names none (a shared base, or TypeScript's default of every file) is still refused, with "names no include or files, of its own or through a tsconfig it extends".
+
 ## Devices and networks
