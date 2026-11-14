@@ -43,6 +43,7 @@ Built:
 - **Roughly how big your room is,** from where you stand.
 - **Names the app gives:** two words, different from everyone else's in the room, new in every room, and you can ask for another one a few times. Nobody types a name.
 - **Which member you are:** your own name and your own messages are marked on your screen.
+- **A filter for swear words,** each person's own: listed words in what you read show as asterisks, it starts on, and you can switch it off. It changes only what you see, never what is sent or what anyone else sees (Ethan's, landed 2026-11-14).
 
 ## What follows from that
 
