@@ -3,6 +3,10 @@
  * <n>`, on the real server with scripted clients and a clock the test drives.
  * Time is the test clock's alone: `elapse` for a count told within
  * `count_delay`, `advance` for minutes in which apps report.
+ *
+ * Cases 9 and 10 hold that an ended room's poll is carried nowhere. That it
+ * is dropped, rather than left unreachable, no scene can see; the store's own
+ * test holds it (`apps/server/src/polls/pollStore.test.ts`).
  */
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -223,11 +227,12 @@ describe("spec 005: room polls", () => {
         .toBeLessThan(second.room?.beganAtMs ?? 0);
       const roomA = first.room?.id ?? "";
       const roomB = second.room?.id ?? "";
-      const movie = pollIdOf(
-        await openPoll(scene, "A1", roomA, "Movie tonight?", ["sure", "nah"]),
-      );
+      // The ended room's poll is the older, so joining the merged room's polls without sorting would list it last.
       const burger = pollIdOf(
         await openPoll(scene, "B1", roomB, "Best burger?", ["smash", "pub"]),
+      );
+      const movie = pollIdOf(
+        await openPoll(scene, "A1", roomA, "Movie tonight?", ["sure", "nah"]),
       );
       for (const name of b.slice(0, 4)) {
         await vote(scene, name, roomB, burger, 0);
@@ -243,7 +248,7 @@ describe("spec 005: room polls", () => {
         expect.soft(state?.roomId, name).toBe(roomA);
         expect
           .soft(countsIn(state), name)
-          .toEqual(["Movie tonight?: 0, 0", "Best burger?: 4, 0"]);
+          .toEqual(["Best burger?: 4, 0", "Movie tonight?: 0, 0"]);
       }
       expect.soft(await pollsInTwoRooms(scene, everyone, since)).toEqual([]);
       expect
@@ -262,8 +267,24 @@ describe("spec 005: room polls", () => {
       await scene.elapse(CASE_POLLS.countDelayMs);
       expect
         .soft(countsIn(await lastPolls(scene, "A1", null)))
-        .toEqual(["Movie tonight?: 0, 13", "Best burger?: 0, 13"]);
+        .toEqual(["Best burger?: 0, 13", "Movie tonight?: 0, 13"]);
       expect.soft(await closedFor(scene, "B1", null)).toEqual([]);
+      // Both close on time in the merged room, each told once to all 13.
+      const beforeClose = await scene.mark();
+      await scene.advance(CASE_POLLS.pollLengthMs);
+      const told: string[] = [];
+      for (const name of everyone) {
+        const closed = await closedFor(scene, name, beforeClose);
+        told.push(`${name} ${closed.map((poll) => poll.question).join(", ")}`);
+        expect
+          .soft(countsIn(await lastPolls(scene, name, beforeClose)), name)
+          .toEqual([]);
+      }
+      expect
+        .soft(told)
+        .toEqual(
+          everyone.map((name) => `${name} Best burger?, Movie tonight?`),
+        );
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
@@ -327,7 +348,7 @@ describe("spec 005: room polls", () => {
   );
 
   it(
-    "spec 005 case 9: room B ends with 3 in room A and 2 in room C: its poll ends for all 5 and no final count is told",
+    "spec 005 case 9: room B ends with 3 in room A and 2 in room C: its poll is carried into neither, and no final count is told",
     async () => {
       const scene = await start();
       const roomA = (await scene.roomAt(["A1", "A2"], P2)).room?.id ?? "";
@@ -371,7 +392,7 @@ describe("spec 005: room polls", () => {
   );
 
   it(
-    "spec 005 case 10: a room of 6 with a poll parts 3 and 3 and ends: the poll ends for all 6, no final count",
+    "spec 005 case 10: a room of 6 with a poll parts 3 and 3 and ends: the poll is carried into neither half, and no final count is told",
     async () => {
       const scene = await start();
       const six = names("S", 6);
@@ -537,7 +558,7 @@ describe("spec 005: room polls", () => {
         )
         .toEqual({ ok: false, code: "CLOSED" });
       await scene.advance(2 * MINUTE);
-      // Its timer finds it closed and tells nobody again.
+      // Closing cancelled its timer: nobody is told again when its time would have run out.
       expect.soft((await closedFor(scene, "Ana", since)).length).toBe(1);
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },

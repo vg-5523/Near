@@ -314,8 +314,16 @@ describe("spec 005: the lead's defaults", () => {
       const b = ["B1", "B2"];
       const roomA = (await scene.roomAt(a, ORIGIN)).room?.id ?? "";
       const roomB = (await scene.roomAt(b, P2)).room?.id ?? "";
+      const ours: string[] = [];
       for (const name of a) {
-        await openPoll(scene, name, roomA, `From ${name}?`, ["sun", "rain"]);
+        ours.push(
+          pollIdOf(
+            await openPoll(scene, name, roomA, `From ${name}?`, [
+              "sun",
+              "rain",
+            ]),
+          ),
+        );
       }
       const theirs = pollIdOf(
         await openPoll(scene, "B1", roomB, "From B1?", ["sun", "rain"]),
@@ -326,12 +334,21 @@ describe("spec 005: the lead's defaults", () => {
       expect
         .soft(await openPoll(scene, "B2", roomA, "Fifth?", ["sun", "rain"]))
         .toEqual({ ok: false, code: "ROOM_FULL" });
-      await scene
-        .client("B1")
-        .request("poll:close", { roomId: roomA, pollId: theirs });
+      const close = (name: string, pollId: string) =>
+        scene.client(name).request("poll:close", { roomId: roomA, pollId });
+      expect.soft(await close("B1", theirs)).toEqual({ ok: true, data: {} });
+      expect.soft((await lastPolls(scene, "B2", null))?.polls.length).toBe(3);
       expect
         .soft(await openPoll(scene, "B2", roomA, "Fourth?", ["sun", "rain"]))
         .toEqual({ ok: false, code: "ROOM_FULL" });
+      expect
+        .soft(await close("A1", ours[0] ?? ""))
+        .toEqual({ ok: true, data: {} });
+      expect
+        .soft(
+          (await openPoll(scene, "B2", roomA, "Third?", ["sun", "rain"])).ok,
+        )
+        .toBe(true);
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,

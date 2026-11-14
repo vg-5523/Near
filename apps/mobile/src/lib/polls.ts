@@ -1,20 +1,22 @@
 /**
  * Room polls on the app (`docs/specs/005-room-polls.md`): the feature's state
- * source for `useFeatureState`, how long until a refused poll could be
- * asked, the notice a refusal is told as, and the final counts shown for a
- * while after a poll closes.
+ * source for `useFeatureState`, when a refused poll could be asked, the
+ * notice an answer is told as and the room it is filed under, and the final
+ * counts shown for a while after a poll closes.
  *
  * Times the server sends are its own clock's. The app counts from them with
  * the server time its last welcome carried, so a phone whose clock is off
- * still says how long until something happens.
+ * still says how long until something happens. A wait is kept as the instant
+ * it lifts and worded from the present each time it is shown.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own.
  *
- * Owns: how a refusal or a failure becomes a notice, and which closed polls
- * are shown.
+ * Owns: how an answer becomes a notice, which room it is shown in, which
+ * answer is the newest, and which closed polls are shown.
  */
 
 import {
+  MIN_POLL_ANSWERS,
   pollChangedEvent,
   pollState,
   type ClosedPoll,
@@ -48,28 +50,31 @@ export function serverNowMs(
 }
 
 /**
- * How long until a room holding these open polls has fewer than `max`, if no
- * creator closes one early (spec 005, rule 11, default e). 0 when it already
- * has fewer.
+ * When a room holding these open polls will have fewer than `max`, if no
+ * creator closes one early (spec 005, rule 11, default e); `null` when it
+ * already has fewer.
  */
-export function placeFreeInMs(
+export function placeFreeAtMs(
   polls: readonly OpenPoll[],
   max: number,
-  nowMs: number,
-): number {
+): number | null {
   const closings = polls.map((poll) => poll.closesAtMs).sort((a, b) => a - b);
-  const freeing = closings[polls.length - max];
-  return freeing === undefined ? 0 : Math.max(0, freeing - nowMs);
+  return closings[polls.length - max] ?? null;
 }
 
-/** How long until the reader's own open poll in the room closes; `null` when they have none open there. */
-export function ownPollClosesInMs(
+/**
+ * When the reader may open a poll again in this room: the latest close among
+ * the polls of theirs open there, since a merge can carry in a second one;
+ * `null` when they have none open there.
+ */
+export function ownPollsCloseAtMs(
   polls: readonly OpenPoll[],
   you: string,
-  nowMs: number,
 ): number | null {
-  const own = polls.find((poll) => poll.creator === you);
-  return own === undefined ? null : Math.max(0, own.closesAtMs - nowMs);
+  const own = polls
+    .filter((poll) => poll.creator === you)
+    .map((poll) => poll.closesAtMs);
+  return own.length === 0 ? null : Math.max(...own);
 }
 
 /** A request that got no reply in time: it may or may not have been handled. */
@@ -77,16 +82,16 @@ export type NotDelivered = "notDelivered";
 
 /**
  * What a member is told after asking for a poll, voting or closing one went
- * wrong: which request, its code, and for a limit, the limit or how long
- * until it lifts.
+ * wrong: which request, its code, and for a limit, the limit or the instant
+ * it lifts.
  */
 export type PollNotice =
   | {
       readonly kind: "create";
       readonly code: PollCreateRefusalCode | CommonCode | NotDelivered;
-      /** How long until it lifts, for `ROOM_FULL` and `ALREADY_OPEN`; `null` for the rest. */
-      readonly waitMs: number | null;
-      /** The limit that stopped the poll, for the codes about a limit; `null` for the rest. */
+      /** When it lifts, by the server's clock, for `ROOM_FULL` and `ALREADY_OPEN`; `null` when not known or not about one. */
+      readonly liftsAtMs: number | null;
+      /** The limit that stopped the poll; `null` when not known or not about one. */
       readonly limit: number | null;
     }
   | {
@@ -98,58 +103,54 @@ export type PollNotice =
       readonly code: PollCloseRefusalCode | CommonCode | NotDelivered;
     };
 
-/** The limit a refusal of `poll:create` is about, from the limits the room's state carries; `null` for a code not about one. */
+/** The limit a refusal of `poll:create` is about; `null` when it is about none, or the room's limits are not known. */
 function limitOf(
   code: PollCreateRefusalCode | CommonCode,
-  state: PollsState,
-  minAnswers: number,
+  state: PollsState | null,
 ): number | null {
+  if (code === "TOO_FEW_ANSWERS") {
+    return MIN_POLL_ANSWERS;
+  }
+  const limits = state?.limits;
   switch (code) {
     case "ROOM_FULL":
-      return state.limits.maxOpenPolls;
+      return limits?.maxOpenPolls ?? null;
     case "QUESTION_TOO_LONG":
-      return state.limits.questionMax;
+      return limits?.questionMax ?? null;
     case "ANSWER_TOO_LONG":
-      return state.limits.answerMax;
+      return limits?.answerMax ?? null;
     case "TOO_MANY_ANSWERS":
-      return state.limits.maxOptions;
-    case "TOO_FEW_ANSWERS":
-      return minAnswers;
+      return limits?.maxOptions ?? null;
     default:
       return null;
   }
 }
 
-/**
- * The notice for the outcome of `poll:create`; `null` when the poll opened.
- * The wait is counted from the room's polls as the app holds them now.
- */
+/** The notice for the outcome of `poll:create`; `null` when the poll opened. The instant it lifts comes from the room's polls as the app holds them. */
 export function createNotice(
   outcome: RequestOutcome<"poll:create">,
   held: { readonly state: PollsState | null; readonly you: string | null },
-  nowMs: number,
-  minAnswers: number,
 ): PollNotice | null {
   if (!outcome.isDelivered) {
-    return { kind: "create", code: "notDelivered", waitMs: null, limit: null };
+    return {
+      kind: "create",
+      code: "notDelivered",
+      liftsAtMs: null,
+      limit: null,
+    };
   }
   if (outcome.reply.ok) {
     return null;
   }
   const { code } = outcome.reply;
   const { state, you } = held;
-  let waitMs: number | null = null;
+  let liftsAtMs: number | null = null;
   if (state !== null && code === "ROOM_FULL") {
-    waitMs = placeFreeInMs(state.polls, state.limits.maxOpenPolls, nowMs);
+    liftsAtMs = placeFreeAtMs(state.polls, state.limits.maxOpenPolls);
   } else if (state !== null && you !== null && code === "ALREADY_OPEN") {
-    waitMs = ownPollClosesInMs(state.polls, you, nowMs);
+    liftsAtMs = ownPollsCloseAtMs(state.polls, you);
   }
-  return {
-    kind: "create",
-    code,
-    waitMs,
-    limit: state === null ? null : limitOf(code, state, minAnswers),
-  };
+  return { kind: "create", code, liftsAtMs, limit: limitOf(code, state) };
 }
 
 /** The notice for the outcome of `poll:vote`; `null` when the vote counted. */
@@ -172,38 +173,97 @@ export function closeNotice(
   return outcome.reply.ok ? null : { kind: "close", code: outcome.reply.code };
 }
 
-/** A poll's final count as the app received it, and when, by the server's clock. */
-export interface ReceivedClosing {
-  readonly poll: ClosedPoll;
-  readonly receivedAtMs: number;
+/** The last answer filed: its notice, the room it is shown in, and which request it answered. */
+export interface NoticeBook {
+  /** The room the notice is shown in; `null` with none filed. */
+  readonly roomId: string | null;
+  readonly notice: PollNotice | null;
+  /** The number of the request it answered; requests are numbered as they are sent. */
+  readonly request: number;
+}
+
+/** Nothing filed. */
+export const NO_NOTICE: NoticeBook = { roomId: null, notice: null, request: 0 };
+
+/**
+ * Files an answer. An answer to a request sent before the one last filed is
+ * dropped, so a late "not delivered" never replaces a newer outcome. A
+ * refusal for the wrong room and a request with no answer are filed under the
+ * room held when the answer arrives: the room state that moved the member
+ * comes before the refusal, so the room the request named is already left.
+ * Every other answer is filed under the room the request named.
+ */
+export function fileAnswer(
+  book: NoticeBook,
+  answer: {
+    readonly request: number;
+    readonly sentRoomId: string;
+    readonly heldRoomId: string | null;
+    readonly notice: PollNotice | null;
+  },
+): NoticeBook {
+  if (answer.request < book.request) {
+    return book;
+  }
+  const { notice } = answer;
+  const isAboutNow =
+    notice !== null &&
+    (notice.code === "WRONG_ROOM" || notice.code === "notDelivered");
+  return {
+    roomId: isAboutNow ? answer.heldRoomId : answer.sentRoomId,
+    notice,
+    request: answer.request,
+  };
+}
+
+/** The notice to show in the room held now; `null` for another room, none, or a wait that has lifted. */
+export function shownNotice(
+  book: NoticeBook,
+  roomId: string | null,
+  nowMs: number,
+): PollNotice | null {
+  const { notice } = book;
+  if (notice === null || roomId === null || book.roomId !== roomId) {
+    return null;
+  }
+  const hasLifted =
+    notice.kind === "create" &&
+    notice.liftsAtMs !== null &&
+    notice.liftsAtMs <= nowMs;
+  return hasLifted ? null : notice;
+}
+
+/** Whether Ask can be pressed: a request can be sent and none of the reader's own is out. */
+export function canAsk(state: {
+  readonly canSend: boolean;
+  readonly isAsking: boolean;
+}): boolean {
+  return state.canSend && !state.isAsking;
 }
 
 /** How many final counts are kept: no room holds more open polls than this would ever show. */
 export const KEPT_CLOSINGS = 20;
 
-/** The closings kept, with one more, the newest last. */
+/** The final counts kept, with one more, the newest last. */
 export function keepClosing(
-  kept: readonly ReceivedClosing[],
+  kept: readonly ClosedPoll[],
   poll: ClosedPoll,
-  receivedAtMs: number,
-): readonly ReceivedClosing[] {
-  return [...kept, { poll, receivedAtMs }].slice(-KEPT_CLOSINGS);
+): readonly ClosedPoll[] {
+  return [...kept, poll].slice(-KEPT_CLOSINGS);
 }
 
 /**
- * The final counts to show in the room held: those told for it within
- * `showForMs` (the poll length, default d), oldest first. None with no room.
+ * The final counts to show in the room held: those that closed in it within
+ * `showForMs` (the poll length, default d) of now, by the server's clock,
+ * oldest first. None with no room.
  */
 export function shownClosings(
-  kept: readonly ReceivedClosing[],
+  kept: readonly ClosedPoll[],
   roomId: string | null,
   nowMs: number,
   showForMs: number,
 ): readonly ClosedPoll[] {
-  return kept
-    .filter(
-      (each) =>
-        each.poll.roomId === roomId && nowMs - each.receivedAtMs < showForMs,
-    )
-    .map((each) => each.poll);
+  return kept.filter(
+    (poll) => poll.roomId === roomId && nowMs - poll.closedAtMs < showForMs,
+  );
 }

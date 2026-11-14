@@ -1,12 +1,17 @@
 /**
- * The room's polls on the chat screen: a control that shows or hides them,
- * each open poll with its question, who asked, when it closes and an answer
- * button per answer showing its count, the reader's own vote marked; the
- * final counts of polls closed lately; and a form to ask the room a question.
+ * The room's polls on the chat screen: a control that shows or hides them;
+ * once shown, the reader's last notice, each open poll with its question, who
+ * asked, when it closes and an answer button per answer showing its count,
+ * the reader's own vote marked; the final counts of polls closed lately; and
+ * a form to ask the room a question.
  *
  * A question and an answer are the members' own text, shown as they are. A
- * creator is shown by the nickname they have in the room now (default j).
+ * creator is shown by the last nickname the reader saw them have in this room
+ * (default j); a creator the reader never saw here, one who left before the
+ * reader came or before a merge carried their poll in, is named as no longer
+ * in the room.
  *
+ * Its clock runs only while it is shown, so a hidden panel costs no renders.
  * It is function only, the plainest panel that shows those, from the
  * foundation's components and tokens.
  */
@@ -14,20 +19,22 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import {
-  MAX_POLL_TEXT_TRANSPORT_LENGTH,
+  MAX_POLL_ANSWER_TRANSPORT_LENGTH,
+  MAX_POLL_QUESTION_TRANSPORT_LENGTH,
   MIN_POLL_ANSWERS,
   type ClosedPoll,
   type OpenPoll,
 } from "@proximity/shared/protocol";
-import type { RoomPolls } from "../hooks/useRoomPolls";
+import { usePanelClock, type RoomPolls } from "../hooks/useRoomPolls";
 import type { SeenNicknames } from "../lib/memberList";
+import { canAsk, shownClosings, shownNotice } from "../lib/polls";
 import { borderWidth, colors, radius, space } from "../theme/tokens";
 import { say } from "../wording";
 import { AppButton } from "./AppButton";
 import { AppText } from "./AppText";
 import { AppTextField } from "./AppTextField";
 
-/** The nickname a member has in the room now, as last seen; `null` once they have left it. */
+/** The last nickname the reader saw this member have in this room; `null` when they never saw them here. */
 function nicknameIn(
   seen: SeenNicknames,
   roomId: string,
@@ -40,10 +47,12 @@ function PollCard({
   poll,
   polls,
   creator,
+  nowMs,
 }: {
   readonly poll: OpenPoll;
   readonly polls: RoomPolls;
   readonly creator: string | null;
+  readonly nowMs: number;
 }) {
   return (
     <View style={styles.card} testID="poll-card">
@@ -51,7 +60,7 @@ function PollCard({
       <AppText variant="caption">
         {say("polls.by", {
           nickname: creator,
-          closesInMs: Math.max(0, poll.closesAtMs - polls.nowMs),
+          closesInMs: poll.closesAtMs - nowMs,
         })}
       </AppText>
       {poll.answers.map((answer, i) => (
@@ -119,7 +128,7 @@ function AskForm({ polls }: { readonly polls: RoomPolls }) {
         label={say("polls.question")}
         value={question}
         onChangeText={setQuestion}
-        maxLength={MAX_POLL_TEXT_TRANSPORT_LENGTH}
+        maxLength={MAX_POLL_QUESTION_TRANSPORT_LENGTH}
         autoCapitalize="sentences"
         testID="poll-question"
       />
@@ -132,7 +141,7 @@ function AskForm({ polls }: { readonly polls: RoomPolls }) {
           onChangeText={(text) => {
             setAnswers(answers.map((each, j) => (j === i ? text : each)));
           }}
-          maxLength={MAX_POLL_TEXT_TRANSPORT_LENGTH}
+          maxLength={MAX_POLL_ANSWER_TRANSPORT_LENGTH}
           testID="poll-answer-field"
         />
       ))}
@@ -156,11 +165,64 @@ function AskForm({ polls }: { readonly polls: RoomPolls }) {
         <AppButton
           label={say("polls.ask")}
           onPress={submit}
-          isDisabled={!polls.canSend}
+          isDisabled={!canAsk(polls)}
           testID="poll-ask"
         />
       </View>
     </View>
+  );
+}
+
+/** The panel's contents while it is shown, with the clock that keeps its times current. */
+function ShownPolls({
+  polls,
+  roomId,
+  seen,
+}: {
+  readonly polls: RoomPolls;
+  readonly roomId: string;
+  readonly seen: SeenNicknames;
+}) {
+  const nowMs = usePanelClock();
+  const { state } = polls;
+  const notice = shownNotice(polls.notices, roomId, nowMs);
+  const closed = shownClosings(
+    polls.closings,
+    roomId,
+    nowMs,
+    state?.limits.pollLengthMs ?? 0,
+  );
+  return (
+    <ScrollView
+      style={styles.list}
+      keyboardShouldPersistTaps="handled"
+      testID="polls"
+    >
+      {notice === null ? null : (
+        <AppText variant="warning" testID="poll-notice">
+          {say("polls.notice", { notice, nowMs })}
+        </AppText>
+      )}
+      {state === null ? (
+        <AppText variant="caption">{say("polls.loading")}</AppText>
+      ) : null}
+      {state?.polls.length === 0 ? (
+        <AppText variant="caption">{say("polls.none")}</AppText>
+      ) : null}
+      {(state?.polls ?? []).map((poll) => (
+        <PollCard
+          key={poll.pollId}
+          poll={poll}
+          polls={polls}
+          creator={nicknameIn(seen, roomId, poll.creator)}
+          nowMs={nowMs}
+        />
+      ))}
+      {closed.map((poll) => (
+        <ClosedCard key={poll.pollId} poll={poll} />
+      ))}
+      <AskForm polls={polls} />
+    </ScrollView>
   );
 }
 
@@ -180,43 +242,20 @@ export function PollsSheet({
   if (roomId === null) {
     return null;
   }
-  const { state, notice } = polls;
-  const open = state?.polls ?? [];
   return (
     <View style={[styles.sheet, isShown && styles.shown]}>
       <AppButton
-        label={say("polls.toggle", { count: open.length, isShown })}
+        label={say("polls.toggle", {
+          count: polls.state?.polls.length ?? null,
+          isShown,
+        })}
         onPress={() => {
           setIsShown(!isShown);
         }}
         testID="polls-toggle"
       />
-      {notice === null ? null : (
-        <AppText variant="warning" testID="poll-notice">
-          {say("polls.notice", notice)}
-        </AppText>
-      )}
       {isShown ? (
-        <ScrollView style={styles.list} testID="polls">
-          {state === null ? (
-            <AppText variant="caption">{say("polls.loading")}</AppText>
-          ) : null}
-          {state !== null && open.length === 0 ? (
-            <AppText variant="caption">{say("polls.none")}</AppText>
-          ) : null}
-          {open.map((poll) => (
-            <PollCard
-              key={poll.pollId}
-              poll={poll}
-              polls={polls}
-              creator={nicknameIn(seen, roomId, poll.creator)}
-            />
-          ))}
-          {polls.closed.map((poll) => (
-            <ClosedCard key={poll.pollId} poll={poll} />
-          ))}
-          <AskForm polls={polls} />
-        </ScrollView>
+        <ShownPolls polls={polls} roomId={roomId} seen={seen} />
       ) : null}
     </View>
   );

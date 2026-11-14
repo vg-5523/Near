@@ -106,7 +106,7 @@ Added with the revision:
 
 Defaults the lead set so that nothing blocks. Each is open to Ethan.
 
-- **a. Length, blank and the same.** Characters are counted the way the app already counts a message's length (Unicode code points, as the core spec's rule 11 does). Spaces at the start and end of a question or an answer are dropped first. Blank means nothing is left. Two answers are the same when they match after that with capitals ignored, so "Yes" and "yes " are the same.
+- **a. Length, blank and the same.** Characters are counted the way the app already counts a message's length (Unicode code points, as the core spec's rule 11 does). Spaces at the start and end of a question or an answer are dropped first. Blank means nothing is left. Two answers are the same when they match after that with capitals ignored, so "Yes" and "yes " are the same. *[The lead's correction, 2026-11-14, after review: when telling blank and same, characters a person cannot see are dropped as well, wherever they are: the soft hyphen (U+00AD), the zero-width space, non-joiner and joiner (U+200B to U+200D), the word joiner (U+2060) and the byte-order mark (U+FEFF). So a question of only those is blank, and "a" and "a" with a zero-width space after it are the same. The text kept and shown is the one sent, with only the spaces at its ends dropped.]*
 - **b. Whose vote counts.** A vote counts for as long as its member is a member of the room, app open or closed. So a vote can stay counted for up to 30 minutes after its member closed the app.
 - **c. Changing a vote.** A member can move their vote to another answer. They cannot take it back to no vote.
 - **d. A closed poll.** The final count is told once, to the members in the room when it closes. A person who arrives later is not told closed polls. Nothing of a closed poll is kept on the server. A phone that was told a final count goes on showing it for `poll_length` after the close, until the look says otherwise.
@@ -118,6 +118,16 @@ Defaults the lead set so that nothing blocks. Each is open to Ethan.
 - **j. The creator's name.** A poll shows its creator by the name they have in the room now. If a merge gives them a new name, the poll shows the new one.
 - **k. Which stop is told when several apply.** The first of these: the member has no room; they have a poll open; the room is full; the question; the answers.
 - **l. "As it changes".** A changed count is told within `count_delay`. Several votes in that time may be told together.
+
+
+Accepted for now: the lead's notes, 2026-11-14, from the review of the build. Each is how the build behaves; each is open to Ethan.
+
+- Only members whose app is connected when a poll closes are told its final count. A member in the room with the app closed is told nothing of it.
+- The wait in rule 11 ("how long until it lifts") is worked out on the phone, from the open polls it was last told and the server's time in its welcome. It is shown counting down while the notice is on screen, and the notice goes once the wait has passed.
+- A closed poll's final count is shown inside the polls panel, which starts hidden. A member who never opens the panel does not see it.
+- Having no room is refused with the same code as naming the wrong room, so a reply never says whether a room exists (the rooms zone's rule). The phone says "your room changed before the request arrived" for both.
+- A member can open and close polls in a loop with no pause between. Each round costs every member of the room three sends (the new poll, the final count, the poll gone). The spec sets no limit on this.
+- A poll's id is its room's id and that room's own count of polls (`<room id>.<n>`), so a phone learns nothing of how many polls were opened in other rooms. A poll keeps its id when a merge carries it.
 
 ## Depends on
 

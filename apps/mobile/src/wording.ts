@@ -15,9 +15,18 @@
  */
 
 import type { Position } from "@proximity/shared";
-import { REACH_CAP_M, type Whoami } from "@proximity/shared/protocol";
+import {
+  MIN_POLL_ANSWERS,
+  REACH_CAP_M,
+  type Whoami,
+} from "@proximity/shared/protocol";
 import type { AddressParams } from "./lib/addressParams";
-import { formatDistance, formatPosition, formatTime } from "./lib/format";
+import {
+  formatDistance,
+  formatPosition,
+  formatTime,
+  formatWait,
+} from "./lib/format";
 import type { PollNotice } from "./lib/polls";
 import type { MadeUpPosition } from "./lib/positionSource";
 
@@ -36,19 +45,17 @@ function roomReach(reachM: number | null): string {
   return ` that reaches about ${formatDistance(reachM)} from you,`;
 }
 
-/** A wait as whole minutes from a minute on, else whole seconds. */
-function formatWait(ms: number): string {
-  const MINUTE_MS = 60_000;
-  if (ms >= MINUTE_MS) {
-    const minutes = Math.round(ms / MINUTE_MS);
-    return `${String(minutes)} minute${minutes === 1 ? "" : "s"}`;
-  }
-  const seconds = Math.max(1, Math.ceil(ms / 1_000));
-  return `${String(seconds)} second${seconds === 1 ? "" : "s"}`;
+/** " <clause>" when a value is known, nothing when it is not. */
+function whenKnown<T>(value: T | null, clause: (known: T) => string): string {
+  return value === null ? "" : ` ${clause(value)}`;
 }
 
-/** What a member is told when a poll could not be asked, a vote not counted, or a poll not closed (spec 005, rule 11). */
-function pollNotice(notice: PollNotice): string {
+/**
+ * What a member is told when a poll could not be asked, a vote not counted,
+ * or a poll not closed (spec 005, rule 11). A wait is worded from `nowMs`, by
+ * the server's clock; a limit or a wait that is not known is left out.
+ */
+function pollNotice(notice: PollNotice, nowMs: number): string {
   const shared = {
     notDelivered:
       "The server did not answer in time. It may or may not have been done.",
@@ -77,8 +84,12 @@ function pollNotice(notice: PollNotice): string {
         return shared[notice.code];
     }
   }
-  const limit = String(notice.limit ?? "");
-  const wait = notice.waitMs === null ? null : formatWait(notice.waitMs);
+  const { limit, liftsAtMs } = notice;
+  const wait = liftsAtMs === null ? null : formatWait(liftsAtMs - nowMs);
+  const characters = whenKnown(
+    limit,
+    (known) => `The limit is ${String(known)} characters.`,
+  );
   switch (notice.code) {
     case "notDelivered":
     case "INVALID_PAYLOAD":
@@ -87,21 +98,21 @@ function pollNotice(notice: PollNotice): string {
     case "WRONG_ROOM":
       return shared[notice.code];
     case "ALREADY_OPEN":
-      return `Not asked: you already have a poll open in this room.${wait === null ? "" : ` It closes in ${wait}.`}`;
+      return `Not asked: you already have a poll open in this room.${whenKnown(wait, (known) => `It closes in ${known}.`)}`;
     case "ROOM_FULL":
-      return `Not asked: this room is full of polls (${limit} open is the most).${wait === null ? "" : ` A place is free in ${wait}.`}`;
+      return `Not asked: this room is full of polls.${whenKnown(limit, (known) => `${String(known)} open is the most.`)}${whenKnown(wait, (known) => `A place is free in ${known}.`)}`;
     case "QUESTION_EMPTY":
       return "Not asked: the question is blank.";
     case "QUESTION_TOO_LONG":
-      return `Not asked: the question is too long. The limit is ${limit} characters.`;
+      return `Not asked: the question is too long.${characters}`;
     case "TOO_FEW_ANSWERS":
-      return `Not asked: a poll needs at least ${limit} answers.`;
+      return `Not asked: a poll needs at least ${String(limit ?? MIN_POLL_ANSWERS)} answers.`;
     case "TOO_MANY_ANSWERS":
-      return `Not asked: a poll can have at most ${limit} answers.`;
+      return `Not asked: the poll has too many answers.${whenKnown(limit, (known) => `The most is ${String(known)}.`)}`;
     case "ANSWER_EMPTY":
       return "Not asked: an answer is blank.";
     case "ANSWER_TOO_LONG":
-      return `Not asked: an answer is too long. The limit is ${limit} characters.`;
+      return `Not asked: an answer is too long.${characters}`;
     case "ANSWERS_REPEATED":
       return "Not asked: two answers are the same.";
   }
@@ -201,12 +212,12 @@ const SENTENCES = {
   "chat.composer": () => "Message",
   "chat.send": () => "Send",
 
-  "polls.toggle": (values: { count: number; isShown: boolean }) =>
-    `${values.isShown ? "Hide" : "Show"} polls (${String(values.count)} open)`,
+  "polls.toggle": (values: { count: number | null; isShown: boolean }) =>
+    `${values.isShown ? "Hide" : "Show"} polls${values.count === null ? "" : ` (${String(values.count)} open)`}`,
   "polls.loading": () => "Finding this room's polls…",
   "polls.none": () => "No open polls in this room.",
   "polls.by": (values: { nickname: string | null; closesInMs: number }) =>
-    `Asked by ${values.nickname ?? "someone who has left the room"} · closes in ${formatWait(values.closesInMs)}`,
+    `Asked by ${values.nickname ?? "someone no longer in the room"} · ${values.closesInMs > 0 ? `closes in ${formatWait(values.closesInMs)}` : "closing now"}`,
   "polls.answer": (values: { text: string; count: number; isYours: boolean }) =>
     `${values.text}: ${String(values.count)}${values.isYours ? " (your vote)" : ""}`,
   "polls.close": () => "Close this poll",
@@ -220,7 +231,8 @@ const SENTENCES = {
   "polls.addAnswer": () => "Add an answer",
   "polls.removeAnswer": () => "Remove the last answer",
   "polls.ask": () => "Ask the room",
-  "polls.notice": (notice: PollNotice) => pollNotice(notice),
+  "polls.notice": (values: { notice: PollNotice; nowMs: number }) =>
+    pollNotice(values.notice, values.nowMs),
 
   "report.starting": () => "Finding your position…",
   "report.refused": () =>

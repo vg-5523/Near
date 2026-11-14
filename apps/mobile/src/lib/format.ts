@@ -26,3 +26,16 @@ export function formatDistance(metres: number): string {
 export function formatTime(epochMs: number): string {
   return new Date(epochMs).toLocaleTimeString();
 }
+
+/** How many milliseconds a minute is. */
+const MINUTE_MS = 60_000;
+
+/** A wait still to come as whole minutes from a minute on, else whole seconds, at least one. */
+export function formatWait(ms: number): string {
+  if (ms >= MINUTE_MS) {
+    const minutes = Math.round(ms / MINUTE_MS);
+    return `${String(minutes)} minute${minutes === 1 ? "" : "s"}`;
+  }
+  const seconds = Math.max(1, Math.ceil(ms / 1_000));
+  return `${String(seconds)} second${seconds === 1 ? "" : "s"}`;
+}

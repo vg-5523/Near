@@ -17,29 +17,51 @@
 
 import { z } from "zod";
 import { defineEvent, defineRequest, timeMsSchema } from "./common.ts";
-import { MAX_SENT_ROOM_ID_LENGTH } from "./messages.ts";
+import { sentRoomIdSchema } from "./messages.ts";
 import { memberKeySchema, roomIdSchema } from "./rooms.ts";
 
-/** The most code points a question or an answer may have on the wire; the server's own limits are below it. */
-export const MAX_POLL_TEXT_TRANSPORT_LENGTH = 500;
+/*
+ * The transport bounds are chosen so that the largest `poll:create` the schema
+ * accepts fits the server's transport limit, `MAX_MESSAGE_BYTES` in
+ * `apps/server/src/transport.ts`, 16,384 bytes, as `message:send`'s are. A
+ * code point costs at most 6 bytes in the frame. The question is at most
+ * 500 × 6 = 3,000 bytes and the answers 10 × 200 × 6 = 12,000, which leaves
+ * 1,384 bytes for the rest: a room id of at most 64 code points (384 bytes),
+ * the field names, the answers' quotes and commas, the event name and
+ * socket.io's framing. `apps/server/src/handlers/polls.limits.test.ts` sends
+ * that largest request. Raising a bound means doing the sum again.
+ */
+
+/** The most code points a question may have on the wire; the server's own limit is below it. */
+export const MAX_POLL_QUESTION_TRANSPORT_LENGTH = 500;
+
+/** The most code points an answer may have on the wire; the server's own limit is below it. */
+export const MAX_POLL_ANSWER_TRANSPORT_LENGTH = 200;
 
 /** The most answers a poll may be sent with on the wire; the server's own limit is below it. */
-export const MAX_POLL_ANSWERS_TRANSPORT = 20;
+export const MAX_POLL_ANSWERS_TRANSPORT = 10;
 
 /** The fewest answers a poll has (spec 005, rule 1). It is not a setting, so the app and the server agree on it. */
 export const MIN_POLL_ANSWERS = 2;
 
-/** A poll's id:the server's start time and a rising counter, `<startMs>-<counter>`. */
-export const pollIdSchema = roomIdSchema;
+/**
+ * A poll's id: the id of the room it was opened in and that room's own rising
+ * count of polls, `<roomId>.<count>`, so a phone learns nothing of polls in
+ * other rooms. It keeps its id when a merge carries it into another room.
+ */
+export const pollIdSchema = z
+  .string()
+  .regex(/^[0-9]{1,16}-[0-9]{1,15}\.[0-9]{1,15}$/u);
 
-const pollTextSchema = z.string().max(MAX_POLL_TEXT_TRANSPORT_LENGTH);
-const sentRoomIdSchema = z.string().max(MAX_SENT_ROOM_ID_LENGTH);
-const sentPollIdSchema = z.string().max(MAX_SENT_ROOM_ID_LENGTH);
+const questionSchema = z.string().max(MAX_POLL_QUESTION_TRANSPORT_LENGTH);
+const answerTextSchema = z.string().max(MAX_POLL_ANSWER_TRANSPORT_LENGTH);
+/** A poll id as an app sends it: any short string, so that one that is not open is refused `CLOSED`. */
+const sentPollIdSchema = z.string().max(64);
 const countSchema = z.number().int().min(0);
 
 /** One answer of a poll and how many members of the room have it as their vote now. */
-export const pollAnswerSchema = z
-  .object({ text: pollTextSchema, count: countSchema })
+const pollAnswerSchema = z
+  .object({ text: answerTextSchema, count: countSchema })
   .readonly();
 
 /** One answer of a poll with its count. */
@@ -50,10 +72,10 @@ export type PollAnswer = z.output<typeof pollAnswerSchema>;
  * counts, its creator's member key, when it closes, and the reader's own
  * answer as an index into `answers` (`null` when they have not voted).
  */
-export const openPollSchema = z
+const openPollSchema = z
   .object({
     pollId: pollIdSchema,
-    question: pollTextSchema,
+    question: questionSchema,
     answers: z.array(pollAnswerSchema).readonly(),
     creator: memberKeySchema,
     closesAtMs: timeMsSchema,
@@ -65,7 +87,7 @@ export const openPollSchema = z
 export type OpenPoll = z.output<typeof openPollSchema>;
 
 /** The server's poll settings, as the app needs them to say which limit stopped a member. */
-export const pollLimitsSchema = z
+const pollLimitsSchema = z
   .object({
     maxOptions: countSchema,
     maxOpenPolls: countSchema,
@@ -79,7 +101,7 @@ export const pollLimitsSchema = z
 export type PollLimits = z.output<typeof pollLimitsSchema>;
 
 /** A room's polls, whole, as one reader is told them: every open poll in the room, oldest first. */
-export const pollsStateSchema = z
+const pollsStateSchema = z
   .object({
     roomId: roomIdSchema,
     polls: z.array(openPollSchema).readonly(),
@@ -108,7 +130,7 @@ export const pollClosedEvent = defineEvent({
     .object({
       roomId: roomIdSchema,
       pollId: pollIdSchema,
-      question: pollTextSchema,
+      question: questionSchema,
       answers: z.array(pollAnswerSchema).readonly(),
       creator: memberKeySchema,
       closedAtMs: timeMsSchema,
@@ -134,9 +156,9 @@ export const pollCreate = defineRequest({
   payload: z
     .object({
       roomId: sentRoomIdSchema,
-      question: pollTextSchema,
+      question: questionSchema,
       answers: z
-        .array(pollTextSchema)
+        .array(answerTextSchema)
         .max(MAX_POLL_ANSWERS_TRANSPORT)
         .readonly(),
     })

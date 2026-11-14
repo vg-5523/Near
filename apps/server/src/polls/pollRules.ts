@@ -15,6 +15,20 @@ import type {
 import { MIN_POLL_ANSWERS } from "@proximity/shared/protocol";
 import type { PollConfig } from "./pollConfig.ts";
 
+/**
+ * Characters a person cannot see that are not spaces: the soft hyphen,
+ * the zero-width space, non-joiner and joiner, the word joiner and the
+ * byte-order mark. Written as escapes, since they cannot be read as
+ * themselves, and as alternatives rather than a class, which a joiner inside
+ * would make misleading.
+ */
+const UNSEEN = /\u00AD|\u200B|\u200C|\u200D|\u2060|\uFEFF/gu;
+
+/** A text as a person sees it, for telling blank and same apart (default a): without the characters `UNSEEN` lists, and without spaces at either end. */
+function seenForm(text: string): string {
+  return text.replace(UNSEEN, "").trim();
+}
+
 /** A poll's question and answers as the server keeps them: with the spaces at either end dropped (default a). */
 export interface PollDraft {
   readonly question: string;
@@ -70,7 +84,7 @@ export function draftRefusal(
   draft: PollDraft,
   config: PollConfig,
 ): PollCreateRefusalCode | null {
-  if (draft.question === "") {
+  if (seenForm(draft.question) === "") {
     return "QUESTION_EMPTY";
   }
   if (countCodePoints(draft.question) > config.questionMax) {
@@ -82,7 +96,7 @@ export function draftRefusal(
   if (draft.answers.length > config.maxOptions) {
     return "TOO_MANY_ANSWERS";
   }
-  if (draft.answers.some((answer) => answer === "")) {
+  if (draft.answers.some((answer) => seenForm(answer) === "")) {
     return "ANSWER_EMPTY";
   }
   if (
@@ -90,11 +104,38 @@ export function draftRefusal(
   ) {
     return "ANSWER_TOO_LONG";
   }
-  const seen = new Set(draft.answers.map((answer) => answer.toLowerCase()));
+  const seen = new Set(
+    draft.answers.map((answer) => seenForm(answer).toLowerCase()),
+  );
   if (seen.size < draft.answers.length) {
     return "ANSWERS_REPEATED";
   }
   return null;
+}
+
+/** One member whose room is another after a calculation, as the rooms offer tells it. */
+export interface Move {
+  readonly from: string | null;
+  readonly to: string | null;
+}
+
+/**
+ * The room an ended room's activity carries on in (the owner's rule of
+ * 2026-11-14: an activity follows its players when they all land in one room,
+ * and never spans two): the one room every member who left it at this
+ * calculation entered. `null` when any of them entered another room or none,
+ * or none left it at this calculation. A member who left earlier was an
+ * ordinary leaver and does not count (default h).
+ */
+export function carriedInto(
+  roomId: string,
+  moves: readonly Move[],
+): string | null {
+  const leaving = moves.filter((move) => move.from === roomId);
+  const into = leaving[0]?.to ?? null;
+  return into !== null && leaving.every((move) => move.to === into)
+    ? into
+    : null;
 }
 
 /**

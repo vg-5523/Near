@@ -8,7 +8,8 @@
 
 import {
   MAX_POLL_ANSWERS_TRANSPORT,
-  MAX_POLL_TEXT_TRANSPORT_LENGTH,
+  MAX_POLL_ANSWER_TRANSPORT_LENGTH,
+  MAX_POLL_QUESTION_TRANSPORT_LENGTH,
   MIN_POLL_ANSWERS,
   type PollLimits,
 } from "@proximity/shared/protocol";
@@ -54,7 +55,12 @@ export function checkPollConfig(config: PollConfig): void {
   );
   wholeIn("maxOpenPolls", config.maxOpenPolls, 1, 1_000);
   wholeIn("pollLengthMs", config.pollLengthMs, 1, MAX_DELAY_MS);
-  wholeIn("questionMax", config.questionMax, 1, MAX_POLL_TEXT_TRANSPORT_LENGTH);
-  wholeIn("answerMax", config.answerMax, 1, MAX_POLL_TEXT_TRANSPORT_LENGTH);
+  wholeIn(
+    "questionMax",
+    config.questionMax,
+    1,
+    MAX_POLL_QUESTION_TRANSPORT_LENGTH,
+  );
+  wholeIn("answerMax", config.answerMax, 1, MAX_POLL_ANSWER_TRANSPORT_LENGTH);
   wholeIn("countDelayMs", config.countDelayMs, 0, MAX_DELAY_MS);
 }

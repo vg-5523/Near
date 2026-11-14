@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { STARTING_POLL_CONFIG } from "./pollConfig.ts";
 import {
+  carriedInto,
   closeRefusal,
   createRefusal,
   draftRefusal,
@@ -114,5 +115,48 @@ describe("voteRefusal and closeRefusal", () => {
     expect(closeRefusal(null, "m1")).toBe("CLOSED");
     expect(closeRefusal(poll, "m2")).toBe("NOT_YOURS");
     expect(closeRefusal(poll, "m1")).toBe(null);
+  });
+});
+
+describe("characters a person cannot see (default a, the lead's correction)", () => {
+  // Soft hyphen, zero-width space, non-joiner and joiner, word joiner, and the byte-order mark.
+  const unseen = "\u00AD\u200B\u200C\u200D\u2060\uFEFF";
+
+  it("item 7: a question or an answer made only of them is blank", () => {
+    expect(draftRefusal(tidyDraft(` ${unseen} `, ["a1", "b1"]), config)).toBe(
+      "QUESTION_EMPTY",
+    );
+    expect(draftRefusal(tidyDraft("Where?", ["a1", unseen]), config)).toBe(
+      "ANSWER_EMPTY",
+    );
+  });
+
+  it("item 7: two answers that differ only by them are the same", () => {
+    expect(draftRefusal(tidyDraft("Where?", ["a1", "a\u200B1"]), config)).toBe(
+      "ANSWERS_REPEATED",
+    );
+    expect(draftRefusal(tidyDraft("Where?", ["a1", "\uFEFFA1 "]), config)).toBe(
+      "ANSWERS_REPEATED",
+    );
+  });
+});
+
+describe("carriedInto (rule 7, default h)", () => {
+  const move = (from: string | null, to: string | null) => ({ from, to });
+
+  it("is the one room every member who left the ended room entered", () => {
+    expect(
+      carriedInto("B", [move("B", "A"), move("B", "A"), move("C", "A")]),
+    ).toBe("A");
+  });
+
+  it("is null when one of them went elsewhere or to no room", () => {
+    expect(carriedInto("B", [move("B", "A"), move("B", "C")])).toBeNull();
+    expect(carriedInto("B", [move("B", "A"), move("B", null)])).toBeNull();
+    expect(carriedInto("B", [move("B", null)])).toBeNull();
+  });
+
+  it("is null when nobody left the room at this calculation", () => {
+    expect(carriedInto("B", [move("C", "A")])).toBeNull();
   });
 });

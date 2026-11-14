@@ -41,36 +41,21 @@ import {
   type FeatureStart,
   type RequestHandler,
 } from "../feature.ts";
-import type { MemberMove, Rooms } from "../featureRooms.ts";
+import type { Rooms } from "../featureRooms.ts";
 import {
   STARTING_POLL_CONFIG,
   checkPollConfig,
   type PollConfig,
 } from "../polls/pollConfig.ts";
 import {
+  carriedInto,
   closeRefusal,
   createRefusal,
   tidyDraft,
   voteRefusal,
   type PollDraft,
 } from "../polls/pollRules.ts";
-import { PollStore, countsOf, pollFor } from "../polls/pollStore.ts";
-
-/**
- * The room an ended room's polls carry on in: the one room every member who
- * left it at this calculation entered. `null` when any of them entered
- * another room or none.
- */
-function carriedInto(
-  roomId: string,
-  moves: readonly MemberMove[],
-): string | null {
-  const leaving = moves.filter((move) => move.from === roomId);
-  const into = leaving[0]?.to ?? null;
-  return into !== null && leaving.every((move) => move.to === into)
-    ? into
-    : null;
-}
+import { PollStore, countsOf, pollsForReaders } from "../polls/pollStore.ts";
 
 /** What the requests and the listener share: the store, its timers and the sends. */
 interface PollsCore {
@@ -96,12 +81,12 @@ function createCore(start: FeatureStart, rooms: Rooms): PollsCore {
   const settings = start.config.polls ?? STARTING_POLL_CONFIG;
   checkPollConfig(settings);
   const log = start.log.child({ feature: "polls" });
-  const { countDelayMs, ...told } = settings;
-  const limits = { ...told };
-  const startMs = clock.now();
+  const { countDelayMs, ...limits } = settings;
   const store = new PollStore();
   const closings = new Map<string, Cancel>();
   const pending = new Map<string, Cancel>();
+  /** Each room's own count of the polls opened in it, for their ids. */
+  const opened = new Map<string, number>();
   let counter = 0;
 
   const stop = (timers: Map<string, Cancel>, key: string) => {
@@ -115,7 +100,7 @@ function createCore(start: FeatureStart, rooms: Rooms): PollsCore {
     log,
     stateFor: (roomId, reader) => ({
       roomId,
-      polls: store.openIn(roomId).map((poll) => pollFor(poll, reader)),
+      polls: pollsForReaders(store.openIn(roomId))(reader),
       limits,
     }),
     tellMember(roomId, memberKey) {
@@ -127,8 +112,13 @@ function createCore(start: FeatureStart, rooms: Rooms): PollsCore {
     },
     tellRoom(roomId) {
       stop(pending, roomId);
-      for (const member of rooms.room(roomId)?.members ?? []) {
-        core.tellMember(roomId, member.memberKey);
+      const pollsFor = pollsForReaders(store.openIn(roomId));
+      for (const { memberKey } of rooms.room(roomId)?.members ?? []) {
+        rooms.sendToMember(memberKey, "poll:changed", {
+          roomId,
+          polls: pollsFor(memberKey),
+          limits,
+        });
       }
     },
     tellRoomSoon(roomId) {
@@ -144,7 +134,9 @@ function createCore(start: FeatureStart, rooms: Rooms): PollsCore {
     },
     openPoll(roomId, creator, draft) {
       counter += 1;
-      const pollId = `${String(startMs)}-${String(counter)}`;
+      const count = (opened.get(roomId) ?? 0) + 1;
+      opened.set(roomId, count);
+      const pollId = `${roomId}.${String(count)}`;
       store.open(roomId, {
         pollId,
         order: counter,
@@ -187,6 +179,7 @@ function createCore(start: FeatureStart, rooms: Rooms): PollsCore {
       core.tellRoom(roomId);
     },
     dropRoom(roomId) {
+      opened.delete(roomId);
       for (const poll of store.drop(roomId)) {
         stop(closings, poll.pollId);
         log.debug("poll ended with its room", { roomId, pollId: poll.pollId });

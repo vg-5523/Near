@@ -1,8 +1,9 @@
 /**
- * Tests of room polls on the app (spec 005): how long until a refused poll
- * could be asked and what the member is told (rule 11, cases 5, 12 and 13,
- * default e), the server's clock from the welcome, which final counts are
- * shown (default d), and the state source's catch-up.
+ * Tests of room polls on the app (spec 005): when a refused poll could be
+ * asked and what the member is told (rule 11, cases 5, 12 and 13, default
+ * e), which room a notice is shown in and which answer is the newest, the
+ * server's clock from the welcome, which final counts are shown (default d),
+ * and the state source's catch-up.
  */
 
 import { describe, expect, it } from "vitest";
@@ -13,14 +14,19 @@ import type {
 } from "@proximity/shared/protocol";
 import { say } from "../wording";
 import {
+  NO_NOTICE,
   POLLS_SOURCE,
+  canAsk,
   closeNotice,
   createNotice,
+  fileAnswer,
   keepClosing,
-  placeFreeInMs,
+  placeFreeAtMs,
   serverNowMs,
   shownClosings,
+  shownNotice,
   voteNotice,
+  type PollNotice,
 } from "./polls";
 
 const MINUTE = 60_000;
@@ -28,7 +34,7 @@ const NOW = 1_000_000_000;
 
 function poll(creator: string, closesInMs: number): OpenPoll {
   return {
-    pollId: `1-${creator}`,
+    pollId: `1-1.${creator}${String(closesInMs)}`,
     question: "Where?",
     answers: [
       { text: "here", count: 0 },
@@ -58,36 +64,44 @@ function refused(code: string) {
   return { isDelivered: true, reply: { ok: false, code } } as const;
 }
 
-/** The sentence a member is told for a refusal of `poll:create`, holding `polls` as `you`. */
-function toldFor(code: string, polls: readonly OpenPoll[], you = "m9"): string {
+/** The notice for a refusal of `poll:create`, holding `state` as `you`. */
+function noticeFor(
+  code: string,
+  state: PollsState | null,
+  you = "m9",
+): PollNotice | null {
   // The codes are this request's own.
   const outcome = refused(code) as Parameters<typeof createNotice>[0];
-  const notice = createNotice(outcome, { state: stateOf(polls), you }, NOW, 2);
-  return notice === null ? "" : say("polls.notice", notice);
+  return createNotice(outcome, { state, you });
 }
 
-describe("placeFreeInMs", () => {
-  it("counts to the first close in a full room (case 5)", () => {
+/** What a member is told for `notice` at `nowMs`. */
+function told(notice: PollNotice | null, nowMs = NOW): string {
+  return notice === null ? "" : say("polls.notice", { notice, nowMs });
+}
+
+describe("placeFreeAtMs", () => {
+  it("is the first close in a full room (case 5)", () => {
     const three = [
       poll("m1", 2 * MINUTE),
       poll("m2", 5 * MINUTE),
       poll("m3", 5 * MINUTE),
     ];
-    expect(placeFreeInMs(three, 3, NOW)).toBe(2 * MINUTE);
+    expect(placeFreeAtMs(three, 3)).toBe(NOW + 2 * MINUTE);
   });
 
-  it("counts to the second close when a merge left one over the limit (default e)", () => {
+  it("is the second close when a merge left one over the limit (default e)", () => {
     const four = [
       poll("m4", 4 * MINUTE),
       poll("m1", 1 * MINUTE),
       poll("m2", 3 * MINUTE),
       poll("m3", 5 * MINUTE),
     ];
-    expect(placeFreeInMs(four, 3, NOW)).toBe(3 * MINUTE);
+    expect(placeFreeAtMs(four, 3)).toBe(NOW + 3 * MINUTE);
   });
 
-  it("is 0 below the limit", () => {
-    expect(placeFreeInMs([poll("m1", MINUTE)], 3, NOW)).toBe(0);
+  it("is null below the limit", () => {
+    expect(placeFreeAtMs([poll("m1", MINUTE)], 3)).toBeNull();
   });
 });
 
@@ -98,63 +112,98 @@ describe("what a member is told when a poll is refused (rule 11)", () => {
       poll("m2", 5 * MINUTE),
       poll("m3", 5 * MINUTE),
     ];
-    expect(toldFor("ROOM_FULL", three)).toBe(
-      "Not asked: this room is full of polls (3 open is the most). A place is free in 2 minutes.",
+    expect(told(noticeFor("ROOM_FULL", stateOf(three)))).toBe(
+      "Not asked: this room is full of polls. 3 open is the most. A place is free in 2 minutes.",
     );
   });
 
   it("case 12: Ana has one open, and it closes in 3 minutes", () => {
-    expect(
-      toldFor(
-        "ALREADY_OPEN",
-        [poll("m2", MINUTE), poll("m1", 3 * MINUTE)],
-        "m1",
-      ),
-    ).toBe(
+    const polls = [poll("m2", MINUTE), poll("m1", 3 * MINUTE)];
+    expect(told(noticeFor("ALREADY_OPEN", stateOf(polls), "m1"))).toBe(
       "Not asked: you already have a poll open in this room. It closes in 3 minutes.",
     );
   });
 
   it("case 13: the question is too long and the limit is 120; two answers are the same", () => {
-    expect(toldFor("QUESTION_TOO_LONG", [])).toBe(
+    expect(told(noticeFor("QUESTION_TOO_LONG", stateOf([])))).toBe(
       "Not asked: the question is too long. The limit is 120 characters.",
     );
-    expect(toldFor("ANSWERS_REPEATED", [])).toBe(
+    expect(told(noticeFor("ANSWERS_REPEATED", stateOf([])))).toBe(
       "Not asked: two answers are the same.",
     );
   });
 
   it("names the limit for every code about one", () => {
-    expect(toldFor("ANSWER_TOO_LONG", [])).toContain(
+    expect(told(noticeFor("ANSWER_TOO_LONG", stateOf([])))).toContain(
       "The limit is 40 characters.",
     );
-    expect(toldFor("TOO_MANY_ANSWERS", [])).toContain("at most 4 answers");
-    expect(toldFor("TOO_FEW_ANSWERS", [])).toContain("at least 2 answers");
-    expect(toldFor("QUESTION_EMPTY", [])).toContain("blank");
-    expect(toldFor("ANSWER_EMPTY", [])).toContain("blank");
+    expect(told(noticeFor("TOO_MANY_ANSWERS", stateOf([])))).toContain(
+      "The most is 4.",
+    );
+    expect(told(noticeFor("TOO_FEW_ANSWERS", stateOf([])))).toContain(
+      "at least 2 answers",
+    );
+    expect(told(noticeFor("QUESTION_EMPTY", stateOf([])))).toContain("blank");
+    expect(told(noticeFor("ANSWER_EMPTY", stateOf([])))).toContain("blank");
+  });
+
+  it("item 5: a member with two polls of their own is told the latest close", () => {
+    const polls = [poll("m1", MINUTE), poll("m1", 4 * MINUTE)];
+    expect(told(noticeFor("ALREADY_OPEN", stateOf(polls), "m1"))).toContain(
+      "It closes in 4 minutes.",
+    );
+  });
+
+  it("item 4: with no state held, a limit is left out, and too few answers still has its limit", () => {
+    expect(told(noticeFor("QUESTION_TOO_LONG", null))).toBe(
+      "Not asked: the question is too long.",
+    );
+    expect(told(noticeFor("ROOM_FULL", null))).toBe(
+      "Not asked: this room is full of polls.",
+    );
+    expect(told(noticeFor("TOO_MANY_ANSWERS", null))).toBe(
+      "Not asked: the poll has too many answers.",
+    );
+    expect(told(noticeFor("TOO_FEW_ANSWERS", null))).toBe(
+      "Not asked: a poll needs at least 2 answers.",
+    );
+  });
+
+  it("item 3: the wait is worded from the present, and the notice goes once it has lifted", () => {
+    const polls = [poll("m1", 2 * MINUTE), poll("m2", 5 * MINUTE)];
+    const notice = noticeFor("ALREADY_OPEN", stateOf(polls), "m1");
+    const book = fileAnswer(NO_NOTICE, {
+      request: 1,
+      sentRoomId: "1-1",
+      heldRoomId: "1-1",
+      notice,
+    });
+    expect(
+      told(shownNotice(book, "1-1", NOW + MINUTE), NOW + MINUTE),
+    ).toContain("It closes in 1 minute.");
+    expect(shownNotice(book, "1-1", NOW + 2 * MINUTE)).toBeNull();
   });
 
   it("writes a wait under a minute in seconds", () => {
-    expect(toldFor("ALREADY_OPEN", [poll("m1", 1_500)], "m1")).toContain(
-      "It closes in 2 seconds.",
+    const notice = noticeFor(
+      "ALREADY_OPEN",
+      stateOf([poll("m1", 1_500)]),
+      "m1",
     );
+    expect(told(notice)).toContain("It closes in 2 seconds.");
   });
 
   it("says nothing for a poll that opened, and that a request with no answer may have been done", () => {
     const opened = {
       isDelivered: true,
-      reply: { ok: true, data: { pollId: "1-2" } },
+      reply: { ok: true, data: { pollId: "1-2.1" } },
     } as const;
-    expect(createNotice(opened, { state: null, you: null }, NOW, 2)).toBeNull();
+    expect(createNotice(opened, { state: null, you: null })).toBeNull();
     const lost = createNotice(
       { isDelivered: false },
       { state: null, you: null },
-      NOW,
-      2,
     );
-    expect(lost === null ? "" : say("polls.notice", lost)).toContain(
-      "may or may not",
-    );
+    expect(told(lost)).toContain("may or may not");
   });
 });
 
@@ -166,15 +215,84 @@ describe("the notices of a vote and a close", () => {
     const close = closeNotice(
       refused("NOT_YOURS") as Parameters<typeof closeNotice>[0],
     );
-    expect(vote === null ? "" : say("polls.notice", vote)).toBe(
-      "Not counted: the poll has closed.",
-    );
-    expect(close === null ? "" : say("polls.notice", close)).toContain(
-      "only the member who asked",
-    );
+    expect(told(vote)).toBe("Not counted: the poll has closed.");
+    expect(told(close)).toContain("only the member who asked");
     expect(
       voteNotice({ isDelivered: true, reply: { ok: true, data: {} } }),
     ).toBeNull();
+  });
+});
+
+describe("fileAnswer and shownNotice", () => {
+  const wrongRoom: PollNotice = { kind: "vote", code: "WRONG_ROOM" };
+  const lost: PollNotice = { kind: "vote", code: "notDelivered" };
+  const closed: PollNotice = { kind: "vote", code: "CLOSED" };
+
+  it("item 1: a refusal for the room left is shown in the room held when it arrives", () => {
+    const book = fileAnswer(NO_NOTICE, {
+      request: 1,
+      sentRoomId: "1-1",
+      heldRoomId: "1-2",
+      notice: wrongRoom,
+    });
+    expect(shownNotice(book, "1-2", NOW)).toBe(wrongRoom);
+    expect(shownNotice(book, "1-1", NOW)).toBeNull();
+  });
+
+  it("item 1: so is a request with no answer; any other answer stays with the room it named", () => {
+    const noAnswer = fileAnswer(NO_NOTICE, {
+      request: 1,
+      sentRoomId: "1-1",
+      heldRoomId: "1-2",
+      notice: lost,
+    });
+    expect(shownNotice(noAnswer, "1-2", NOW)).toBe(lost);
+    const other = fileAnswer(NO_NOTICE, {
+      request: 1,
+      sentRoomId: "1-1",
+      heldRoomId: "1-2",
+      notice: closed,
+    });
+    expect(shownNotice(other, "1-1", NOW)).toBe(closed);
+    expect(shownNotice(other, "1-2", NOW)).toBeNull();
+  });
+
+  it("item 17: a late answer to an older request never replaces a newer one", () => {
+    const newer = fileAnswer(NO_NOTICE, {
+      request: 2,
+      sentRoomId: "1-1",
+      heldRoomId: "1-1",
+      notice: null,
+    });
+    const late = fileAnswer(newer, {
+      request: 1,
+      sentRoomId: "1-1",
+      heldRoomId: "1-1",
+      notice: lost,
+    });
+    expect(shownNotice(late, "1-1", NOW)).toBeNull();
+  });
+});
+
+describe("canAsk", () => {
+  it("item 2: is off while the reader's own request is out", () => {
+    expect(canAsk({ canSend: true, isAsking: false })).toBe(true);
+    expect(canAsk({ canSend: true, isAsking: true })).toBe(false);
+    expect(canAsk({ canSend: false, isAsking: false })).toBe(false);
+  });
+});
+
+describe("the wording at the edges (item 17)", () => {
+  it("names no count before the state is known, and says a time already passed is closing now", () => {
+    expect(say("polls.toggle", { count: null, isShown: false })).toBe(
+      "Show polls",
+    );
+    expect(say("polls.toggle", { count: 2, isShown: true })).toBe(
+      "Hide polls (2 open)",
+    );
+    expect(
+      say("polls.by", { nickname: "Warm Magpie", closesInMs: -5_000 }),
+    ).toBe("Asked by Warm Magpie · closing now");
   });
 });
 
@@ -196,17 +314,16 @@ describe("shownClosings (default d)", () => {
     closedAtMs: NOW,
   });
 
-  it("shows a final count in its own room for the poll length, and then no longer", () => {
+  it("shows a final count in its own room for the poll length from its close, and then no longer", () => {
     const kept = keepClosing(
-      keepClosing([], closed("1-1", "1-5"), NOW),
-      closed("1-2", "1-6"),
-      NOW,
+      keepClosing([], closed("1-1", "1-1.1")),
+      closed("1-2", "1-2.1"),
     );
     expect(
       shownClosings(kept, "1-1", NOW + 5 * MINUTE - 1, 5 * MINUTE).map(
         (p) => p.pollId,
       ),
-    ).toEqual(["1-5"]);
+    ).toEqual(["1-1.1"]);
     expect(shownClosings(kept, "1-1", NOW + 5 * MINUTE, 5 * MINUTE)).toEqual(
       [],
     );

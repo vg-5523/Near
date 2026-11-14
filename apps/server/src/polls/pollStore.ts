@@ -8,7 +8,8 @@
  *
  * Owns: each room's open polls, oldest first, and each poll's votes.
  * Invariants: every room in the store holds at least one open poll; a poll id
- * is in exactly one room; a member key has at most one vote per poll.
+ * is in exactly one room, the one `roomOfPoll` names; a member key has at
+ * most one vote per poll.
  */
 
 import type { OpenPoll, PollAnswer } from "@proximity/shared/protocol";
@@ -16,7 +17,7 @@ import type { OpenPoll, PollAnswer } from "@proximity/shared/protocol";
 /** An open poll as the server keeps it. */
 export interface Poll {
   readonly pollId: string;
-  /** The order polls were opened in, by the server's counter: oldest first in a room. */
+  /** The order polls were opened in, across the server: oldest first in a room. */
   readonly order: number;
   readonly question: string;
   readonly answers: readonly string[];
@@ -42,11 +43,6 @@ export class PollStore {
     return this.openIn(roomId).find((poll) => poll.pollId === pollId) ?? null;
   }
 
-  /** The room an open poll is in; `null` when it is not open. */
-  roomOf(pollId: string): string | null {
-    return this.roomOfPoll.get(pollId) ?? null;
-  }
-
   /** Adds an open poll to a room. */
   open(roomId: string, poll: Poll): void {
     this.byRoom.set(roomId, [...this.openIn(roomId), poll]);
@@ -62,13 +58,13 @@ export class PollStore {
     return true;
   }
 
-  /** Removes an open poll and returns it with its room; `null` when it is not open. */
+  /** Removes an open poll, wherever it now is, and returns it with its room; `null` when it is not open. */
   close(
     pollId: string,
   ): { readonly roomId: string; readonly poll: Poll } | null {
-    const roomId = this.roomOf(pollId);
-    const poll = roomId === null ? null : this.find(roomId, pollId);
-    if (roomId === null || poll === null) {
+    const roomId = this.roomOfPoll.get(pollId);
+    const poll = roomId === undefined ? null : this.find(roomId, pollId);
+    if (roomId === undefined || poll === null) {
       return null;
     }
     const left = this.openIn(roomId).filter((each) => each !== poll);
@@ -90,7 +86,7 @@ export class PollStore {
     return isRemoved;
   }
 
-  /** Moves every open poll of a room, with its votes, into another, keeping the oldest first (rule 7). Returns whether any moved. */
+  /** Moves every open poll of a room, with its votes, into another, oldest first, and notes their new room (rule 7). Returns whether any moved. */
   carry(fromRoomId: string, intoRoomId: string): boolean {
     const moving = this.openIn(fromRoomId);
     if (moving.length === 0) {
@@ -127,14 +123,21 @@ export function countsOf(poll: Poll): readonly PollAnswer[] {
   return poll.answers.map((text, i) => ({ text, count: counts[i] ?? 0 }));
 }
 
-/** A poll as one reader is told it: counts only, and the reader's own answer. */
-export function pollFor(poll: Poll, reader: string): OpenPoll {
-  return {
-    pollId: poll.pollId,
-    question: poll.question,
-    answers: countsOf(poll),
-    creator: poll.creator,
-    closesAtMs: poll.closesAtMs,
-    yourAnswer: poll.votes.get(reader) ?? null,
-  };
+/**
+ * The polls as each reader is told them, counted once for every reader:
+ * counts only, and the reader's own answer.
+ */
+export function pollsForReaders(
+  polls: readonly Poll[],
+): (reader: string) => readonly OpenPoll[] {
+  const counted = polls.map((poll) => ({ poll, answers: countsOf(poll) }));
+  return (reader) =>
+    counted.map(({ poll, answers }) => ({
+      pollId: poll.pollId,
+      question: poll.question,
+      answers,
+      creator: poll.creator,
+      closesAtMs: poll.closesAtMs,
+      yourAnswer: poll.votes.get(reader) ?? null,
+    }));
 }

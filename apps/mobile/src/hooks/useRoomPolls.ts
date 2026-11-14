@@ -1,57 +1,59 @@
 /**
  * The room's polls for the chat screen: the open polls as the server last
- * told them, the final counts told in this room lately, the time by the
- * server's clock, and the ways to ask, vote and close, each with the notice
- * of its last outcome. Every rule is `polls.ts`'s and the keeper's; this only
- * wires them to the client and to the room the screen holds.
+ * told them, the final counts told lately, the reader's last answer filed as
+ * a notice, and the ways to ask, vote and close. Every rule is `polls.ts`'s
+ * and the keeper's; this only wires them to the client and to the room the
+ * screen holds.
  *
  * The chat screen calls it before the hook that sends the first report, so
- * both subscriptions exist before the first room state's poll push.
+ * both subscriptions exist before the first room state's poll push. It holds
+ * no clock: the panel keeps its own while it is shown (`usePanelClock`), so
+ * the screen does not render on a timer.
  *
- * Lifecycle: the subscription and the clock's interval end when the screen
- * unmounts or the client changes; no answer changes anything after that.
+ * Lifecycle: the subscription ends when the screen unmounts or the client
+ * changes.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  MIN_POLL_ANSWERS,
   pollClosedEvent,
   type ClosedPoll,
   type PollsState,
   type RoomState,
 } from "@proximity/shared/protocol";
 import {
+  NO_NOTICE,
   POLLS_SOURCE,
   closeNotice,
   createNotice,
+  fileAnswer,
   keepClosing,
   serverNowMs,
-  shownClosings,
   voteNotice,
+  type NoticeBook,
   type PollNotice,
-  type ReceivedClosing,
 } from "../lib/polls";
 import { useAppServices } from "./appServices";
 import { useConnection } from "./useConnection";
 import { useFeatureState } from "./useFeatureState";
 
-/** How often the times shown are brought up to date. */
+/** How often the panel's times are brought up to date while it is shown. */
 const CLOCK_MS = 1_000;
 
 /** The room's polls and what the reader can do with them. */
 export interface RoomPolls {
   /** The room's open polls; `null` with no room, or before the server has told them. */
   readonly state: PollsState | null;
-  /** Final counts told in this room within the poll length, oldest first. */
-  readonly closed: readonly ClosedPoll[];
-  /** The time now, by the server's clock. */
-  readonly nowMs: number;
+  /** Final counts told lately, in any room; the panel shows its room's. */
+  readonly closings: readonly ClosedPoll[];
   /** The reader's member key in the room; `null` with no room state. */
   readonly you: string | null;
-  /** What the reader was told of their last request in this room; `null` when it went through. */
-  readonly notice: PollNotice | null;
+  /** The reader's last answer, filed by room. */
+  readonly notices: NoticeBook;
   /** Whether a request can be sent: a room, a client and a connection. */
   readonly canSend: boolean;
+  /** Whether the reader's own `poll:create` is out. */
+  readonly isAsking: boolean;
   /** Asks the room a question. Resolves to whether the poll opened. */
   readonly ask: (
     question: string,
@@ -68,36 +70,36 @@ export function useRoomPolls(roomState: RoomState | null): RoomPolls {
   const connection = useConnection();
   const roomId = roomState?.room?.id ?? null;
   const you = roomState?.you ?? null;
-  const [closings, setClosings] = useState<readonly ReceivedClosing[]>([]);
-  const [notice, setNotice] = useState<{
-    readonly roomId: string;
-    readonly notice: PollNotice | null;
-  } | null>(null);
-  const [phoneNowMs, setPhoneNowMs] = useState(() => Date.now());
-  const lastWelcome = connection?.lastWelcome ?? null;
-  const nowMs = serverNowMs(lastWelcome, phoneNowMs);
-  const held = useRef({ state, you, lastWelcome });
-  held.current = { state, you, lastWelcome };
+  const [closings, setClosings] = useState<readonly ClosedPoll[]>([]);
+  const [notices, setNotices] = useState<NoticeBook>(NO_NOTICE);
+  const [isAsking, setIsAsking] = useState(false);
+  // Read when an answer arrives: the room held then, and the state the wait is worked out from.
+  const held = useRef({ state, you, roomId });
+  held.current = { state, you, roomId };
+  const requests = useRef(0);
 
   useEffect(() => {
     if (client === null) {
       return undefined;
     }
     return client.on(pollClosedEvent.name, (poll) => {
-      const receivedAtMs = serverNowMs(
-        client.snapshot().lastWelcome,
-        Date.now(),
-      );
-      setClosings((kept) => keepClosing(kept, poll, receivedAtMs));
+      setClosings((kept) => keepClosing(kept, poll));
     });
   }, [client]);
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setPhoneNowMs(Date.now());
-    }, CLOCK_MS);
-    return () => {
-      clearInterval(timer);
+  /** Numbers a request as it is sent, and files its answer when it comes. */
+  const file = useCallback((sentRoomId: string) => {
+    requests.current += 1;
+    const request = requests.current;
+    return (notice: PollNotice | null) => {
+      setNotices((book) =>
+        fileAnswer(book, {
+          request,
+          sentRoomId,
+          heldRoomId: held.current.roomId,
+          notice,
+        }),
+      );
     };
   }, []);
 
@@ -106,17 +108,19 @@ export function useRoomPolls(roomState: RoomState | null): RoomPolls {
       if (client === null || roomId === null) {
         return false;
       }
+      const filed = file(roomId);
+      setIsAsking(true);
       const outcome = await client.request("poll:create", {
         roomId,
         question,
         answers: [...answers],
       });
-      const now = serverNowMs(held.current.lastWelcome, Date.now());
-      const told = createNotice(outcome, held.current, now, MIN_POLL_ANSWERS);
-      setNotice({ roomId, notice: told });
-      return told === null;
+      setIsAsking(false);
+      const notice = createNotice(outcome, held.current);
+      filed(notice);
+      return notice === null;
     },
-    [client, roomId],
+    [client, roomId, file],
   );
 
   const vote = useCallback(
@@ -124,13 +128,14 @@ export function useRoomPolls(roomState: RoomState | null): RoomPolls {
       if (client === null || roomId === null) {
         return;
       }
+      const filed = file(roomId);
       void client
         .request("poll:vote", { roomId, pollId, answer })
         .then((outcome) => {
-          setNotice({ roomId, notice: voteNotice(outcome) });
+          filed(voteNotice(outcome));
         });
     },
-    [client, roomId],
+    [client, roomId, file],
   );
 
   const close = useCallback(
@@ -138,28 +143,39 @@ export function useRoomPolls(roomState: RoomState | null): RoomPolls {
       if (client === null || roomId === null) {
         return;
       }
+      const filed = file(roomId);
       void client.request("poll:close", { roomId, pollId }).then((outcome) => {
-        setNotice({ roomId, notice: closeNotice(outcome) });
+        filed(closeNotice(outcome));
       });
     },
-    [client, roomId],
+    [client, roomId, file],
   );
 
   return {
     state,
-    closed: shownClosings(
-      closings,
-      roomId,
-      nowMs,
-      state?.limits.pollLengthMs ?? 0,
-    ),
-    nowMs,
+    closings,
     you,
-    notice: notice !== null && notice.roomId === roomId ? notice.notice : null,
+    notices,
     canSend:
       client !== null && roomId !== null && connection?.state === "connected",
+    isAsking,
     ask,
     vote,
     close,
   };
+}
+
+/** The time by the server's clock, brought up to date every second for as long as the component that calls it is mounted. */
+export function usePanelClock(): number {
+  const connection = useConnection();
+  const [phoneNowMs, setPhoneNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setPhoneNowMs(Date.now());
+    }, CLOCK_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
+  return serverNowMs(connection?.lastWelcome ?? null, phoneNowMs);
 }
