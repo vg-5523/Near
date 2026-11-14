@@ -53,4 +53,14 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** it follows a junction as if it were a folder and deletes what is inside it. Confirmed in a throwaway repository: a file in a folder outside the worktree, reached through a junction in its `node_modules`, was deleted.
 - **Fix:** the land script refuses to remove a worktree that holds a link to anything outside it, says the landing itself succeeded, and names the link. Before removing any worktree by hand, look for links in it with `findLinks` in `scripts/lib/worktree-links.ts`, which lists them without following any.
 
+### Debug Failure. Expected <path> === <path>.
+- **Where:** `hasOwnInputs` in `workspaces.js`, which the type check and the linter load, on a `tsconfig*.json` whose text is badly broken (`{ nope`).
+- **Cause:** TypeScript's `parseConfigFileTextToJson` throws an internal assertion on some broken text instead of returning the error it returns for most.
+- **Fix:** `hasOwnInputs` catches it and fails with "<path> cannot be parsed", keeping TypeScript's error as the cause. Read the cause, then fix the tsconfig's text.
+
+### npm error code EUNKNOWNCONFIG / npm error Unknown cli flag: --forget
+- **Where:** `npm run dev:stop --forget <name>`, written without the `--`.
+- **Cause:** npm 12 reads a flag before `--` as its own setting and refuses one it does not know, before the script runs. Measured with a stand-in script: the script never started, and npm exited 1.
+- **Fix:** write `npm run dev:stop -- --forget <name>`. `dev:stop` also refuses when npm's environment shows it took `--forget` as its own setting, for an npm that accepts unknown flags.
+
 ## Devices and networks
