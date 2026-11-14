@@ -233,6 +233,11 @@ export function checkRoomConfig(rooms: RoomConfig): void {
       `MAX_MESSAGE_LENGTH is ${String(rooms.maxMessageLength)}, above the protocol's transport bound for a text, ${String(MAX_TEXT_TRANSPORT_LENGTH)} code points; a text between the two would be refused as INVALID_PAYLOAD.`,
     );
   }
+  if (rooms.reachCapM !== REACH_CAP_M) {
+    throw new ConfigError(
+      `The room config's reach cap is ${String(rooms.reachCapM)}, not the protocol's REACH_CAP_M, ${String(REACH_CAP_M)}; the app would describe the reach against another cap.`,
+    );
+  }
   try {
     checkReachSettings(rooms);
     checkRoomSettings(rooms);

@@ -93,8 +93,8 @@ const METRES_PER_DEGREE = (EARTH_RADIUS_M * Math.PI) / 180;
  * narrower than `cellM` at its row's middle, and wider by less than `cellM`
  * divided by the number of squares in its row: under 1% wherever a row holds
  * more than 100 squares, which is everywhere farther than about 16 squares'
- * sides from a pole. Nearer a pole squares grow wider, up to twice their
- * height, and each row touching a pole is cut into one to three wedges. The
+ * sides from a pole. Nearer a pole squares grow wider, up to twice `cellM`
+ * wide, and each row touching a pole is cut into one to three wedges. The
  * squares need not be exact; that they are the same for everyone is what
  * matters.
  *

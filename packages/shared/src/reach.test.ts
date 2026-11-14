@@ -49,6 +49,7 @@ describe("checkReachSettings", () => {
 
   it.each([
     ["a step of 0", { reachStepM: 0 }, "REACH_STEP_M", "0"],
+    ["a negative step", { reachStepM: -50 }, "REACH_STEP_M", "-50"],
     ["a fractional step", { reachStepM: 2.5 }, "REACH_STEP_M", "2.5"],
     [
       "a step above the largest safe whole number",

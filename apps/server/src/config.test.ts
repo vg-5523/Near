@@ -3,7 +3,12 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { ConfigError, STARTING_ROOM_CONFIG, parseConfig } from "./config.ts";
+import {
+  ConfigError,
+  STARTING_ROOM_CONFIG,
+  checkRoomConfig,
+  parseConfig,
+} from "./config.ts";
 
 describe("parseConfig", () => {
   it("reads the port, the slot and the log level", () => {
@@ -184,6 +189,18 @@ describe("parseConfig", () => {
         PRIVACY_CELL_M: "1000",
       }).rooms,
     ).toMatchObject({ reachStepM: 1_000, privacyCellM: 1_000 });
+  });
+
+  it("refuses a room config whose reach cap is not the protocol's, naming both", () => {
+    expect(() => {
+      checkRoomConfig({ ...STARTING_ROOM_CONFIG, reachCapM: 2_000 });
+    }).toThrow(ConfigError);
+    expect(() => {
+      checkRoomConfig({ ...STARTING_ROOM_CONFIG, reachCapM: 2_000 });
+    }).toThrow(/2000.*REACH_CAP_M, 1000/u);
+    expect(() => {
+      checkRoomConfig(STARTING_ROOM_CONFIG);
+    }).not.toThrow();
   });
 
   it("takes the reach cap from the protocol, never from the environment", () => {

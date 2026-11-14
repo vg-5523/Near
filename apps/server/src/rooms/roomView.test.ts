@@ -82,14 +82,15 @@ describe("the room view's reach", () => {
     // them than the other's, so counting the reader would tell 200 m.
     const store = new RoomStore(1);
     const reader = positionAt(HERE, 98, 0);
+    const other = positionAt(reader, 3, 0);
+    const settings = { ...STARTING_ROOM_CONFIG, privacyCellM: 250 };
     store.setReport("u-alpha", reader, "Kind Owl", 10);
-    store.setReport("u-beta", positionAt(reader, 3, 0), "Bold Lynx", 10);
+    store.setReport("u-beta", other, "Bold Lynx", 10);
     const state = oneRoom(["u-alpha", "u-beta"]);
     store.setStepState(state);
-    const view = createRoomView(store, state, {
-      ...STARTING_ROOM_CONFIG,
-      privacyCellM: 250,
-    });
+    const view = createRoomView(store, state, settings);
+    // The layout tells a reader who counted themselves something else.
+    expect(roomReachM(reader, [reader, other], settings)).toBe(200);
     expect(
       view.plainRoomState("u-alpha", state.rooms[0] ?? null, "reply").reachM,
     ).toBe(150);

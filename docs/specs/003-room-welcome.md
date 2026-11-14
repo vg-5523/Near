@@ -25,7 +25,7 @@ Written by the builder, 2026-11-14, from the lead's brief. Vrishin's spec follow
 
 - The number is the farthest member's square centre from the reader, rounded up to the next 50 m (`REACH_STEP_M`), never less than 50 m.
 - The grid's squares are 100 m on a side (`PRIVACY_CELL_M`).
-- The largest number told is 1,000 m (`REACH_CAP_M`), shown as "1 km or more".
+- The largest number told is 1,000 m, shown as "1 km or more". It is `REACH_CAP_M`, a constant of the protocol shared by the server and the app, not a setting: unlike `REACH_STEP_M` and `PRIVACY_CELL_M`, it is not read from the server's environment, and a `REACH_CAP_M` set there is ignored.
 - Every member of the room counts, live or not.
 - The positions used are the ones the last calculation used, so the number is as fresh as the room itself.
 - In the app the number is framed as the size of the room (the owner asked for this framing, 2026-11-14).
