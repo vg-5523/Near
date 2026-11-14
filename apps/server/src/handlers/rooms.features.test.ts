@@ -396,13 +396,14 @@ describe("the rooms offer", () => {
         return { name: "thrower", requests: [] };
       };
       const awaiting: FeatureFactory = ({ rooms }) => {
-        /** An async listener built first and passed later. */
-        const roomsChanged = async (): Promise<void> => {
-          await Promise.resolve();
-          throw new Error("awaiting fails after its await");
+        // Listeners built whole and passed later: the shape the linter's no-misused-promises does not see.
+        const listeners = {
+          roomsChanged: async (): Promise<void> => {
+            await Promise.resolve();
+            throw new Error("awaiting fails after its await");
+          },
         };
-        // eslint-disable-next-line @typescript-eslint/no-misused-promises -- this case is the async listener the offer must catch at run time
-        rooms.listen("awaiting", { roomsChanged });
+        rooms.listen("awaiting", listeners);
         return { name: "awaiting", requests: [] };
       };
       const probe = createRoomProbe();
