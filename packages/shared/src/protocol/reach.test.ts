@@ -20,7 +20,8 @@ const STATE = {
   reachM: 150,
   arrived: [],
   left: [],
-  roomsEndedInto: 0,
+  joined: [],
+  mergedFrom: [],
 };
 
 describe("reachM in a room state", () => {

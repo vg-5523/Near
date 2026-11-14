@@ -12,7 +12,8 @@
  * the members and liveness of the last calculation and the nicknames of now.
  *
  * Owns: the reports, the member keys and their numbers, the step's state, the
- * positions the last calculation used, and the counters for member keys,
+ * positions the last calculation used, each user's lineage of rooms merged
+ * out of (`mergedFromOf`), and the counters for member keys,
  * report sequences and message ids.
  * Delegates: nicknames, to `nicknameStore.ts`.
  * Lifecycle: one per server, made by the rooms feature's factory. Everything is
@@ -28,6 +29,7 @@ import {
   type RoomStepState,
   type UserRoomChange,
 } from "@proximity/shared";
+import { MAX_MERGED_FROM } from "@proximity/shared/protocol";
 import { NicknameStore, type NicknameSettings } from "./nicknameStore.ts";
 
 /** A user's member key, and the number that orders it among the others. */
@@ -47,6 +49,7 @@ export class RoomStore {
   private nextReportSequence = 0;
   private nextMessageNumber = 1;
   private state: RoomStepState = initialRoomState();
+  private readonly mergedFrom = new Map<string, readonly string[]>();
 
   /** The server's start time, which begins every room id and message id. */
   readonly serverStartMs: number;
@@ -127,12 +130,40 @@ export class RoomStore {
       new Set(state.rooms.map((room) => room.id)),
     );
     this.state = state;
+    this.keepLineage(changes);
     for (const userId of [...this.reports.keys()]) {
       if (!state.eligibleIds.has(userId)) {
         this.reports.delete(userId);
       }
     }
     this.keepCalculatedPositions();
+  }
+
+  /**
+   * The rooms the user was merged out of, oldest first, since they last
+   * entered a room any other way: at most the newest `MAX_MERGED_FROM`, so
+   * that every room state built from it passes its schema.
+   */
+  mergedFromOf(userId: string): readonly string[] {
+    return this.mergedFrom.get(userId) ?? [];
+  }
+
+  /** Follows each user's lineage through a calculation's changes: a merge adds the room left, any other change of room starts it again. */
+  private keepLineage(changes: readonly UserRoomChange[]): void {
+    for (const { userId, change } of changes) {
+      if (change.kind === "merged") {
+        this.mergedFrom.set(
+          userId,
+          Object.freeze(
+            [...this.mergedFromOf(userId), change.fromRoomId].slice(
+              -MAX_MERGED_FROM,
+            ),
+          ),
+        );
+      } else if (change.kind !== "members") {
+        this.mergedFrom.delete(userId);
+      }
+    }
   }
 
   /** Takes the position of every report kept, which after a calculation are the ones it used. */

@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import type { RoomState } from "@proximity/shared/protocol";
+import { roomStateOf, type RoomState } from "@proximity/shared/protocol";
 import {
   EMPTY_MESSAGE_LOG,
   MAX_LOG_ENTRIES,
@@ -41,7 +41,7 @@ function mine(overrides: Partial<DeliveredMessage> = {}): DeliveredMessage {
 
 /** A room state naming `you` as the reader, in the room `roomId`, or in none. */
 function roomState(roomId: string | null, you: string = ME): RoomState {
-  return {
+  return roomStateOf({
     reason: "reply",
     you,
     room:
@@ -56,10 +56,7 @@ function roomState(roomId: string | null, you: string = ME): RoomState {
             ],
           },
     reachM: roomId === null ? null : 150,
-    arrived: [],
-    left: [],
-    roomsEndedInto: 0,
-  };
+  });
 }
 
 function run(...actions: MessageLogAction[]): MessageLog {

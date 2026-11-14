@@ -6,10 +6,12 @@
 import { describe, expect, it } from "vitest";
 import { findEvent } from "./lookup.ts";
 import {
+  MAX_MERGED_FROM,
   memberKeySchema,
   nicknameSchema,
   roomIdSchema,
   roomStateEvent,
+  roomStateOf,
   roomStateSchema,
 } from "./rooms.ts";
 
@@ -100,7 +102,8 @@ describe("room:state", () => {
     reachM: null,
     arrived: ["m1"],
     left: [],
-    roomsEndedInto: 0,
+    joined: [{ fromRoomId: "1767225600000-2", count: 3 }],
+    mergedFrom: ["1767225600000-1"],
   };
 
   it("is found by its name and refuses a user id in a member list", () => {
@@ -114,16 +117,45 @@ describe("room:state", () => {
 
   it("takes a state with no room that names its reader", () => {
     expect(
+      roomStateSchema.safeParse(
+        roomStateOf({ reason: "reply", you: "m7", room: null, reachM: null }),
+      ).success,
+    ).toBe(true);
+  });
+
+  it("takes `merged` as a reason, and up to MAX_MERGED_FROM rooms merged out of", () => {
+    const ids = Array.from(
+      { length: MAX_MERGED_FROM + 1 },
+      (_, i) => `1767225600000-${String(i + 1)}`,
+    );
+    expect(
       roomStateSchema.safeParse({
-        reason: "reply",
-        you: "m7",
-        room: null,
-        reachM: null,
-        arrived: [],
-        left: [],
-        roomsEndedInto: 0,
+        ...state,
+        reason: "merged",
+        mergedFrom: ids.slice(0, MAX_MERGED_FROM),
       }).success,
     ).toBe(true);
+    expect(
+      roomStateSchema.safeParse({ ...state, mergedFrom: ids }).success,
+    ).toBe(false);
+  });
+
+  it.each([
+    ["a missing `joined`", { joined: undefined }],
+    ["a missing `mergedFrom`", { mergedFrom: undefined }],
+    [
+      "a joined room of no members",
+      { joined: [{ fromRoomId: "1767225600000-2", count: 0 }] },
+    ],
+    [
+      "a joined room that is not a room id",
+      { joined: [{ fromRoomId: "nope", count: 2 }] },
+    ],
+    ["a merged-from id that is not a room id", { mergedFrom: ["nope"] }],
+  ])("refuses %s", (_label, change) => {
+    expect(roomStateSchema.safeParse({ ...state, ...change }).success).toBe(
+      false,
+    );
   });
 
   it.each([

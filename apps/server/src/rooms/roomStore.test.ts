@@ -13,6 +13,11 @@ import {
   type RoomStepState,
   type UserRoomChange,
 } from "@proximity/shared";
+import {
+  MAX_MERGED_FROM,
+  roomStateOf,
+  roomStateSchema,
+} from "@proximity/shared/protocol";
 import type { Random } from "../random.ts";
 import {
   createRepeatingRandom,
@@ -57,7 +62,6 @@ function members(userId: string, roomId: string): UserRoomChange {
     roomId,
     arrivedIds: [],
     leftIds: [],
-    roomsEndedInto: 0,
     joined: [],
   };
   return { userId, change };
@@ -98,6 +102,71 @@ describe("RoomStore reports", () => {
     expect(store.memberKeyOf("u-beta")).toEqual({ key: "m2", number: 2 });
     store.setReport("u-beta", HERE, 30);
     expect(store.memberKeyOf("u-beta")).toEqual({ key: "m2", number: 2 });
+  });
+});
+
+describe("RoomStore lineage", () => {
+  const merged = (
+    userId: string,
+    roomId: string,
+    fromRoomId: string,
+  ): UserRoomChange => ({
+    userId,
+    change: { kind: "merged", roomId, fromRoomId },
+  });
+
+  it("keeps the newest MAX_MERGED_FROM rooms merged out of, oldest first, so that a state built from them passes its schema", () => {
+    const store = storeWith();
+    store.setReport("a", HERE, 1);
+    store.setStepState(stateWith({ "1-1": ["a"] }), [entered("a", "1-1")]);
+    for (let n = 2; n <= MAX_MERGED_FROM + 2; n += 1) {
+      const roomId = `1-${String(n)}`;
+      store.setStepState(stateWith({ [roomId]: ["a"] }), [
+        merged("a", roomId, `1-${String(n - 1)}`),
+      ]);
+    }
+    const lineage = store.mergedFromOf("a");
+    expect(lineage).toHaveLength(MAX_MERGED_FROM);
+    expect(lineage[0]).toBe("1-2");
+    expect(lineage.at(-1)).toBe(`1-${String(MAX_MERGED_FROM + 1)}`);
+    expect(
+      roomStateSchema.safeParse(
+        roomStateOf({
+          reason: "reply",
+          you: "m1",
+          room: null,
+          reachM: null,
+          mergedFrom: lineage,
+        }),
+      ).success,
+    ).toBe(true);
+  });
+
+  it("starts the lineage again at any change of room but a merge, and keeps it through a change of members", () => {
+    const store = storeWith();
+    for (const id of ["a", "b"]) {
+      store.setReport(id, HERE, 1);
+    }
+    store.setStepState(stateWith({ "1-1": ["a"], "1-2": ["b"] }), [
+      entered("a", "1-1"),
+      entered("b", "1-2"),
+    ]);
+    store.setStepState(stateWith({ "1-1": ["a", "b"] }), [
+      merged("b", "1-1", "1-2"),
+    ]);
+    expect(store.mergedFromOf("b")).toEqual(["1-2"]);
+    expect(store.mergedFromOf("a")).toEqual([]);
+    store.setStepState(stateWith({ "1-1": ["a", "b"] }), [members("b", "1-1")]);
+    expect(store.mergedFromOf("b")).toEqual(["1-2"]);
+    store.setStepState(stateWith({ "1-1": ["a"], "1-3": ["b"] }), [
+      entered("b", "1-3"),
+    ]);
+    expect(store.mergedFromOf("b")).toEqual([]);
+    store.setStepState(stateWith({ "1-1": ["a", "b"] }), [
+      merged("b", "1-1", "1-3"),
+    ]);
+    store.setStepState(stateWith({ "1-1": ["a"] }), [left("b")]);
+    expect(store.mergedFromOf("b")).toEqual([]);
   });
 });
 

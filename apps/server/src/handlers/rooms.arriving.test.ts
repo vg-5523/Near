@@ -8,6 +8,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { positionAt } from "@proximity/shared";
+import { roomStateOf } from "@proximity/shared/protocol";
 import {
   FAR_AWAY,
   ORIGIN,
@@ -77,7 +78,8 @@ describe("spec 002: arriving", () => {
     expect.soft(scene.namesIn(stateA)).toEqual(["Ada", "Ben"]);
     expect.soft(stateA.arrived).toEqual([]);
     expect.soft(stateA.left).toEqual([]);
-    expect.soft(stateA.roomsEndedInto).toBe(0);
+    expect.soft(stateA.joined).toEqual([]);
+    expect.soft(stateA.mergedFrom).toEqual([]);
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
@@ -115,16 +117,16 @@ describe("spec 002: arriving", () => {
       expect
         .soft(single(await scene.statesSince(name, since), "state"))
         .toEqual({
-          reason: "members",
-          you: scene.keyIn(dee, name),
-          room: dee.room,
-          reachM: scene.expectedReachM(
-            name,
-            ["Ada", "Ben", "Dee"].filter((other) => other !== name),
-          ),
+          ...roomStateOf({
+            reason: "members",
+            you: scene.keyIn(dee, name),
+            room: dee.room,
+            reachM: scene.expectedReachM(
+              name,
+              ["Ada", "Ben", "Dee"].filter((other) => other !== name),
+            ),
+          }),
           arrived: [scene.keyIn(dee, "Dee")],
-          left: [],
-          roomsEndedInto: 0,
         });
     }
     expect.soft(scene.namesIn(dee)).toEqual(["Ada", "Ben", "Dee"]);

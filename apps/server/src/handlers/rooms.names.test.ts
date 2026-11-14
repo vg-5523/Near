@@ -187,7 +187,8 @@ describe("spec 004", () => {
           reachM: reachBefore.get(name),
           arrived: [],
           left: [],
-          roomsEndedInto: 0,
+          joined: [],
+          mergedFrom: [],
         });
         // A report's reply, before any calculation, shows the room as the push told it.
         expect

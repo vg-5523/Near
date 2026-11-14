@@ -32,6 +32,7 @@ import {
   messageSend,
   positionReport,
   roomStateEvent,
+  roomStateOf,
   roomStateSchema,
   type EventDefinition,
   type EventPayload,
@@ -1072,24 +1073,17 @@ export function single<T>(items: readonly T[], what: string): T {
 
 /** The reply to a report from the user whose member key is `you`, who has no room. */
 export function noRoomReply(you: string): RoomState {
-  return {
-    reason: "reply",
-    you,
-    room: null,
-    reachM: null,
-    arrived: [],
-    left: [],
-    roomsEndedInto: 0,
-  };
+  return roomStateOf({ reason: "reply", you, room: null, reachM: null });
 }
 
-/** The fields of a room state that are the reader's own: their member key and how far the room reaches from them. */
-type ReaderFields = "you" | "reachM";
+/** The fields of a room state that are the reader's own: their member key, how far the room reaches from them, and the rooms they were merged out of. */
+type ReaderFields = "you" | "reachM" | "mergedFrom";
 
 /**
- * A room state without `you` and `reachM`, to compare two users' states, which
- * differ only there when both are told the same. The scene's reader check and
- * reach check read those two.
+ * A room state without `you`, `reachM` and `mergedFrom`, to compare two users'
+ * states, which differ only there when both are told the same. The scene's
+ * reader check and reach check read the first two; a case asserts
+ * `mergedFrom` itself.
  */
 export function withoutReader(state: RoomState): Omit<RoomState, ReaderFields> {
   const rest: Omit<RoomState, ReaderFields> & {
@@ -1097,5 +1091,6 @@ export function withoutReader(state: RoomState): Omit<RoomState, ReaderFields> {
   } = { ...state };
   delete rest.you;
   delete rest.reachM;
+  delete rest.mergedFrom;
   return rest;
 }

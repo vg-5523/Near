@@ -67,7 +67,8 @@ describe("spec 002: leaving and coming back", () => {
           ),
           arrived: [],
           left: [],
-          roomsEndedInto: 0,
+          joined: [],
+          mergedFrom: [],
         });
       }
 

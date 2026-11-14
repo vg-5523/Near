@@ -148,8 +148,6 @@ export type RoomChange =
       readonly arrivedIds: readonly string[];
       /** User ids that left the room, in `compareUserIds` order. */
       readonly leftIds: readonly string[];
-      /** How many rooms ended at this calculation with at least one of their members moving into this one. */
-      readonly roomsEndedInto: number;
       /** The rooms with a member who crossed into this one by a merge at this calculation, in room-id order (by counter, as a number). */
       readonly joined: readonly JoinedRoomChange[];
     };
@@ -722,11 +720,9 @@ export function advanceRooms(
   const applied = applyDestinations(input, state, rooms, placed);
 
   // 6f. End empty rooms.
-  const ended = new Set<string>();
   for (const room of [...rooms.byId.values()]) {
     if (room.memberIds.size === 0) {
       rooms.byId.delete(room.id);
-      ended.add(room.id);
     }
   }
 
@@ -751,7 +747,7 @@ export function advanceRooms(
 
   return Object.freeze({
     state: next,
-    changes: changesBetween(state, next, ended, applied.merged),
+    changes: changesBetween(state, next, applied.merged),
   });
 }
 
@@ -817,31 +813,15 @@ function joinedInto(
   return joined;
 }
 
-/** Step 6g's input: what changed for each user between two states, given the rooms that ended and who crossed by a merge. */
+/** Step 6g's input: what changed for each user between two states, given who crossed by a merge. */
 function changesBetween(
   before: RoomStepState,
   after: RoomStepState,
-  ended: ReadonlySet<string>,
   merged: ReadonlyMap<string, string>,
 ): readonly UserRoomChange[] {
   const roomBefore = roomIndex(before.rooms);
   const roomAfter = roomIndex(after.rooms);
   const joined = joinedInto(before, after, merged, roomAfter);
-
-  // For each room, the ended rooms that at least one of its new members came from.
-  const endedInto = new Map<string, Set<string>>();
-  for (const [userId, room] of roomAfter) {
-    const formerRoom = roomBefore.get(userId);
-    if (
-      formerRoom !== undefined &&
-      formerRoom.id !== room.id &&
-      ended.has(formerRoom.id)
-    ) {
-      const set = endedInto.get(room.id) ?? new Set<string>();
-      set.add(formerRoom.id);
-      endedInto.set(room.id, set);
-    }
-  }
 
   const userIds = [
     ...new Set([...roomBefore.keys(), ...roomAfter.keys()]),
@@ -869,7 +849,6 @@ function changesBetween(
     const newIds = new Set(newRoom.memberIds);
     const arrivedIds = newRoom.memberIds.filter((id) => !oldIds.has(id));
     const leftIds = oldRoom.memberIds.filter((id) => !newIds.has(id));
-    const roomsEndedInto = endedInto.get(newRoom.id)?.size ?? 0;
     const isLivenessChanged = newRoom.memberIds.some(
       (id) =>
         oldIds.has(id) && before.liveIds.has(id) !== after.liveIds.has(id),
@@ -883,7 +862,6 @@ function changesBetween(
           roomId: newRoom.id,
           arrivedIds,
           leftIds,
-          roomsEndedInto,
           joined: joined.get(newRoom.id) ?? [],
         },
       });

@@ -4,10 +4,11 @@
  */
 
 import { describe, expect, it } from "vitest";
-import type {
-  EventName,
-  EventPayload,
-  RoomState,
+import {
+  roomStateOf,
+  type EventName,
+  type EventPayload,
+  type RoomState,
 } from "@proximity/shared/protocol";
 import {
   EMPTY_MESSAGE_LOG,
@@ -45,7 +46,7 @@ function fakePushes() {
 
 /** A room state naming `m1` as the reader, in `roomId`, or in none. */
 function roomState(roomId: string | null): RoomState {
-  return {
+  return roomStateOf({
     reason: roomId === null ? "left" : "entered",
     you: "m1",
     room:
@@ -60,10 +61,7 @@ function roomState(roomId: string | null): RoomState {
             ],
           },
     reachM: roomId === null ? null : 150,
-    arrived: [],
-    left: [],
-    roomsEndedInto: 0,
-  };
+  });
 }
 
 /** A log the pushes and the test both dispatch to, as the hook's reducer. */
