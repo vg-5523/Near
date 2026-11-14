@@ -50,7 +50,7 @@ export const roomsFeature: FeatureFactory = (start) => {
     tries: settings.nicknameTries,
   });
   const log = start.log.child({ feature: "rooms" });
-  let view = createRoomView(store, store.stepState());
+  let view = createRoomView(store, store.stepState(), settings);
 
   function recalculate(): void {
     const input: RoomStepInput = {
@@ -65,7 +65,7 @@ export const roomsFeature: FeatureFactory = (start) => {
     }
     const result = advanceRooms(before, input);
     store.setStepState(result.state, result.changes);
-    view = createRoomView(store, result.state);
+    view = createRoomView(store, result.state, settings);
     let sent = 0;
     let failed = 0;
     for (const { userId, change } of result.changes) {
@@ -172,7 +172,7 @@ export const roomsFeature: FeatureFactory = (start) => {
           changesAllowed: settings.nicknameChangesPerRoom,
           roomId: payload.roomId,
           renewView: () => {
-            view = createRoomView(store, store.stepState());
+            view = createRoomView(store, store.stepState(), settings);
             return view;
           },
         }),

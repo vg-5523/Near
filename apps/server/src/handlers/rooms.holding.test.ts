@@ -103,6 +103,10 @@ describe("spec 002: rooms that hold", () => {
             beganAtMs: formed.room?.beganAtMs,
             members: formed.room?.members.slice(0, 2),
           },
+          reachM: scene.expectedReachM(
+            name,
+            name === "Ada" ? ["Ben"] : ["Ada"],
+          ),
           arrived: [],
           left: [scene.keyIn(formed, "Dee")],
           roomsEndedInto: 0,
@@ -187,6 +191,7 @@ describe("spec 002: rooms that hold", () => {
         reason: "members",
         you: scene.keyIn(formed, "Ada"),
         room: ben.room,
+        reachM: scene.expectedReachM("Ada", ["Ben"]),
         arrived: [scene.keyIn(formed, "Ben")],
         left: [],
         roomsEndedInto: 0,

@@ -18,24 +18,33 @@
  *   instead of failing every calculation.
  * - The nickname settings of spec 004, each optional with its
  *   starting value: `NICKNAME_CHANGES_PER_ROOM` and `NICKNAME_TRIES`.
+ * - The reach settings of `docs/specs/003-room-welcome.md`, each optional
+ *   with its starting value: `REACH_STEP_M` and `PRIVACY_CELL_M`, checked
+ *   with the others. The reach's cap is the protocol's `REACH_CAP_M`, which
+ *   has no environment name, so the app and the server agree on it.
  *
  * Owns: the environment names and how each is validated.
  */
 
 import {
   InvalidParameterError,
+  STARTING_PRIVACY_CELL_M,
+  STARTING_REACH_STEP_M,
   STARTING_ROOM_SETTINGS,
+  checkReachSettings,
   checkRoomSettings,
+  type ReachSettings,
   type RoomSettings,
 } from "@proximity/shared";
 import {
   MAX_TEXT_TRANSPORT_LENGTH,
+  REACH_CAP_M,
   REPORT_INTERVAL_MS,
 } from "@proximity/shared/protocol";
 import { LOG_LEVELS, type LogLevel } from "./log.ts";
 
 /** The rooms feature's settings: one calculation's, and the server's own around it. */
-export interface RoomConfig extends RoomSettings {
+export interface RoomConfig extends RoomSettings, ReachSettings {
   /** `RECALC_INTERVAL`: the tick on which rooms are recalculated. */
   readonly recalcIntervalMs: number;
   /** `MAX_MESSAGE_LENGTH`: the longest message, in code points. */
@@ -46,13 +55,16 @@ export interface RoomConfig extends RoomSettings {
   readonly nicknameTries: number;
 }
 
-/** The starting values of the room settings, from specs 001 and 002 and spec 004. */
+/** The starting values of the room settings, from specs 001, 002, 003 and 004. */
 export const STARTING_ROOM_CONFIG: RoomConfig = Object.freeze({
   ...STARTING_ROOM_SETTINGS,
   recalcIntervalMs: 5_000,
   maxMessageLength: 500,
   nicknameChangesPerRoom: 3,
   nicknameTries: 20,
+  reachStepM: STARTING_REACH_STEP_M,
+  privacyCellM: STARTING_PRIVACY_CELL_M,
+  reachCapM: REACH_CAP_M,
 });
 
 /** The server's settings. */
@@ -185,6 +197,9 @@ function parseRoomConfig(
     ),
     nicknameTries: numberOr(env, "NICKNAME_TRIES", start.nicknameTries),
     activeWindowMs: numberOr(env, "ACTIVE_WINDOW_MS", start.activeWindowMs),
+    reachStepM: numberOr(env, "REACH_STEP_M", start.reachStepM),
+    privacyCellM: numberOr(env, "PRIVACY_CELL_M", start.privacyCellM),
+    reachCapM: REACH_CAP_M,
     liveWindowMs: numberOr(env, "LIVE_WINDOW_MS", start.liveWindowMs),
     roomHoldMs: numberOr(env, "ROOM_HOLD_MS", start.roomHoldMs),
     groupParameters: {
@@ -267,7 +282,13 @@ export function checkRoomConfig(rooms: RoomConfig): void {
       `NICKNAME_TRIES is ${String(rooms.nicknameTries)}, above ${String(MAX_NICKNAME_TRIES)}; the server answers nobody while it draws.`,
     );
   }
+  if (rooms.reachCapM !== REACH_CAP_M) {
+    throw new ConfigError(
+      `The room config's reach cap is ${String(rooms.reachCapM)}, not the protocol's REACH_CAP_M, ${String(REACH_CAP_M)}; the app would describe the reach against another cap.`,
+    );
+  }
   try {
+    checkReachSettings(rooms);
     checkRoomSettings(rooms);
   } catch (error: unknown) {
     if (error instanceof InvalidParameterError) {

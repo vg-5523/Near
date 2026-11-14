@@ -118,6 +118,10 @@ describe("spec 002: arriving", () => {
           reason: "members",
           you: scene.keyIn(dee, name),
           room: dee.room,
+          reachM: scene.expectedReachM(
+            name,
+            ["Ada", "Ben", "Dee"].filter((other) => other !== name),
+          ),
           arrived: [scene.keyIn(dee, "Dee")],
           left: [],
           roomsEndedInto: 0,

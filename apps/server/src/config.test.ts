@@ -3,7 +3,12 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { ConfigError, STARTING_ROOM_CONFIG, parseConfig } from "./config.ts";
+import {
+  ConfigError,
+  STARTING_ROOM_CONFIG,
+  checkRoomConfig,
+  parseConfig,
+} from "./config.ts";
 
 describe("parseConfig", () => {
   it("reads the port, the slot and the log level", () => {
@@ -32,6 +37,9 @@ describe("parseConfig", () => {
       maxMessageLength: 500,
       nicknameChangesPerRoom: 3,
       nicknameTries: 20,
+      reachStepM: 50,
+      privacyCellM: 100,
+      reachCapM: 1_000,
       activeWindowMs: 1_800_000,
       liveWindowMs: 60_000,
       roomHoldMs: 60_000,
@@ -59,9 +67,14 @@ describe("parseConfig", () => {
         LINK_DISTANCE_M: "75.5",
         REACH_LIMIT_M: "1500",
         WIDEN_FACTOR: "1.5",
+        REACH_STEP_M: "25",
+        PRIVACY_CELL_M: "250",
       }).rooms,
     ).toEqual({
       recalcIntervalMs: 1_000,
+      reachStepM: 25,
+      privacyCellM: 250,
+      reachCapM: 1_000,
       roomHoldMs: 30_000,
       liveWindowMs: 45_000,
       activeWindowMs: 600_000,
@@ -112,7 +125,47 @@ describe("parseConfig", () => {
       },
       ["60000", "30000", "31000", "61000"],
     ],
-  ])("refuses %s, naming both values", (_label, env, values) => {
+    [
+      "a reach step of 0",
+      { SERVER_PORT: "0", REACH_STEP_M: "0" },
+      ["REACH_STEP_M", "0"],
+    ],
+    [
+      "a fractional reach step",
+      { SERVER_PORT: "0", REACH_STEP_M: "2.5" },
+      ["REACH_STEP_M", "2.5"],
+    ],
+    [
+      "a privacy square of 0",
+      { SERVER_PORT: "0", PRIVACY_CELL_M: "0" },
+      ["PRIVACY_CELL_M", "0"],
+    ],
+    [
+      "a fractional privacy square",
+      { SERVER_PORT: "0", PRIVACY_CELL_M: "12.5" },
+      ["PRIVACY_CELL_M", "12.5"],
+    ],
+    [
+      "a reach step above the largest safe whole number",
+      { SERVER_PORT: "0", REACH_STEP_M: "9007199254740993" },
+      ["REACH_STEP_M", "9007199254740992"],
+    ],
+    [
+      "a privacy square above the largest safe whole number",
+      { SERVER_PORT: "0", PRIVACY_CELL_M: "9007199254740993" },
+      ["PRIVACY_CELL_M", "9007199254740992"],
+    ],
+    [
+      "a reach step that does not divide the cap",
+      { SERVER_PORT: "0", REACH_STEP_M: "300" },
+      ["REACH_STEP_M", "300", "1000"],
+    ],
+    [
+      "a privacy square larger than the cap",
+      { SERVER_PORT: "0", PRIVACY_CELL_M: "1001" },
+      ["PRIVACY_CELL_M", "1001", "1000"],
+    ],
+  ])("refuses %s, naming the values", (_label, env, values) => {
     expect(() => parseConfig(env)).toThrow(ConfigError);
     try {
       parseConfig(env);
@@ -145,6 +198,35 @@ describe("parseConfig", () => {
       parseConfig({ SERVER_PORT: "0", LIVE_WINDOW_MS: "35000" }).rooms
         .liveWindowMs,
     ).toBe(35_000);
+    expect(
+      parseConfig({ SERVER_PORT: "0", REACH_STEP_M: "1", PRIVACY_CELL_M: "1" })
+        .rooms,
+    ).toMatchObject({ reachStepM: 1, privacyCellM: 1 });
+    expect(
+      parseConfig({
+        SERVER_PORT: "0",
+        REACH_STEP_M: "1000",
+        PRIVACY_CELL_M: "1000",
+      }).rooms,
+    ).toMatchObject({ reachStepM: 1_000, privacyCellM: 1_000 });
+  });
+
+  it("refuses a room config whose reach cap is not the protocol's, naming both", () => {
+    expect(() => {
+      checkRoomConfig({ ...STARTING_ROOM_CONFIG, reachCapM: 2_000 });
+    }).toThrow(ConfigError);
+    expect(() => {
+      checkRoomConfig({ ...STARTING_ROOM_CONFIG, reachCapM: 2_000 });
+    }).toThrow(/2000.*REACH_CAP_M, 1000/u);
+    expect(() => {
+      checkRoomConfig(STARTING_ROOM_CONFIG);
+    }).not.toThrow();
+  });
+
+  it("takes the reach cap from the protocol, never from the environment", () => {
+    expect(
+      parseConfig({ SERVER_PORT: "0", REACH_CAP_M: "2000" }).rooms.reachCapM,
+    ).toBe(1_000);
   });
 
   it.each([

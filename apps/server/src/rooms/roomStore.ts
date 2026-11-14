@@ -1,8 +1,8 @@
 /**
  * What the rooms feature keeps in memory for one server: the newest report of
  * each user who is eligible or has reported since the last calculation, each
- * user's member key, the room step's state, and each member's nickname in
- * their room.
+ * user's member key, the room step's state, each member's nickname in their
+ * room, and the positions the last calculation used.
  *
  * It holds no rule about rooms. Who is eligible, live, held or told is the
  * room step's (`@proximity/shared`'s `advanceRooms`); this only keeps what it
@@ -11,8 +11,9 @@
  * its state is kept, and are current at every moment: a state built now shows
  * the members and liveness of the last calculation and the nicknames of now.
  *
- * Owns: the reports, the member keys and their numbers, the step's state, and
- * the counters for member keys, report sequences and message ids.
+ * Owns: the reports, the member keys and their numbers, the step's state, the
+ * positions the last calculation used, and the counters for member keys,
+ * report sequences and message ids.
  * Delegates: nicknames, to `nicknameStore.ts`.
  * Lifecycle: one per server, made by the rooms feature's factory. Everything is
  * lost when the server stops (rule 16). A user's report is forgotten at the
@@ -39,6 +40,7 @@ export interface MemberKey {
 export class RoomStore {
   private readonly reports = new Map<string, RoomReport>();
   private readonly nicknames: NicknameStore;
+  private calculatedPositions: ReadonlyMap<string, Position> = new Map();
   private readonly memberKeys = new Map<string, MemberKey>();
   private nextMemberNumber = 1;
   private nextReportSequence = 0;
@@ -92,6 +94,14 @@ export class RoomStore {
     return this.nicknames.giveAnother(userId);
   }
 
+  /**
+   * The user's position as the last calculation used it. Returns `null` for a
+   * user who was not eligible then. A report since does not change it.
+   */
+  calculatedPositionOf(userId: string): Position | null {
+    return this.calculatedPositions.get(userId) ?? null;
+  }
+
   /** The room step's state after the last calculation. */
   stepState(): RoomStepState {
     return this.state;
@@ -99,8 +109,9 @@ export class RoomStore {
 
   /**
    * Keeps the room step's state after a calculation, once the nicknames of its
-   * `changes` are given and released, and forgets the reports of everyone not
-   * eligible at it. When naming throws, nothing is kept.
+   * `changes` are given and released, forgets the reports of everyone not
+   * eligible at it, and takes the positions of the reports left. When naming
+   * throws, nothing is kept.
    */
   setStepState(state: RoomStepState, changes: readonly UserRoomChange[]): void {
     this.nicknames.applyChanges(
@@ -113,6 +124,14 @@ export class RoomStore {
         this.reports.delete(userId);
       }
     }
+    this.keepCalculatedPositions();
+  }
+
+  /** Takes the position of every report kept, which after a calculation are the ones it used. */
+  private keepCalculatedPositions(): void {
+    this.calculatedPositions = new Map(
+      [...this.reports].map(([userId, report]) => [userId, report.position]),
+    );
   }
 
   /** A new message id, `<serverStartMs>-<counter>`, never given before by this server. */

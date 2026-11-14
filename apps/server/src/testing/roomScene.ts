@@ -11,15 +11,15 @@
  * Every client a scene ever opened, with the user it was opened for, every
  * position it reported and every text it sent are kept, so that
  * `endOfCaseProblems` can read everything the server sent and logged (case 24),
- * and every room state each user's connections received (case 26). The scene
- * knows each user's member key without asking the server: the nth user whose
- * report is answered first is `m<n>`. The server names users, so the scene
- * finds a user in a room state by that key, never by a nickname, and the
- * privacy scan searches the log for every nickname the scene's clients were
- * sent.
+ * and every room state each user's connections received (case 26), and checks
+ * every reach a room state carries (spec 003). The scene knows each user's
+ * member key without asking the server: the nth user whose report is answered
+ * first is `m<n>`. The server names users, so the scene finds a user in a room
+ * state by that key, never by a nickname, and the privacy scan searches the log
+ * for every nickname the scene's clients were sent.
  */
 
-import { positionAt, type Position } from "@proximity/shared";
+import { positionAt, roomReachM, type Position } from "@proximity/shared";
 import {
   REPORT_INTERVAL_MS,
   messageDelivered,
@@ -86,6 +86,12 @@ export interface RoomScene {
   readonly rooms: RoomConfig;
   /** The time now, by the scene's clock. */
   now(): number;
+  /**
+   * The reach the pure function gives `name` over `others`, from the positions
+   * the scene last reported for each: what the server tells `name` once a
+   * calculation has used those positions.
+   */
+  expectedReachM(name: string, others: readonly string[]): number | null;
   /** The user id this scene gives the user of this name: long and distinctive, so a leak is found by searching for it. */
   userIdOf(name: string): string;
   /** The member key the server gave the user of this name; throws before their first answered report. */
@@ -193,6 +199,23 @@ async function eventsSince(
     .map((entry) => (entry.kind === "event" ? entry.payload : null));
 }
 
+/** The reach `roomReachM` gives `name` over `others`, from each one's last reported position. */
+function reachOver(
+  actorOf: (name: string) => Actor,
+  rooms: RoomConfig,
+  name: string,
+  others: readonly string[],
+): number | null {
+  const positionOf = (who: string): Position => {
+    const at = actorOf(who).position;
+    if (at === null) {
+      throw new Error(`${who} has no position.`);
+    }
+    return at;
+  };
+  return roomReachM(positionOf(name), others.map(positionOf), rooms);
+}
+
 /** The scene's ways to find a user by the member key the server gave them, over its users. */
 function memberLookups(
   actors: ReadonlyMap<string, Actor>,
@@ -270,6 +293,7 @@ export async function startScene(
   const reported: Position[] = [];
   const texts: string[] = [];
   const now = () => server.clock.now();
+  const record = { server, actors, clients, owners, reported, texts, rooms };
 
   function actor(name: string): Actor {
     const found = actors.get(name) ?? newActor(name, prefixes.get(name) ?? "");
@@ -347,6 +371,7 @@ export async function startScene(
     tickMs,
     rooms,
     now,
+    expectedReachM: (name, others) => reachOver(actor, rooms, name, others),
     userIdOf: (name) => actor(name).userId,
     ...lookups,
     askAnother: (name, roomId) =>
@@ -393,10 +418,7 @@ export async function startScene(
       return raw.map((payload) => messageDelivered.payload.parse(payload));
     },
     settle,
-    async endOfCaseProblems() {
-      await settle();
-      return endOfCase({ server, actors, clients, owners, reported, texts });
-    },
+    endOfCaseProblems: () => settle().then(() => endOfCase(record)),
     stop: () => server.close(),
   };
   return { ...scene, roomAt: (names, at) => formRoom(scene, names, at) };
@@ -423,9 +445,10 @@ interface SceneRecord {
   readonly owners: ReadonlyMap<TestClient, string>;
   readonly reported: readonly Position[];
   readonly texts: readonly string[];
+  readonly rooms: RoomConfig;
 }
 
-/** What cases 24 and 26 find wrong in a scene's record. */
+/** What cases 24 and 26, and spec 003's reach check, find wrong in a scene's record. */
 function endOfCase(record: SceneRecord): string[] {
   const { server, actors, clients, owners } = record;
   const keys = new Map<string, string>();
@@ -448,6 +471,11 @@ function endOfCase(record: SceneRecord): string[] {
         transcript: c.transcript(),
       })),
       keys,
+    }),
+    ...reachProblems({
+      transcripts: clients.map((c) => c.transcript()),
+      reachStepM: record.rooms.reachStepM,
+      reachCapM: record.rooms.reachCapM,
     }),
   ];
 }
@@ -729,6 +757,72 @@ export function readerProblems(seen: ReaderScan): string[] {
   return problems;
 }
 
+/** What the reach check is handed: every transcript, and the step and cap the server was started with. */
+export interface ReachScan {
+  readonly transcripts: readonly (readonly unknown[])[];
+  readonly reachStepM: number;
+  readonly reachCapM: number;
+}
+
+/**
+ * What spec 003's reach check finds wrong, one line per find, in every
+ * room state a transcript holds, pushed or the answer to a report: a reach
+ * that is not a whole multiple of the step, or is below one step or above the
+ * cap; a reach where the state has no room or a room of one member; no reach
+ * where it has a room of more; and no room state at all to check.
+ *
+ * A state that fails its schema is skipped and not counted, so a reach of 0,
+ * a fraction or a missing field is found by `readerProblems`, which reports
+ * such a state as not a room state, and not here.
+ */
+export function reachProblems(seen: ReachScan): string[] {
+  const problems: string[] = [];
+  let checked = 0;
+  seen.transcripts.forEach((transcript, i) => {
+    const where = `client ${String(i)}`;
+    for (const entry of transcript) {
+      const carried = roomStateCarried(entry);
+      if (carried === undefined) {
+        continue;
+      }
+      const parsed = roomStateSchema.safeParse(carried);
+      if (!parsed.success) {
+        continue;
+      }
+      checked += 1;
+      const { reachM, room } = parsed.data;
+      const hasOthers = room !== null && room.members.length > 1;
+      if (reachM === null) {
+        if (hasOthers) {
+          problems.push(
+            `${where} was told no reach in a room of ${String(room.members.length)}`,
+          );
+        }
+        continue;
+      }
+      if (!hasOthers) {
+        problems.push(
+          `${where} was told a reach of ${String(reachM)} with ${room === null ? "no room" : "a room of one"}`,
+        );
+      }
+      if (reachM % seen.reachStepM !== 0) {
+        problems.push(
+          `${where} was told a reach of ${String(reachM)}, not a multiple of ${String(seen.reachStepM)}`,
+        );
+      }
+      if (reachM < seen.reachStepM || reachM > seen.reachCapM) {
+        problems.push(
+          `${where} was told a reach of ${String(reachM)}, outside ${String(seen.reachStepM)} to ${String(seen.reachCapM)}`,
+        );
+      }
+    }
+  });
+  if (checked === 0) {
+    problems.push("no room state to check the reach of");
+  }
+  return problems;
+}
+
 /** Whether any transcript holds a room state with a room, or a delivered message. */
 function isRoomSeen(transcripts: readonly (readonly unknown[])[]): boolean {
   return transcripts.flat().some((entry) => {
@@ -803,15 +897,26 @@ export function noRoomReply(you: string): RoomState {
     reason: "reply",
     you,
     room: null,
+    reachM: null,
     arrived: [],
     left: [],
     roomsEndedInto: 0,
   };
 }
 
-/** A room state without `you`, to compare two users' states, which differ only there when both are told the same. */
-export function withoutReader(state: RoomState): Omit<RoomState, "you"> {
-  const rest: Omit<RoomState, "you"> & { you?: string } = { ...state };
+/** The fields of a room state that are the reader's own: their member key and how far the room reaches from them. */
+type ReaderFields = "you" | "reachM";
+
+/**
+ * A room state without `you` and `reachM`, to compare two users' states, which
+ * differ only there when both are told the same. The scene's reader check and
+ * reach check read those two.
+ */
+export function withoutReader(state: RoomState): Omit<RoomState, ReaderFields> {
+  const rest: Omit<RoomState, ReaderFields> & {
+    -readonly [K in ReaderFields]?: RoomState[K];
+  } = { ...state };
   delete rest.you;
+  delete rest.reachM;
   return rest;
 }

@@ -22,6 +22,7 @@ const NO_ROOM: RoomState = {
   reason: "reply",
   you: "m1",
   room: null,
+  reachM: null,
   arrived: [],
   left: [],
   roomsEndedInto: 0,

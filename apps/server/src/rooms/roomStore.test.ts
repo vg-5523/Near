@@ -1,7 +1,8 @@
 /**
  * Tests of what the rooms feature's store keeps: only the reports of users
- * still eligible, and nicknames given and released from each calculation's
- * changes, current at every moment.
+ * still eligible, the positions as they stood at the last calculation, and
+ * nicknames given and released from each calculation's changes, current at
+ * every moment.
  */
 
 import { describe, expect, it } from "vitest";
@@ -71,6 +72,20 @@ function nicknames(store: RoomStore, userIds: readonly string[]) {
 }
 
 describe("RoomStore reports", () => {
+  it("gives the position of the last calculation, not of a report since", () => {
+    const store = storeWith();
+    const there = { lat: 48.8575, lng: 2.3522 };
+    store.setReport("u-alpha", HERE, 10);
+    expect(store.calculatedPositionOf("u-alpha")).toBeNull();
+    store.setStepState(stateWith({}, ["u-alpha"]), []);
+    store.setReport("u-alpha", there, 20);
+    expect(store.calculatedPositionOf("u-alpha")).toEqual(HERE);
+    store.setStepState(stateWith({}, ["u-alpha"]), []);
+    expect(store.calculatedPositionOf("u-alpha")).toEqual(there);
+    store.setStepState(stateWith({}), []);
+    expect(store.calculatedPositionOf("u-alpha")).toBeNull();
+  });
+
   it("forgets the report of a user no longer eligible, and keeps their member key", () => {
     const store = storeWith();
     store.setReport("u-alpha", HERE, 10);

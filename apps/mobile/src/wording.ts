@@ -5,8 +5,8 @@
  * into words. A screen writes `say("connection.offline")`, never a sentence of
  * its own, so all wording can be read and changed here.
  *
- * Times and positions are written here too, by `format.ts`, since how a number
- * reads is wording.
+ * Times, positions and distances are written here too, by `format.ts`, since
+ * how a number reads is wording.
  *
  * Owns: the app's wording.
  *
@@ -15,10 +15,25 @@
  */
 
 import type { Position } from "@proximity/shared";
-import type { Whoami } from "@proximity/shared/protocol";
+import { REACH_CAP_M, type Whoami } from "@proximity/shared/protocol";
 import type { AddressParams } from "./lib/addressParams";
-import { formatPosition, formatTime } from "./lib/format";
+import { formatDistance, formatPosition, formatTime } from "./lib/format";
 import type { MadeUpPosition } from "./lib/positionSource";
+
+/**
+ * How far the room reaches from the reader, framed as the room's size and not
+ * as any one member's distance; nothing with no number. A number at the cap
+ * means that far or more.
+ */
+function roomReach(reachM: number | null): string {
+  if (reachM === null) {
+    return "";
+  }
+  if (reachM >= REACH_CAP_M) {
+    return ` that reaches ${formatDistance(REACH_CAP_M)} or more from you,`;
+  }
+  return ` that reaches about ${formatDistance(reachM)} from you,`;
+}
 
 /** What follows the reader's own name, on their messages and in the member list. */
 const READER_MARK = " (you)";
@@ -60,8 +75,12 @@ const SENTENCES = {
     "Which room you are in is not known: the app has not been able to report your position.",
   "chat.noRoom": () =>
     "You are not in a room. A room forms when someone else with the app is near you.",
-  "chat.room": (values: { beganAtMs: number; memberCount: number }) =>
-    `In a room of ${String(values.memberCount)} since ${formatTime(values.beganAtMs)}.`,
+  "chat.room": (values: {
+    beganAtMs: number;
+    memberCount: number;
+    reachM: number | null;
+  }) =>
+    `In a room of ${String(values.memberCount)}${roomReach(values.reachM)} since ${formatTime(values.beganAtMs)}.`,
   "chat.member": (values: {
     nickname: string;
     isReader: boolean;

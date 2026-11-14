@@ -18,7 +18,7 @@ As in `docs/specs/001-room-clustering.md`, plus:
 - **nickname:** the name a member is shown by in their room, at most 40 characters. The server gives it, and a member's app never sends one (`docs/specs/004-room-names.md`).
 - **live:** a user whose newest report is at most `LIVE_WINDOW` old. An open app is live; a closed one stops being live within a minute.
 - **connected:** the transport reports the user's connection open. A new connection for a user id replaces the older one.
-- **room state:** what a user is told about where they are: no room; or their room's id, when it began, and each member's member key, nickname and whether they are live; and which member key is the reader's.
+- **room state:** what a user is told about where they are: no room; or their room's id, when it began, and each member's member key, nickname and whether they are live; and which member key is the reader's; and the room's rough size, how far it reaches from the reader, as `docs/specs/003-room-welcome.md` defines it (none with no room or a room of one).
 - **calculation:** one run of the steps under "From groups to rooms". It happens on a fixed tick.
 
 ## Rules

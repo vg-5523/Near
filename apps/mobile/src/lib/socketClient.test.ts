@@ -172,6 +172,7 @@ const NO_ROOM = {
   reason: "reply",
   you: "m1",
   room: null,
+  reachM: null,
   arrived: [],
   left: [],
   roomsEndedInto: 0,

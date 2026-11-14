@@ -129,7 +129,7 @@ function RoomHeader({
   if (roomState === null) {
     return <AppText testID="room-summary">{noStateText}</AppText>;
   }
-  const { room, you } = roomState;
+  const { room, you, reachM } = roomState;
   if (room === null) {
     return <AppText testID="room-summary">{say("chat.noRoom")}</AppText>;
   }
@@ -139,6 +139,7 @@ function RoomHeader({
         {say("chat.room", {
           beganAtMs: room.beganAtMs,
           memberCount: room.members.length,
+          reachM,
         })}
       </AppText>
       <ReaderName nickname={readerNickname(room, you)} />
