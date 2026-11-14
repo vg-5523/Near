@@ -18,7 +18,7 @@ As in `docs/specs/001-room-clustering.md`, plus:
 - **nickname:** two random words the app makes the first time it opens and keeps on the device, at most 40 characters. (The lead's default. The team brief offers naming as a teammate's feature.)
 - **live:** a user whose newest report is at most `LIVE_WINDOW` old. An open app is live; a closed one stops being live within a minute.
 - **connected:** the transport reports the user's connection open. A new connection for a user id replaces the older one.
-- **room state:** what a user is told about where they are: no room; or their room's id, when it began, and each member's member key, nickname and whether they are live.
+- **room state:** what a user is told about where they are: no room; or their room's id, when it began, and each member's member key, nickname and whether they are live; and which member key is the reader's.
 - **calculation:** one run of the steps under "From groups to rooms". It happens on a fixed tick.
 
 ## Rules
@@ -134,6 +134,7 @@ Each is a test, named by its number, on the real server with scripted clients an
 
 24. **Private.** Nothing sent to any app contains another user's position or user id.
 25. **Order does not matter.** The same reports, one from each of several users, arriving in a different order between the same two ticks, give the same rooms with the same ids.
+26. **Every room state names its reader.** Every room state a user is sent, a reply or a push, with a room or with none, carries that user's own member key. A message is shown as the reader's own only when the server says the reader sent it: its member key is the reader's. (The lead, 2026-11-14.)
 
 ## Accepted for now
 
@@ -144,7 +145,7 @@ Each is a test, named by its number, on the real server with scripted clients an
 - **One live member can decide a room.** If everyone else's app is closed, the room goes where that one person goes.
 - **People can bounce once.** When a group leaves a room in stages, the first to leave can be moved back into the old room a minute later, if by then it holds as many of them as their new one.
 - **Nicknames can repeat.** The member key tells two users with the same nickname apart.
-- **"(you)" can be made to lie, on one screen.** When a user's message was accepted and its delivery to them was lost, a member with a modified client can send a message that shows as that user's own, on that user's screen only. The app tells its own messages by a token, because a room state does not say which member key is the reader's. Saying so is the cure, and a feature that marks the user among the members needs it too. (The lead, 2026-11-14, from a review.)
+- **A name can say "(you)".** A member with a modified app can put the words "(you)" into their own name, and the reader's own name and messages also carry a mark a name cannot produce. (The lead, 2026-11-14.)
 - **The screen is plain.** A refused message stays in the list and leaves the composer. The composer allows more than the server accepts, and the server refuses the excess. After "open somewhere else" the last room stays on screen. A new message scrolls the list to its end, also for someone reading older ones. (The lead, 2026-11-14; for the round that designs how it looks.)
 - **A nickname can look blank.** One made only of zero-width or blank-looking characters is accepted. The app makes its own nicknames, so only a modified client sends one. (The lead, 2026-11-14; for whoever specifies naming.)
 

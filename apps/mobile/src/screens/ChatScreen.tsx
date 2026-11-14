@@ -1,7 +1,8 @@
 /**
  * The chat screen: the connection, how the position report went, the user's
- * room with when it began and its members, live or away, the room's messages
- * with how each of the user's own is going, and a box to write one.
+ * room with when it began and its members, live or away and the reader's own
+ * marked, the room's messages with how each of the user's own is going, and a
+ * box to write one.
  *
  * It is function only, the plainest screen that shows those.
  */
@@ -16,6 +17,7 @@ import { AppButton } from "../components/AppButton";
 import { AppText } from "../components/AppText";
 import { AppTextField } from "../components/AppTextField";
 import { FixedScreenFrame } from "../components/ScreenFrame";
+import { memberChips } from "../lib/memberList";
 import type { LogEntry } from "../lib/messageLog";
 import { canPressSend, chooseSend } from "../lib/sendChoice";
 import { isConnectionStopped } from "../lib/socketClient";
@@ -79,7 +81,7 @@ function RoomHeader({
   if (roomState === null) {
     return <AppText testID="room-summary">{noStateText}</AppText>;
   }
-  const { room } = roomState;
+  const { room, you } = roomState;
   if (room === null) {
     return <AppText testID="room-summary">{say("chat.noRoom")}</AppText>;
   }
@@ -93,10 +95,14 @@ function RoomHeader({
       </AppText>
       <ScrollView style={styles.members} testID="room-members">
         <View style={styles.memberRow}>
-          {room.members.map((member) => (
-            <View key={member.memberKey} style={styles.member}>
-              <AppText variant={member.isLive ? "body" : "caption"}>
-                {say("chat.member", member)}
+          {memberChips(room, you).map((chip) => (
+            <View
+              key={chip.memberKey}
+              style={[styles.member, chip.isReader && styles.readerMember]}
+              testID={chip.isReader ? "reader-member" : undefined}
+            >
+              <AppText variant={chip.isAway ? "caption" : "body"}>
+                {say("chat.member", chip)}
               </AppText>
             </View>
           ))}
@@ -151,7 +157,7 @@ export function ChatScreen() {
   const { roomState, replies } = useRoomState();
   const reportStatus = usePositionKeeper(replies);
   const roomId = roomState?.room?.id ?? null;
-  const { entries, send } = useRoomMessages(roomId);
+  const { entries, send } = useRoomMessages(roomState);
   const openDebug = useOpenDebug();
   const [draft, setDraft] = useState("");
   const list = useRef<ComponentRef<typeof FlatList<LogEntry>>>(null);
@@ -251,8 +257,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
     paddingVertical: space.xs,
     borderRadius: radius.sm,
+    borderWidth: borderWidth.thin,
+    borderColor: colors.surface,
     backgroundColor: colors.surface,
   },
+  // A mark no nickname can make: the reader's own chip is outlined.
+  readerMember: { borderColor: colors.primary },
   messages: { flex: 1 },
   message: {
     gap: space.xs,

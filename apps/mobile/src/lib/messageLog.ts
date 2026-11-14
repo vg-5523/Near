@@ -1,20 +1,34 @@
 /**
  * The messages of the room the app is in, as a reducer: delivered messages,
  * and the app's own messages while they are pending, sent, refused or not
- * delivered (`docs/specs/002-core-loop.md`, rules 10 to 14).
+ * delivered (`docs/specs/002-core-loop.md`, rules 10 to 14 and case 26).
  *
- * A room id other than the one held is a different room: the log is emptied.
- * A delivered message whose room id is not the current one is dropped. The
- * app's own message shows at once as pending, as sent once the server accepts
- * it, and is replaced by its delivered copy, matched by its token. A token
- * stops counting as the app's own once its delivery has arrived, so another
- * member who sends a message reusing it is not shown as this user. Only the
- * newest `MAX_LOG_ENTRIES` are kept.
+ * The log follows the room through one action, made from a room state by
+ * `roomAction`, which carries the room id and the reader's member key
+ * together. A room id other than the one held is a different room: the log is
+ * emptied. A delivered message whose room id is not the current one is
+ * dropped.
+ *
+ * A delivered message is the user's own exactly when its member key is the
+ * reader's, which the server says; while no room state has named the reader,
+ * nothing is. A token only matches the user's own delivered message to the
+ * line it replaces: the app's own message shows at once as pending, as sent
+ * once the server accepts it, and is replaced by its delivered copy. Another
+ * member's message never touches the user's lines or waiting tokens, whatever
+ * token it carries, since any member can read a token and send it again. Only
+ * the newest `MAX_LOG_ENTRIES` are kept.
+ *
+ * Owns: the room's lines, the reader's member key and the tokens waiting for
+ * their delivery.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
 
-import type { EventPayload, RequestReply } from "@proximity/shared/protocol";
+import type {
+  EventPayload,
+  RequestReply,
+  RoomState,
+} from "@proximity/shared/protocol";
 
 /** How many lines the log keeps; older ones are dropped. */
 export const MAX_LOG_ENTRIES = 300;
@@ -53,14 +67,20 @@ export type LogEntry =
 export interface MessageLog {
   /** The room the log belongs to; `null` when the app has no room. */
   readonly roomId: string | null;
+  /** The reader's member key, from the newest room state; `null` before any, and then nothing is the user's own. */
+  readonly you: string | null;
   readonly entries: readonly LogEntry[];
-  /** The tokens of the messages this app sent in this room whose delivery has not arrived. */
+  /** The tokens of the messages this app sent in this room whose own delivery has not arrived. */
   readonly ownTokens: ReadonlySet<string>;
 }
 
 /** What changes the log. */
 export type MessageLogAction =
-  | { readonly type: "room"; readonly roomId: string | null }
+  | {
+      readonly type: "room";
+      readonly roomId: string | null;
+      readonly you: string | null;
+    }
   | { readonly type: "delivered"; readonly message: DeliveredMessage }
   | {
       readonly type: "sent";
@@ -76,12 +96,31 @@ export type MessageLogAction =
     }
   | { readonly type: "notDelivered"; readonly token: string };
 
+/** The action that tells the log its room and its reader. */
+export type RoomAction = Extract<MessageLogAction, { type: "room" }>;
+
 /** The log before any room. */
 export const EMPTY_MESSAGE_LOG: MessageLog = {
   roomId: null,
+  you: null,
   entries: [],
   ownTokens: new Set(),
 };
+
+/**
+ * The one action that tells the log which room it is in and who reads it,
+ * from a room state, or from `null` before any room state.
+ *
+ * Every place the log follows the room from dispatches this, so the room id
+ * and the reader's key always arrive together.
+ */
+export function roomAction(state: RoomState | null): RoomAction {
+  return {
+    type: "room",
+    roomId: state?.room?.id ?? null,
+    you: state?.you ?? null,
+  };
+}
 
 /** The newest `MAX_LOG_ENTRIES` of `entries`. */
 function newest(entries: readonly LogEntry[]): readonly LogEntry[] {
@@ -116,9 +155,9 @@ function delivered(log: MessageLog, message: DeliveredMessage): MessageLog {
   if (isDuplicate) {
     return log;
   }
-  const isOwn = log.ownTokens.has(message.token);
+  const isOwn = message.memberKey === log.you;
   const entry: LogEntry = { kind: "delivered", message, isOwn };
-  if (!isOwn) {
+  if (!isOwn || !log.ownTokens.has(message.token)) {
     return { ...log, entries: newest([...log.entries, entry]) };
   }
   const ownTokens = new Set(log.ownTokens);
@@ -136,9 +175,15 @@ export function messageLogReducer(
 ): MessageLog {
   switch (action.type) {
     case "room":
-      return action.roomId === log.roomId
-        ? log
-        : { roomId: action.roomId, entries: [], ownTokens: new Set() };
+      if (action.roomId !== log.roomId) {
+        return {
+          roomId: action.roomId,
+          you: action.you,
+          entries: [],
+          ownTokens: new Set(),
+        };
+      }
+      return action.you === log.you ? log : { ...log, you: action.you };
     case "delivered":
       return delivered(log, action.message);
     case "sent": {

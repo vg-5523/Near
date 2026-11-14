@@ -61,7 +61,11 @@ export const roomsFeature: FeatureFactory = (start) => {
         continue;
       }
       try {
-        start.sendToUser(userId, "room:state", view.changedRoomState(change));
+        start.sendToUser(
+          userId,
+          "room:state",
+          view.changedRoomState(userId, change),
+        );
         sent += 1;
       } catch (error: unknown) {
         failed += 1;
@@ -97,6 +101,7 @@ export const roomsFeature: FeatureFactory = (start) => {
         return {
           ok: true,
           data: view.plainRoomState(
+            context.userId,
             roomOfUser(store.stepState(), context.userId),
             "reply",
           ),

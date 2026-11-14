@@ -8,9 +8,12 @@
  * never on one. While a user is open and has a position, `advance` reports
  * again for them every `REPORT_INTERVAL`, as their app would (rule 1).
  *
- * Every client a scene ever opened, every position it reported and every text
- * it sent are kept, so that `privacyProblems` can read everything the server
- * sent and logged (case 24).
+ * Every client a scene ever opened, with the user it was opened for, every
+ * position it reported and every text it sent are kept, so that
+ * `endOfCaseProblems` can read everything the server sent and logged (case 24),
+ * and every room state each user's connections received (case 26). The scene
+ * knows each user's member key without asking the server: the nth user whose
+ * report is answered first is `m<n>`.
  */
 
 import { positionAt, type Position } from "@proximity/shared";
@@ -107,8 +110,11 @@ export interface RoomScene {
   messagesSince(name: string, since: Mark | null): Promise<Delivered[]>;
   /** Waits until everything the server has sent to every open connection has arrived. */
   settle(): Promise<void>;
-  /** What case 24 finds wrong in everything this scene received and its server logged; none is the answer it wants. */
-  privacyProblems(): Promise<string[]>;
+  /**
+   * What cases 24 and 26 find wrong in everything this scene received and its
+   * server logged; none is the answer it wants. Every case ends with it.
+   */
+  endOfCaseProblems(): Promise<string[]>;
   /** Closes the server and every connection. */
   stop(): Promise<void>;
 }
@@ -120,6 +126,8 @@ interface Actor {
   client: TestClient | null;
   position: Position | null;
   lastReportMs: number | null;
+  /** The member key the server gave this user, known from the order of first answered reports; `null` before their first. */
+  memberKey: string | null;
 }
 
 /** The user id of `name`, with `prefix` placed to set how it sorts. */
@@ -136,6 +144,7 @@ function newActor(name: string, idPrefix: string): Actor {
     client: null,
     position: null,
     lastReportMs: null,
+    memberKey: null,
   };
 }
 
@@ -180,6 +189,8 @@ export async function startScene(
   const prefixes = prefixesAgainst(options.idsAgainstArrival ?? []);
   const actors = new Map<string, Actor>();
   const clients: TestClient[] = [];
+  const owners = new Map<TestClient, string>();
+  let firstReports = 0;
   const reported: Position[] = [];
   const texts: string[] = [];
   const now = () => server.clock.now();
@@ -220,6 +231,10 @@ export async function startScene(
     if (!reply.ok) {
       throw new Error(`${name}'s report was refused with ${reply.code}.`);
     }
+    if (who.memberKey === null) {
+      firstReports += 1;
+      who.memberKey = `m${String(firstReports)}`;
+    }
     return reply.data;
   }
 
@@ -227,6 +242,7 @@ export async function startScene(
     const who = actor(name);
     const opened = await server.connect(who.userId);
     clients.push(opened);
+    owners.set(opened, name);
     who.client = opened;
     return opened;
   }
@@ -297,19 +313,51 @@ export async function startScene(
       return raw.map((payload) => messageDelivered.payload.parse(payload));
     },
     settle,
-    async privacyProblems() {
+    async endOfCaseProblems() {
       await settle();
-      return scanForPrivateData({
-        transcripts: clients.map((c) => c.transcript()),
-        logLines: server.logLines,
-        userIds: [...actors.values()].map((each) => each.userId),
-        positions: reported,
-        nicknames: [...actors.values()].map((each) => each.nickname),
-        texts,
-      });
+      return endOfCase({ server, actors, clients, owners, reported, texts });
     },
     stop: () => server.close(),
   };
+}
+
+/** Everything a scene keeps for the checks that end a case. */
+interface SceneRecord {
+  readonly server: TestServer;
+  readonly actors: ReadonlyMap<string, Actor>;
+  readonly clients: readonly TestClient[];
+  /** The name of the user each client was opened for. */
+  readonly owners: ReadonlyMap<TestClient, string>;
+  readonly reported: readonly Position[];
+  readonly texts: readonly string[];
+}
+
+/** What cases 24 and 26 find wrong in a scene's record. */
+function endOfCase(record: SceneRecord): string[] {
+  const { server, actors, clients, owners } = record;
+  const keys = new Map<string, string>();
+  for (const each of actors.values()) {
+    if (each.memberKey !== null) {
+      keys.set(each.name, each.memberKey);
+    }
+  }
+  return [
+    ...scanForPrivateData({
+      transcripts: clients.map((c) => c.transcript()),
+      logLines: server.logLines,
+      userIds: [...actors.values()].map((each) => each.userId),
+      positions: record.reported,
+      nicknames: [...actors.values()].map((each) => each.nickname),
+      texts: record.texts,
+    }),
+    ...readerProblems({
+      received: clients.map((c) => ({
+        owner: owners.get(c) ?? "",
+        transcript: c.transcript(),
+      })),
+      keys,
+    }),
+  ];
 }
 
 /** Field names that carry a secret or a position, which nothing sent to a phone may hold. */
@@ -516,6 +564,74 @@ export function scanForPrivateData(seen: Scanned): string[] {
   return problems;
 }
 
+/** What the reader check is handed: each connection's transcript with the name of the user it was opened for, and each user's member key. */
+export interface ReaderScan {
+  readonly received: readonly {
+    readonly owner: string;
+    readonly transcript: readonly unknown[];
+  }[];
+  readonly keys: ReadonlyMap<string, string>;
+}
+
+/** The room state an entry of a transcript carries: a pushed `room:state`, or an answered report's data; `undefined` for any other entry. */
+function roomStateCarried(entry: unknown): unknown {
+  if (!isEntry(entry)) {
+    return undefined;
+  }
+  if (entry.kind === "event" && entry.name === roomStateEvent.name) {
+    return "payload" in entry ? entry.payload : null;
+  }
+  if (
+    entry.kind === "reply" &&
+    entry.name === positionReport.name &&
+    "reply" in entry &&
+    typeof entry.reply === "object" &&
+    entry.reply !== null &&
+    "ok" in entry.reply &&
+    entry.reply.ok === true
+  ) {
+    return "data" in entry.reply ? entry.reply.data : null;
+  }
+  return undefined;
+}
+
+/**
+ * What case 26 finds wrong, one line per find: a room state, pushed or the
+ * answer to a report, that is not a room state or whose `you` is not the member
+ * key of the user whose connection received it; and no room state at all to
+ * check, since a check of nothing proves nothing.
+ */
+export function readerProblems(seen: ReaderScan): string[] {
+  const problems: string[] = [];
+  let checked = 0;
+  for (const { owner, transcript } of seen.received) {
+    for (const entry of transcript) {
+      const carried = roomStateCarried(entry);
+      if (carried === undefined) {
+        continue;
+      }
+      checked += 1;
+      const parsed = roomStateSchema.safeParse(carried);
+      const expected = seen.keys.get(owner);
+      if (!parsed.success) {
+        problems.push(`${owner} received a room state that is not one`);
+      } else if (expected === undefined) {
+        problems.push(
+          `${owner} received a room state with no member key known`,
+        );
+      } else if (parsed.data.you !== expected) {
+        problems.push(
+          `${owner} was told they are ${parsed.data.you}, not ${expected}`,
+        );
+      }
+    }
+  }
+  if (checked === 0) {
+    problems.push("no room state to check whose reader it names");
+  }
+  return problems;
+}
+
 /** The nicknames of a room state's members, in its order; `null` for no room. */
 export function nicknamesIn(state: RoomState): string[] | null {
   return state.room?.members.map((member) => member.nickname) ?? null;
@@ -555,11 +671,21 @@ export function single<T>(items: readonly T[], what: string): T {
   return item;
 }
 
-/** The reply to a report from a user with no room. */
-export const NO_ROOM_REPLY: RoomState = {
-  reason: "reply",
-  room: null,
-  arrived: [],
-  left: [],
-  roomsEndedInto: 0,
-};
+/** The reply to a report from the user whose member key is `you`, who has no room. */
+export function noRoomReply(you: string): RoomState {
+  return {
+    reason: "reply",
+    you,
+    room: null,
+    arrived: [],
+    left: [],
+    roomsEndedInto: 0,
+  };
+}
+
+/** A room state without `you`, to compare two users' states, which differ only there when both are told the same. */
+export function withoutReader(state: RoomState): Omit<RoomState, "you"> {
+  const rest: Omit<RoomState, "you"> & { you?: string } = { ...state };
+  delete rest.you;
+  return rest;
+}

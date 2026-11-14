@@ -2,9 +2,11 @@
  * The messages of the room the user is in, and sending a new one, for the chat
  * screen (`docs/specs/002-core-loop.md`, rules 10 to 14).
  *
- * The log follows the room id the screen holds, and also every pushed
+ * The log follows the room state the screen holds, and also every pushed
  * `room:state` the moment it arrives, so that a message for a new room that
  * comes right after its room state is not dropped while the screen catches up.
+ * Both go through `roomAction`, so the room id and the reader's member key
+ * reach the log together.
  * The rules of the log are `messageLog.ts`'s; whether a text goes, and as
  * what, is `sendChoice.ts`'s.
  *
@@ -13,9 +15,11 @@
  */
 
 import { useCallback, useEffect, useReducer, useRef } from "react";
+import type { RoomState } from "@proximity/shared/protocol";
 import {
   EMPTY_MESSAGE_LOG,
   messageLogReducer,
+  roomAction,
   type LogEntry,
 } from "../lib/messageLog";
 import { log as rootLog } from "../lib/log";
@@ -25,8 +29,8 @@ import { useAppServices } from "./appServices";
 
 const log = rootLog.child({ module: "roomMessages" });
 
-/** The current room's messages, and the way to send one to it. */
-export function useRoomMessages(roomId: string | null): {
+/** The current room's messages, and the way to send one to it, for the room state the screen holds. */
+export function useRoomMessages(roomState: RoomState | null): {
   readonly entries: readonly LogEntry[];
   /** Sends `text` to the current room, showing it at once as pending. Does nothing with no room or no usable connection. */
   readonly send: (text: string) => void;
@@ -37,6 +41,7 @@ export function useRoomMessages(roomId: string | null): {
     EMPTY_MESSAGE_LOG,
   );
   const isMounted = useRef(true);
+  const { roomId, you } = roomAction(roomState);
 
   useEffect(() => {
     isMounted.current = true;
@@ -45,16 +50,17 @@ export function useRoomMessages(roomId: string | null): {
     };
   }, []);
 
+  // Told again only when the room id or the reader's key changes, not on every reply.
   useEffect(() => {
-    dispatch({ type: "room", roomId });
-  }, [roomId]);
+    dispatch({ type: "room", roomId, you });
+  }, [roomId, you]);
 
   useEffect(() => {
     if (client === null) {
       return undefined;
     }
     const stopRooms = client.on("room:state", (state) => {
-      dispatch({ type: "room", roomId: state.room?.id ?? null });
+      dispatch(roomAction(state));
     });
     const stopMessages = client.on("message:delivered", (message) => {
       dispatch({ type: "delivered", message });

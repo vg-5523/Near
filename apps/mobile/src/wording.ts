@@ -20,6 +20,9 @@ import type { AddressParams } from "./lib/addressParams";
 import { formatPosition, formatTime } from "./lib/format";
 import type { MadeUpPosition } from "./lib/positionSource";
 
+/** What follows the reader's own name, on their messages and in the member list. */
+const READER_MARK = " (you)";
+
 const SENTENCES = {
   "app.loading": () => "Starting…",
   "app.crashed": () => "Something in the app failed. The details are below.",
@@ -59,8 +62,12 @@ const SENTENCES = {
     "You are not in a room. A room forms when someone else with the app is near you.",
   "chat.room": (values: { beganAtMs: number; memberCount: number }) =>
     `In a room of ${String(values.memberCount)} since ${formatTime(values.beganAtMs)}.`,
-  "chat.member": (values: { nickname: string; isLive: boolean }) =>
-    values.isLive ? values.nickname : `${values.nickname} (away)`,
+  "chat.member": (values: {
+    nickname: string;
+    isReader: boolean;
+    isAway: boolean;
+  }) =>
+    `${values.nickname}${values.isReader ? READER_MARK : ""}${values.isAway ? " (away)" : ""}`,
   "chat.noMessages": () =>
     "No messages yet. Only messages sent while you are in this room appear here.",
   "chat.from": (values: {
@@ -68,7 +75,7 @@ const SENTENCES = {
     sentAtMs: number;
     isOwn: boolean;
   }) =>
-    `${values.nickname}${values.isOwn ? " (you)" : ""} · ${formatTime(values.sentAtMs)}`,
+    `${values.nickname}${values.isOwn ? READER_MARK : ""} · ${formatTime(values.sentAtMs)}`,
   "chat.pending": () => "Sending…",
   "chat.sent": () => "Sent.",
   "chat.notDelivered": () =>

@@ -91,6 +91,7 @@ describe("roomIdSchema", () => {
 describe("room:state", () => {
   const state = {
     reason: "members",
+    you: "m1",
     room: {
       id: "1767225600000-3",
       beganAtMs: 1_767_225_605_000,
@@ -107,6 +108,30 @@ describe("room:state", () => {
     expect(
       roomStateSchema.safeParse({ ...state, arrived: ["user-alpha-secret"] })
         .success,
+    ).toBe(false);
+  });
+
+  it("takes a state with no room that names its reader", () => {
+    expect(
+      roomStateSchema.safeParse({
+        reason: "reply",
+        you: "m7",
+        room: null,
+        arrived: [],
+        left: [],
+        roomsEndedInto: 0,
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["no reader", undefined],
+    ["a null reader", null],
+    ["a user id as the reader", "Xq3_pR8v-T2mK9aZ1bC4dE"],
+  ])("refuses %s", (_label, you) => {
+    expect(roomStateSchema.safeParse({ ...state, you }).success).toBe(false);
+    expect(
+      roomStateSchema.safeParse({ ...state, room: null, you }).success,
     ).toBe(false);
   });
 

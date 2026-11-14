@@ -20,6 +20,7 @@ import {
   single,
   spot,
   startScene,
+  withoutReader,
   type Mark,
   type RoomScene,
   type SceneOptions,
@@ -131,7 +132,7 @@ describe("spec 002: rooms that change", () => {
       const dee = single(await scene.statesSince("Dee", since), "state");
       const eve = single(await scene.statesSince("Eve", since), "state");
       expect.soft(dee.reason).toBe("entered");
-      expect.soft(dee).toEqual(eve);
+      expect.soft(withoutReader(dee)).toEqual(withoutReader(eve));
       expect.soft(dee.room?.id).toBe(`${String(TEST_START_MS)}-2`);
       expect.soft(nicknamesIn(dee)).toEqual(["Dee", "Eve"]);
       for (const name of ["Ada", "Ben", "Cy"]) {
@@ -143,7 +144,7 @@ describe("spec 002: rooms that change", () => {
         expect.soft(state.roomsEndedInto).toBe(0);
         expect.soft(nicknamesIn(state)).toEqual(["Ada", "Ben", "Cy"]);
       }
-      expect.soft(await scene.privacyProblems()).toEqual([]);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
   );
@@ -165,11 +166,12 @@ describe("spec 002: rooms that change", () => {
       }
 
       await scene.tick();
-      const states = new Map<string, RoomState>();
+      // Compared without `you`, which is each user's own; the scene's check holds it.
+      const states = new Map<string, Omit<RoomState, "you">>();
       for (const name of names) {
         const state = single(await scene.statesSince(name, since), "state");
         expect.soft(state.reason).toBe("entered");
-        states.set(name, state);
+        states.set(name, withoutReader(state));
       }
       expect.soft(states.get("Ada")).toEqual(states.get("Ben"));
       expect.soft(states.get("Cy")).toEqual(states.get("Dee"));
@@ -198,7 +200,7 @@ describe("spec 002: rooms that change", () => {
       for (const name of names) {
         expect.soft(await roomIdOf(scene, name)).not.toBe(formed.room?.id);
       }
-      expect.soft(await scene.privacyProblems()).toEqual([]);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
   );
@@ -266,7 +268,7 @@ describe("spec 002: rooms that change", () => {
         expect.soft(state.left).toEqual([]);
         expect.soft(state.roomsEndedInto).toBe(1);
       }
-      expect.soft(await scene.privacyProblems()).toEqual([]);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
   );
@@ -285,7 +287,7 @@ describe("spec 002: rooms that change", () => {
       for (const name of [...five, ...three]) {
         expect.soft(await scene.messagesSince(name, since)).toEqual([]);
       }
-      expect.soft(await scene.privacyProblems()).toEqual([]);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
   );
@@ -316,7 +318,7 @@ describe("spec 002: rooms that change", () => {
       for (const name of ["Ada", "Ben", "Cy", "Fay", "Gus", "Hal"]) {
         expect.soft(await roomIdOf(scene, name)).toBe(older.room?.id);
       }
-      expect.soft(await scene.privacyProblems()).toEqual([]);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
   );
@@ -361,7 +363,7 @@ describe("spec 002: rooms that change", () => {
       for (const ended of [roomOfThree, roomOfTwo]) {
         expect.soft(ended.room?.id).not.toBe(roomOfFour.room?.id);
       }
-      expect.soft(await scene.privacyProblems()).toEqual([]);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
   );
@@ -415,10 +417,14 @@ describe("spec 002: rooms that change", () => {
         .not.toContain(behind.room?.id);
       for (const name of stayers) {
         expect
-          .soft(single(await scene.statesSince(name, since), "state"))
-          .toEqual(behind);
+          .soft(
+            withoutReader(
+              single(await scene.statesSince(name, since), "state"),
+            ),
+          )
+          .toEqual(withoutReader(behind));
       }
-      expect.soft(await scene.privacyProblems()).toEqual([]);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
   );
@@ -457,7 +463,7 @@ describe("spec 002: rooms that change", () => {
         expect.soft(reply.room?.id).toBe(theirs);
       }
       expect.soft(theirs).not.toBeNull();
-      expect.soft(await scene.privacyProblems()).toEqual([]);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
   );
@@ -497,7 +503,7 @@ describe("spec 002: rooms that change", () => {
           .soft((await scene.report(name)).room?.id)
           .toBe(roomOfThree.room?.id);
       }
-      expect.soft(await scene.privacyProblems()).toEqual([]);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
   );
