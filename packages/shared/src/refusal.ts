@@ -31,3 +31,8 @@ export class RepeatedUserError extends Error {
     this.userId = userId;
   }
 }
+
+/** How a refused value is written in a refusal's message: a number as itself, or "not a number". */
+export function describeValue(value: number): string {
+  return Number.isNaN(value) ? "not a number" : String(value);
+}

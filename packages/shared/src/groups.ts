@@ -17,7 +17,11 @@
 
 import type { EligibleUser } from "./eligibility.ts";
 import { distanceM } from "./position.ts";
-import { InvalidParameterError, RepeatedUserError } from "./refusal.ts";
+import {
+  InvalidParameterError,
+  RepeatedUserError,
+  describeValue,
+} from "./refusal.ts";
 import { byId, compareUserIds } from "./user-order.ts";
 
 /** The four server settings calculation 2 runs with, as spec 001's "Parameters" table defines them. */
@@ -134,25 +138,25 @@ export function checkGroupParameters(parameters: GroupParameters): void {
   ) {
     throw new InvalidParameterError(
       "MIN_ROOM_SIZE",
-      `MIN_ROOM_SIZE must be a whole number, ${String(MIN_ROOM_SIZE_FLOOR)} or more (got ${String(minRoomSize)}).`,
+      `MIN_ROOM_SIZE must be a whole number, ${String(MIN_ROOM_SIZE_FLOOR)} or more (got ${describeValue(minRoomSize)}).`,
     );
   }
   if (!Number.isFinite(linkDistanceM) || linkDistanceM < MIN_LINK_DISTANCE_M) {
     throw new InvalidParameterError(
       "LINK_DISTANCE",
-      `LINK_DISTANCE must be a number of metres, at least ${String(MIN_LINK_DISTANCE_M)} (got ${String(linkDistanceM)}).`,
+      `LINK_DISTANCE must be a number of metres, at least ${String(MIN_LINK_DISTANCE_M)} (got ${describeValue(linkDistanceM)}).`,
     );
   }
   if (!Number.isFinite(reachLimitM) || reachLimitM < linkDistanceM) {
     throw new InvalidParameterError(
       "REACH_LIMIT",
-      `REACH_LIMIT must be a number of metres, at least LINK_DISTANCE, which is ${String(linkDistanceM)} (got ${String(reachLimitM)}).`,
+      `REACH_LIMIT must be a number of metres, at least LINK_DISTANCE, which is ${String(linkDistanceM)} (got ${describeValue(reachLimitM)}).`,
     );
   }
   if (!Number.isFinite(widenFactor) || widenFactor < MIN_WIDEN_FACTOR) {
     throw new InvalidParameterError(
       "WIDEN_FACTOR",
-      `WIDEN_FACTOR must be a number, at least ${String(MIN_WIDEN_FACTOR)} (got ${String(widenFactor)}).`,
+      `WIDEN_FACTOR must be a number, at least ${String(MIN_WIDEN_FACTOR)} (got ${describeValue(widenFactor)}).`,
     );
   }
 }

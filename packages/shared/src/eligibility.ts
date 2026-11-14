@@ -7,7 +7,7 @@
  */
 
 import type { Position } from "./position.ts";
-import { InvalidParameterError } from "./refusal.ts";
+import { InvalidParameterError, describeValue } from "./refusal.ts";
 import { byId } from "./user-order.ts";
 
 /** One position a user's phone sent, stamped with the server's time when it arrived. */
@@ -41,7 +41,7 @@ export function eligibleUsers(
   if (!Number.isFinite(activeWindowMs) || activeWindowMs <= 0) {
     throw new InvalidParameterError(
       "ACTIVE_WINDOW",
-      `ACTIVE_WINDOW must be a number of milliseconds above 0 (got ${String(activeWindowMs)}).`,
+      `ACTIVE_WINDOW must be a number of milliseconds above 0 (got ${describeValue(activeWindowMs)}).`,
     );
   }
 
