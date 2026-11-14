@@ -42,6 +42,8 @@ Add a line when something is decided. Say who, the date, and whether it holds fo
 - On the first night the team is at the venue and the owner works on this desktop over a remote connection, so no phone is on its network. From "tomorrow", which starts when the owner says so, the team works in the room where the desktop is.
 - **Approval:** a whole feature needs the owner's approval before it goes in. A minor change to an existing feature, and a fix, do not.
 - **Majority stays:** until the rules for movement are designed, a recalculated group is the same room, and keeps its conversation, if more than half of that room's members are still together (`docs/specs/002-core-loop.md`).
+- **The hold:** a user already in a room changes room only once the change has lasted about a minute, so that wobbling positions do not flip rooms (the evening of 2026-11-13).
+- **A room follows its people, for now:** people who walk off together keep their room, and can take over the room of people already standing where they arrive. To be revisited with the rules for movement (the evening of 2026-11-13).
 - An idea, not yet a decision to build: a global leaderboard of the longest-lasting rooms, as a reason to open the app.
 - Messages to the owner are short, with a few questions at a time. The lead keeps its own queue of what it needs to ask, under "Open" below, and asks from the top.
 - The owner's global rules apply here as everywhere, including the model floor for every agent and review by a different, stronger model. They are not defaults and no teammate's request changes them.
@@ -82,7 +84,7 @@ Add a line when something is decided. Say who, the date, and whether it holds fo
 
 - The foundation is not a feature, so it lands after its review without waiting for the owner, who is told when it has. This is the lead's reading of the owner's approval rule.
 - A minor change or a fix lands after its review. If it changes something the feature's author would see, the author looks first.
-- In `docs/specs/002-core-loop.md`: random nicknames, no messages kept, the larger room surviving a merge, and its three settings.
+- In `docs/specs/002-core-loop.md`: random nicknames, no messages kept, the room sharing the most live members surviving a merge, and every setting except `ROOM_HOLD`.
 - A teammate sends the owner one sentence before writing a spec.
 - "Small" is the default size for a spec, and stewards are consulted only for larger ones.
 - A function-only spec gets the plainest interface that exposes the function, built from the foundation's components.
@@ -114,7 +116,7 @@ From the owner's NoDriver and Chromium rules, these were not carried over, becau
 
 **For the owner.** This is the lead's queue. It asks from the top, a few at a time, and removes a line when it is answered.
 
-1. Read the draft of `docs/specs/002-core-loop.md`, the core loop, and correct what is wrong. It has two open questions of its own.
+1. Spec 002's open question: should the room that survives a merge be the one with more live members, as now, or the older one?
 2. Installing Android Studio and the emulator on this machine, and turning on agent device access in T3 Code.
 3. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
 4. May the lead commit docs-only changes, such as a new known error, straight to `main`, so that every running agent sees them at once?
