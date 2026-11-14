@@ -6,12 +6,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { positionAt } from "@proximity/shared";
 import {
-  NO_ROOM_REPLY,
   ORIGIN,
   keyIn,
+  noRoomReply,
   placesInRow,
   single,
   startScene,
+  withoutReader,
   type RoomScene,
   type SceneOptions,
 } from "../testing/roomScene.ts";
@@ -60,6 +61,7 @@ describe("spec 002: leaving and coming back", () => {
         const state = single(await scene.statesSince(name, since), "state");
         expect.soft(state).toEqual({
           reason: "members",
+          you: keyIn(formed, name),
           room: {
             ...formed.room,
             members: formed.room?.members.map((member) => ({
@@ -97,7 +99,7 @@ describe("spec 002: leaving and coming back", () => {
         expect.soft(states[1]?.left).toEqual([keyIn(formed, "Cy")]);
         expect.soft(states[1]?.room?.id).toBe(roomId);
       }
-      expect.soft(await scene.privacyProblems()).toEqual([]);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     LONG_CASE_MS,
   );
@@ -118,7 +120,9 @@ describe("spec 002: leaving and coming back", () => {
 
     await scene.open("Ben");
     const reply = await scene.report("Ben");
-    expect.soft(reply).toEqual({ ...withCy, reason: "reply" });
+    expect
+      .soft(withoutReader(reply))
+      .toEqual({ ...withoutReader(withCy), reason: "reply" });
     expect
       .soft(reply.room?.members.map((member) => member.nickname))
       .toEqual(["Ada", "Ben", "Cy"]);
@@ -144,7 +148,7 @@ describe("spec 002: leaving and coming back", () => {
     expect
       .soft((await scene.messagesSince("Ben", replaced)).map((m) => m.text))
       .toEqual(["just once"]);
-    expect.soft(await scene.privacyProblems()).toEqual([]);
+    expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
   it("spec 002 case 23: restart", async () => {
@@ -152,7 +156,7 @@ describe("spec 002: leaving and coming back", () => {
     const formed = await roomOf(before, ["Ada", "Ben"]);
     const usedIds = [formed.room?.id];
     expect.soft(usedIds).toEqual([`${String(TEST_START_MS)}-1`]);
-    expect.soft(await before.privacyProblems()).toEqual([]);
+    expect.soft(await before.endOfCaseProblems()).toEqual([]);
     await before.stop();
     scenes = scenes.filter((scene) => scene !== before);
 
@@ -160,18 +164,18 @@ describe("spec 002: leaving and coming back", () => {
     const after = await start({ startMs: restartMs });
     await after.open("Ada");
     await after.open("Ben");
-    expect.soft(await after.report("Ada", ORIGIN)).toEqual(NO_ROOM_REPLY);
+    expect.soft(await after.report("Ada", ORIGIN)).toEqual(noRoomReply("m1"));
     expect
       .soft(await after.report("Ben", positionAt(ORIGIN, 20, 90)))
-      .toEqual(NO_ROOM_REPLY);
+      .toEqual(noRoomReply("m2"));
     await after.tick();
 
     const ada = single(await after.statesSince("Ada", null), "room state");
     const ben = single(await after.statesSince("Ben", null), "room state");
     expect.soft(ada.reason).toBe("entered");
-    expect.soft(ada).toEqual(ben);
+    expect.soft(withoutReader(ada)).toEqual(withoutReader(ben));
     expect.soft(ada.room?.id).toBe(`${String(restartMs)}-1`);
     expect.soft(usedIds).not.toContain(ada.room?.id);
-    expect.soft(await after.privacyProblems()).toEqual([]);
+    expect.soft(await after.endOfCaseProblems()).toEqual([]);
   });
 });

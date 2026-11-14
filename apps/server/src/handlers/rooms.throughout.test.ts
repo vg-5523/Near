@@ -1,7 +1,7 @@
 /**
- * Spec 002's cases 24 and 25, "Throughout", on the real server with scripted
- * clients and a clock the test drives. Case 24's check also ends every other
- * case of spec 002.
+ * Spec 002's cases 24 to 26, "Throughout", on the real server with scripted
+ * clients and a clock the test drives. The checks of cases 24 and 26 also end
+ * every other case of spec 002, through the scene's `endOfCaseProblems`.
  */
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,8 +10,10 @@ import type { RoomState } from "@proximity/shared/protocol";
 import {
   FAR_AWAY,
   ORIGIN,
+  keyIn,
   placesInRow,
   scanForPrivateData,
+  single,
   spot,
   type Scanned,
   startScene,
@@ -79,7 +81,7 @@ describe("spec 002: throughout", () => {
       for (const nickname of ["Ben", "Cy", "Dee", "Eve"]) {
         expect.soft(adaHeard).toContain(`"nickname":"${nickname}"`);
       }
-      expect.soft(await scene.privacyProblems()).toEqual([]);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
   );
@@ -183,7 +185,7 @@ describe("spec 002: throughout", () => {
         }
         await scene.advance(scene.rooms.roomHoldMs + scene.tickMs);
         const second = await outcome(scene);
-        expect.soft(await scene.privacyProblems()).toEqual([]);
+        expect.soft(await scene.endOfCaseProblems()).toEqual([]);
         return { first, second };
       }
 
@@ -206,6 +208,40 @@ describe("spec 002: throughout", () => {
       expect.soft(inOrder.first["Ada"]?.with).toEqual(["Ada", "Ben", "Cy"]);
       expect.soft(inOrder.first["Hal"]?.id).toBeNull();
       expect.soft(inOrder.second["Hal"]?.with).toEqual(["Fay", "Gus", "Hal"]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    "spec 002 case 26: every room state names its reader",
+    async () => {
+      const scene = await start();
+      await scene.arrive(placesInRow(["Ada", "Ben", "Cy"], ORIGIN));
+      await scene.arrive({ Fay: FAR_AWAY });
+      await scene.tick();
+      const ada = single(await scene.statesSince("Ada", null), "room state");
+      const roomId = ada.room?.id ?? "";
+
+      // A pushed state and a reply, with a room and with none, each name the user they reach.
+      for (const name of ["Ada", "Ben", "Cy"]) {
+        const pushed = single(await scene.statesSince(name, null), "state");
+        expect.soft(pushed.you).toBe(keyIn(ada, name));
+        expect.soft((await scene.report(name)).you).toBe(keyIn(ada, name));
+      }
+      expect.soft((await scene.report("Fay")).you).toBe("m4");
+
+      // The server says who sent a message: its member key is the sender's own `you`, and no other reader's.
+      const since = await scene.mark();
+      await scene.send("Ben", roomId, "mine");
+      for (const name of ["Ada", "Ben", "Cy"]) {
+        const delivered = single(
+          await scene.messagesSince(name, since),
+          "message",
+        );
+        const you = (await scene.report(name)).you;
+        expect.soft(delivered.memberKey === you).toBe(name === "Ben");
+      }
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
   );

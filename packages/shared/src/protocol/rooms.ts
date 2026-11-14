@@ -90,14 +90,18 @@ export type RoomStateReason = (typeof ROOM_STATE_REASONS)[number];
 /**
  * What a user is told about where they are.
  *
- * `room` is `null` when the user has no room. `arrived` and `left` list member
- * keys, and `roomsEndedInto` counts the rooms that ended at this calculation
- * with at least one of their members moving into this one (rule 9); all three
- * are empty or zero unless the reason is `members`.
+ * `you` is the member key of the user the state is sent to, in every room
+ * state, with a room or with none: it is how the app tells its own messages
+ * and its own name in the member list. `room` is `null` when the user has no
+ * room. `arrived` and `left` list member keys, and `roomsEndedInto` counts the
+ * rooms that ended at this calculation with at least one of their members
+ * moving into this one (rule 9); all three are empty or zero unless the reason
+ * is `members`.
  */
 export const roomStateSchema = z
   .object({
     reason: z.enum(ROOM_STATE_REASONS),
+    you: memberKeySchema,
     room: roomSchema.nullable(),
     arrived: z.array(memberKeySchema).readonly(),
     left: z.array(memberKeySchema).readonly(),

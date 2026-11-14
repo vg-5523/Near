@@ -70,7 +70,7 @@ describe("spec 002: messages", () => {
     });
     expect.soft(toAda.id).toMatch(/^[0-9]+-[0-9]+$/u);
     expect.soft(await scene.messagesSince("Eve", since)).toEqual([]);
-    expect.soft(await scene.privacyProblems()).toEqual([]);
+    expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
   it("spec 002 case 6: refused", async () => {
@@ -115,7 +115,7 @@ describe("spec 002: messages", () => {
     for (const name of ["Cy", "Eve", "Fay"]) {
       expect.soft(await scene.messagesSince(name, since)).toEqual([]);
     }
-    expect.soft(await scene.privacyProblems()).toEqual([]);
+    expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
   it("spec 002 case 7: never across rooms", async () => {
@@ -140,6 +140,6 @@ describe("spec 002: messages", () => {
         .soft((await scene.messagesSince(name, since)).map((m) => m.text))
         .toEqual(["to theirs"]);
     }
-    expect.soft(await scene.privacyProblems()).toEqual([]);
+    expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 });

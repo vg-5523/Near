@@ -10,12 +10,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { positionAt } from "@proximity/shared";
 import {
   FAR_AWAY,
-  NO_ROOM_REPLY,
   ORIGIN,
   keyIn,
   nicknamesIn,
+  noRoomReply,
   single,
   startScene,
+  withoutReader,
   type RoomScene,
   type SceneOptions,
 } from "../testing/roomScene.ts";
@@ -56,11 +57,11 @@ describe("spec 002: arriving", () => {
     expect(scene.userIdOf("Ben") < scene.userIdOf("Ada")).toBe(true);
     const { replyA, replyB, stateA, stateB } = await twoUsersMeet(scene);
 
-    expect.soft(replyA).toEqual(NO_ROOM_REPLY);
-    expect.soft(replyB).toEqual(NO_ROOM_REPLY);
+    expect.soft(replyA).toEqual(noRoomReply("m1"));
+    expect.soft(replyB).toEqual(noRoomReply("m2"));
     expect.soft(stateA.reason).toBe("entered");
     expect.soft(stateB.reason).toBe("entered");
-    expect.soft(stateA).toEqual(stateB);
+    expect.soft(withoutReader(stateA)).toEqual(withoutReader(stateB));
     expect.soft(stateA.room?.id).toBe(`${String(TEST_START_MS)}-1`);
     expect.soft(stateA.room?.beganAtMs).toBe(TEST_START_MS + scene.tickMs);
     expect.soft(stateA.room?.members).toEqual([
@@ -70,7 +71,7 @@ describe("spec 002: arriving", () => {
     expect.soft(stateA.arrived).toEqual([]);
     expect.soft(stateA.left).toEqual([]);
     expect.soft(stateA.roomsEndedInto).toBe(0);
-    expect.soft(await scene.privacyProblems()).toEqual([]);
+    expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
   it("spec 002 case 2: a third arrives", async () => {
@@ -83,7 +84,7 @@ describe("spec 002: arriving", () => {
     const since = await scene.mark();
     expect
       .soft(await scene.report("Dee", positionAt(ORIGIN, 20, 0)))
-      .toEqual(NO_ROOM_REPLY);
+      .toEqual(noRoomReply("m3"));
     await scene.tick();
 
     const dee = single(await scene.statesSince("Dee", since), "room state");
@@ -100,6 +101,7 @@ describe("spec 002: arriving", () => {
         .soft(single(await scene.statesSince(name, since), "state"))
         .toEqual({
           reason: "members",
+          you: keyIn(dee, name),
           room: dee.room,
           arrived: [keyIn(dee, "Dee")],
           left: [],
@@ -107,18 +109,18 @@ describe("spec 002: arriving", () => {
         });
     }
     expect.soft(nicknamesIn(dee)).toEqual(["Ada", "Ben", "Dee"]);
-    expect.soft(await scene.privacyProblems()).toEqual([]);
+    expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
   it("spec 002 case 3: alone", async () => {
     const scene = await start();
     await scene.arrive({ Ada: ORIGIN, Ben: positionAt(ORIGIN, 20, 90) });
     await scene.open("Cy");
-    expect.soft(await scene.report("Cy", FAR_AWAY)).toEqual(NO_ROOM_REPLY);
+    expect.soft(await scene.report("Cy", FAR_AWAY)).toEqual(noRoomReply("m3"));
     await scene.advance(3 * scene.tickMs);
     expect.soft(await scene.statesSince("Cy", null)).toEqual([]);
-    expect.soft(await scene.report("Cy")).toEqual(NO_ROOM_REPLY);
-    expect.soft(await scene.privacyProblems()).toEqual([]);
+    expect.soft(await scene.report("Cy")).toEqual(noRoomReply("m3"));
+    expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
   it("spec 002 case 4: no position", async () => {
@@ -131,6 +133,6 @@ describe("spec 002: arriving", () => {
       .soft(eve.transcript().map((entry) => entry.name))
       .toEqual(["connection:welcome", "harness:settle"]);
     expect.soft(await scene.statesSince("Ada", null)).toHaveLength(1);
-    expect.soft(await scene.privacyProblems()).toEqual([]);
+    expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 });

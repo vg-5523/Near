@@ -7,7 +7,9 @@
  * id becomes a member key is the rooms handler, which gives a delivered message
  * its sender's key from the store. Liveness and nicknames are the last
  * calculation's. A view is made once per calculation, and builds each room's
- * member list once, however many members are told.
+ * member list once, however many members are told: each recipient's own
+ * member key, `you`, goes beside that shared room in their own state, never
+ * inside it.
  */
 
 import type { RoomChange, RoomRecord, RoomStepState } from "@proximity/shared";
@@ -18,24 +20,28 @@ import type {
 } from "@proximity/shared/protocol";
 import type { MemberKey, RoomStore } from "./roomStore.ts";
 
-/** A room member has no member key or nickname, though every member has reported. Never expected. */
+/** A room member, or a user told their room state, has no member key or nickname, though each has reported. Never expected. */
 export class RoomViewError extends Error {
   override name = "RoomViewError";
 }
 
 /** The room states of one calculation's result. */
 export interface RoomView {
-  /** A room state with no member list change: the user's room, or `null`, with `reason`. */
-  plainRoomState(room: RoomRecord | null, reason: RoomStateReason): RoomState;
-  /** The room state step 6g sends for one user's change. */
-  changedRoomState(change: RoomChange): RoomState;
+  /** A room state for `userId` with no member list change: their room, or `null`, with `reason`. */
+  plainRoomState(
+    userId: string,
+    room: RoomRecord | null,
+    reason: RoomStateReason,
+  ): RoomState;
+  /** The room state step 6g sends to `userId` for their change. */
+  changedRoomState(userId: string, change: RoomChange): RoomState;
 }
 
-/** The user's member key; throws when they have none, which a room member always has. */
+/** The user's member key; throws when they have none, which a user who has reported always has, and every room member and every user told a room state has reported. */
 function requireMemberKey(store: RoomStore, userId: string): MemberKey {
   const memberKey = store.memberKeyOf(userId);
   if (memberKey === null) {
-    throw new RoomViewError("A room member has no member key.");
+    throw new RoomViewError("A user who has reported has no member key.");
   }
   return memberKey;
 }
@@ -104,11 +110,13 @@ export function createRoomView(
   }
 
   function plainRoomState(
+    userId: string,
     room: RoomRecord | null,
     reason: RoomStateReason,
   ): RoomState {
     return {
       reason,
+      you: requireMemberKey(store, userId).key,
       room: room === null ? null : roomFor(room),
       arrived: [],
       left: [],
@@ -118,15 +126,16 @@ export function createRoomView(
 
   return {
     plainRoomState,
-    changedRoomState(change) {
+    changedRoomState(userId, change) {
       switch (change.kind) {
         case "left":
-          return plainRoomState(null, "left");
+          return plainRoomState(userId, null, "left");
         case "entered":
-          return plainRoomState(recordOf(change.roomId), "entered");
+          return plainRoomState(userId, recordOf(change.roomId), "entered");
         case "members":
           return {
             reason: "members",
+            you: requireMemberKey(store, userId).key,
             room: roomFor(recordOf(change.roomId)),
             arrived: keysInOrder(store, change.arrivedIds),
             left: keysInOrder(store, change.leftIds),
