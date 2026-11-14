@@ -96,7 +96,7 @@ Betting on results (spec 15). Showing who voted for what. Polls that reach other
 
 Added with the revision:
 
-- Hiding listed words in a poll's question and answers. That is rule 6 of the Cuss filter, and whichever of the two features is built second adds it.
+- Hiding listed words in a poll's question and answers. That is rule 6 of the Cuss filter, and whichever of the two features is built second adds it. *[Built with this feature, which was the second: see "What a person can do, and what they are told". The lead, 2026-11-14.]*
 - What a mute or a block does to a poll. Reporting a member says, when it is built.
 - Anyone but its creator taking a poll down.
 
