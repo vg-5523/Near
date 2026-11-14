@@ -19,7 +19,7 @@ It is a choice about what one person sees, and not a protection. A threat, an in
 1. When the filter is on for a person, every whole word in a message they are told that matches a word in `cuss_list`, ignoring capitals, is hidden from them.
    - **a. A whole word** is a run of letters and digits with nothing else between them. It ends at a space, at any punctuation mark or symbol, at an emoji, and at the start and end of the message. So "damn!", "(damn)" and "god-damn" each hold the word "damn". *[Ethan's answer 8, 2026-11-14. Which characters are letters: default a.]*
    - **b. A word matches** when it is the same as one entry of the list from its first character to its last, with capitals ignored. Each form is its own entry, and nothing is worked out from an entry. With only "damn" listed, "damned", "damnit", "damn2" and "d@mn" are not hidden. Each is hidden only when it is an entry itself. *[Ethan's answers 7 and 8.]*
-   - **c. A hidden word** is shown as one asterisk for each of its characters, where the word stood, so "damn" becomes `****`. Nothing else in the message changes: not its spaces, not its punctuation, not the words around it. *[Ethan's answer 9.]*
+   - **c. A hidden word** is shown as one asterisk for each of its characters *[each character a reader sees: see default a, the lead's correction]*, where the word stood, so "damn" becomes `****`. Nothing else in the message changes: not its spaces, not its punctuation, not the words around it. *[Ethan's answer 9.]*
 2. When the filter is off, they are told messages unchanged.
 3. When a person first opens the app, the filter is `filter_default`.
 4. When a person turns the filter on or off, it changes only what they are told.

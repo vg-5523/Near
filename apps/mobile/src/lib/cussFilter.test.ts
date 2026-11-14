@@ -174,6 +174,26 @@ describe("the whole-word rule", () => {
     expect(hide(`zorp${chars(0x436)}`)).toBe(`****${chars(0x436)}`);
   });
 
+  it("leaves a word made only of invisible characters unchanged", () => {
+    const text = `a ${chars(0x200b, 0xad, 0xfeff)} b`;
+    expect(hide(text)).toBe(text);
+  });
+
+  it("hides a listed word followed by an invisible character and an emoji, keeping both", () => {
+    expect(hide(`zorp${chars(0x200b)}${FIRE}`)).toBe(
+      `****${chars(0x200b)}${FIRE}`,
+    );
+  });
+
+  it("hides a listed word followed by an invisible character and a keycap, keeping the keycap whole", () => {
+    expect(hide(`zorp${chars(0x200b)}${KEYCAP_ONE}`)).toBe(
+      `****${chars(0x200b)}${KEYCAP_ONE}`,
+    );
+    expect(hide(`zorp${chars(0x2060)}${BARE_KEYCAP_ONE}`)).toBe(
+      `****${chars(0x2060)}${BARE_KEYCAP_ONE}`,
+    );
+  });
+
   it("keeps a digit that is not a keycap in the word", () => {
     expect(hide(`zorp1${chars(0xfe0f)}`)).toBe(`zorp1${chars(0xfe0f)}`);
   });
@@ -206,7 +226,7 @@ describe("the whole-word rule", () => {
     }
   });
 
-  it("counts letters, digits, Latin letters and the joining characters as word characters, and nothing else", () => {
+  it("counts letters, digits, Latin letters and the invisible characters as word characters, and nothing else", () => {
     const word = [
       0x61, 0x7a, 0x41, 0x5a, 0x30, 0x39, 0xc0, 0xd6, 0xd8, 0xf6, 0xf8, 0x24f,
       0x250, 0x259, 0x2af, 0x300, 0x36f, 0x1e00, 0x1eff, 0xad, 0x200b, 0x200c,

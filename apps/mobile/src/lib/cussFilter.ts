@@ -10,18 +10,19 @@
  * the zero-width characters U+200B to U+200D, U+2060 and U+FEFF. An invisible
  * character is transparent: it does not end a word, it is left out when the
  * word is compared with the list, and it stays where it is when the word is
- * hidden, so what a reader sees does not move. Every other
- * character ends a word: a space, every punctuation mark and symbol (the
- * apostrophe, the hyphen and the underscore among them), every emoji, and the
- * letters of other alphabets. A digit that begins a keycap emoji (followed by
- * U+20E3, or by U+FE0F and U+20E3) is part of the emoji and ends a word too.
+ * hidden, so what a reader sees does not move. Every other character ends a
+ * word: a space, every punctuation mark and symbol (the apostrophe, the hyphen
+ * and the underscore among them), every emoji, and the letters of other
+ * alphabets. A digit that begins a keycap emoji (followed by U+20E3, or by
+ * U+FE0F and U+20E3) is part of the emoji and ends a word too.
  *
  * A word is hidden when it equals one entry of the list from its first
  * character to its last, with A to Z read as a to z; nothing is worked out
  * from an entry. An entry may hold only a to z, 0 to 9 and U+00C0 to U+024F
  * (`isUsableEntry`), so a hidden word holds only those and invisible
  * characters, each one UTF-16 code unit, and each of its visible characters
- * becomes one asterisk. Nothing else in the text moves. A surrogate pair (an emoji) is never inside a word.
+ * becomes one asterisk. Nothing else in the text moves. A surrogate pair (an
+ * emoji) is never inside a word.
  *
  * It is a choice about what one reader sees, and not a protection: it never
  * changes what is sent, and it reads nothing but the text and the list handed
