@@ -20,6 +20,7 @@ A mobile chat app that puts each user in a room with the people physically aroun
 - `docs/PARALLEL.md`: the rules that keep several agents on one machine from damaging each other's work. Read it before starting a server, an emulator or a build, and before stopping any process.
 - `docs/CONVENTIONS.md`: the code rules, each marked with what holds it.
 - `docs/REVIEW.md`: how a change is reviewed, and the brief a reviewer is given.
+- `docs/SPEC-INTAKE.md`: how a teammate's spec is read when it arrives, by reviewers and not by the lead, and the brief they are given.
 - `docs/PLATFORM.md`: how a mobile app is built and checked from Windows machines with no Mac, and what that rules out.
 - `docs/KNOWN-ERRORS.md`: every failure already hit, by its exact text. When something fails, search it first.
 - `docs/specs/`: the specs. `docs/specs/SPEC-FORMAT.md` is the shape a teammate's spec takes.
