@@ -1,0 +1,20 @@
+/**
+ * The wire protocol between the app and the server, imported as
+ * `@proximity/shared/protocol`.
+ *
+ * Every request and event a feature declares is exported from here, and the
+ * registry types (`RequestName`, `EventName` and the rest) find them among these
+ * exports by themselves.
+ *
+ * Extend: add a feature's protocol file, and one `export *` line for it below.
+ */
+
+export * from "./common.ts";
+export * from "./lookup.ts";
+export type * from "./registry.ts";
+export * from "./privacy.ts";
+export * from "./whoami.ts";
+
+// The features, one line each.
+export * from "./connection.ts";
+export * from "./position.ts";

@@ -70,7 +70,7 @@ T3 Code has device tools that list and open Android emulators and iPhone simulat
 
 | Item | State |
 |---|---|
-| Node | 24.15, above the 22.13 the SDK needs. The gate and the tooling scripts are TypeScript that Node runs directly, which needs a Node that strips types without a flag |
+| Node | 24.15.0, above the 22.13 the SDK needs. The gate and the tooling scripts are TypeScript that Node runs directly, which needs a Node that strips types without a flag. **This exact version crashes now and then on Windows:** its libuv (1.51.0) has a fault in connecting to a loopback address, which ends the process with exit code 3221226505. A builder confirmed it on 2026-11-14 under a debugger and with a script that loads none of this project's code. It makes `npm run check` fail a few runs in a hundred, in the server's tests. Node 24.16.0 or later has the fix; installing it is system software and the owner's to do. `docs/KNOWN-ERRORS.md` has the exact text |
 | Windows Firewall | `node.exe` is allowed inbound on the Public profile only, and the Ethernet connection is on the Public profile (seen 2026-11-13). If that connection's profile changes, phones stop reaching the dev servers until a rule is added, which is a system setting and the owner's to change |
 | git, npm | present |
 | Android Studio, the Android SDK, `adb` | **not installed** |
@@ -95,12 +95,26 @@ None of this is project code: it is installs, accounts and rehearsal.
 
 A small Node server holding its state in memory, speaking WebSockets, is the simplest fit: the clustering is custom logic, agents can run it locally, and tests can drive it with scripted clients. Hosted databases with realtime features add setup without helping the custom logic. Which socket library to use is a build decision for the foundation, checked on a phone.
 
+## Found while building the foundation (2026-11-13 and 14)
+
+Each says how it is known. None of it has run on a phone.
+
+- Expo resolves npm workspaces with no Metro workspace setting. Seen: the web bundle builds from `packages/shared` as source.
+- Metro keeps its cache in one folder in the system temp directory, shared by every worktree. The app's Metro config moves it to a folder of its own. Seen in use.
+- With `--port` and no terminal attached, the dev server fails when its port is taken instead of asking. Read in the installed command line's source; not run.
+- `CI=1` turns the dev server's reloading off. It is set only for the dependency check.
+- The dev server answers `/status` with the header `X-React-Native-Project-Root`, holding the app's folder percent-encoded. Seen.
+- `expo start` writes nothing into the worktree as the app is configured (typed routes off, the TypeScript set-up switched off). Seen: `git status` stays empty.
+- `expo install --check` runs with no network, against the list inside the installed `expo` package. That list says what the SDK supports, not what Expo Go contains.
+- A random id from `crypto.randomUUID` fails on a page served over plain `http` at a LAN address, which is how a phone's browser opens the web build. The app uses `getRandomValues`.
+- In a phone's browser the web build's keyboard handling does nothing, so a field pinned to the bottom may sit under the keyboard. Read in the installed web library's source.
+
 ## Not confirmed
 
 - Whether the newest Expo Go on Google Play supports the pinned SDK.
 - Which tunnel `expo start --tunnel` uses on this SDK, and how well it holds on a restrictive network.
-- How Expo's tooling behaves in a repository with several workspaces on this SDK.
-- Whether the dev server prompts when its port is busy, which would hang an agent, and whether its cache is shared between worktrees.
+- Which of Expo's constants holds the dev server's host inside Expo Go. The installed source says `expoConfig.hostUri`, as `<host>:<port>`; it has run on no phone. The app's debug screen shows the raw value and the property it came from.
+- Whether socket.io connects from inside Expo Go. Only the web build has been seen to.
 - Whether the dev server, asked to open Android, picks the emulator itself. `docs/PARALLEL.md` assumes it may.
 - Faking an iPhone's position from Windows over USB. Tools exist (reported), but the in-app override makes them unnecessary.
 - Prices and minimum terms for rented Macs, which matter only if the recommendation above is rejected.

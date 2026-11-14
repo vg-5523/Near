@@ -2,7 +2,7 @@
 
 A mobile chat app that puts each user in a room with the people physically around them. It is built in one day at a hackathon, mostly by agents, from feature specs that human teammates submit. "proximity-chat" is a working name (the lead's, 2026-11-13); the product has no name yet.
 
-**The first part of the foundation has landed** (`docs/specs/000-foundation.md`, Part A): the four workspaces, the gate `npm run check`, and the position and distance code in `packages/shared`. `apps/server` and `apps/mobile` are empty shells until its second part lands, and the sections below marked "planned" become true then. `docs/DECISIONS.md` lists what the owner still has to settle.
+**The foundation has landed, except its tools for parallel work** (`docs/specs/000-foundation.md`): the four workspaces and the gate `npm run check`; the wire protocol, the server skeleton and its test harness; the app skeleton with its connection, identity, position override, theme and wording. The slot tool, `npm run dev:start` and the land script land separately, and until they do `docs/PARALLEL.md` says what is done by hand. Nothing has run on a phone or an emulator yet. `docs/DECISIONS.md` lists what the owner still has to settle.
 
 ## Who is who
 
@@ -36,11 +36,11 @@ TypeScript in strict mode everywhere, in one repository with npm workspaces. The
 
 `docs/PLATFORM.md` has the reasons and the limits. The SDK is newer than any agent's training: read the installed packages' own types and that version's documentation, and do not write Expo code from memory.
 
-## Layers (planned)
+## Layers
 
 `packages/shared` is at the bottom and imports nothing of ours. `apps/server`, `apps/mobile` and `apps/sandbox` each import `packages/shared` and never each other.
 
-## Where new code goes (planned)
+## Where new code goes
 
 | Adding | Goes in | Never in |
 |---|---|---|

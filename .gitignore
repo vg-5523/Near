@@ -7,3 +7,6 @@ coverage/
 .env.*
 !.env.example
 .dev/
+.expo/
+expo-env.d.ts
+.metro-cache/

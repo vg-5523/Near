@@ -1,0 +1,325 @@
+/**
+ * The app's one connection to the server, and the only module in the app that
+ * knows socket.io.
+ *
+ * The root layout builds one client and hands it down. Screens and hooks see
+ * the protocol's names and payloads, a connection state and outcomes, never a
+ * socket. If socket.io is replaced by plain WebSockets, `socketIoFactory` and the
+ * server's transport change, and no screen does.
+ *
+ * Owns: the connection state, the last welcome, and how a request's reply is
+ * waited for and checked.
+ * Lifecycle: it connects when built and keeps trying while `reconnecting` or
+ * `offline`. After `connection:replaced` it stops for good, until the app is
+ * reloaded: two tabs holding the same user id would otherwise take the
+ * connection from each other for ever. It also stops when the server closes the
+ * connection or refuses the handshake, since the socket then tries no more.
+ * `close` stops it and leaves no timer.
+ * Invariants: a lost connection is a state, never a thrown error. Every
+ * subscription returns its own way to stop. A listener or subscriber that
+ * throws is logged, and the others are still told and the next event still
+ * arrives.
+ */
+
+import { io } from "socket.io-client";
+import {
+  checkPayload,
+  checkReply,
+  connectionReplaced,
+  connectionWelcome,
+  findEvent,
+  findRequest,
+  type EventName,
+  type EventPayload,
+  type HandshakeAuth,
+  type RequestName,
+  type RequestPayload,
+  type RequestReply,
+} from "@proximity/shared/protocol";
+import { log as rootLog } from "./log";
+
+const log = rootLog.child({ module: "socketClient" });
+
+/** How long a request waits for its reply. */
+export const REPLY_WAIT_MS = 10_000;
+
+/** How long without a connection before the state is `offline`. */
+export const OFFLINE_AFTER_MS = 10_000;
+
+/**
+ * The state of the connection.
+ *
+ * `connected`: open. `reconnecting`: not open, trying, for less than
+ * `OFFLINE_AFTER_MS`. `offline`: not open for longer, still trying. `replaced`:
+ * this user id connected from somewhere else; not trying again. `stopped`: the
+ * server closed the connection or refused it; not trying again.
+ */
+export type ConnectionState =
+  "connected" | "reconnecting" | "offline" | "replaced" | "stopped";
+
+/** What the client knows about its connection, as one value that changes as a whole. */
+export interface ConnectionSnapshot {
+  readonly state: ConnectionState;
+  /** The server's time in the last `connection:welcome`, and when it arrived, in epoch milliseconds. `null` before the first. */
+  readonly lastWelcome: {
+    readonly serverTimeMs: number;
+    readonly receivedAtMs: number;
+  } | null;
+}
+
+/** The outcome of a request: the server's reply, or that none came in time. */
+export type RequestOutcome<N extends RequestName> =
+  | { readonly isDelivered: true; readonly reply: RequestReply<N> }
+  | { readonly isDelivered: false };
+
+/** The app's connection to the server. */
+export interface SocketClient {
+  /** The connection now. The same object until something in it changes. */
+  snapshot(): ConnectionSnapshot;
+  /** Calls `listener` whenever the snapshot changes, so a feature can act when the connection returns. Returns the way to stop. */
+  subscribe(listener: () => void): () => void;
+  /**
+   * Sends a request and resolves to the server's reply, or to "not delivered"
+   * when no reply came within `REPLY_WAIT_MS` or the reply failed the request's
+   * schemas, as a refusal code this app does not know does. "Not delivered"
+   * does not say the server did not handle it: a request sent before the
+   * connection dropped may have been handled. One still waiting to be sent when
+   * the time runs out is dropped and never sent later. Never rejects.
+   */
+  request<N extends RequestName>(
+    name: N,
+    payload: RequestPayload<N>,
+  ): Promise<RequestOutcome<N>>;
+  /** Calls `listener` with each pushed event of this name whose payload passes its schema. Returns the way to stop. */
+  on<N extends EventName>(
+    name: N,
+    listener: (payload: EventPayload<N>) => void,
+  ): () => void;
+  /** Closes the connection and stops trying. */
+  close(): void;
+}
+
+/** The little of a socket the client uses, so that a test can stand in for socket.io. */
+export interface ClientSocket {
+  on(event: string, listener: (...args: unknown[]) => void): void;
+  off(event: string, listener: (...args: unknown[]) => void): void;
+  /** Sends a message and resolves to its acknowledgement; rejects when none comes within `waitMs`. */
+  emitWithAck(waitMs: number, name: string, payload: unknown): Promise<unknown>;
+  /** Whether the socket will try to connect again by itself. */
+  isActive(): boolean;
+  disconnect(): void;
+}
+
+/** Makes the socket for a client: connecting to `url` with `auth`, at once. */
+export type SocketFactory = (url: string, auth: HandshakeAuth) => ClientSocket;
+
+/** The real socket, over socket.io. */
+export const socketIoFactory: SocketFactory = (url, auth) => {
+  const socket = io(url, { auth });
+  return {
+    on(event, listener) {
+      socket.on(event, listener);
+    },
+    off(event, listener) {
+      socket.off(event, listener);
+    },
+    emitWithAck: (waitMs, name, payload) =>
+      socket.timeout(waitMs).emitWithAck(name, payload),
+    isActive: () => socket.active,
+    disconnect() {
+      socket.disconnect();
+    },
+  };
+};
+
+/** Sends a request on `socket` and checks its reply against the request's schemas. Never rejects. */
+async function sendRequest<N extends RequestName>(
+  socket: ClientSocket,
+  name: N,
+  payload: RequestPayload<N>,
+): Promise<RequestOutcome<N>> {
+  const definition = findRequest(name);
+  if (definition === null) {
+    return { isDelivered: false };
+  }
+  let raw: unknown;
+  try {
+    raw = await socket.emitWithAck(REPLY_WAIT_MS, name, payload);
+  } catch {
+    log.warn("no reply in time", { request: name });
+    return { isDelivered: false };
+  }
+  const reply = checkReply(definition, raw);
+  if (reply === null) {
+    log.error("reply fails its schema", { request: name });
+    return { isDelivered: false };
+  }
+  // `definition` is the request declared with this name, so its reply is this name's reply.
+  return { isDelivered: true, reply: reply as RequestReply<N> };
+}
+
+/** Calls `listener` with each checked event of this name on `socket`; one that throws is logged. Returns the way to stop. */
+function listen<N extends EventName>(
+  socket: ClientSocket,
+  name: N,
+  listener: (payload: EventPayload<N>) => void,
+): () => void {
+  const definition = findEvent(name);
+  const handler = (raw: unknown): void => {
+    const payload =
+      definition === null ? null : checkPayload(definition.payload, raw);
+    if (payload === null || !payload.ok) {
+      log.error("event fails its schema", { event: name });
+      return;
+    }
+    try {
+      // The payload has just passed the schema of the event of this name.
+      listener(payload.payload as EventPayload<N>);
+    } catch (error: unknown) {
+      log.error("event listener failed", { event: name, error });
+    }
+  };
+  socket.on(name, handler);
+  return () => {
+    socket.off(name, handler);
+  };
+}
+
+/** Builds the client and starts connecting to `url` as `userId`. */
+export function createSocketClient(options: {
+  readonly url: string;
+  readonly userId: string;
+  readonly now: () => number;
+  readonly makeSocket?: SocketFactory;
+}): SocketClient {
+  const makeSocket = options.makeSocket ?? socketIoFactory;
+  const socket = makeSocket(options.url, { userId: options.userId });
+  const listeners = new Set<() => void>();
+  let snapshot: ConnectionSnapshot = {
+    state: "reconnecting",
+    lastWelcome: null,
+  };
+  let offlineTimer: ReturnType<typeof setTimeout> | null = null;
+  let isClosed = false;
+
+  function isStopped(): boolean {
+    return (
+      isClosed || snapshot.state === "replaced" || snapshot.state === "stopped"
+    );
+  }
+
+  function update(change: Partial<ConnectionSnapshot>): void {
+    if (change.state !== undefined) {
+      if (isStopped()) {
+        return;
+      }
+      if (change.state !== snapshot.state) {
+        log.info("connection state changed", {
+          from: snapshot.state,
+          to: change.state,
+        });
+      }
+    }
+    snapshot = { ...snapshot, ...change };
+    for (const listener of listeners) {
+      try {
+        listener();
+      } catch (error: unknown) {
+        log.error("connection subscriber failed", { error });
+      }
+    }
+  }
+
+  function stopOfflineTimer(): void {
+    if (offlineTimer !== null) {
+      clearTimeout(offlineTimer);
+      offlineTimer = null;
+    }
+  }
+
+  function startOfflineTimer(): void {
+    if (offlineTimer === null && !isStopped()) {
+      offlineTimer = setTimeout(() => {
+        offlineTimer = null;
+        if (snapshot.state === "reconnecting") {
+          update({ state: "offline" });
+        }
+      }, OFFLINE_AFTER_MS);
+    }
+  }
+
+  function stop(state: "replaced" | "stopped"): void {
+    stopOfflineTimer();
+    update({ state });
+    socket.disconnect();
+  }
+
+  socket.on("connect", () => {
+    stopOfflineTimer();
+    update({ state: "connected" });
+  });
+  socket.on("disconnect", (reason) => {
+    if (isStopped()) {
+      return;
+    }
+    if (!socket.isActive()) {
+      log.warn("server closed the connection", { reason });
+      stop("stopped");
+      return;
+    }
+    if (snapshot.state === "connected") {
+      update({ state: "reconnecting" });
+    }
+    startOfflineTimer();
+  });
+  socket.on("connect_error", () => {
+    if (isStopped()) {
+      return;
+    }
+    if (!socket.isActive()) {
+      log.warn("server refused the connection");
+      stop("stopped");
+      return;
+    }
+    startOfflineTimer();
+  });
+  socket.on(connectionWelcome.name, (raw) => {
+    const payload = checkPayload(connectionWelcome.payload, raw);
+    if (payload.ok) {
+      update({
+        lastWelcome: {
+          serverTimeMs: payload.payload.serverTimeMs,
+          receivedAtMs: options.now(),
+        },
+      });
+    }
+  });
+  socket.on(connectionReplaced.name, () => {
+    log.warn("connection replaced by another for this user");
+    stop("replaced");
+  });
+  startOfflineTimer();
+
+  return {
+    snapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    request(name, payload) {
+      return isStopped()
+        ? Promise.resolve({ isDelivered: false })
+        : sendRequest(socket, name, payload);
+    },
+    on: (name, listener) => listen(socket, name, listener),
+    close() {
+      isClosed = true;
+      stopOfflineTimer();
+      listeners.clear();
+      socket.disconnect();
+      stopOfflineTimer();
+    },
+  };
+}
