@@ -6,7 +6,69 @@
     <title>proximity-chat sandbox</title>
   </head>
   <body>
-    <p id="distance">Loading…</p>
+    <aside id="panel">
+      <h1>Room groups sandbox</h1>
+      <p>
+        Click empty ground to add a user. Drag a dot to move it. Right-click or
+        Shift+click a dot to remove it. Drag empty ground to move the view;
+        scroll to zoom.
+      </p>
+      <p>
+        A filled dot is a founding member. A ring is a member who joined, with
+        its join distance beside it. A grey cross is an unplaced user. Each
+        group has its own colour, and its formation distance is written by its
+        lowest founding member.
+      </p>
+
+      <fieldset>
+        <legend>Parameters</legend>
+        <label
+          >MIN_ROOM_SIZE
+          <input id="min-room-size" type="number" autocomplete="off" step="1" />
+        </label>
+        <label
+          >LINK_DISTANCE (m)
+          <input
+            id="link-distance"
+            type="number"
+            autocomplete="off"
+            step="any"
+          />
+        </label>
+        <label
+          >REACH_LIMIT (m)
+          <input id="reach-limit" type="number" autocomplete="off" step="any" />
+        </label>
+        <label
+          >WIDEN_FACTOR
+          <input
+            id="widen-factor"
+            type="number"
+            autocomplete="off"
+            step="any"
+          />
+        </label>
+        <button id="reset-parameters" type="button">
+          Back to spec 001's values
+        </button>
+        <p id="refusal" role="alert" hidden></p>
+      </fieldset>
+
+      <div class="buttons">
+        <button id="add-random" type="button"></button>
+        <button id="clear" type="button">Remove every user</button>
+        <button id="zoom-in" type="button">Zoom in</button>
+        <button id="zoom-out" type="button">Zoom out</button>
+      </div>
+      <label><input id="show-ids" type="checkbox" /> Show user ids</label>
+
+      <p id="status"></p>
+      <ol id="groups"></ol>
+      <p id="unplaced"></p>
+    </aside>
+    <main id="ground-area">
+      <canvas id="ground"></canvas>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

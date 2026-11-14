@@ -53,6 +53,21 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** socket.io-client's listener type is conditional on the event name; with a generic name it cannot be resolved.
 - **Fix:** widen the name first: `const eventName: string = name;` then `socket.on(eventName, handler)`.
 
+### Unsafe call of an `any` typed value  @typescript-eslint/no-unsafe-call
+- **Where:** `npm run check`, lint of `apps/sandbox/src/main.ts`, on `.addEventListener` called on each value of `Object.values(form)`, where `form` is an interface whose fields are `HTMLInputElement`s.
+- **Cause:** an interface has no index signature, so `Object.values` takes its `{}` overload and returns `any[]`; every call on an element is then unsafe.
+- **Fix:** list the values by name in an array (`[form.a, form.b]`), or type the object as a `Record<K, HTMLInputElement>`.
+
+### Symptom: a `PointerEvent` dispatched from script lands at the wrong place on the sandbox's canvas
+- **Where:** the Chromaphore browser, headless, with a device pixel ratio of 1.25, driving the sandbox page with `eval_js` and `canvas.dispatchEvent(new PointerEvent(...))`.
+- **Cause:** for a dispatched event that browser reports `offsetX` as `clientX / 1.25` minus the canvas's left edge (and the same for y), so a point aimed at by `clientX = rect.left + x` arrives at about `0.8 × x − 0.2 × rect.left`. Measured by listening to dispatched events and comparing `clientX` with `offsetX`. Real input from the browser tools is not affected.
+- **Fix:** measure the mapping first (dispatch one event and read its `offsetX`), and aim with the inverse; or drive the page with the browser's own pointer tools.
+
+### Symptom: a Bash command starting with `python3 -` never finishes
+- **Where:** the Bash tool on this Windows machine.
+- **Cause:** `python3` is the Windows Store stub here, not Python; given `-` it waits on standard input that never closes, and the command runs until the tool's timeout.
+- **Fix:** use `py -3 -I`, as the owner's global rules do.
+
 ### error: failed to delete '<the worktree's path>': Directory not empty
 - **Where:** `git worktree remove <path>`, while landing a branch on Windows.
 - **Cause:** the builder's own agent session was still alive with the worktree as its working directory, and Windows does not delete a folder a process stands in. Git had already unregistered the worktree by then: `git worktree list` no longer showed it, and the folder was left partly deleted. Confirmed: once the remaining files were removed, the empty folder alone still refused with `Device or resource busy`, and the only process naming that folder was that session.
