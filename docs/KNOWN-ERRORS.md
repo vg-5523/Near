@@ -17,4 +17,19 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 
 ## Tools and builds
 
+### error TS2584: Cannot find name 'console'. Do you need to change your target library? Try changing the 'lib' compiler option to include 'dom'.
+- **Where:** `npm run check`, type check, on a `console` call in `packages/shared/src/*.test.ts` and in `apps/server` or `apps/mobile` while they are empty shells.
+- **Cause:** `console` is not part of the ES library. It comes from the DOM library or from `@types/node`, and `tsconfig.base.json` sets `"types": []` with no DOM. `packages/shared/tsconfig.json` has neither on purpose, so its source can use no platform.
+- **Fix:** in a test file of `packages/shared`, nothing more: `packages/shared/tsconfig.test.json` adds Node's types for tests only. In an app, add the types that app runs with (`"types": ["node"]` for the server) to its own `tsconfig.json`. Never add them to `packages/shared/tsconfig.json`.
+
+### error TS18003: No inputs were found in config file '.../packages/shared/tsconfig.test.json'. Specified 'include' paths were '["src/**/*.test.ts"]' and 'exclude' paths were '[]'.
+- **Where:** `npm run check`, type check and lint ("Parsing error: Unable to parse the specified 'tsconfig' file"), with every test file of `packages/shared` removed.
+- **Cause:** a tsconfig whose `include` matches no file is an error. The test tsconfig matched only test files.
+- **Fix:** `packages/shared/tsconfig.test.json` also includes `src/index.ts`, so it always has an input and a missing test fails the test run alone. Do not remove that entry.
+
+### error TS2345: Argument of type '{ files: string[]; rules: { "no-restricted-imports": (string | { patterns: object[]; })[]; }; }' is not assignable to parameter of type 'InfiniteArray<ConfigWithExtends>'.
+- **Where:** `npm run check`, type check of `eslint.config.js`, which is type-checked as JavaScript (`checkJs` in the root `tsconfig.json`).
+- **Cause:** a config object returned from a helper function has no contextual type, so `["error", { ... }]` is inferred as an array, not the `[severity, ...options]` tuple ESLint's types require.
+- **Fix:** give the helper `@returns {import("eslint").Linter.Config}` in its JSDoc, as `workspaceImports` in `eslint.config.js` has.
+
 ## Devices and networks
