@@ -22,6 +22,7 @@ import { AppButton } from "../components/AppButton";
 import { AppText } from "../components/AppText";
 import { AppTextField } from "../components/AppTextField";
 import { CussFilterBar } from "../components/CussFilterBar";
+import { PollsSheet } from "../components/PollsSheet";
 import { FixedScreenFrame } from "../components/ScreenFrame";
 import {
   memberChips,
@@ -43,6 +44,7 @@ import {
   type ReportStatus,
 } from "../hooks/usePositionKeeper";
 import { useRoomMessages } from "../hooks/useRoomMessages";
+import { useRoomPolls } from "../hooks/useRoomPolls";
 import { useRoomState } from "../hooks/useRoomState";
 import {
   borderWidth,
@@ -241,6 +243,7 @@ function entryKey(entry: LogEntry): string {
 export function ChatScreen() {
   const connection = useConnection();
   const { roomState, replies } = useRoomState();
+  const polls = useRoomPolls(roomState);
   const reportStatus = usePositionKeeper(replies);
   const roomId = roomState?.room?.id ?? null;
   const { entries, send } = useRoomMessages(roomState);
@@ -299,6 +302,12 @@ export function ChatScreen() {
         roomState={roomState}
         noStateText={noStateText}
         another={another}
+      />
+      <PollsSheet
+        polls={polls}
+        roomId={roomId}
+        seen={seen}
+        hide={cussFilter.hide}
       />
       <CussFilterBar choice={cussFilter.choice} toggle={cussFilter.toggle} />
       <FlatList

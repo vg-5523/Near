@@ -43,6 +43,7 @@ Built:
 - **Roughly how big your room is,** from where you stand.
 - **Names the app gives:** two words, different from everyone else's in the room, new in every room except through a merge, and you can ask for another one a few times. Nobody types a name.
 - **Which member you are:** your own name and your own messages are marked on your screen.
+- **Polls.** A member asks the room a question with 2 to 4 answers; everyone in the room can vote and change their vote, and sees the count for each answer, never who voted for what. A poll closes after 5 minutes or when its asker closes it. When rooms merge, a room's polls carry on only if all of its people are in the merged room (Ethan's, landed 2026-11-14).
 - **A filter for swear words,** each person's own: listed words in what you read show as asterisks, it starts on, and you can switch it off. It changes only what you see, never what is sent or what anyone else sees (Ethan's, landed 2026-11-14).
 
 ## What follows from that
