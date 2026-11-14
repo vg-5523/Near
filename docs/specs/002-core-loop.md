@@ -15,7 +15,7 @@ As in `docs/specs/001-room-clustering.md`, plus:
 - **room:** a lasting chat. It has an id, the time it began, and members.
 - **user id:** a random secret the app makes the first time it opens and keeps on the device. It goes to the server with every report and message, and is never sent to another user.
 - **member key:** a short public id the server gives a user when it first sees their user id. Other users see this, never the user id.
-- **nickname:** two random words the app makes the first time it opens and keeps on the device, at most 40 characters. (The lead's default. The team brief offers naming as a teammate's feature.)
+- **nickname:** the name a member is shown by in their room, at most 40 characters. The server gives it, and a member's app never sends one (`docs/specs/room-names.md`).
 - **live:** a user whose newest report is at most `LIVE_WINDOW` old. An open app is live; a closed one stops being live within a minute.
 - **connected:** the transport reports the user's connection open. A new connection for a user id replaces the older one.
 - **room state:** what a user is told about where they are: no room; or their room's id, when it began, and each member's member key, nickname and whether they are live; and which member key is the reader's.
@@ -25,9 +25,9 @@ As in `docs/specs/001-room-clustering.md`, plus:
 
 **Reporting a position**
 
-1. While the app is open and has a position, it sends a report when it opens, when it returns to the front, when it reconnects, and every `REPORT_INTERVAL` after that. A report carries the user id, the nickname and the position. A closed app sends none.
+1. While the app is open and has a position, it sends a report when it opens, when it returns to the front, when it reconnects, and every `REPORT_INTERVAL` after that. A report carries the user id and the position. A closed app sends none.
 2. An app with no position, because permission was refused or no fix has come, sends no report. A user who has never reported has no room state.
-3. The server answers every report with the user's room state as it stood after the last calculation. A user reporting for the first time is therefore told "no room", and learns of a room after the next calculation.
+3. The server answers every report with the user's room state: the room, its members and their liveness as they stood after the last calculation, and each member's nickname as it is when the server answers. A user reporting for the first time is therefore told "no room", and learns of a room after the next calculation.
 4. A position goes to the server and nowhere else. No user is ever sent another user's position or user id.
 
 **From groups to rooms**
@@ -55,13 +55,13 @@ As in `docs/specs/001-room-clustering.md`, plus:
 
    f. **End empty rooms.** A room with no members ends, and its conversation ends with it.
 
-   g. **Tell.** Every connected user whose room, member list or members' liveness changed is sent their room state, before any message that follows it.
+   g. **Tell.** Every connected user whose room, member list or members' liveness changed is sent their room state, before any message that follows it. Outside a calculation, every connected member of a room is also sent their room state when a member's nickname changes (`docs/specs/room-names.md`).
 
 7. A room's id is the server's start time and a rising counter, so no id is ever used twice, even across a restart. "Lower id" means the lower counter, compared as a number.
 
 **What a user is told**
 
-8. A room state says why it was sent: `reply` (the answer to a report), `entered` (the user's room is a different one than before, or they had none), `members` (the same room, with a changed member list or liveness), or `left` (the user now has no room).
+8. A room state says why it was sent: `reply` (the answer to a report), `entered` (the user's room is a different one than before, or they had none), `members` (the same room, with a changed member list, liveness or nickname), or `left` (the user now has no room).
 9. A `members` room state lists the member keys that arrived and that left, and how many rooms ended at this calculation with at least one of their members moving into this one.
 10. The app treats any room id other than the one it holds as a different room and a new conversation. It drops a message whose room id is not its current one.
 
@@ -144,10 +144,7 @@ Each is a test, named by its number, on the real server with scripted clients an
 - **Which tick a report lands on can change the outcome.** Two people arriving on the same tick, or one tick apart, can leave a room with different halves. When exactly half of a room walks away, neither half keeps it.
 - **One live member can decide a room.** If everyone else's app is closed, the room goes where that one person goes.
 - **People can bounce once.** When a group leaves a room in stages, the first to leave can be moved back into the old room a minute later, if by then it holds as many of them as their new one.
-- **Nicknames can repeat.** The member key tells two users with the same nickname apart.
-- **A name can say "(you)".** A member with a modified app can put the words "(you)" into their own name, and the reader's own name and messages also carry a mark a name cannot produce. (The lead, 2026-11-14.)
 - **The screen is plain.** A refused message stays in the list and leaves the composer. The composer allows more than the server accepts, and the server refuses the excess. After "open somewhere else" the last room stays on screen. A new message scrolls the list to its end, also for someone reading older ones. (The lead, 2026-11-14; for the round that designs how it looks.)
-- **A nickname can look blank.** One made only of zero-width or blank-looking characters is accepted. The app makes its own nicknames, so only a modified client sends one. (The lead, 2026-11-14; for whoever specifies naming.)
 
 ## What must not happen
 
@@ -159,7 +156,6 @@ Each is a test, named by its number, on the real server with scripted clients an
 
 - **The rules for movement,** beyond "majority stays" and the hold. The owner designs them after watching the sandbox.
 - **Earlier messages** for someone who arrives, and anything kept after a restart.
-- **Choosing or changing a nickname.**
 - **What a user with no room sees and can do,** beyond being told they have none.
 - **Notifications.**
 - **A leaderboard of the longest-lasting rooms.** It is the owner's idea, 2026-11-13, and not yet a spec. A room records when it began so that it can be built.
