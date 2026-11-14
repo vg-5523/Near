@@ -13,6 +13,7 @@ import type {
   PollsState,
 } from "@proximity/shared/protocol";
 import { say } from "../wording";
+import { SHOW_EVERYTHING, createWordHider } from "./cussFilter";
 import {
   NO_NOTICE,
   POLLS_SOURCE,
@@ -22,6 +23,7 @@ import {
   fileAnswer,
   keepClosing,
   placeFreeAtMs,
+  pollAsShown,
   serverNowMs,
   shownClosings,
   shownNotice,
@@ -348,5 +350,57 @@ describe("POLLS_SOURCE", () => {
     ).toBe(state);
     expect(await ask(refused("WRONG_ROOM"))).toBeNull();
     expect(await ask({ isDelivered: false })).toBeNull();
+  });
+});
+
+describe("pollAsShown: a poll through the reader's cuss filter (spec 006, rule 6)", () => {
+  // Made-up words, as the filter's own tests use: "zorp" and "blim" stand for listed words.
+  const hide = createWordHider(["zorp", "blim"]);
+
+  it("hides listed words in an open poll's question and answers, and changes nothing else", () => {
+    const told: OpenPoll = {
+      pollId: "1-1.1",
+      question: "Zorp or not?",
+      answers: [
+        { text: "zorp", count: 3 },
+        { text: "blim it", count: 1 },
+        { text: "fine", count: 0 },
+      ],
+      creator: "m1",
+      closesAtMs: NOW,
+      yourAnswer: 1,
+    };
+    expect(pollAsShown(told, hide)).toEqual({
+      ...told,
+      question: "**** or not?",
+      answers: [
+        { text: "****", count: 3 },
+        { text: "**** it", count: 1 },
+        { text: "fine", count: 0 },
+      ],
+    });
+    expect(told.question).toBe("Zorp or not?");
+  });
+
+  it("hides them in a closed poll's final count too", () => {
+    const closed: ClosedPoll = {
+      roomId: "1-1",
+      pollId: "1-1.1",
+      question: "Blim?",
+      answers: [{ text: "zorp", count: 2 }],
+      creator: "m1",
+      closedAtMs: NOW,
+    };
+    const shown = pollAsShown(closed, hide);
+    expect([
+      shown.question,
+      shown.answers[0]?.text,
+      shown.answers[0]?.count,
+    ]).toEqual(["****?", "****", 2]);
+  });
+
+  it("shows the text as told with the filter off", () => {
+    const told = poll("m1", MINUTE);
+    expect(pollAsShown(told, SHOW_EVERYTHING)).toEqual(told);
   });
 });

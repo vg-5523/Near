@@ -281,7 +281,12 @@ export function ChatScreen() {
         noStateText={noStateText}
         another={another}
       />
-      <PollsSheet polls={polls} roomId={roomId} seen={seen} />
+      <PollsSheet
+        polls={polls}
+        roomId={roomId}
+        seen={seen}
+        hide={cussFilter.hide}
+      />
       <CussFilterBar choice={cussFilter.choice} toggle={cussFilter.toggle} />
       <FlatList
         style={styles.messages}

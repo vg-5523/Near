@@ -27,6 +27,7 @@ import {
   type PollsState,
   type PollVoteRefusalCode,
 } from "@proximity/shared/protocol";
+import type { WordHider } from "./cussFilter";
 import type { FeatureStateSource } from "./featureStateKeeper";
 import type { ConnectionSnapshot, RequestOutcome } from "./socketClient";
 
@@ -266,4 +267,25 @@ export function shownClosings(
   return kept.filter(
     (poll) => poll.roomId === roomId && nowMs - poll.closedAtMs < showForMs,
   );
+}
+
+/**
+ * A poll, open or closed, as the reader is shown it: its question and each
+ * answer drawn through the reader's cuss filter (spec 006, rule 6), their
+ * own poll included (spec 006, default c). Everything else is as told, and
+ * nothing that is sent, voted on or counted is changed: a vote names its
+ * answer by place, never by text.
+ */
+export function pollAsShown<P extends OpenPoll | ClosedPoll>(
+  poll: P,
+  hide: WordHider,
+): P {
+  return {
+    ...poll,
+    question: hide(poll.question),
+    answers: poll.answers.map((answer) => ({
+      ...answer,
+      text: hide(answer.text),
+    })),
+  };
 }

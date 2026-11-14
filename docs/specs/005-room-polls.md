@@ -33,6 +33,7 @@ The people answering are the people standing around you, so "is the dining hall 
 
 - Can do: create a poll, vote, change their vote, close a poll they created.
 - Is told: each open poll in their room, with its question, its answers, who created it and its vote count per answer, as it changes; the final count when a poll closes; and, when a rule stops them creating a poll, which rule and how long until it lifts. A member is told the counts whether or not they have voted. *[The last sentence: his lean in "Open questions", taken as his answer.]*
+- A poll's question and answers are covered by the reader's own cuss filter (spec 006, rule 6), open and closed polls alike, the reader's own poll included. *[The lead's note, 2026-11-14, as the second of the two features built.]*
 
 ## Cases
 

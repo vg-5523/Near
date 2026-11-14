@@ -5,7 +5,11 @@
  * the reader's own vote marked; the final counts of polls closed lately; and
  * a form to ask the room a question.
  *
- * A question and an answer are the members' own text, shown as they are. A
+ * A question and an answer are the members' own text, drawn through the
+ * reader's cuss filter (`hide`, spec 006 rule 6), the reader's own poll
+ * included (spec 006 default c), at draw time only: what the fields hold
+ * while a person types is never changed, and a vote names its answer by
+ * place. A
  * creator is shown by the last nickname the reader saw them have in this room
  * (default j); a creator the reader never saw here, one who left before the
  * reader came or before a merge carried their poll in, is named as no longer
@@ -27,7 +31,8 @@ import {
 } from "@proximity/shared/protocol";
 import { usePanelClock, type RoomPolls } from "../hooks/useRoomPolls";
 import type { SeenNicknames } from "../lib/memberList";
-import { canAsk, shownClosings, shownNotice } from "../lib/polls";
+import type { WordHider } from "../lib/cussFilter";
+import { canAsk, pollAsShown, shownClosings, shownNotice } from "../lib/polls";
 import { borderWidth, colors, radius, space } from "../theme/tokens";
 import { say } from "../wording";
 import { AppButton } from "./AppButton";
@@ -65,8 +70,8 @@ function PollCard({
       </AppText>
       {poll.answers.map((answer, i) => (
         <AppButton
-          // Answers of one poll are distinct by rule 1, and their order never changes.
-          key={answer.text}
+          // An answer is known by its place, which never changes; two shown with words hidden can read the same.
+          key={String(i)}
           label={say("polls.answer", {
             text: answer.text,
             count: answer.count,
@@ -99,8 +104,8 @@ function ClosedCard({ poll }: { readonly poll: ClosedPoll }) {
       <AppText isSelectable>
         {say("polls.closed", { question: poll.question })}
       </AppText>
-      {poll.answers.map((answer) => (
-        <AppText key={answer.text} variant="caption">
+      {poll.answers.map((answer, i) => (
+        <AppText key={String(i)} variant="caption">
           {say("polls.final", answer)}
         </AppText>
       ))}
@@ -178,10 +183,12 @@ function ShownPolls({
   polls,
   roomId,
   seen,
+  hide,
 }: {
   readonly polls: RoomPolls;
   readonly roomId: string;
   readonly seen: SeenNicknames;
+  readonly hide: WordHider;
 }) {
   const nowMs = usePanelClock();
   const { state } = polls;
@@ -209,18 +216,22 @@ function ShownPolls({
       {state?.polls.length === 0 ? (
         <AppText variant="caption">{say("polls.none")}</AppText>
       ) : null}
-      {(state?.polls ?? []).map((poll) => (
-        <PollCard
-          key={poll.pollId}
-          poll={poll}
-          polls={polls}
-          creator={nicknameIn(seen, roomId, poll.creator)}
-          nowMs={nowMs}
-        />
-      ))}
-      {closed.map((poll) => (
-        <ClosedCard key={poll.pollId} poll={poll} />
-      ))}
+      {(state?.polls ?? [])
+        .map((told) => pollAsShown(told, hide))
+        .map((poll) => (
+          <PollCard
+            key={poll.pollId}
+            poll={poll}
+            polls={polls}
+            creator={nicknameIn(seen, roomId, poll.creator)}
+            nowMs={nowMs}
+          />
+        ))}
+      {closed
+        .map((told) => pollAsShown(told, hide))
+        .map((poll) => (
+          <ClosedCard key={poll.pollId} poll={poll} />
+        ))}
       <AskForm polls={polls} />
     </ScrollView>
   );
@@ -231,12 +242,15 @@ export function PollsSheet({
   polls,
   roomId,
   seen,
+  hide,
 }: {
   readonly polls: RoomPolls;
   /** The room the screen holds; `null` with none. */
   readonly roomId: string | null;
   /** The last nickname seen for each member of the reader's room. */
   readonly seen: SeenNicknames;
+  /** The reader's cuss filter: a poll's question and answers are drawn through it (spec 006, rule 6). */
+  readonly hide: WordHider;
 }) {
   const [isShown, setIsShown] = useState(false);
   if (roomId === null) {
@@ -255,7 +269,7 @@ export function PollsSheet({
         testID="polls-toggle"
       />
       {isShown ? (
-        <ShownPolls polls={polls} roomId={roomId} seen={seen} />
+        <ShownPolls polls={polls} roomId={roomId} seen={seen} hide={hide} />
       ) : null}
     </View>
   );

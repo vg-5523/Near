@@ -9,7 +9,8 @@
  * list's words.
  *
  * Case 6 (a user with no room) has no test: with no room there is no message
- * to draw. Case 15 (a poll's question) has none until Room polls exists.
+ * to draw. Case 15 (a poll's question) is held here through `pollAsShown`,
+ * the rule the polls panel draws a poll by.
  *
  * Characters outside ASCII are written as code points, so that the file holds
  * no character a reader cannot see.
@@ -24,6 +25,7 @@ import {
   isWordCharacter,
 } from "./cussFilter";
 import { CUSS_LIST } from "./cussList";
+import { pollAsShown } from "./polls";
 
 /** The two-entry list of cases 7 to 13. */
 const hide = createWordHider(["zorp", "blim"]);
@@ -92,6 +94,23 @@ describe("006 cuss filter cases", () => {
 
   it("case 14: an entry may hold a digit", () => {
     expect(createWordHider(["z0rp"])("Z0RP it")).toBe("**** it");
+  });
+
+  it("case 15: a poll's question is shown with the listed word hidden", () => {
+    const poll = {
+      pollId: "1-1.1",
+      question: "Is this zorp line worth it?",
+      answers: [
+        { text: "yes", count: 1 },
+        { text: "no", count: 0 },
+      ],
+      creator: "m1",
+      closesAtMs: 0,
+      yourAnswer: null,
+    };
+    expect(pollAsShown(poll, hide).question).toBe(
+      "Is this **** line worth it?",
+    );
   });
 });
 
