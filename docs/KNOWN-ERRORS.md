@@ -141,4 +141,9 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** a server was still running from that worktree's `node_modules` and held a native file open, which Windows will not delete. Confirmed: the process was a Vite server the lead had started by hand, which the tools' records did not know, so setup could not refuse.
 - **Fix:** stop that server by the id it was started under, then run `npm run setup` again; it reinstalls cleanly. Start every dev server through `npm run dev:start`, never by hand: setup refuses while a recorded process is alive, which is what prevents the half-deleted install.
 
+### Symptom: `npm run dev:start` prints `slot <n>` and exits 127, with no other line and no service started
+- **Where:** the Bash tool (Git Bash) on this Windows machine, `npm run dev:start > <file> 2>&1` in a builder's worktree, 2026-11-14. `.dev/` held no process record afterwards, and nothing answered on the slot's server port.
+- **Cause:** not confirmed. The same command from the PowerShell tool, a moment later in the same worktree, started both services and proved them (`whoami`, `header`). `powershell.exe` is on Git Bash's `PATH` there.
+- **Fix:** run `npm run dev:start` and `npm run dev:stop` from PowerShell until the cause is found. Read the exit code: a start that printed only the slot started nothing.
+
 ## Devices and networks
