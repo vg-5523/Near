@@ -35,14 +35,24 @@ import {
   type PollsState,
 } from "@proximity/shared/protocol";
 import type { Cancel } from "../clock.ts";
-import { handle, type FeatureFactory } from "../feature.ts";
-import type { MemberMove } from "../featureRooms.ts";
-import { STARTING_POLL_CONFIG, checkPollConfig } from "../polls/pollConfig.ts";
+import {
+  handle,
+  type FeatureFactory,
+  type FeatureStart,
+  type RequestHandler,
+} from "../feature.ts";
+import type { MemberMove, Rooms } from "../featureRooms.ts";
+import {
+  STARTING_POLL_CONFIG,
+  checkPollConfig,
+  type PollConfig,
+} from "../polls/pollConfig.ts";
 import {
   closeRefusal,
   createRefusal,
   tidyDraft,
   voteRefusal,
+  type PollDraft,
 } from "../polls/pollRules.ts";
 import { PollStore, countsOf, pollFor } from "../polls/pollStore.ts";
 
@@ -62,202 +72,224 @@ function carriedInto(
     : null;
 }
 
-/** Lets the members of a room ask it a question, vote, and see the counts. */
-export const pollsFeature: FeatureFactory = ({
-  config,
-  clock,
-  log: rootLog,
-  rooms,
-  scheduler,
-}) => {
-  const settings = config.polls ?? STARTING_POLL_CONFIG;
+/** What the requests and the listener share: the store, its timers and the sends. */
+interface PollsCore {
+  readonly settings: PollConfig;
+  readonly store: PollStore;
+  stateFor(roomId: string, reader: string): PollsState;
+  tellMember(roomId: string, memberKey: string): void;
+  /** Sends the room's polls to each of its members now, and drops a push that was waiting. */
+  tellRoom(roomId: string): void;
+  /** Tells the room within `count_delay`, once for every change in that time. */
+  tellRoomSoon(roomId: string): void;
+  /** Opens a poll with its closing timer and tells the room; returns its id. */
+  openPoll(roomId: string, creator: string, draft: PollDraft): string;
+  /** Closes an open poll and tells its room the final count once; does nothing when it is not open. */
+  closePoll(pollId: string): void;
+  /** Drops a room's polls and their timers, telling nobody (rule 8). */
+  dropRoom(roomId: string): void;
+  readonly log: FeatureStart["log"];
+}
+
+function createCore(start: FeatureStart, rooms: Rooms): PollsCore {
+  const { clock, scheduler } = start;
+  const settings = start.config.polls ?? STARTING_POLL_CONFIG;
   checkPollConfig(settings);
-  const log = rootLog.child({ feature: "polls" });
-  const limits = {
-    maxOptions: settings.maxOptions,
-    maxOpenPolls: settings.maxOpenPolls,
-    questionMax: settings.questionMax,
-    answerMax: settings.answerMax,
-    pollLengthMs: settings.pollLengthMs,
-  };
+  const log = start.log.child({ feature: "polls" });
+  const { countDelayMs, ...told } = settings;
+  const limits = { ...told };
   const startMs = clock.now();
   const store = new PollStore();
   const closings = new Map<string, Cancel>();
   const pending = new Map<string, Cancel>();
   let counter = 0;
 
-  function stateFor(roomId: string, reader: string): PollsState {
-    return {
+  const stop = (timers: Map<string, Cancel>, key: string) => {
+    timers.get(key)?.();
+    timers.delete(key);
+  };
+
+  const core: PollsCore = {
+    settings,
+    store,
+    log,
+    stateFor: (roomId, reader) => ({
       roomId,
       polls: store.openIn(roomId).map((poll) => pollFor(poll, reader)),
       limits,
-    };
-  }
+    }),
+    tellMember(roomId, memberKey) {
+      rooms.sendToMember(
+        memberKey,
+        "poll:changed",
+        core.stateFor(roomId, memberKey),
+      );
+    },
+    tellRoom(roomId) {
+      stop(pending, roomId);
+      for (const member of rooms.room(roomId)?.members ?? []) {
+        core.tellMember(roomId, member.memberKey);
+      }
+    },
+    tellRoomSoon(roomId) {
+      if (pending.has(roomId)) {
+        return;
+      }
+      const cancel = scheduler.after(countDelayMs, () => {
+        pending.delete(roomId);
+        core.tellRoom(roomId);
+        return Promise.resolve();
+      });
+      pending.set(roomId, cancel);
+    },
+    openPoll(roomId, creator, draft) {
+      counter += 1;
+      const pollId = `${String(startMs)}-${String(counter)}`;
+      store.open(roomId, {
+        pollId,
+        order: counter,
+        question: draft.question,
+        answers: draft.answers,
+        creator,
+        closesAtMs: clock.now() + settings.pollLengthMs,
+        votes: new Map(),
+      });
+      const cancel = scheduler.after(settings.pollLengthMs, () => {
+        core.closePoll(pollId);
+        return Promise.resolve();
+      });
+      closings.set(pollId, cancel);
+      log.debug("poll opened", {
+        roomId,
+        pollId,
+        answerCount: draft.answers.length,
+      });
+      core.tellRoom(roomId);
+      return pollId;
+    },
+    closePoll(pollId) {
+      const closed = store.close(pollId);
+      stop(closings, pollId);
+      if (closed === null) {
+        return;
+      }
+      const { roomId, poll } = closed;
+      const final: ClosedPoll = {
+        roomId,
+        pollId,
+        question: poll.question,
+        answers: countsOf(poll),
+        creator: poll.creator,
+        closedAtMs: clock.now(),
+      };
+      log.debug("poll closed", { roomId, pollId, votes: poll.votes.size });
+      rooms.sendToRoom(roomId, "poll:closed", final);
+      core.tellRoom(roomId);
+    },
+    dropRoom(roomId) {
+      for (const poll of store.drop(roomId)) {
+        stop(closings, poll.pollId);
+        log.debug("poll ended with its room", { roomId, pollId: poll.pollId });
+      }
+      stop(pending, roomId);
+    },
+  };
+  return core;
+}
 
-  function tellMember(roomId: string, memberKey: string): void {
-    rooms.sendToMember(memberKey, "poll:changed", stateFor(roomId, memberKey));
-  }
-
-  /** Sends the room's polls to each of its members now, and drops a push that was waiting. */
-  function tellRoom(roomId: string): void {
-    pending.get(roomId)?.();
-    pending.delete(roomId);
-    for (const member of rooms.room(roomId)?.members ?? []) {
-      tellMember(roomId, member.memberKey);
-    }
-  }
-
-  /** Tells the room within `count_delay`, once for every change in that time. */
-  function tellRoomSoon(roomId: string): void {
-    if (pending.has(roomId)) {
-      return;
-    }
-    const stop = scheduler.after(settings.countDelayMs, () => {
-      pending.delete(roomId);
-      tellRoom(roomId);
-      return Promise.resolve();
-    });
-    pending.set(roomId, stop);
-  }
-
-  /** Closes an open poll and tells its room the final count once; does nothing when it is not open. */
-  function closePoll(pollId: string): void {
-    const closed = store.close(pollId);
-    closings.get(pollId)?.();
-    closings.delete(pollId);
-    if (closed === null) {
-      return;
-    }
-    const { roomId, poll } = closed;
-    const final: ClosedPoll = {
-      roomId,
-      pollId,
-      question: poll.question,
-      answers: countsOf(poll),
-      creator: poll.creator,
-      closedAtMs: clock.now(),
-    };
-    log.debug("poll closed", { roomId, pollId, votes: poll.votes.size });
-    rooms.sendToRoom(roomId, "poll:closed", final);
-    tellRoom(roomId);
-  }
-
-  /** Drops a room's polls and their timers, telling nobody (rule 8). */
-  function dropRoom(roomId: string): void {
-    for (const poll of store.drop(roomId)) {
-      closings.get(poll.pollId)?.();
-      closings.delete(poll.pollId);
-      log.debug("poll ended with its room", { roomId, pollId: poll.pollId });
-    }
-    pending.get(roomId)?.();
-    pending.delete(roomId);
-  }
-
+/** Follows every calculation: carries or drops an ended room's polls, removes a leaver's votes, and tells a newcomer. */
+function followRooms(core: PollsCore, rooms: Rooms): void {
   rooms.listen("polls", {
     roomsChanged({ moves, ended }) {
       const toldWhole = new Set<string>();
       for (const { roomId } of ended) {
         const into = carriedInto(roomId, moves);
-        if (into !== null && store.carry(roomId, into)) {
-          log.debug("polls carried into a merged room", { roomId, into });
+        if (into !== null && core.store.carry(roomId, into)) {
+          core.log.debug("polls carried into a merged room", { roomId, into });
           toldWhole.add(into);
         }
-        dropRoom(roomId);
+        core.dropRoom(roomId);
       }
       for (const { memberKey, from } of moves) {
-        if (from !== null && store.removeVotesOf(from, memberKey)) {
-          tellRoomSoon(from);
+        if (from !== null && core.store.removeVotesOf(from, memberKey)) {
+          core.tellRoomSoon(from);
         }
       }
       for (const roomId of toldWhole) {
-        tellRoom(roomId);
+        core.tellRoom(roomId);
       }
       for (const { memberKey, to } of moves) {
         if (to !== null && !toldWhole.has(to)) {
-          tellMember(to, memberKey);
+          core.tellMember(to, memberKey);
         }
       }
     },
   });
+}
 
-  return {
-    name: "polls",
-    requests: [
-      handle(pollCreate, (context, { roomId, question, answers }) => {
-        const asker = rooms.askerIn(context.userId, roomId);
-        if (asker === null) {
-          return { ok: false, code: "WRONG_ROOM" };
-        }
-        const draft = tidyDraft(question, answers);
-        const code = createRefusal({
-          open: store.openIn(roomId),
-          memberKey: asker.memberKey,
-          draft,
-          config: settings,
-        });
-        if (code !== null) {
-          return { ok: false, code };
-        }
-        counter += 1;
-        const pollId = `${String(startMs)}-${String(counter)}`;
-        store.open(roomId, {
-          pollId,
-          order: counter,
-          question: draft.question,
-          answers: draft.answers,
-          creator: asker.memberKey,
-          closesAtMs: clock.now() + settings.pollLengthMs,
-          votes: new Map(),
-        });
-        closings.set(
-          pollId,
-          scheduler.after(settings.pollLengthMs, () => {
-            closePoll(pollId);
-            return Promise.resolve();
-          }),
-        );
-        log.debug("poll opened", {
-          roomId,
-          pollId,
-          answerCount: draft.answers.length,
-        });
-        tellRoom(roomId);
-        return { ok: true, data: { pollId } };
-      }),
-      handle(pollVote, (context, { roomId, pollId, answer }) => {
-        const asker = rooms.askerIn(context.userId, roomId);
-        if (asker === null) {
-          return { ok: false, code: "WRONG_ROOM" };
-        }
-        const poll = store.find(roomId, pollId);
-        const code = voteRefusal(poll, answer);
-        if (code !== null || poll === null) {
-          return { ok: false, code: code ?? "CLOSED" };
-        }
-        if (store.vote(poll, asker.memberKey, answer)) {
-          tellMember(roomId, asker.memberKey);
-          tellRoomSoon(roomId);
-        }
-        return { ok: true, data: {} };
-      }),
-      handle(pollClose, (context, { roomId, pollId }) => {
-        const asker = rooms.askerIn(context.userId, roomId);
-        if (asker === null) {
-          return { ok: false, code: "WRONG_ROOM" };
-        }
-        const code = closeRefusal(store.find(roomId, pollId), asker.memberKey);
-        if (code !== null) {
-          return { ok: false, code };
-        }
-        closePoll(pollId);
-        return { ok: true, data: {} };
-      }),
-      handle(pollState, (context, { roomId }) => {
-        const asker = rooms.askerIn(context.userId, roomId);
-        return asker === null
-          ? { ok: false, code: "WRONG_ROOM" }
-          : { ok: true, data: stateFor(roomId, asker.memberKey) };
-      }),
-    ],
-  };
+/** The feature's four requests. */
+function pollRequests(core: PollsCore, rooms: Rooms): RequestHandler[] {
+  const { store } = core;
+  return [
+    handle(pollCreate, (context, { roomId, question, answers }) => {
+      const asker = rooms.askerIn(context.userId, roomId);
+      if (asker === null) {
+        return { ok: false, code: "WRONG_ROOM" };
+      }
+      const draft = tidyDraft(question, answers);
+      const code = createRefusal({
+        open: store.openIn(roomId),
+        memberKey: asker.memberKey,
+        draft,
+        config: core.settings,
+      });
+      if (code !== null) {
+        return { ok: false, code };
+      }
+      const pollId = core.openPoll(roomId, asker.memberKey, draft);
+      return { ok: true, data: { pollId } };
+    }),
+    handle(pollVote, (context, { roomId, pollId, answer }) => {
+      const asker = rooms.askerIn(context.userId, roomId);
+      if (asker === null) {
+        return { ok: false, code: "WRONG_ROOM" };
+      }
+      const poll = store.find(roomId, pollId);
+      const code = voteRefusal(poll, answer);
+      if (code !== null || poll === null) {
+        return { ok: false, code: code ?? "CLOSED" };
+      }
+      if (store.vote(poll, asker.memberKey, answer)) {
+        core.tellMember(roomId, asker.memberKey);
+        core.tellRoomSoon(roomId);
+      }
+      return { ok: true, data: {} };
+    }),
+    handle(pollClose, (context, { roomId, pollId }) => {
+      const asker = rooms.askerIn(context.userId, roomId);
+      if (asker === null) {
+        return { ok: false, code: "WRONG_ROOM" };
+      }
+      const code = closeRefusal(store.find(roomId, pollId), asker.memberKey);
+      if (code !== null) {
+        return { ok: false, code };
+      }
+      core.closePoll(pollId);
+      return { ok: true, data: {} };
+    }),
+    handle(pollState, (context, { roomId }) => {
+      const asker = rooms.askerIn(context.userId, roomId);
+      return asker === null
+        ? { ok: false, code: "WRONG_ROOM" }
+        : { ok: true, data: core.stateFor(roomId, asker.memberKey) };
+    }),
+  ];
+}
+
+/** Lets the members of a room ask it a question, vote, and see the counts. */
+export const pollsFeature: FeatureFactory = (start) => {
+  const { rooms } = start;
+  const core = createCore(start, rooms);
+  followRooms(core, rooms);
+  return { name: "polls", requests: pollRequests(core, rooms) };
 };

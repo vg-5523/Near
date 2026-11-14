@@ -49,38 +49,43 @@ function formatWait(ms: number): string {
 
 /** What a member is told when a poll could not be asked, a vote not counted, or a poll not closed (spec 005, rule 11). */
 function pollNotice(notice: PollNotice): string {
-  const { code } = notice;
-  if (code === "notDelivered") {
-    return "The server did not answer in time. It may or may not have been done.";
-  }
-  if (
-    code === "INVALID_PAYLOAD" ||
-    code === "INTERNAL" ||
-    code === "UNKNOWN_REQUEST"
-  ) {
-    const why = {
-      INVALID_PAYLOAD: "the server refused the request as malformed",
-      INTERNAL: "the server failed while handling it",
-      UNKNOWN_REQUEST: "the app and the server are different versions",
-    }[code];
-    return `Not done: ${why}.`;
-  }
-  if (code === "WRONG_ROOM") {
-    return "Not done: your room changed before the request arrived.";
-  }
+  const shared = {
+    notDelivered:
+      "The server did not answer in time. It may or may not have been done.",
+    INVALID_PAYLOAD: "Not done: the server refused the request as malformed.",
+    INTERNAL: "Not done: the server failed while handling it.",
+    UNKNOWN_REQUEST: "Not done: the app and the server are different versions.",
+    WRONG_ROOM: "Not done: your room changed before the request arrived.",
+  };
   if (notice.kind === "vote") {
-    return notice.code === "CLOSED"
-      ? "Not counted: the poll has closed."
-      : "Not counted: that answer is not in the poll.";
+    switch (notice.code) {
+      case "CLOSED":
+        return "Not counted: the poll has closed.";
+      case "NO_SUCH_ANSWER":
+        return "Not counted: that answer is not in the poll.";
+      default:
+        return shared[notice.code];
+    }
   }
   if (notice.kind === "close") {
-    return notice.code === "CLOSED"
-      ? "The poll had already closed."
-      : "Not closed: only the member who asked can close a poll.";
+    switch (notice.code) {
+      case "CLOSED":
+        return "The poll had already closed.";
+      case "NOT_YOURS":
+        return "Not closed: only the member who asked can close a poll.";
+      default:
+        return shared[notice.code];
+    }
   }
   const limit = String(notice.limit ?? "");
   const wait = notice.waitMs === null ? null : formatWait(notice.waitMs);
   switch (notice.code) {
+    case "notDelivered":
+    case "INVALID_PAYLOAD":
+    case "INTERNAL":
+    case "UNKNOWN_REQUEST":
+    case "WRONG_ROOM":
+      return shared[notice.code];
     case "ALREADY_OPEN":
       return `Not asked: you already have a poll open in this room.${wait === null ? "" : ` It closes in ${wait}.`}`;
     case "ROOM_FULL":
