@@ -37,6 +37,21 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** both are typed `any`. A JSDoc `@type` naming a specific type on the assignment does not stop the rule: it sees an `any` assigned to a typed variable.
 - **Fix:** annotate the variable `/** @type {unknown} */`, then narrow it with a check, or cast it with `/** @type {T} */ (value)` only where it has just been validated (a lint rule's options are validated against its `meta.schema`).
 
+### Unsafe call of an `any` typed value  @typescript-eslint/no-unsafe-call
+- **Where:** `npm run check`, lint of `apps/sandbox/src/main.ts`, on `.addEventListener` called on each value of `Object.values(form)`, where `form` is an interface whose fields are `HTMLInputElement`s.
+- **Cause:** an interface has no index signature, so `Object.values` takes its `{}` overload and returns `any[]`; every call on an element is then unsafe.
+- **Fix:** list the values by name in an array (`[form.a, form.b]`), or type the object as a `Record<K, HTMLInputElement>`.
+
+### Symptom: a `PointerEvent` dispatched from script lands at the wrong place on the sandbox's canvas
+- **Where:** the Chromaphore browser, headless, with a device pixel ratio of 1.25, driving the sandbox page with `eval_js` and `canvas.dispatchEvent(new PointerEvent(...))`.
+- **Cause:** for a dispatched event that browser reports `offsetX` as `clientX / 1.25` minus the canvas's left edge (and the same for y), so a point aimed at by `clientX = rect.left + x` arrives at about `0.8 × x − 0.2 × rect.left`. Measured by listening to dispatched events and comparing `clientX` with `offsetX`. Real input from the browser tools is not affected.
+- **Fix:** measure the mapping first (dispatch one event and read its `offsetX`), and aim with the inverse; or drive the page with the browser's own pointer tools.
+
+### Symptom: a Bash command starting with `python3 -` never finishes
+- **Where:** the Bash tool on this Windows machine.
+- **Cause:** `python3` is the Windows Store stub here, not Python; given `-` it waits on standard input that never closes, and the command runs until the tool's timeout.
+- **Fix:** use `py -3 -I`, as the owner's global rules do.
+
 ### Cannot find a process with the process identifier <id>.
 - **Where:** `stopRecorded` in `scripts/lib/processes.ts` (used by `npm run dev:stop`), when `Stop-Process` was called on each process of a tree in turn. Its test also found one more descendant than the processes it had started.
 - **Cause:** Windows gives a Node process started without a console of its own a `conhost.exe` child. It is a real descendant, so the walk accepts it, and it ends by itself as soon as its owner is stopped, before its own turn comes.
