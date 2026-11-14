@@ -3,9 +3,9 @@
  * transport and every feature attached. `main.ts` and the test harness both call
  * `createServer`, so a test runs the same server that `main.ts` starts.
  *
- * Lifecycle: `createServer` starts nothing. `listen` binds the port and starts
- * the features' recurring tasks; `close` stops the tasks, closes every
- * connection and then the port.
+ * Lifecycle: `createServer` builds every feature, which may schedule recurring
+ * work from then on, and binds no port. `listen` binds the port; `close` stops
+ * every schedule, closes every connection and then the port.
  */
 
 import { createServer as createHttpServer } from "node:http";
@@ -13,7 +13,7 @@ import type { AddressInfo } from "node:net";
 import { WHOAMI_PATH, type Whoami } from "@proximity/shared/protocol";
 import type { Clock, Scheduler } from "./clock.ts";
 import type { ServerConfig } from "./config.ts";
-import type { Feature } from "./feature.ts";
+import type { FeatureFactory } from "./feature.ts";
 import type { Logger } from "./log.ts";
 import { attachTransport } from "./transport.ts";
 
@@ -22,27 +22,28 @@ export type ServerIdentity = Omit<Whoami, "slot">;
 
 /** A built server, not yet listening. */
 export interface Server {
-  /** Binds `port` on `host` and starts the recurring tasks. Resolves to the port actually bound. */
+  /** Binds `port` on `host`. Resolves to the port actually bound. */
   listen(port: number, host: string): Promise<number>;
-  /** Stops the tasks and closes every connection and the port. */
+  /** Stops every schedule and closes every connection and the port. */
   close(): Promise<void>;
 }
 
-/** Builds the server with the given settings, time, identity and features. */
+/** Builds the server with the given settings, time and identity, calling each feature's factory once, in order. */
 export function createServer(options: {
   readonly config: ServerConfig;
   readonly clock: Clock;
   readonly scheduler: Scheduler;
   readonly logger: Logger;
   readonly identity: ServerIdentity;
-  readonly features: readonly Feature[];
+  readonly features: readonly FeatureFactory[];
 }): Server {
   const { config, identity } = options;
   const whoami: Whoami = { ...identity, slot: config.slot };
   const body = JSON.stringify(whoami);
 
   const http = createHttpServer((request, response) => {
-    const path = new URL(request.url ?? "/", "http://server").pathname;
+    // The path is read by hand: `new URL` throws on a request target such as `//`.
+    const path = (request.url ?? "/").split("?")[0];
     if (request.method === "GET" && path === WHOAMI_PATH) {
       response.writeHead(200, {
         "Content-Type": "application/json",
@@ -63,7 +64,6 @@ export function createServer(options: {
         http.once("error", reject);
         http.listen(port, host, () => {
           http.off("error", reject);
-          transport.startTasks();
           resolve((http.address() as AddressInfo).port);
         });
       });

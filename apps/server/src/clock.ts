@@ -32,11 +32,24 @@ export const systemClock: Clock = {
   now: () => Date.now(),
 };
 
-/** The real scheduler, on Node's timers. */
+/**
+ * The real scheduler, on Node's timers.
+ *
+ * A tick that comes while the task's previous run is still pending is skipped,
+ * so a run never overlaps the one before it, as on the test clock, which waits
+ * for each run.
+ */
 export const systemScheduler: Scheduler = {
   every(intervalMs, task) {
+    let isRunning = false;
     const timer = setInterval(() => {
-      void task();
+      if (isRunning) {
+        return;
+      }
+      isRunning = true;
+      void task().finally(() => {
+        isRunning = false;
+      });
     }, intervalMs);
     return () => {
       clearInterval(timer);

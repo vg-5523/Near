@@ -11,7 +11,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { systemClock, systemScheduler } from "./clock.ts";
 import { ConfigError, loadConfig, type ServerConfig } from "./config.ts";
-import { FEATURES } from "./handlers/all.ts";
+import { FEATURES } from "./handlers/index.ts";
 import { readGitIdentity } from "./identity.ts";
 import { createLogger, stdoutSink } from "./log.ts";
 import { createServer } from "./server.ts";

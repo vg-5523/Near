@@ -1,11 +1,14 @@
 /**
  * What a feature gives the server, and what the server gives a feature.
  *
- * A feature lives in its own handler file under `handlers/`, named on one line
- * of `handlers/index.ts`. It declares its request handlers with `handle`, and
- * optionally hooks for a user becoming connected or no longer connected, and
- * recurring tasks. No transport type appears here: a feature sees user ids and
- * the protocol's names and payloads, never a socket.
+ * A feature lives in its own handler file under `handlers/`, which exports one
+ * `FeatureFactory`, listed on one line of `handlers/index.ts`. The server calls
+ * each factory once when it is built, so every server, and every test's server,
+ * has features of its own with state of their own. A factory declares the
+ * feature's request handlers with `handle`, optionally hooks for a user becoming
+ * connected or no longer connected, and schedules any recurring work with the
+ * scheduler it is given. No transport type appears here: a feature sees user ids
+ * and the protocol's names and payloads, never a socket.
  *
  * Extend: a new capability every feature may use is a field of `FeatureContext`,
  * supplied by `transport.ts`.
@@ -21,11 +24,11 @@ import {
   type SchemaType,
   type UserId,
 } from "@proximity/shared/protocol";
-import type { Clock } from "./clock.ts";
+import type { Clock, Scheduler } from "./clock.ts";
 import type { ServerConfig } from "./config.ts";
 import type { Logger } from "./log.ts";
 
-/** What every handler, hook and task is given. */
+/** What every handler and hook is given, and what a feature is given when it starts. */
 export interface FeatureContext {
   readonly config: ServerConfig;
   readonly clock: Clock;
@@ -34,7 +37,11 @@ export interface FeatureContext {
    * Sends a declared event to the user's one connection. Returns `false`, and
    * sends nothing, when the user has no connection.
    *
-   * Events sent to one user arrive in the order they were sent.
+   * The payload is checked against the event's schema first and undeclared keys
+   * are dropped, so nothing a feature did not declare reaches the wire. Events
+   * sent to one user arrive in the order they were sent.
+   *
+   * @throws WirePayloadError when the payload fails the event's schema.
    */
   sendToUser<N extends EventName>(
     userId: UserId,
@@ -45,12 +52,21 @@ export interface FeatureContext {
   isConnected(userId: UserId): boolean;
 }
 
+/**
+ * What a feature is given when the server is built.
+ *
+ * `clock.now()` at that moment is the server's start time. A task given to
+ * `scheduler` is guarded like a hook: one that throws is logged and the schedule
+ * keeps going. Every schedule stops when the server closes.
+ */
+export interface FeatureStart extends FeatureContext {
+  readonly scheduler: Scheduler;
+}
+
 /** What a request handler is given: the feature context, for the connection it serves. */
 export interface RequestContext extends FeatureContext {
   /** The user id of the connection that sent the request. A secret: never log it. */
   readonly userId: UserId;
-  /** The server's short id for that connection, which may be logged. */
-  readonly connectionId: string;
 }
 
 /** A value, or a promise of one. */
@@ -63,41 +79,37 @@ export type Awaitable<T> = T | Promise<T>;
  * `null` when it fails, or the handler bound to the validated payload.
  */
 export interface RequestHandler {
-  readonly name: string;
+  readonly request: RequestDefinition;
   accept(
     raw: unknown,
   ): ((context: RequestContext) => Awaitable<Reply<unknown, string>>) | null;
 }
 
-/** A task the server runs on a fixed interval while it is listening. */
-export interface RecurringTask {
-  readonly name: string;
-  readonly intervalMs: number;
-  run(context: FeatureContext): Awaitable<void>;
-}
-
-/** One feature's part of the server. */
+/** One feature's part of a running server. */
 export interface Feature {
   readonly name: string;
   readonly requests: readonly RequestHandler[];
-  /** Called when a user who had no connection opens one. A replacement connection does not call it. */
+  /** Called when a user who had no connection opens one, after the connection's welcome. A replacement connection does not call it. */
   readonly onUserConnected?: (
     context: FeatureContext,
     userId: UserId,
   ) => Awaitable<void>;
-  /** Called when a user's one connection closes. A connection closed because it was replaced does not call it. */
+  /** Called when a user's one connection closes. A connection closed because it was replaced, or because the server is closing, does not call it. */
   readonly onUserDisconnected?: (
     context: FeatureContext,
     userId: UserId,
   ) => Awaitable<void>;
-  readonly tasks?: readonly RecurringTask[];
 }
+
+/** Makes a feature for one server. Called once, when that server is built. */
+export type FeatureFactory = (start: FeatureStart) => Feature;
 
 /**
  * Binds a handler to the request it answers.
  *
  * The handler receives the payload only after it has passed the request's
- * schema, and its reply is sent by the transport's wrapper, exactly once.
+ * schema, and its reply is checked and sent by the transport's wrapper, exactly
+ * once.
  */
 export function handle<
   Name extends string,
@@ -112,7 +124,7 @@ export function handle<
   ) => Awaitable<Reply<SchemaOutput<Data>, Code>>,
 ): RequestHandler {
   return {
-    name: request.name,
+    request,
     accept(raw) {
       const checked = checkPayload(request.payload, raw);
       if (!checked.ok) {

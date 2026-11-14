@@ -12,7 +12,6 @@ import type {
   EventDefinition,
   EventPayloadOf,
   PayloadIn,
-  PayloadOut,
   ReplyTo,
   RequestDefinition,
 } from "./common.ts";
@@ -45,9 +44,6 @@ export type EventNamed<N extends EventName> = Extract<
 
 /** What the sender of the request with this name passes. */
 export type RequestPayload<N extends RequestName> = PayloadIn<RequestNamed<N>>;
-
-/** What the handler of the request with this name receives. */
-export type HandledPayload<N extends RequestName> = PayloadOut<RequestNamed<N>>;
 
 /** The reply to the request with this name. */
 export type RequestReply<N extends RequestName> = ReplyTo<RequestNamed<N>>;

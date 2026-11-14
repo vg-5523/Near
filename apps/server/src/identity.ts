@@ -31,7 +31,8 @@ function git(folder: string, args: readonly string[]): string | null {
 /** Asks git about `folder`: its worktree root, branch, commit and whether it has uncommitted changes. */
 export function readGitIdentity(folder: string): GitIdentity {
   const branch = git(folder, ["rev-parse", "--abbrev-ref", "HEAD"]);
-  const status = git(folder, ["status", "--porcelain"]);
+  // Without optional locks, so this read never blocks a git command running in the same worktree.
+  const status = git(folder, ["--no-optional-locks", "status", "--porcelain"]);
   return {
     worktree: git(folder, ["rev-parse", "--show-toplevel"]),
     branch: branch === "HEAD" ? null : branch,

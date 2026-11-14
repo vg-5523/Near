@@ -21,8 +21,14 @@ import type { Position } from "../position.ts";
  *
  * `INVALID_PAYLOAD`: the payload did not match the request's schema.
  * `INTERNAL`: the server failed while handling it; the server's log has the cause.
+ * `UNKNOWN_REQUEST`: the server has no request of that name, as when the app's
+ * bundle is newer or older than the server.
  */
-export const COMMON_CODES = ["INVALID_PAYLOAD", "INTERNAL"] as const;
+export const COMMON_CODES = [
+  "INVALID_PAYLOAD",
+  "INTERNAL",
+  "UNKNOWN_REQUEST",
+] as const;
 
 /** A code any request may be answered with. */
 export type CommonCode = (typeof COMMON_CODES)[number];
@@ -38,7 +44,7 @@ export type Reply<Data, Code extends string> =
   | { readonly ok: false; readonly code: Code | CommonCode };
 
 /**
- * A user id: 1 to 64 letters, digits, `_` and `-`.
+ * A user id, in the characters and length the pattern below allows.
  *
  * The user id is a secret. It is never sent to another user and never printed
  * in a log.
@@ -48,10 +54,7 @@ export const userIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/u);
 /** A user id that has passed `userIdSchema`. */
 export type UserId = z.output<typeof userIdSchema>;
 
-/**
- * A position on the wire: `lat` from -90 to 90 and `lng` from -180 to 180, in
- * degrees, both finite.
- */
+/** A position on the wire, in degrees, each coordinate finite and within the range below. */
 export const positionSchema = z
   .object({
     lat: z.number().min(-90).max(90),
@@ -135,11 +138,7 @@ export type ReplyTo<R extends RequestDefinition> = Reply<
 /** The payload an event carries. */
 export type EventPayloadOf<E extends EventDefinition> = z.output<E["payload"]>;
 
-/**
- * The envelope every reply arrives in, checked without the request's own data
- * schema: `ok` with any `data`, or a refusal with a code string.
- */
-export const replyEnvelopeSchema = z.discriminatedUnion("ok", [
+const replyEnvelopeSchema = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), data: z.unknown() }),
   z.object({ ok: z.literal(false), code: z.string() }),
 ]);
@@ -155,4 +154,34 @@ export function checkPayload<S extends z.ZodType>(
 ): PayloadCheck<SchemaOutput<S>> {
   const parsed = z.safeParse(schema, raw);
   return parsed.success ? { ok: true, payload: parsed.data } : { ok: false };
+}
+
+/**
+ * Checks a reply against the request it answers: `data` against the request's
+ * data schema, with undeclared keys stripped, and a refusal's code against the
+ * request's own codes and `COMMON_CODES`. Returns `null` when it fails.
+ *
+ * The server checks each reply before sending it, and the app each reply it
+ * receives, so a field nobody declared never reaches the wire and a code the app
+ * does not know is never shown.
+ */
+export function checkReply<R extends RequestDefinition>(
+  request: R,
+  raw: unknown,
+): ReplyTo<R> | null {
+  const envelope = replyEnvelopeSchema.safeParse(raw);
+  if (!envelope.success) {
+    return null;
+  }
+  if (!envelope.data.ok) {
+    const code = envelope.data.code;
+    const isKnown =
+      (COMMON_CODES as readonly string[]).includes(code) ||
+      (request.codes as readonly string[]).includes(code);
+    // The code has just been found among this request's codes and the common ones.
+    return isKnown ? ({ ok: false, code } as ReplyTo<R>) : null;
+  }
+  const data = checkPayload(request.data, envelope.data.data);
+  // The data has just passed this request's own data schema.
+  return data.ok ? ({ ok: true, data: data.payload } as ReplyTo<R>) : null;
 }

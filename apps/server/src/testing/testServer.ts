@@ -3,17 +3,19 @@
  * `main.ts` calls, listening inside the test process on `127.0.0.1` at a port
  * the system picks, with a clock the test drives and scripted clients.
  *
- * Every log line the server writes is kept in `logLines`, so a test can check
- * what was logged, and nothing reaches the console.
+ * Each test server builds every feature afresh, so no state passes from one
+ * test to the next. Every log line the server writes is kept in `logLines`, so a
+ * test can check what was logged, and nothing reaches the console.
  *
  * Extend: a test passes `features` of its own to register handlers, hooks or
- * tasks beside every real feature.
+ * schedules after every real feature.
  */
 
-import type { Feature } from "../feature.ts";
-import { FEATURES } from "../handlers/all.ts";
+import type { FeatureFactory } from "../feature.ts";
+import { FEATURES } from "../handlers/index.ts";
 import { createLogger, type LogLevel } from "../log.ts";
 import { createServer, type ServerIdentity } from "../server.ts";
+import { createHarnessFeature } from "./harnessFeature.ts";
 import { connectTestClient, type TestClient } from "./testClient.ts";
 import { createTestClock, type TestClock } from "./testClock.ts";
 
@@ -43,28 +45,30 @@ export interface TestServer {
   close(): Promise<void>;
 }
 
-/** Starts a server for one test. */
+/** Starts a server for one test, with every real feature and then `features`. */
 export async function startTestServer(
   options: {
-    readonly features?: readonly Feature[];
+    readonly features?: readonly FeatureFactory[];
     readonly startMs?: number;
     readonly logLevel?: LogLevel;
   } = {},
 ): Promise<TestServer> {
   const clock = createTestClock(options.startMs ?? TEST_START_MS);
   const logLines: string[] = [];
+  const logLevel = options.logLevel ?? "trace";
   const logger = createLogger({
     clock,
-    level: options.logLevel ?? "trace",
+    level: logLevel,
     sink: (line) => logLines.push(line),
   });
+  const harness = createHarnessFeature();
   const server = createServer({
-    config: { port: 0, slot: null, logLevel: options.logLevel ?? "trace" },
+    config: { port: 0, slot: null, logLevel },
     clock,
     scheduler: clock,
     logger,
     identity: TEST_IDENTITY,
-    features: [...FEATURES, ...(options.features ?? [])],
+    features: [...FEATURES, ...(options.features ?? []), harness.factory],
   });
   const port = await server.listen(0, "127.0.0.1");
   const url = `http://127.0.0.1:${String(port)}`;
@@ -75,15 +79,17 @@ export async function startTestServer(
     clock,
     logLines,
     async connect(userId) {
-      const client = await connectTestClient(url, userId);
+      const client = await connectTestClient(url, userId, () =>
+        harness.nextDisconnect(userId),
+      );
       clients.push(client);
       return client;
     },
     async close() {
-      for (const client of clients) {
-        client.disconnect();
-      }
       await server.close();
+      for (const client of clients) {
+        client.abandon();
+      }
     },
   };
 }

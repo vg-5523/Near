@@ -1,10 +1,13 @@
 /**
- * The handler index: every feature's handler file, one line each.
+ * The handler index: every feature the server runs, one line each, in the
+ * order their hooks run.
  *
- * Each handler file exports exactly one `Feature`. `all.ts` collects every
- * export of this file into the list the server is built with.
- *
- * Extend: add the feature's handler file, and one `export *` line for it below.
+ * Extend: add the feature's handler file, which exports one `FeatureFactory`,
+ * import it, and add it to `FEATURES` on one line.
  */
 
-export * from "./position.ts";
+import type { FeatureFactory } from "../feature.ts";
+import { positionFeature } from "./position.ts";
+
+/** Every feature, in the order their hooks run. */
+export const FEATURES: readonly FeatureFactory[] = [positionFeature];

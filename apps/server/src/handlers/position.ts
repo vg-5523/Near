@@ -6,17 +6,15 @@
  */
 
 import { positionReport } from "@proximity/shared/protocol";
-import { handle, type Feature } from "../feature.ts";
+import { handle, type FeatureFactory } from "../feature.ts";
 
 /** Answers `position:report`. */
-export const positionFeature: Feature = {
+export const positionFeature: FeatureFactory = () => ({
   name: "position",
   requests: [
     handle(positionReport, (context) => {
-      context.log.info("position report received", {
-        connectionId: context.connectionId,
-      });
+      context.log.debug("position report received");
       return { ok: true, data: { receivedAtMs: context.clock.now() } };
     }),
   ],
-};
+});

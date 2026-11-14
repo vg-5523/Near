@@ -3,7 +3,8 @@
  * time, a constant message and fields beside it.
  *
  * It is the only module on the server that writes to the console. Every field
- * named in `NEVER_LOGGED_FIELDS` is dropped wherever it appears, at any depth, as a
+ * the protocol's `isNeverLogged` names is dropped wherever it appears, at any
+ * depth and in any letter case, as a
  * second guard behind the rule that a line never carries a secret, a position or
  * a message's text. An `Error` in a field is written with its name, message,
  * stack and cause.
@@ -11,7 +12,7 @@
  * Owns: the line format, the level threshold and the list of fields never printed.
  */
 
-import { NEVER_LOGGED_FIELDS } from "@proximity/shared/protocol";
+import { isNeverLogged } from "@proximity/shared/protocol";
 import type { Clock } from "./clock.ts";
 
 /** The levels, from the most to the least severe. */
@@ -47,7 +48,7 @@ const MAX_DEPTH = 8;
 function cleanObject(value: object, depth: number): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value)) {
-    if (!NEVER_LOGGED_FIELDS.has(key)) {
+    if (!isNeverLogged(key)) {
       out[key] = clean(item, depth + 1);
     }
   }
@@ -98,10 +99,10 @@ export function createLogger(options: {
       const cleaned = cleanObject({ ...base, ...fields }, 0);
       options.sink(
         JSON.stringify({
+          ...cleaned,
           level,
           time: options.clock.now(),
           msg: message,
-          ...cleaned,
         }),
       );
     }

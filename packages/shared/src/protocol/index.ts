@@ -10,6 +10,7 @@
  */
 
 export * from "./common.ts";
+export * from "./lookup.ts";
 export type * from "./registry.ts";
 export * from "./privacy.ts";
 export * from "./whoami.ts";

@@ -1,15 +1,24 @@
 /**
- * Tests of the schemas every feature shares: the user id and the position.
+ * Tests of what every feature shares: the user id and position schemas, the
+ * registry types, the run-time lookup, the reply check and the never-logged names.
  */
 
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { positionSchema, userIdSchema } from "./common.ts";
-import { positionReport } from "./position.ts";
-import type {
-  EventName,
-  EventPayload,
-  RequestName,
-  RequestReply,
+import { z } from "zod";
+import {
+  checkReply,
+  connectionWelcome,
+  defineRequest,
+  findEvent,
+  findRequest,
+  isNeverLogged,
+  positionSchema,
+  userIdSchema,
+  type CommonCode,
+  type EventName,
+  type EventPayload,
+  type RequestName,
+  type RequestReply,
 } from "./index.ts";
 
 describe("userIdSchema", () => {
@@ -59,29 +68,72 @@ describe("positionSchema", () => {
   });
 });
 
-describe("positionReport", () => {
-  it("is named position:report and refuses a payload without a position", () => {
-    expect(positionReport.name).toBe("position:report");
-    expect(positionReport.payload.safeParse({}).success).toBe(false);
-    expect(
-      positionReport.payload.safeParse({ position: { lat: 1, lng: 2 } })
-        .success,
-    ).toBe(true);
-  });
-});
-
 describe("the registry types", () => {
-  it("find every request and event that index.ts exports, by name", () => {
-    expectTypeOf<RequestName>().toEqualTypeOf<"position:report">();
-    expectTypeOf<EventName>().toEqualTypeOf<
-      "connection:welcome" | "connection:replaced"
-    >();
-    expectTypeOf<RequestReply<"position:report">>().toEqualTypeOf<
-      | { readonly ok: true; readonly data: { readonly receivedAtMs: number } }
-      | { readonly ok: false; readonly code: "INVALID_PAYLOAD" | "INTERNAL" }
-    >();
+  it("find a declared request and event by name, and no made-up one", () => {
+    expectTypeOf<"connection:welcome">().toExtend<EventName>();
+    expectTypeOf<"made:up">().not.toExtend<EventName>();
+    expectTypeOf<"made:up">().not.toExtend<RequestName>();
     expectTypeOf<EventPayload<"connection:welcome">>().toEqualTypeOf<{
       readonly serverTimeMs: number;
     }>();
+  });
+
+  it("give every reply the common codes", () => {
+    expectTypeOf<CommonCode>().toExtend<
+      Extract<RequestReply<RequestName>, { ok: false }>["code"]
+    >();
+  });
+});
+
+describe("findRequest and findEvent", () => {
+  it("find what index.ts exports, by name, and nothing else", () => {
+    expect(findEvent("connection:welcome")).toBe(connectionWelcome);
+    expect(findEvent("made:up")).toBeNull();
+    expect(findRequest("made:up")).toBeNull();
+    expect(findRequest("connection:welcome")).toBeNull();
+  });
+});
+
+describe("checkReply", () => {
+  const sample = defineRequest({
+    name: "test:sample",
+    payload: z.object({}),
+    data: z.object({ count: z.number() }),
+    codes: ["FULL"],
+  });
+
+  it("strips a field the data schema does not declare", () => {
+    expect(
+      checkReply(sample, { ok: true, data: { count: 1, userId: "secret" } }),
+    ).toEqual({ ok: true, data: { count: 1 } });
+  });
+
+  it("accepts the request's own codes and the common ones", () => {
+    expect(checkReply(sample, { ok: false, code: "FULL" })).toEqual({
+      ok: false,
+      code: "FULL",
+    });
+    expect(checkReply(sample, { ok: false, code: "UNKNOWN_REQUEST" })).toEqual({
+      ok: false,
+      code: "UNKNOWN_REQUEST",
+    });
+  });
+
+  it.each([
+    ["an unknown code", { ok: false, code: "NEWER_THAN_THIS_APP" }],
+    ["data that fails its schema", { ok: true, data: { count: "1" } }],
+    ["no envelope", { count: 1 }],
+    ["nothing", undefined],
+  ])("refuses %s", (_label, raw) => {
+    expect(checkReply(sample, raw)).toBeNull();
+  });
+});
+
+describe("isNeverLogged", () => {
+  it("matches a private field name in any letter case", () => {
+    expect(isNeverLogged("userId")).toBe(true);
+    expect(isNeverLogged("USERID")).toBe(true);
+    expect(isNeverLogged("Lat")).toBe(true);
+    expect(isNeverLogged("connectionId")).toBe(false);
   });
 });
