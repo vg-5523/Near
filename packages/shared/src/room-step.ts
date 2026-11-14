@@ -335,7 +335,7 @@ function claimFor(
     shares.set(roomId, share);
   }
 
-  let best: { room: WorkingRoom; live: number } | null = null;
+  let best: { room: WorkingRoom; hasLive: boolean } | null = null;
   for (const [roomId, share] of shares) {
     const room = roomById(rooms, roomId);
     const liveCount = liveCountOf.get(roomId) ?? 0;
@@ -344,15 +344,19 @@ function claimFor(
     if (2 * share.counted <= countedSize) {
       continue;
     }
+    // A claimable room with a live member shares at least one with the group,
+    // since its counted members are then its live ones.
+    const hasLive = share.live > 0;
+    // A room with a live member before one with none; then the oldest; then the lower counter.
     if (
       best === null ||
-      share.live > best.live ||
-      (share.live === best.live &&
+      (hasLive && !best.hasLive) ||
+      (hasLive === best.hasLive &&
         (room.beganAtMs < best.room.beganAtMs ||
           (room.beganAtMs === best.room.beganAtMs &&
             room.counter < best.room.counter)))
     ) {
-      best = { room, live: share.live };
+      best = { room, hasLive };
     }
   }
   return best === null ? null : best.room;

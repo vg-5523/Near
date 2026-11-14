@@ -20,7 +20,7 @@ Decided by the owner, except the two distances, which are starting guesses that 
 - **Gatherings become rooms.** People within about 50 m of each other chain together, and any chain of 2 or more is a room. A crowd of 200 is one room. There is no maximum size.
 - **Lone people look further.** Someone with nobody that close searches outward in steps, up to about 1 km. They join the nearest existing room, or pair up with another lone person.
 - **Nobody within reach.** They have no room for now.
-- **Nobody chooses a room,** and nobody is invited to one. For now a room follows the majority of its people: a group that walks off together keeps its chat, and whoever splits off gets a new one. A change of room takes about a minute to happen.
+- **Nobody chooses a room,** and nobody is invited to one. For now a room follows the majority of its people: a group that walks off together keeps its chat, and whoever splits off gets a new one. When rooms come together, the older room survives: its chat and names carry on and everyone else is moved into it, so a group that walks into an older room joins that one (the owner, 2026-11-14). A room whose people have all closed the app does not survive against one with somebody in it. A change of room takes about a minute to happen.
 
 ## What your feature can count on
 

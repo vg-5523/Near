@@ -2,7 +2,8 @@
  * Tests of the room step for what is awkward to reach through the server: the
  * exact calculation at which a hold frees, a hold restarting, "a new room" as
  * one destination, holds carrying on into a room that began, counted members
- * when nobody is live, ids compared as numbers, and rule 5's skip test.
+ * when nobody is live, ids compared as numbers, which room survives when a
+ * group may claim several, and rule 5's skip test.
  *
  * The spec's own cases run on the real server, in `apps/server`.
  */
@@ -314,6 +315,185 @@ describe("advanceRooms: claims", () => {
       roomId: "7-9",
     });
     expect(next.holds.has("a")).toBe(false);
+  });
+});
+
+/** One room of a hand-made state: `counter`, when it began, and its members. */
+interface RoomSpec {
+  readonly counter: number;
+  readonly beganAtMs: number;
+  readonly memberIds: readonly string[];
+}
+
+/** A state holding `rooms`, with ids made from `START_MS` and each room's counter. */
+function stateWith(rooms: readonly RoomSpec[]): RoomStepState {
+  return {
+    ...initialRoomState(),
+    rooms: rooms.map((room) => ({
+      id: `${String(START_MS)}-${String(room.counter)}`,
+      counter: room.counter,
+      beganAtMs: room.beganAtMs,
+      memberIds: [...room.memberIds].sort(),
+    })),
+    nextCounter: Math.max(...rooms.map((room) => room.counter)) + 1,
+  };
+}
+
+/** Everyone in `ids` reports in one row at `ORIGIN`, so they form one group; those in `staleIds` report too long ago to be live. */
+function oneGroup(
+  ids: readonly string[],
+  nowMs: number,
+  staleIds: readonly string[] = [],
+): Reports {
+  const reports = newReports();
+  const spots = row(ORIGIN, ids.length);
+  ids.forEach((id, i) => {
+    const atMs = staleIds.includes(id) ? nowMs - 120_000 : nowMs;
+    report(reports, id, spots[i] ?? ORIGIN, atMs);
+  });
+  return reports;
+}
+
+/** The room every user moving at this calculation is held for, after checking they all share one. */
+function survivorOf(state: RoomStepState): string {
+  const targets = new Set(
+    [...state.holds.values()].map((hold) =>
+      hold.destination.kind === "room" ? hold.destination.roomId : "other",
+    ),
+  );
+  expect(targets.size).toBe(1);
+  return [...targets][0] ?? "";
+}
+
+describe("advanceRooms: which room survives a merge", () => {
+  it("keeps the oldest room, not the one with the most live members", () => {
+    const nowMs = START_MS + 60_000;
+    const state = stateWith([
+      { counter: 1, beganAtMs: START_MS, memberIds: ["h", "i"] },
+      { counter: 2, beganAtMs: START_MS + 10_000, memberIds: ["e", "f", "g"] },
+      {
+        counter: 3,
+        beganAtMs: START_MS + 20_000,
+        memberIds: ["a", "b", "c", "d"],
+      },
+    ]);
+    const reports = oneGroup(
+      ["a", "b", "c", "d", "e", "f", "g", "h", "i"],
+      nowMs,
+    );
+    const next = step(state, reports, nowMs);
+    expect(survivorOf(next)).toBe(`${String(START_MS)}-1`);
+    expect(next.holds.has("h")).toBe(false);
+    expect(next.holds.has("a")).toBe(true);
+    expect(next.holds.has("e")).toBe(true);
+  });
+
+  it("keeps an older room with one live member against a younger one with three", () => {
+    const nowMs = START_MS + 300_000;
+    const state = stateWith([
+      { counter: 1, beganAtMs: START_MS, memberIds: ["a", "b", "c", "d"] },
+      { counter: 2, beganAtMs: START_MS + 10_000, memberIds: ["e", "f", "g"] },
+    ]);
+    const reports = oneGroup(["a", "b", "c", "d", "e", "f", "g"], nowMs, [
+      "b",
+      "c",
+      "d",
+    ]);
+    const next = step(state, reports, nowMs);
+    expect([...next.liveIds].sort()).toEqual(["a", "e", "f", "g"]);
+    expect(survivorOf(next)).toBe(`${String(START_MS)}-1`);
+  });
+
+  it("does not let an older room with no live member win against a younger one with a live member", () => {
+    const nowMs = START_MS + 300_000;
+    const state = stateWith([
+      { counter: 1, beganAtMs: START_MS, memberIds: ["a", "b", "c", "d"] },
+      { counter: 2, beganAtMs: START_MS + 10_000, memberIds: ["e", "f"] },
+    ]);
+    const reports = oneGroup(["a", "b", "c", "d", "e", "f"], nowMs, [
+      "a",
+      "b",
+      "c",
+      "d",
+    ]);
+    const next = step(state, reports, nowMs);
+    expect(survivorOf(next)).toBe(`${String(START_MS)}-2`);
+  });
+
+  it("keeps the oldest room when none of the merging rooms has a live member", () => {
+    const nowMs = START_MS + 300_000;
+    const ids = ["a", "b", "c", "d", "e", "f", "g"];
+    const state = stateWith([
+      { counter: 1, beganAtMs: START_MS, memberIds: ["a", "b"] },
+      {
+        counter: 2,
+        beganAtMs: START_MS + 10_000,
+        memberIds: ["c", "d", "e", "f", "g"],
+      },
+    ]);
+    const next = step(state, oneGroup(ids, nowMs, ids), nowMs);
+    expect(next.liveIds.size).toBe(0);
+    expect(survivorOf(next)).toBe(`${String(START_MS)}-1`);
+  });
+
+  it("moves the majority of a younger room that walks into an older room into the older room", () => {
+    const nowMs = START_MS + 300_000;
+    const state = stateWith([
+      { counter: 1, beganAtMs: START_MS, memberIds: ["j", "k", "l"] },
+      {
+        counter: 2,
+        beganAtMs: START_MS + 10_000,
+        memberIds: ["a", "b", "c", "d", "e", "p", "q", "r", "s"],
+      },
+    ]);
+    const reports = oneGroup(["a", "b", "c", "d", "e", "j", "k", "l"], nowMs);
+    for (const id of ["p", "q", "r", "s"]) {
+      report(reports, id, NORTH, nowMs);
+    }
+    const next = step(state, reports, nowMs);
+    // The walkers are more than half of their room of 9, and all of the room of 3 is there.
+    for (const id of ["a", "b", "c", "d", "e"]) {
+      expect(next.holds.get(id)?.destination).toEqual({
+        kind: "room",
+        roomId: `${String(START_MS)}-1`,
+      });
+    }
+    for (const id of ["j", "k", "l"]) {
+      expect(next.holds.has(id)).toBe(false);
+    }
+    expect(next.holds.get("p")?.destination).toEqual({ kind: "newRoom" });
+  });
+
+  it("moves people who left a room first back into it when more than half of those left behind follow them", () => {
+    const nowMs = START_MS + 300_000;
+    const state = stateWith([
+      {
+        counter: 1,
+        beganAtMs: START_MS,
+        memberIds: ["e", "f", "g", "h", "i"],
+      },
+      {
+        counter: 2,
+        beganAtMs: START_MS + 60_000,
+        memberIds: ["a", "b", "c", "d"],
+      },
+    ]);
+    const reports = oneGroup(["a", "b", "c", "d", "e", "f", "g"], nowMs);
+    for (const id of ["h", "i"]) {
+      report(reports, id, positionAt(NORTH, id === "h" ? 0 : 10, 90), nowMs);
+    }
+    const next = step(state, reports, nowMs);
+    // 4 of a room of 9 left first and have the younger room; 3 of the 5 left behind join them.
+    for (const id of ["a", "b", "c", "d"]) {
+      expect(next.holds.get(id)?.destination).toEqual({
+        kind: "room",
+        roomId: `${String(START_MS)}-1`,
+      });
+    }
+    for (const id of ["e", "f", "g"]) {
+      expect(next.holds.has(id)).toBe(false);
+    }
+    expect(next.holds.get("h")?.destination).toEqual({ kind: "newRoom" });
   });
 });
 
