@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { SHOW_EVERYTHING, createWordHider } from "./cussFilter";
+import { createWordHider } from "./cussFilter";
 import {
   FILTER_DEFAULT_IS_ON,
   UNREAD_CHOICE,
