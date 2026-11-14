@@ -47,7 +47,7 @@ Add a line when something is decided. Say who, the date, and whether it holds fo
 - An idea, not yet a decision to build: a global leaderboard of the longest-lasting rooms, as a reason to open the app.
 - The lead may commit docs-only changes straight to `main`, from now on (2026-11-13, in answer to the lead's question). Markdown is outside the gate, so such a commit cannot fail a build.
 - Spec 001 and spec 002 may land (2026-11-14, said once, for those two). Both landed that day. Nothing had run on a phone or an emulator when they did.
-- Messages to the owner are short, with a few questions at a time. The lead keeps its own queue of what it needs to ask, under "Open" below, and asks from the top.
+- Messages to the owner are short, with a few questions at a time. The lead keeps its own queue of what it needs to ask, and asks from the top. Since 2026-11-14 that queue is the owner's review page; "Open" below says where.
 - The owner's global rules apply here as everywhere, including the model floor for every agent and review by a different, stronger model. They are not defaults and no teammate's request changes them.
 
 ## The owner's (2026-11-14)
@@ -166,16 +166,7 @@ From the owner's NoDriver and Chromium rules, these were not carried over, becau
 
 ## Open
 
-**For the owner.** This is the lead's queue. It asks from the top, a few at a time, and removes a line when it is answered.
-
-1. Replacing the system's Node, 24.15.0, with the newest 24 release, at a quiet moment: it needs an administrator and every Node program closed, so the lead stops its own servers first and other sessions must be idle. Run the installer for v24.22.3 or later from nodejs.org, then tell the lead, which removes its second copy (`C:\Users\leofo\tools`). Not urgent since 2026-11-14: this project's gate already runs on the second copy, where the crash is gone. Other projects on this machine still run 24.15.0.
-2. Trying specs 003 and 004, which landed on the owner's word before anyone had tried them: the owner's own trial, and Vrishin's word that each is what he meant. What either wants changed is a minor change and lands after its review.
-3. For the app's look, only the owner can say: which of the three directions to build, or which mix, or to stop. Shown 2026-11-14 as side-by-side pictures on the review queue, `C:\Users\leofo\plans\proximity-chat\ui\phase3\pictures\index.html`, each direction measured by a critic first (`C:\Users\leofo\plans\proximity-chat\ui\phase3\critique\`); the lead recommended Signal with Stream's member marks and its dense layout for large rooms. The owner's answers of the same day (above) ask for a newer look than those pictures have, so a second round of directions follows. New with the pictures: a person moved to another room while typing keeps the half-written message and can send it to the new room, as drawn; the lead would keep that.
-4. Installing Android Studio and the emulator on this machine, and turning on agent device access in T3 Code. The owner said on 2026-11-13 that they could do it later that night; the steps are in `docs/ANDROID-SETUP.md`. It needs a restart, which the owner announces to the lead first. Whether the lead may then create the two emulators is asked there.
-5. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
-6. Does anyone on the team already have a paid Apple Developer membership? Only that makes push notifications on an iPhone possible.
-7. The two word lists for generated names, for a person of the app's own age range to strike words from: `apps/server/src/rooms/nicknameWords.ts` 93 adjectives and 103 animals, one a line. Reviewers struck eleven; what they called matters of taste is left for this reader (among them Chirpy, Peppy, Zippy, Merry, Breezy, Quiet, Wandering, Pony, Otter, Panda, Bison, Yak, and little-known animals such as Ermine, Stoat, Okapi and Ibex). Asked 2026-11-14.
-8. Ethan's 20 specs, taken in on 2026-11-14: eleven wait on the owner before anything else, and the eight questions, each with a recommendation, are in `C:\Users\leofo\plans\proximity-chat\specs-intake\ethan-01\SUMMARY.md` under "For the owner". The first three were asked in the thread that day: accounts on the phone's own identity instead of a phone number and an SMS service; what may happen to points (bought, cashed out, given, staked); and which of Shout, the five tags that ask for names or contact, private threads and the radar are in.
+**For the owner.** Everything that waits on the owner is on one page, the review queue: `C:\Users\leofo\plans\proximity-chat\ui\phase3\pictures\index.html`, built from `C:\Users\leofo\plans\proximity-chat\ui\phase3\queue.json` by the script beside it (the owner, 2026-11-14: the page "could accomodate regular decisions too so that everything is in one place"). Decisions come first on it, then a teammate's specs, then the look, then setup. The lead adds an item there when something needs the owner, takes it out when it is answered, and records the answer in this file. The list that used to stand here moved there on 2026-11-14.
 
 **Before the app has real users** (the lead's list, 2026-11-14)
 

@@ -91,6 +91,6 @@ Other sessions, other projects and the owner's own programs run here. The short 
 
 - Ask a person only a product question: what the feature should do when the spec leaves it open, a behaviour change or deletion you are unsure of, approval to land, and anything that needs the owner's word. Ask the fewest you can, all at once, each with your recommendation.
 - Never ask how to build it, which agents to use or in what order.
-- Keep every message to the owner short: the answer or the result in a few lines, and at most a few questions at a time. What else you need to ask waits in the queue under "Open" in `docs/DECISIONS.md`. (The owner, 2026-11-13: long reports were going unread.)
+- Keep every message to the owner short: the answer or the result in a few lines, and at most a few questions at a time. What else you need to ask waits on the owner's review queue, the one page for everything that needs them, decisions and pictures alike: `docs/DECISIONS.md`, under "Open", says where it is and how it is built. (The owner, 2026-11-13: long reports were going unread; 2026-11-14: everything in one place.)
 - A spec's questions go to its author. A conflict between two specs, and anything about how rooms are formed, goes to the owner.
 - When you write down a rule or a decision, say who made it and when. A default you chose is marked as yours. An approval given once is written as once.
