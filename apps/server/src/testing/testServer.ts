@@ -1,7 +1,8 @@
 /**
  * The test harness: the real server, built by the same `createServer` that
  * `main.ts` calls, listening inside the test process on `127.0.0.1` at a port
- * the system picks, with a clock the test drives and scripted clients.
+ * the system picks, with a clock the test drives, randomness the test chooses
+ * and scripted clients.
  *
  * Each test server builds every feature afresh, so no state passes from one
  * test to the next. Every log line the server writes is kept in `logLines`, so a
@@ -16,10 +17,12 @@ import { STARTING_ROOM_CONFIG, type ServerConfig } from "../config.ts";
 import type { FeatureFactory } from "../feature.ts";
 import { FEATURES } from "../handlers/index.ts";
 import { createLogger, type LogLevel } from "../log.ts";
+import type { Random } from "../random.ts";
 import { createServer, type ServerIdentity } from "../server.ts";
 import { createHarnessFeature } from "./harnessFeature.ts";
 import { connectTestClient, type TestClient } from "./testClient.ts";
 import { createTestClock, type TestClock } from "./testClock.ts";
+import { createWalkRandom } from "./testRandom.ts";
 
 /** The time a test server's clock starts at, unless the test gives another. */
 export const TEST_START_MS = Date.UTC(2026, 0, 1);
@@ -53,6 +56,8 @@ export async function startTestServer(
     readonly features?: readonly FeatureFactory[];
     readonly startMs?: number;
     readonly logLevel?: LogLevel;
+    /** The source of randomness, a deterministic walk when not given. */
+    readonly random?: Random;
     /** Settings that replace the test defaults, as a case that needs chosen values passes them. */
     readonly config?: Partial<ServerConfig>;
   } = {},
@@ -76,6 +81,7 @@ export async function startTestServer(
     },
     clock,
     scheduler: clock,
+    random: options.random ?? createWalkRandom(),
     logger,
     identity: TEST_IDENTITY,
     features: [...FEATURES, ...(options.features ?? []), harness.factory],

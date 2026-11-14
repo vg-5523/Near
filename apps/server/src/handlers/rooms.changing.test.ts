@@ -10,12 +10,9 @@
  */
 
 import { afterEach, describe, expect, it } from "vitest";
-import type { Position } from "@proximity/shared";
 import type { RoomState } from "@proximity/shared/protocol";
 import {
   ORIGIN,
-  keyIn,
-  nicknamesIn,
   placesInRow,
   single,
   spot,
@@ -43,18 +40,6 @@ afterEach(async () => {
   }
   scenes = [];
 });
-
-/** `names` arrive in a row at `at` and get a room at the next tick; returns the room state the first was sent. */
-async function roomAt(
-  scene: RoomScene,
-  names: readonly string[],
-  at: Position,
-): Promise<RoomState> {
-  const since = await scene.mark();
-  await scene.arrive(placesInRow(names, at));
-  await scene.tick();
-  return single(await scene.statesSince(names[0] ?? "", since), "room state");
-}
 
 /** The room id `name` is told in the reply to a report now. */
 async function roomIdOf(
@@ -104,7 +89,7 @@ describe("spec 002: rooms that change", () => {
       const names = ["Ada", "Ben", "Cy", "Dee", "Eve"];
       const scene = await start({ idsAgainstArrival: names });
       expect(scene.userIdOf("Eve") < scene.userIdOf("Dee")).toBe(true);
-      const formed = await roomAt(scene, names, P1);
+      const formed = await scene.roomAt(names, P1);
       const roomId = formed.room?.id ?? "";
       const since = await scene.mark();
       await scene.move({
@@ -134,7 +119,7 @@ describe("spec 002: rooms that change", () => {
       expect.soft(dee.reason).toBe("entered");
       expect.soft(withoutReader(dee)).toEqual(withoutReader(eve));
       expect.soft(dee.room?.id).toBe(`${String(TEST_START_MS)}-2`);
-      expect.soft(nicknamesIn(dee)).toEqual(["Dee", "Eve"]);
+      expect.soft(scene.namesIn(dee)).toEqual(["Dee", "Eve"]);
       for (const name of ["Ada", "Ben", "Cy"]) {
         const state = single(await scene.statesSince(name, since), "state");
         expect.soft(state.reason).toBe("members");
@@ -142,7 +127,7 @@ describe("spec 002: rooms that change", () => {
         expect.soft(state.arrived).toEqual([]);
         expect.soft(state.left).toEqual(["m4", "m5"]);
         expect.soft(state.roomsEndedInto).toBe(0);
-        expect.soft(nicknamesIn(state)).toEqual(["Ada", "Ben", "Cy"]);
+        expect.soft(scene.namesIn(state)).toEqual(["Ada", "Ben", "Cy"]);
       }
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
@@ -154,7 +139,7 @@ describe("spec 002: rooms that change", () => {
     async () => {
       const names = ["Ada", "Ben", "Cy", "Dee"];
       const scene = await start({ idsAgainstArrival: names });
-      const formed = await roomAt(scene, names, P1);
+      const formed = await scene.roomAt(names, P1);
       const since = await scene.mark();
       await scene.move({
         ...placesInRow(["Ada", "Ben"], P1),
@@ -185,18 +170,13 @@ describe("spec 002: rooms that change", () => {
       const second = states.get("Ada");
       expect.soft(first?.room?.id).toBe(`${String(TEST_START_MS)}-2`);
       expect.soft(second?.room?.id).toBe(`${String(TEST_START_MS)}-3`);
+      // The scene's keys are Ada m1, Ben m2, Cy m3 and Dee m4.
       expect
-        .soft(first?.room?.members.map((m) => [m.memberKey, m.nickname]))
-        .toEqual([
-          ["m3", "Cy"],
-          ["m4", "Dee"],
-        ]);
+        .soft(first?.room?.members.map((m) => m.memberKey))
+        .toEqual(["m3", "m4"]);
       expect
-        .soft(second?.room?.members.map((m) => [m.memberKey, m.nickname]))
-        .toEqual([
-          ["m1", "Ada"],
-          ["m2", "Ben"],
-        ]);
+        .soft(second?.room?.members.map((m) => m.memberKey))
+        .toEqual(["m1", "m2"]);
       for (const name of names) {
         expect.soft(await roomIdOf(scene, name)).not.toBe(formed.room?.id);
       }
@@ -212,8 +192,8 @@ describe("spec 002: rooms that change", () => {
   async function aMerge(scene: RoomScene) {
     const five = FIVE;
     const three = THREE;
-    const roomOfFive = await roomAt(scene, five, P1);
-    const roomOfThree = await roomAt(scene, three, P2);
+    const roomOfFive = await scene.roomAt(five, P1);
+    const roomOfThree = await scene.roomAt(three, P2);
     const fiveId = roomOfFive.room?.id ?? "";
     const threeId = roomOfThree.room?.id ?? "";
     const since = await scene.mark();
@@ -246,7 +226,7 @@ describe("spec 002: rooms that change", () => {
     async () => {
       const scene = await start({ idsAgainstArrival: [...FIVE, ...THREE] });
       expect.soft(scene.userIdOf("Hal") < scene.userIdOf("Fay")).toBe(true);
-      const { five, three, roomOfThree, fiveId, since } = await aMerge(scene);
+      const { five, three, fiveId, since } = await aMerge(scene);
 
       for (const name of three) {
         const state = single(await scene.statesSince(name, since), "state");
@@ -255,15 +235,12 @@ describe("spec 002: rooms that change", () => {
         expect
           .soft(state.room?.members.map((m) => m.memberKey))
           .toEqual(["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"]);
-        expect.soft(nicknamesIn(state)).toEqual([...five, ...three]);
+        expect.soft(scene.namesIn(state)).toEqual([...five, ...three]);
       }
       for (const name of five) {
         const state = single(await scene.statesSince(name, since), "state");
         expect.soft(state.reason).toBe("members");
         expect.soft(state.room?.id).toBe(fiveId);
-        expect
-          .soft(state.arrived)
-          .toEqual(three.map((n) => keyIn(roomOfThree, n)));
         expect.soft(state.arrived).toEqual(["m6", "m7", "m8"]);
         expect.soft(state.left).toEqual([]);
         expect.soft(state.roomsEndedInto).toBe(1);
@@ -296,9 +273,9 @@ describe("spec 002: rooms that change", () => {
     "spec 002 case 17: a merge of equals",
     async () => {
       const scene = await start();
-      const older = await roomAt(scene, ["Fay", "Gus", "Hal"], P2);
+      const older = await scene.roomAt(["Fay", "Gus", "Hal"], P2);
       await scene.advance(6 * scene.tickMs);
-      const newer = await roomAt(scene, ["Ada", "Ben", "Cy"], P1);
+      const newer = await scene.roomAt(["Ada", "Ben", "Cy"], P1);
       expect
         .soft(older.room?.beganAtMs)
         .toBeLessThan(newer.room?.beganAtMs ?? 0);
@@ -330,10 +307,10 @@ describe("spec 002: rooms that change", () => {
       const four = ["Ada", "Ben", "Cy", "Dee"];
       const three = ["Eve", "Fay", "Gus"];
       const two = ["Hal", "Ivy"];
-      const roomOfTwo = await roomAt(scene, two, P3);
-      const roomOfThree = await roomAt(scene, three, P2);
+      const roomOfTwo = await scene.roomAt(two, P3);
+      const roomOfThree = await scene.roomAt(three, P2);
       await scene.advance(6 * scene.tickMs);
-      const roomOfFour = await roomAt(scene, four, P1);
+      const roomOfFour = await scene.roomAt(four, P1);
       const everyone = [...four, ...three, ...two];
 
       const since = await scene.mark();
@@ -353,12 +330,6 @@ describe("spec 002: rooms that change", () => {
         const state = single(await scene.statesSince(name, since), "state");
         expect.soft(state.roomsEndedInto).toBe(2);
         expect.soft(state.arrived).toEqual(["m1", "m2", "m3", "m4", "m5"]);
-        expect
-          .soft(state.arrived)
-          .toEqual([
-            ...two.map((n) => keyIn(roomOfTwo, n)),
-            ...three.map((n) => keyIn(roomOfThree, n)),
-          ]);
       }
       for (const ended of [roomOfThree, roomOfTwo]) {
         expect.soft(ended.room?.id).not.toBe(roomOfFour.room?.id);
@@ -375,8 +346,8 @@ describe("spec 002: rooms that change", () => {
       const walkers = ["Ada", "Ben", "Cy", "Dee", "Eve"];
       const stayers = ["Fay", "Gus", "Hal", "Ivy"];
       const there = ["Jo", "Kai", "Lu"];
-      const roomOfNine = await roomAt(scene, [...walkers, ...stayers], P1);
-      const roomOfThree = await roomAt(scene, there, P2);
+      const roomOfNine = await scene.roomAt([...walkers, ...stayers], P1);
+      const roomOfThree = await scene.roomAt(there, P2);
       const nineId = roomOfNine.room?.id ?? "";
 
       const since = await scene.mark();
@@ -394,10 +365,10 @@ describe("spec 002: rooms that change", () => {
         expect.soft(state.room?.id).toBe(nineId);
         expect
           .soft(state.arrived)
-          .toEqual(there.map((n) => keyIn(roomOfThree, n)));
+          .toEqual(there.map((n) => scene.keyIn(roomOfThree, n)));
         expect
           .soft(state.left)
-          .toEqual(stayers.map((n) => keyIn(roomOfNine, n)));
+          .toEqual(stayers.map((n) => scene.keyIn(roomOfNine, n)));
         expect.soft(state.roomsEndedInto).toBe(1);
         // Member keys are ordered as numbers: m10 comes after m5, not after m1.
         expect
@@ -411,7 +382,7 @@ describe("spec 002: rooms that change", () => {
       }
       const behind = single(await scene.statesSince("Fay", since), "state");
       expect.soft(behind.reason).toBe("entered");
-      expect.soft(nicknamesIn(behind)).toEqual(stayers);
+      expect.soft(scene.namesIn(behind)).toEqual(stayers);
       expect
         .soft([nineId, roomOfThree.room?.id])
         .not.toContain(behind.room?.id);
@@ -435,7 +406,7 @@ describe("spec 002: rooms that change", () => {
       const scene = await start();
       const open = ["Ada", "Ben"];
       const closed = ["Cy", "Dee", "Eve"];
-      const formed = await roomAt(scene, [...open, ...closed], P1);
+      const formed = await scene.roomAt([...open, ...closed], P1);
       for (const name of closed) {
         await scene.close(name);
       }
@@ -451,13 +422,15 @@ describe("spec 002: rooms that change", () => {
         const state = single(await scene.statesSince(name, since), "state");
         expect.soft(state.reason).toBe("members");
         expect.soft(state.room?.id).toBe(formed.room?.id);
-        expect.soft(state.left).toEqual(closed.map((n) => keyIn(formed, n)));
+        expect
+          .soft(state.left)
+          .toEqual(closed.map((n) => scene.keyIn(formed, n)));
       }
       let theirs: string | null = null;
       for (const name of closed) {
         await scene.open(name);
         const reply = await scene.report(name);
-        expect.soft(nicknamesIn(reply)).toEqual(closed);
+        expect.soft(scene.namesIn(reply)).toEqual(closed);
         expect.soft(reply.room?.id).not.toBe(formed.room?.id);
         theirs ??= reply.room?.id ?? null;
         expect.soft(reply.room?.id).toBe(theirs);
@@ -474,8 +447,8 @@ describe("spec 002: rooms that change", () => {
       const scene = await start();
       const sleepers = ["Ada", "Ben", "Cy", "Dee"];
       const walkers = ["Eve", "Fay", "Gus"];
-      const roomOfFour = await roomAt(scene, sleepers, P1);
-      const roomOfThree = await roomAt(scene, walkers, P2);
+      const roomOfFour = await scene.roomAt(sleepers, P1);
+      const roomOfThree = await scene.roomAt(walkers, P2);
       for (const name of sleepers) {
         await scene.close(name);
       }
@@ -494,7 +467,7 @@ describe("spec 002: rooms that change", () => {
         expect.soft(state.room?.id).toBe(roomOfThree.room?.id);
         expect
           .soft(state.arrived)
-          .toEqual(sleepers.map((n) => keyIn(roomOfFour, n)));
+          .toEqual(sleepers.map((n) => scene.keyIn(roomOfFour, n)));
         expect.soft(state.roomsEndedInto).toBe(1);
       }
       for (const name of sleepers) {

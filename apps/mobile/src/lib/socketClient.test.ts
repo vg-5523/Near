@@ -185,7 +185,6 @@ describe("request", () => {
     expect(
       await current().request("position:report", {
         position: { lat: 1, lng: 2 },
-        nickname: "Quiet Otter",
       }),
     ).toEqual({
       isDelivered: true,
@@ -198,7 +197,6 @@ describe("request", () => {
     start();
     const outcome = current().request("position:report", {
       position: { lat: 1, lng: 2 },
-      nickname: "Quiet Otter",
     });
     await vi.advanceTimersByTimeAsync(REPLY_WAIT_MS);
     expect(await outcome).toEqual({ isDelivered: false });
@@ -210,7 +208,6 @@ describe("request", () => {
     expect(
       await current().request("position:report", {
         position: { lat: 1, lng: 2 },
-        nickname: "Quiet Otter",
       }),
     ).toEqual({ isDelivered: false });
   });

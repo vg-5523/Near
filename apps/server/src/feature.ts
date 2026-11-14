@@ -27,11 +27,13 @@ import {
 import type { Clock, Scheduler } from "./clock.ts";
 import type { ServerConfig } from "./config.ts";
 import type { Logger } from "./log.ts";
+import type { Random } from "./random.ts";
 
 /** What every handler and hook is given, and what a feature is given when it starts. */
 export interface FeatureContext {
   readonly config: ServerConfig;
   readonly clock: Clock;
+  readonly random: Random;
   readonly log: Logger;
   /**
    * Sends a declared event to the user's one connection. Returns `false`, and

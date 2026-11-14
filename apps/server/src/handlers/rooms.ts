@@ -1,22 +1,26 @@
 /**
- * The rooms feature (`docs/specs/002-core-loop.md`): it stores each report and
- * answers with the user's room state, recalculates the rooms on a fixed tick
- * and tells each connected user whose room changed, and delivers messages to
- * the connected members of a room.
+ * The rooms feature (`docs/specs/002-core-loop.md` and spec 004):
+ * it stores each report and answers with the user's room state, recalculates
+ * the rooms on a fixed tick, names the members of each room, tells each
+ * connected user whose room changed, delivers messages to the connected
+ * members of a room, and gives a member another nickname when they ask.
  *
  * A calculation runs from the skip test to its last send without an `await`, so
  * no request is handled in the middle of one, and every room state it sends
- * goes out before any message that follows it. Every reply and every message
- * is built from the last calculation: its rooms, its liveness and its
- * nicknames.
+ * goes out before any message that follows it. A change of nickname likewise
+ * runs from its check to its reply without one (`nicknameChange.ts`). Every
+ * reply and every message is built from the last calculation's
+ * rooms and liveness, with the nicknames as they are when it is built.
  *
- * Owns: wiring the store, the room step and the transport together.
+ * Owns: wiring the store, the room step and the transport together, and
+ * replacing the view whenever what it shows changes.
  * Delegates: every rule about rooms, to `advanceRooms` and `needsCalculation`
  * in `@proximity/shared`; refusals of a member's message, to `messageRefusal`;
- * what a phone sees, to `roomView.ts`.
+ * a request for another nickname, to `changeNickname`; nicknames, to the
+ * store; what a phone sees, to `roomView.ts`.
  * Invariants: this feature logs room ids and counts only. The step's state and
  * its changes hold user ids as values and as keys, and the logger drops fields
- * by name only, so neither is ever logged.
+ * by name only, so neither is ever logged. A nickname is never logged either.
  */
 
 import {
@@ -25,18 +29,26 @@ import {
   roomOfUser,
   type RoomStepInput,
 } from "@proximity/shared";
-import { messageSend, positionReport } from "@proximity/shared/protocol";
+import {
+  messageSend,
+  nicknameAnother,
+  positionReport,
+} from "@proximity/shared/protocol";
 import { checkRoomConfig } from "../config.ts";
 import { handle, type FeatureFactory } from "../feature.ts";
 import { messageRefusal } from "../rooms/messageRefusal.ts";
+import { changeNickname } from "../rooms/nicknameChange.ts";
 import { RoomStore } from "../rooms/roomStore.ts";
 import { RoomViewError, createRoomView } from "../rooms/roomView.ts";
 
-/** Answers `position:report` and `message:send`, and recalculates the rooms every `RECALC_INTERVAL`. */
+/** Answers `position:report`, `message:send` and `nickname:another`, and recalculates the rooms every `RECALC_INTERVAL`. */
 export const roomsFeature: FeatureFactory = (start) => {
   const settings = start.config.rooms;
   checkRoomConfig(settings);
-  const store = new RoomStore(start.clock.now());
+  const store = new RoomStore(start.clock.now(), {
+    random: start.random,
+    tries: settings.nicknameTries,
+  });
   const log = start.log.child({ feature: "rooms" });
   let view = createRoomView(store, store.stepState(), settings);
 
@@ -52,7 +64,7 @@ export const roomsFeature: FeatureFactory = (start) => {
       return;
     }
     const result = advanceRooms(before, input);
-    store.setStepState(result.state);
+    store.setStepState(result.state, result.changes);
     view = createRoomView(store, result.state, settings);
     let sent = 0;
     let failed = 0;
@@ -92,12 +104,7 @@ export const roomsFeature: FeatureFactory = (start) => {
     name: "rooms",
     requests: [
       handle(positionReport, (context, payload) => {
-        store.setReport(
-          context.userId,
-          payload.position,
-          payload.nickname,
-          context.clock.now(),
-        );
+        store.setReport(context.userId, payload.position, context.clock.now());
         return {
           ok: true,
           data: view.plainRoomState(
@@ -158,6 +165,18 @@ export const roomsFeature: FeatureFactory = (start) => {
         });
         return { ok: true, data: {} };
       }),
+      handle(nicknameAnother, (context, payload) =>
+        changeNickname({
+          context,
+          store,
+          changesAllowed: settings.nicknameChangesPerRoom,
+          roomId: payload.roomId,
+          renewView: () => {
+            view = createRoomView(store, store.stepState(), settings);
+            return view;
+          },
+        }),
+      ),
     ],
   };
 };

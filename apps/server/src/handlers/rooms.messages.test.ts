@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   FAR_AWAY,
   ORIGIN,
-  keyIn,
   placesInRow,
   single,
   spot,
@@ -63,8 +62,8 @@ describe("spec 002: messages", () => {
       id: toAda.id,
       sentAtMs,
       roomId,
-      memberKey: keyIn(ada, "Ada"),
-      nickname: "Ada",
+      memberKey: scene.keyIn(ada, "Ada"),
+      nickname: scene.nicknameIn(ada, "Ada"),
       text: "hello",
       token: "tokAda",
     });

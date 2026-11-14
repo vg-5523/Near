@@ -76,7 +76,7 @@ export type Room = z.output<typeof roomSchema>;
  *
  * `reply`: the answer to a report. `entered`: the user's room is a different
  * one than before, or they had none. `members`: the same room, with a changed
- * member list or liveness. `left`: the user now has no room.
+ * member list, liveness or nickname. `left`: the user now has no room.
  */
 export const ROOM_STATE_REASONS = [
   "reply",
@@ -115,7 +115,7 @@ export const roomStateSchema = z
 /** A room state, as the app receives it. */
 export type RoomState = z.output<typeof roomStateSchema>;
 
-/** Sent to a connected user whose room, member list or members' liveness changed at a calculation. */
+/** Sent to a connected user whose room, member list or members' liveness changed at a calculation, and to every connected member of a room when a member's nickname changes. */
 export const roomStateEvent = defineEvent({
   name: "room:state",
   payload: roomStateSchema,

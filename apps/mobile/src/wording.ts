@@ -110,6 +110,22 @@ const SENTENCES = {
     "Not sent: the server failed while handling the message.",
   "chat.refused.UNKNOWN_REQUEST": () =>
     "Not sent: the app and the server are different versions.",
+  "chat.you": (values: { nickname: string }) =>
+    `Your nickname in this room: ${values.nickname}`,
+  "chat.another": () => "Another nickname",
+  "chat.another.NO_ROOM": () => "No new nickname: you are not in a room.",
+  "chat.another.WRONG_ROOM": () =>
+    "No new nickname: your room changed before the request arrived.",
+  "chat.another.NO_MORE": () =>
+    "No new nickname: you have changed it as many times as one room allows.",
+  "chat.another.INVALID_PAYLOAD": () =>
+    "No new nickname: the server refused the request as malformed.",
+  "chat.another.INTERNAL": () =>
+    "No new nickname: the server failed while handling the request.",
+  "chat.another.UNKNOWN_REQUEST": () =>
+    "No new nickname: the app and the server are different versions.",
+  "chat.another.notDelivered": () =>
+    "The server did not answer in time. Your nickname may or may not have changed.",
   "chat.composer": () => "Message",
   "chat.send": () => "Send",
 
@@ -144,7 +160,6 @@ const SENTENCES = {
   "debug.connection": () => "Connection",
   "debug.userId": () => "User id",
   "debug.userIdSource": () => "User id from",
-  "debug.nickname": () => "Nickname",
   "debug.positionSource": () => "Position in use",
   "debug.addressParams": () => "Page address gave",
   "debug.addressIgnored": () => "Ignored",

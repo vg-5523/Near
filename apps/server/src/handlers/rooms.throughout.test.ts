@@ -10,7 +10,6 @@ import type { RoomState } from "@proximity/shared/protocol";
 import {
   FAR_AWAY,
   ORIGIN,
-  keyIn,
   placesInRow,
   scanForPrivateData,
   single,
@@ -37,22 +36,33 @@ afterEach(async () => {
   scenes = [];
 });
 
+/** The replies a clean transcript holds, one to a report and one to a message, so the hand-over has a position and a text to match. */
+const ANSWERED = [
+  { kind: "reply", name: "position:report", reply: { ok: true } },
+  { kind: "reply", name: "message:send", reply: { ok: true } },
+];
+
+/** A pushed room state whose one member is called Ben. */
+const BEN_PUSHED = {
+  kind: "event",
+  name: "room:state",
+  payload: { room: { members: [{ nickname: "Ben" }] } },
+};
+
 /** What a clean scan is given, to plant one thing in at a time. */
 function cleanScan(): Scanned {
   return {
-    transcripts: [
-      [
-        { kind: "event", name: "room:state", payload: { a: 1 } },
-        { kind: "reply", name: "position:report", reply: { ok: true } },
-        { kind: "reply", name: "message:send", reply: { ok: true } },
-      ],
-    ],
+    transcripts: [[BEN_PUSHED, ...ANSWERED]],
     logLines: ['{"msg":"rooms recalculated","rooms":1}'],
     userIds: ["usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3"],
     positions: [spot(300, 0)],
-    nicknames: ["Ben"],
     texts: ["a secret plan"],
   };
+}
+
+/** The clean scan with `entry` added to its transcript. */
+function withEntry(entry: unknown): Scanned {
+  return { ...cleanScan(), transcripts: [[BEN_PUSHED, ...ANSWERED, entry]] };
 }
 
 describe("spec 002: throughout", () => {
@@ -78,33 +88,136 @@ describe("spec 002: throughout", () => {
 
       // The check reads real traffic: other users' member keys and nicknames reached Ada.
       const adaHeard = JSON.stringify(scene.client("Ada").transcript());
-      for (const nickname of ["Ben", "Cy", "Dee", "Eve"]) {
-        expect.soft(adaHeard).toContain(`"nickname":"${nickname}"`);
+      for (const name of ["Ben", "Cy", "Dee", "Eve"]) {
+        expect
+          .soft(adaHeard)
+          .toContain(`"memberKey":"${scene.keyOf(name)}","nickname":"`);
       }
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
   );
 
-  it("spec 002 case 24: the check finds each kind of leak it looks for", () => {
+  it("spec 002 case 24: the check finds each leak planted in a transcript, by its own line", () => {
     const at = spot(300, 0);
     expect(scanForPrivateData(cleanScan())).toEqual([]);
-    const planted: [string, Partial<Scanned>][] = [
+    /** The lines for each coordinate form `text` holds, as the scan writes them. */
+    const coordinateLines = (where: string, text: string, value: number) =>
+      [...new Set([String(value), value.toFixed(4)])]
+        .filter((form) => text.includes(form))
+        .map((form) => `${where} holds ${form}`);
+    const planted: [string, unknown, string[]][] = [
       [
         "a user id",
+        { payload: { key: "usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3" } },
+        ["client 0 holds usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3"],
+      ],
+      [
+        "a coordinate in full",
+        { text: String(at.lat) },
+        coordinateLines("client 0", String(at.lat), at.lat),
+      ],
+      [
+        // The latitude's four-decimal text is not inside its full text, so
+        // only the four-decimal search finds it.
+        "a coordinate to four decimals",
+        { text: at.lat.toFixed(4) },
+        [`client 0 holds ${at.lat.toFixed(4)}`],
+      ],
+      [
+        "a fraction",
+        { payload: { x: 1.5 } },
+        ["client 0 holds the fraction 1.5"],
+      ],
+      [
+        "a key named lat",
+        { payload: { lat: 1 } },
+        ["client 0 holds a key named lat"],
+      ],
+      [
+        "a key named lng",
+        { payload: { lng: 1 } },
+        ["client 0 holds a key named lng"],
+      ],
+      [
+        "a key named userId",
+        { payload: { userId: 1 } },
+        ["client 0 holds a key named userId"],
+      ],
+      [
+        "a key named position",
+        { position: 1 },
+        ["client 0 holds a key named position"],
+      ],
+    ];
+    expect(String(at.lat)).not.toContain(at.lat.toFixed(4));
+    for (const [label, entry, lines] of planted) {
+      expect.soft(lines, label).not.toEqual([]);
+      expect.soft(scanForPrivateData(withEntry(entry)), label).toEqual(lines);
+    }
+    const inLog = String(at.lng);
+    expect
+      .soft(
+        scanForPrivateData({
+          ...cleanScan(),
+          logLines: [...cleanScan().logLines, `{"note":"${inLog}"}`],
+        }),
+        "a coordinate in the log",
+      )
+      .toEqual(coordinateLines("the server log", inLog, at.lng));
+  });
+
+  it("spec 002 case 24: the check collects nicknames from pushed states, replies and messages, and finds each in the log", () => {
+    const logged = ['{"msg":"rooms recalculated","rooms":1}', '{"t":"Ada"}'];
+    const carriers: [string, unknown][] = [
+      [
+        "a pushed state",
         {
-          transcripts: [[{ payload: { key: "usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3" } }]],
+          kind: "event",
+          name: "room:state",
+          payload: { room: { members: [{ nickname: "Ada" }] } },
         },
       ],
-      ["a coordinate in full", { transcripts: [[{ text: String(at.lat) }]] }],
       [
-        "a coordinate to four decimals",
-        { transcripts: [[{ text: at.lng.toFixed(4) }]] },
+        "a reply",
+        {
+          kind: "reply",
+          name: "position:report",
+          reply: {
+            ok: true,
+            data: { room: { members: [{ nickname: "Ada" }] } },
+          },
+        },
       ],
-      ["a fraction", { transcripts: [[{ payload: { x: 1.5 } }]] }],
-      ["a key named lat", { transcripts: [[{ payload: { lat: 1 } }]] }],
-      ["a key named userId", { transcripts: [[{ payload: { userId: 1 } }]] }],
-      ["a key named position", { transcripts: [[{ position: 1 }]] }],
+      [
+        "a delivered message",
+        {
+          kind: "event",
+          name: "message:delivered",
+          payload: { nickname: "Ada" },
+        },
+      ],
+    ];
+    for (const [label, entry] of carriers) {
+      expect
+        .soft(
+          scanForPrivateData({
+            ...withEntry(entry),
+            logLines: logged,
+            // The reply carrier is a second answered report.
+            positions: [spot(300, 0), spot(300, 0)],
+          }),
+          label,
+        )
+        .toEqual(['the server log holds "Ada"']);
+    }
+    expect
+      .soft(scanForPrivateData({ ...cleanScan(), logLines: logged }))
+      .toEqual([]);
+  });
+
+  it("spec 002 case 24: the check finds what is missing from what it was handed, and leaks in the log", () => {
+    const planted: [string, Partial<Scanned>][] = [
       ["an empty transcript", { transcripts: [[]] }],
       ["no transcript", { transcripts: [] }],
       ["no log line", { logLines: [] }],
@@ -132,12 +245,34 @@ describe("spec 002: throughout", () => {
         },
       ],
       ["no user id handed over", { userIds: [] }],
-      ["no nickname handed over", { nicknames: [] }],
+      [
+        "a room seen and no nickname in it",
+        {
+          transcripts: [
+            [
+              { kind: "event", name: "room:state", payload: { room: {} } },
+              ...ANSWERED,
+            ],
+          ],
+        },
+      ],
       ["no position handed over for an answered report", { positions: [] }],
       ["no text handed over for an answered message", { texts: [] }],
       ["a text in the log", { logLines: ['{"t":"a secret plan"}'] }],
       ["a user id in the log", { logLines: ["usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3"] }],
     ];
+    // No nickname is needed where no room was seen.
+    expect(
+      scanForPrivateData({
+        ...cleanScan(),
+        transcripts: [
+          [
+            { kind: "event", name: "room:state", payload: { room: null } },
+            ...ANSWERED,
+          ],
+        ],
+      }),
+    ).toEqual([]);
     // A nickname inside a longer word, and an empty text, are not finds.
     expect(
       scanForPrivateData({
@@ -169,7 +304,7 @@ describe("spec 002: throughout", () => {
         ...placesInRow(["Fay", "Gus", "Hal"], spot(300, 120)),
       };
 
-      /** Each user's room id, and the nicknames of who shares it, after the reports in `order`. */
+      /** Each user's room id, and the names of who shares it, found by member key, after the reports in `order`. */
       async function rooms(order: readonly string[]) {
         const scene = await start();
         for (const name of order) {
@@ -196,7 +331,7 @@ describe("spec 002: throughout", () => {
           const state: RoomState = await scene.report(name);
           result[name] = {
             id: state.room?.id ?? null,
-            with: (state.room?.members.map((m) => m.nickname) ?? []).sort(),
+            with: (scene.namesIn(state) ?? []).sort(),
           };
         }
         return result;
@@ -225,8 +360,10 @@ describe("spec 002: throughout", () => {
       // A pushed state and a reply, with a room and with none, each name the user they reach.
       for (const name of ["Ada", "Ben", "Cy"]) {
         const pushed = single(await scene.statesSince(name, null), "state");
-        expect.soft(pushed.you).toBe(keyIn(ada, name));
-        expect.soft((await scene.report(name)).you).toBe(keyIn(ada, name));
+        expect.soft(pushed.you).toBe(scene.keyIn(ada, name));
+        expect
+          .soft((await scene.report(name)).you)
+          .toBe(scene.keyIn(ada, name));
       }
       expect.soft((await scene.report("Fay")).you).toBe("m4");
 

@@ -1,18 +1,22 @@
 /**
  * Tests of the case scene itself: it refuses a tick that would put every
  * report on a tick, its check of case 26 finds a room state that names
- * another user as its reader, and its reach check finds each kind of wrong
- * reach.
+ * another user as its reader, its reach check finds each kind of wrong reach,
+ * and it collects the nicknames its clients were sent for the privacy scan.
  */
 
 import { describe, expect, it } from "vitest";
+import type { RoomState } from "@proximity/shared/protocol";
 import { STARTING_ROOM_CONFIG } from "../config.ts";
 import {
   OFF_TICK_MS,
   ORIGIN,
+  nicknamesSeen,
   noRoomReply,
+  placesInRow,
   reachProblems,
   readerProblems,
+  scanForPrivateData,
   startScene,
   withoutReader,
   type ReachScan,
@@ -45,7 +49,6 @@ describe("startScene", () => {
       // while the scene, counting only its own reports, expects Ada to be m1.
       await scene.client("Ben").request("position:report", {
         position: ORIGIN,
-        nickname: "Ben",
       });
       await scene.report("Ada", ORIGIN);
       await scene.report("Ben", ORIGIN);
@@ -146,7 +149,11 @@ describe("readerProblems", () => {
   });
 
   it("finds a state with no reader", () => {
-    const noReader = withoutReader(noRoomReply("m1"));
+    // Only `you` is missing: the state is otherwise whole, its reach included.
+    const noReader: { -readonly [K in keyof RoomState]?: RoomState[K] } = {
+      ...noRoomReply("m1"),
+    };
+    delete noReader.you;
     expect(
       readerProblems({
         ...cleanScan(),
@@ -184,6 +191,43 @@ describe("readerProblems", () => {
         ],
       }),
     ).toEqual(["no room state to check whose reader it names"]);
+  });
+});
+
+describe("nicknamesSeen", () => {
+  it("collects every nickname the scene's clients were sent, and the scan finds one of them planted in the log", async () => {
+    const scene = await startScene();
+    try {
+      const places = placesInRow(["Ada", "Ben"], ORIGIN);
+      await scene.arrive(places);
+      await scene.tick();
+      const state = (await scene.statesSince("Ada", null)).at(-1);
+      const transcripts = ["Ada", "Ben"].map((name) =>
+        scene.client(name).transcript(),
+      );
+      const seen = nicknamesSeen(transcripts);
+      const ada = state === undefined ? "" : scene.nicknameIn(state, "Ada");
+      const ben = state === undefined ? "" : scene.nicknameIn(state, "Ben");
+      expect([...seen].sort()).toEqual([ada, ben].sort());
+      expect(await scene.endOfCaseProblems()).toEqual([]);
+
+      const scan = {
+        transcripts,
+        logLines: [...scene.server.logLines],
+        userIds: ["Ada", "Ben"].map((name) => scene.userIdOf(name)),
+        positions: Object.values(places),
+        texts: [],
+      };
+      expect(scanForPrivateData(scan)).toEqual([]);
+      expect(
+        scanForPrivateData({
+          ...scan,
+          logLines: [...scan.logLines, JSON.stringify({ msg: "x", n: ben })],
+        }),
+      ).toEqual([`the server log holds ${JSON.stringify(ben)}`]);
+    } finally {
+      await scene.stop();
+    }
   });
 });
 

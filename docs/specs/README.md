@@ -6,5 +6,6 @@
 - `001-room-clustering.md` is the core calculation. It is the owner's, and it is longer and more exact than a feature spec needs to be.
 - `002-core-loop.md` is the least that makes the app a chat: rooms that last, and messages. It is the lead's, from the owner's answers.
 - `003-room-welcome.md` tells each member how far their room reaches from them, as the room's rough size. It is Vrishin's, cut to its welcome half by the owner.
+- `004-room-names.md` is the nicknames the server gives each member of a room. It is a teammate's (Vrishin), built in part: its first section says what is built.
 
 A spec is numbered when it lands. Two branches that meet on a number: the later one takes the next free number.

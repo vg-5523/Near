@@ -20,7 +20,6 @@ import { STARTING_ROOM_CONFIG } from "../config.ts";
 import {
   FAR_AWAY,
   ORIGIN,
-  keyIn,
   noRoomReply,
   single,
   spot,
@@ -181,7 +180,7 @@ describe("spec 003: the room welcome", () => {
       const alone = states.at(-1);
       expect
         .soft(alone?.left)
-        .toEqual([keyIn(formed.get("Ada") ?? noRoomReply("m2"), "Ben")]);
+        .toEqual([scene.keyIn(formed.get("Ada") ?? noRoomReply("m2"), "Ben")]);
       expect.soft(alone?.room?.members).toHaveLength(1);
       expect.soft(alone?.reachM).toBeNull();
       expect.soft((await scene.report("Ada")).reachM).toBeNull();
@@ -236,7 +235,7 @@ describe("spec 003: the room welcome", () => {
         );
         expect
           .soft(left.left, name)
-          .toEqual([keyIn(formed.get(name) ?? noRoomReply("m1"), "Cy")]);
+          .toEqual([scene.keyIn(formed.get(name) ?? noRoomReply("m1"), "Cy")]);
         expect
           .soft(left.reachM, name)
           .toBe(scene.expectedReachM(name, othersThan(["Ada", "Ben"], name)));

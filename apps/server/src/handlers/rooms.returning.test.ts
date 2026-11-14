@@ -7,9 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { positionAt } from "@proximity/shared";
 import {
   ORIGIN,
-  keyIn,
   noRoomReply,
-  placesInRow,
   single,
   startScene,
   withoutReader,
@@ -35,19 +33,13 @@ afterEach(async () => {
   scenes = [];
 });
 
-async function roomOf(scene: RoomScene, names: readonly string[]) {
-  await scene.arrive(placesInRow(names, ORIGIN));
-  await scene.tick();
-  return single(await scene.statesSince(names[0] ?? "", null), "room state");
-}
-
 describe("spec 002: leaving and coming back", () => {
   it(
     "spec 002 case 21: not connected",
     async () => {
       const scene = await start();
       const { activeWindowMs, liveWindowMs } = scene.rooms;
-      const formed = await roomOf(scene, ["Ada", "Ben", "Cy"]);
+      const formed = await scene.roomAt(["Ada", "Ben", "Cy"], ORIGIN);
       const roomId = formed.room?.id ?? "";
       const lastReportMs = scene.now() - scene.tickMs;
       await scene.close("Cy");
@@ -61,12 +53,12 @@ describe("spec 002: leaving and coming back", () => {
         const state = single(await scene.statesSince(name, since), "state");
         expect.soft(state).toEqual({
           reason: "members",
-          you: keyIn(formed, name),
+          you: scene.keyIn(formed, name),
           room: {
             ...formed.room,
             members: formed.room?.members.map((member) => ({
               ...member,
-              isLive: member.nickname !== "Cy",
+              isLive: member.memberKey !== scene.keyOf("Cy"),
             })),
           },
           reachM: scene.expectedReachM(
@@ -100,7 +92,7 @@ describe("spec 002: leaving and coming back", () => {
       for (const name of ["Ada", "Ben"]) {
         const states = await scene.statesSince(name, since);
         expect.soft(states).toHaveLength(2);
-        expect.soft(states[1]?.left).toEqual([keyIn(formed, "Cy")]);
+        expect.soft(states[1]?.left).toEqual([scene.keyIn(formed, "Cy")]);
         expect.soft(states[1]?.room?.id).toBe(roomId);
       }
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
@@ -110,7 +102,7 @@ describe("spec 002: leaving and coming back", () => {
 
   it("spec 002 case 22: reconnect", async () => {
     const scene = await start();
-    const formed = await roomOf(scene, ["Ada", "Ben"]);
+    const formed = await scene.roomAt(["Ada", "Ben"], ORIGIN);
     const roomId = formed.room?.id ?? "";
     const firstBen = scene.client("Ben");
     await scene.close("Ben");
@@ -127,9 +119,7 @@ describe("spec 002: leaving and coming back", () => {
     expect
       .soft(withoutReader(reply))
       .toEqual({ ...withoutReader(withCy), reason: "reply" });
-    expect
-      .soft(reply.room?.members.map((member) => member.nickname))
-      .toEqual(["Ada", "Ben", "Cy"]);
+    expect.soft(scene.namesIn(reply)).toEqual(["Ada", "Ben", "Cy"]);
     await scene.send("Ada", roomId, "welcome back");
     expect
       .soft((await scene.messagesSince("Ben", null)).map((m) => m.text))
@@ -157,7 +147,7 @@ describe("spec 002: leaving and coming back", () => {
 
   it("spec 002 case 23: restart", async () => {
     const before = await start();
-    const formed = await roomOf(before, ["Ada", "Ben"]);
+    const formed = await before.roomAt(["Ada", "Ben"], ORIGIN);
     const usedIds = [formed.room?.id];
     expect.soft(usedIds).toEqual([`${String(TEST_START_MS)}-1`]);
     expect.soft(await before.endOfCaseProblems()).toEqual([]);

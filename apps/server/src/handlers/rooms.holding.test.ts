@@ -11,8 +11,6 @@ import { REPORT_INTERVAL_MS } from "@proximity/shared/protocol";
 import { STARTING_ROOM_CONFIG } from "../config.ts";
 import {
   ORIGIN,
-  keyIn,
-  nicknamesIn,
   noRoomReply,
   placesInRow,
   single,
@@ -40,20 +38,13 @@ afterEach(async () => {
   scenes = [];
 });
 
-/** `names` arrive in a row at the origin and get their room at the next tick; returns the state the first was sent. */
-async function roomOf(scene: RoomScene, names: readonly string[]) {
-  await scene.arrive(placesInRow(names, ORIGIN));
-  await scene.tick();
-  return single(await scene.statesSince(names[0] ?? "", null), "room state");
-}
-
 describe("spec 002: rooms that hold", () => {
   it(
     "spec 002 case 8: wobble",
     async () => {
       const scene = await start();
       const names = ["Ada", "Ben", "Cy", "Dee"];
-      const formed = await roomOf(scene, names);
+      const formed = await scene.roomAt(names, ORIGIN);
       const roomId = formed.room?.id;
       expect.soft(roomId).toMatch(/^[0-9]+-[0-9]+$/u);
       const four = placesInRow(names, ORIGIN);
@@ -86,7 +77,7 @@ describe("spec 002: rooms that hold", () => {
     "spec 002 case 9: timed out of three",
     async () => {
       const scene = await start();
-      const formed = await roomOf(scene, ["Ada", "Ben", "Dee"]);
+      const formed = await scene.roomAt(["Ada", "Ben", "Dee"], ORIGIN);
       const lastReportMs = scene.now() - scene.tickMs;
       await scene.close("Dee");
       const since = await scene.mark();
@@ -106,7 +97,7 @@ describe("spec 002: rooms that hold", () => {
         expect.soft(states).toHaveLength(2);
         expect.soft(states[1]).toEqual({
           reason: "members",
-          you: keyIn(formed, name),
+          you: scene.keyIn(formed, name),
           room: {
             id: formed.room?.id,
             beganAtMs: formed.room?.beganAtMs,
@@ -117,7 +108,7 @@ describe("spec 002: rooms that hold", () => {
             name === "Ada" ? ["Ben"] : ["Ada"],
           ),
           arrived: [],
-          left: [keyIn(formed, "Dee")],
+          left: [scene.keyIn(formed, "Dee")],
           roomsEndedInto: 0,
         });
       }
@@ -130,7 +121,7 @@ describe("spec 002: rooms that hold", () => {
     "spec 002 case 10: two time out together",
     async () => {
       const scene = await start();
-      const formed = await roomOf(scene, ["Ada", "Ben", "Cy", "Dee"]);
+      const formed = await scene.roomAt(["Ada", "Ben", "Cy", "Dee"], ORIGIN);
       await scene.close("Cy");
       await scene.close("Dee");
       const since = await scene.mark();
@@ -143,10 +134,12 @@ describe("spec 002: rooms that hold", () => {
           .toEqual(["members", "members"]);
         expect
           .soft(states[1]?.left)
-          .toEqual([keyIn(formed, "Cy"), keyIn(formed, "Dee")]);
+          .toEqual([scene.keyIn(formed, "Cy"), scene.keyIn(formed, "Dee")]);
         expect.soft(states[1]?.room?.id).toBe(formed.room?.id);
         expect
-          .soft(nicknamesIn(states[1] ?? noRoomReply(keyIn(formed, name))))
+          .soft(
+            scene.namesIn(states[1] ?? noRoomReply(scene.keyIn(formed, name))),
+          )
           .toEqual(["Ada", "Ben"]);
         expect.soft((await scene.report(name)).room?.id).toBe(formed.room?.id);
       }
@@ -159,7 +152,7 @@ describe("spec 002: rooms that hold", () => {
     "spec 002 case 11: left alone, then rejoined",
     async () => {
       const scene = await start();
-      const formed = await roomOf(scene, ["Ada", "Ben"]);
+      const formed = await scene.roomAt(["Ada", "Ben"], ORIGIN);
       const lastReportMs = scene.now() - scene.tickMs;
       await scene.close("Ben");
       const since = await scene.mark();
@@ -171,16 +164,18 @@ describe("spec 002: rooms that hold", () => {
       // Ben stopped being live, then stopped being eligible: one push each.
       expect.soft(alone).toHaveLength(2);
       expect.soft(alone[0]?.left).toEqual([]);
-      expect.soft(alone[1]?.left).toEqual([keyIn(formed, "Ben")]);
+      expect.soft(alone[1]?.left).toEqual([scene.keyIn(formed, "Ben")]);
       expect
-        .soft(nicknamesIn(alone[1] ?? noRoomReply(keyIn(formed, "Ada"))))
+        .soft(
+          scene.namesIn(alone[1] ?? noRoomReply(scene.keyIn(formed, "Ada"))),
+        )
         .toEqual(["Ada"]);
 
       await scene.advance(20_000);
       await scene.open("Ben");
       expect
         .soft(await scene.report("Ben", positionAt(ORIGIN, 20, 90)))
-        .toEqual(noRoomReply(keyIn(formed, "Ben")));
+        .toEqual(noRoomReply(scene.keyIn(formed, "Ben")));
       await scene.tick();
 
       const ben = single(await scene.statesSince("Ben", null), "room state");
@@ -194,10 +189,10 @@ describe("spec 002: rooms that hold", () => {
         .toEqual(["members", "members", "members"]);
       expect.soft(ada[2]).toEqual({
         reason: "members",
-        you: keyIn(formed, "Ada"),
+        you: scene.keyIn(formed, "Ada"),
         room: ben.room,
         reachM: scene.expectedReachM("Ada", ["Ben"]),
-        arrived: [keyIn(formed, "Ben")],
+        arrived: [scene.keyIn(formed, "Ben")],
         left: [],
         roomsEndedInto: 0,
       });
@@ -214,7 +209,7 @@ describe("spec 002: rooms that hold", () => {
       const scene = await start({
         rooms: { ...STARTING_ROOM_CONFIG, roomHoldMs: 20_000 },
       });
-      const formed = await roomOf(scene, ["Ada", "Ben"]);
+      const formed = await scene.roomAt(["Ada", "Ben"], ORIGIN);
       const lastReportMs = scene.now() - scene.tickMs;
       await scene.close("Ben");
       // To just after the calculation at which Ben stops being eligible and Ada is left alone.
@@ -224,7 +219,7 @@ describe("spec 002: rooms that hold", () => {
       const aloneSince = await scene.mark();
       expect
         .soft((await scene.statesSince("Ada", null)).at(-1)?.left)
-        .toEqual([keyIn(formed, "Ben")]);
+        .toEqual([scene.keyIn(formed, "Ben")]);
 
       // Ada's hold began at that calculation; she is free at the one ROOM_HOLD later.
       await scene.advance(scene.rooms.roomHoldMs - scene.tickMs);
@@ -233,16 +228,18 @@ describe("spec 002: rooms that hold", () => {
 
       expect
         .soft(await scene.statesSince("Ada", aloneSince))
-        .toEqual([{ ...noRoomReply(keyIn(formed, "Ada")), reason: "left" }]);
+        .toEqual([
+          { ...noRoomReply(scene.keyIn(formed, "Ada")), reason: "left" },
+        ]);
       expect
         .soft(await scene.report("Ada"))
-        .toEqual(noRoomReply(keyIn(formed, "Ada")));
+        .toEqual(noRoomReply(scene.keyIn(formed, "Ada")));
 
       // The room ended: when Ben comes back, the two of them get a new one.
       await scene.open("Ben");
       expect
         .soft(await scene.report("Ben", positionAt(ORIGIN, 20, 90)))
-        .toEqual(noRoomReply(keyIn(formed, "Ben")));
+        .toEqual(noRoomReply(scene.keyIn(formed, "Ben")));
       await scene.tick();
       const again = single(await scene.statesSince("Ben", null), "state");
       expect.soft(again.reason).toBe("entered");

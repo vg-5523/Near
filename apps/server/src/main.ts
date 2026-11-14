@@ -2,7 +2,7 @@
  * Starts the server: `node apps/server/src/main.ts`.
  *
  * Wiring only. It makes the logger, reads the config and the server's identity,
- * builds the server with the real clock and scheduler and every feature, and
+ * builds the server with the real clock, scheduler and randomness and every feature, and
  * listens on `SERVER_PORT` on every interface. The one `listening` line carries
  * the port actually bound.
  */
@@ -14,6 +14,7 @@ import { ConfigError, loadConfig, type ServerConfig } from "./config.ts";
 import { FEATURES } from "./handlers/index.ts";
 import { readGitIdentity } from "./identity.ts";
 import { createLogger, stdoutSink } from "./log.ts";
+import { systemRandom } from "./random.ts";
 import { createServer } from "./server.ts";
 
 const HOST = "0.0.0.0";
@@ -54,6 +55,7 @@ const server = createServer({
   config,
   clock: systemClock,
   scheduler: systemScheduler,
+  random: systemRandom,
   logger: log,
   identity: {
     ...readGitIdentity(dirname(fileURLToPath(import.meta.url))),

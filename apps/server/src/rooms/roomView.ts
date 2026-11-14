@@ -5,11 +5,12 @@
  *
  * Every room state the server sends is built here; the one other place a user
  * id becomes a member key is the rooms handler, which gives a delivered message
- * its sender's key from the store. Liveness and nicknames are the last
- * calculation's. A view is made once per calculation, and builds each room's
- * member list once, however many members are told: each recipient's own
- * member key, `you`, goes beside that shared room in their own state, never
- * inside it.
+ * its sender's key from the store. Members and liveness are the last
+ * calculation's; nicknames are read from the store when a room's member list is
+ * first built. A view is made once per calculation, and again whenever a
+ * nickname changes, and builds each room's member list once, however many
+ * members are told: each recipient's own member key, `you`, goes beside that
+ * shared room in their own state, never inside it.
  *
  * Each recipient's reach, `reachM`, goes beside the room too, since it is
  * measured from them. It is worked out from the positions the last
@@ -37,7 +38,7 @@ export class RoomViewError extends Error {
   override name = "RoomViewError";
 }
 
-/** The room states of one calculation's result. */
+/** The room states of one calculation's result, with the nicknames as they were when each room's member list was first built. */
 export interface RoomView {
   /** A room state for `userId` with no member list change: their room, or `null`, with `reason`. */
   plainRoomState(
@@ -126,7 +127,7 @@ function reachOf(
   return roomReachM(requireCalculatedPosition(store, readerId), others, reach);
 }
 
-/** The view of `state`, the result of the last calculation, with `store`'s keys, nicknames and positions, and `reach`'s settings. */
+/** The view of `state`, the result of the last calculation, with `store`'s keys and positions, its nicknames as they are when each room is first asked for, and `reach`'s settings. */
 export function createRoomView(
   store: RoomStore,
   state: RoomStepState,

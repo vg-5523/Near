@@ -11,8 +11,6 @@ import { positionAt } from "@proximity/shared";
 import {
   FAR_AWAY,
   ORIGIN,
-  keyIn,
-  nicknamesIn,
   noRoomReply,
   single,
   startScene,
@@ -65,9 +63,18 @@ describe("spec 002: arriving", () => {
     expect.soft(stateA.room?.id).toBe(`${String(TEST_START_MS)}-1`);
     expect.soft(stateA.room?.beganAtMs).toBe(TEST_START_MS + scene.tickMs);
     expect.soft(stateA.room?.members).toEqual([
-      { memberKey: "m1", nickname: "Ada", isLive: true },
-      { memberKey: "m2", nickname: "Ben", isLive: true },
+      {
+        memberKey: "m1",
+        nickname: scene.nicknameIn(stateA, "Ada"),
+        isLive: true,
+      },
+      {
+        memberKey: "m2",
+        nickname: scene.nicknameIn(stateA, "Ben"),
+        isLive: true,
+      },
     ]);
+    expect.soft(scene.namesIn(stateA)).toEqual(["Ada", "Ben"]);
     expect.soft(stateA.arrived).toEqual([]);
     expect.soft(stateA.left).toEqual([]);
     expect.soft(stateA.roomsEndedInto).toBe(0);
@@ -92,27 +99,35 @@ describe("spec 002: arriving", () => {
     expect.soft(dee.room?.id).toBe(room?.id);
     expect.soft(dee.room?.beganAtMs).toBe(room?.beganAtMs);
     expect.soft(dee.room?.members).toEqual([
-      { memberKey: "m1", nickname: "Ada", isLive: true },
-      { memberKey: "m2", nickname: "Ben", isLive: true },
-      { memberKey: "m3", nickname: "Dee", isLive: true },
+      {
+        memberKey: "m1",
+        nickname: scene.nicknameIn(stateA, "Ada"),
+        isLive: true,
+      },
+      {
+        memberKey: "m2",
+        nickname: scene.nicknameIn(stateA, "Ben"),
+        isLive: true,
+      },
+      { memberKey: "m3", nickname: scene.nicknameIn(dee, "Dee"), isLive: true },
     ]);
     for (const name of ["Ada", "Ben"]) {
       expect
         .soft(single(await scene.statesSince(name, since), "state"))
         .toEqual({
           reason: "members",
-          you: keyIn(dee, name),
+          you: scene.keyIn(dee, name),
           room: dee.room,
           reachM: scene.expectedReachM(
             name,
             ["Ada", "Ben", "Dee"].filter((other) => other !== name),
           ),
-          arrived: [keyIn(dee, "Dee")],
+          arrived: [scene.keyIn(dee, "Dee")],
           left: [],
           roomsEndedInto: 0,
         });
     }
-    expect.soft(nicknamesIn(dee)).toEqual(["Ada", "Ben", "Dee"]);
+    expect.soft(scene.namesIn(dee)).toEqual(["Ada", "Ben", "Dee"]);
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 

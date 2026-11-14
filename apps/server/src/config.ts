@@ -16,6 +16,8 @@
  *   `MAX_MESSAGE_LENGTH`, `MIN_ROOM_SIZE`, `LINK_DISTANCE_M`, `REACH_LIMIT_M` and
  *   `WIDEN_FACTOR`. They are checked here, so a bad value stops the start
  *   instead of failing every calculation.
+ * - The nickname settings of spec 004, each optional with its
+ *   starting value: `NICKNAME_CHANGES_PER_ROOM` and `NICKNAME_TRIES`.
  * - The reach settings of `docs/specs/003-room-welcome.md`, each optional
  *   with its starting value: `REACH_STEP_M` and `PRIVACY_CELL_M`, checked
  *   with the others. The reach's cap is the protocol's `REACH_CAP_M`, which
@@ -47,13 +49,19 @@ export interface RoomConfig extends RoomSettings, ReachSettings {
   readonly recalcIntervalMs: number;
   /** `MAX_MESSAGE_LENGTH`: the longest message, in code points. */
   readonly maxMessageLength: number;
+  /** `NICKNAME_CHANGES_PER_ROOM`: how many times a member may ask for another nickname in one room. */
+  readonly nicknameChangesPerRoom: number;
+  /** `NICKNAME_TRIES`: how many pairs of words are drawn for a nickname before a number is added. */
+  readonly nicknameTries: number;
 }
 
-/** The starting values of the room settings, from specs 001, 002 and 003. */
+/** The starting values of the room settings, from specs 001, 002, 003 and 004. */
 export const STARTING_ROOM_CONFIG: RoomConfig = Object.freeze({
   ...STARTING_ROOM_SETTINGS,
   recalcIntervalMs: 5_000,
   maxMessageLength: 500,
+  nicknameChangesPerRoom: 3,
+  nicknameTries: 20,
   reachStepM: STARTING_REACH_STEP_M,
   privacyCellM: STARTING_PRIVACY_CELL_M,
   reachCapM: REACH_CAP_M,
@@ -73,6 +81,18 @@ export class ConfigError extends Error {
 }
 
 const MAX_PORT = 65_535;
+
+/**
+ * The most nickname changes a member may be allowed in one room: each one
+ * sends the whole room to every member of it.
+ */
+const MAX_NICKNAME_CHANGES_PER_ROOM = 100;
+
+/**
+ * The most pairs drawn for one nickname: a calculation names its members
+ * without an `await`, so each draw holds up every request.
+ */
+const MAX_NICKNAME_TRIES = 1_000;
 const RESERVED_PORT = 8780;
 
 function isLogLevel(value: string): value is LogLevel {
@@ -170,6 +190,12 @@ function parseRoomConfig(
       "MAX_MESSAGE_LENGTH",
       start.maxMessageLength,
     ),
+    nicknameChangesPerRoom: numberOr(
+      env,
+      "NICKNAME_CHANGES_PER_ROOM",
+      start.nicknameChangesPerRoom,
+    ),
+    nicknameTries: numberOr(env, "NICKNAME_TRIES", start.nicknameTries),
     activeWindowMs: numberOr(env, "ACTIVE_WINDOW_MS", start.activeWindowMs),
     reachStepM: numberOr(env, "REACH_STEP_M", start.reachStepM),
     privacyCellM: numberOr(env, "PRIVACY_CELL_M", start.privacyCellM),
@@ -231,6 +257,29 @@ export function checkRoomConfig(rooms: RoomConfig): void {
   if (rooms.maxMessageLength > MAX_TEXT_TRANSPORT_LENGTH) {
     throw new ConfigError(
       `MAX_MESSAGE_LENGTH is ${String(rooms.maxMessageLength)}, above the protocol's transport bound for a text, ${String(MAX_TEXT_TRANSPORT_LENGTH)} code points; a text between the two would be refused as INVALID_PAYLOAD.`,
+    );
+  }
+  if (
+    !Number.isInteger(rooms.nicknameChangesPerRoom) ||
+    rooms.nicknameChangesPerRoom < 0
+  ) {
+    throw new ConfigError(
+      `NICKNAME_CHANGES_PER_ROOM must be a whole number, 0 or more (got ${String(rooms.nicknameChangesPerRoom)}).`,
+    );
+  }
+  if (rooms.nicknameChangesPerRoom > MAX_NICKNAME_CHANGES_PER_ROOM) {
+    throw new ConfigError(
+      `NICKNAME_CHANGES_PER_ROOM is ${String(rooms.nicknameChangesPerRoom)}, above ${String(MAX_NICKNAME_CHANGES_PER_ROOM)}; each change sends the whole room to every member of it.`,
+    );
+  }
+  if (!Number.isInteger(rooms.nicknameTries) || rooms.nicknameTries < 1) {
+    throw new ConfigError(
+      `NICKNAME_TRIES must be a whole number, 1 or more (got ${String(rooms.nicknameTries)}).`,
+    );
+  }
+  if (rooms.nicknameTries > MAX_NICKNAME_TRIES) {
+    throw new ConfigError(
+      `NICKNAME_TRIES is ${String(rooms.nicknameTries)}, above ${String(MAX_NICKNAME_TRIES)}; the server answers nobody while it draws.`,
     );
   }
   if (rooms.reachCapM !== REACH_CAP_M) {

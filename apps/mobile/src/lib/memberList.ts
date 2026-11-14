@@ -1,16 +1,25 @@
 /**
- * The chat screen's member list: each member of the room as a chip, the
- * reader's own among them (`docs/specs/002-core-loop.md`, case 26).
+ * The chat screen's members by name: each member of the room as a chip, the
+ * reader's own among them (`docs/specs/002-core-loop.md`, case 26), the
+ * reader's own nickname, and the name a message is shown under.
  *
  * The reader is the member whose key the room state names as `you`, which the
  * server decides; a nickname cannot make a chip the reader's. The reader is
  * never shown as away on their own screen: a reply carries the last
  * calculation's liveness, which can be older than the report it answers.
  *
+ * A nickname is the server's, and a member can be given another while in the
+ * room. A message is shown under its sender's nickname as it is now while the
+ * sender is still a member, found by member key, so one member is one name on
+ * the screen. Once the sender has left, it is shown under the last nickname
+ * the app saw for them in this room, so a member who changed and then left is
+ * still one name; a sender the app never saw in a room state is shown under
+ * the nickname the message was delivered with.
+ *
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
 
-import type { Room } from "@proximity/shared/protocol";
+import type { EventPayload, Room } from "@proximity/shared/protocol";
 
 /** One member of the room as the member list shows them. */
 export interface MemberChip {
@@ -33,4 +42,62 @@ export function memberChips(room: Room, you: string): readonly MemberChip[] {
       isAway: !isReader && !member.isLive,
     };
   });
+}
+
+/** The reader's own nickname in `room`. Returns `null` when no member has the key `you`. */
+export function readerNickname(room: Room, you: string): string | null {
+  return (
+    room.members.find((member) => member.memberKey === you)?.nickname ?? null
+  );
+}
+
+/**
+ * The nickname to show a delivered message under: the last one `seen` holds
+ * for its sender when `seen` is of the message's room, which is the nickname
+ * now while the sender is a member; otherwise the one it was delivered with.
+ */
+export function senderNickname(
+  message: Pick<
+    EventPayload<"message:delivered">,
+    "roomId" | "memberKey" | "nickname"
+  >,
+  seen: SeenNicknames,
+): string {
+  if (seen.roomId !== message.roomId) {
+    return message.nickname;
+  }
+  return seen.byKey.get(message.memberKey) ?? message.nickname;
+}
+
+/** The last nickname the app saw for each member key in one room. */
+export interface SeenNicknames {
+  /** The room they were seen in; `null` with no room. */
+  readonly roomId: string | null;
+  readonly byKey: ReadonlyMap<string, string>;
+}
+
+/** Nothing seen yet. */
+export const NO_NICKNAMES_SEEN: SeenNicknames = {
+  roomId: null,
+  byKey: new Map(),
+};
+
+/**
+ * What has been seen once `room` is the reader's room: every member's
+ * nickname as it is now, over what was seen before in the same room, so a
+ * member who has left keeps the last one seen. A room with another id, or no
+ * room, starts again.
+ */
+export function rememberNicknames(
+  seen: SeenNicknames,
+  room: Room | null,
+): SeenNicknames {
+  if (room === null) {
+    return seen.roomId === null ? seen : NO_NICKNAMES_SEEN;
+  }
+  const byKey = new Map(seen.roomId === room.id ? seen.byKey : []);
+  for (const member of room.members) {
+    byKey.set(member.memberKey, member.nickname);
+  }
+  return { roomId: room.id, byKey };
 }

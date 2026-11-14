@@ -35,6 +35,8 @@ describe("parseConfig", () => {
     expect(STARTING_ROOM_CONFIG).toEqual({
       recalcIntervalMs: 5_000,
       maxMessageLength: 500,
+      nicknameChangesPerRoom: 3,
+      nicknameTries: 20,
       reachStepM: 50,
       privacyCellM: 100,
       reachCapM: 1_000,
@@ -59,6 +61,8 @@ describe("parseConfig", () => {
         LIVE_WINDOW_MS: "45000",
         ACTIVE_WINDOW_MS: "600000",
         MAX_MESSAGE_LENGTH: "280",
+        NICKNAME_CHANGES_PER_ROOM: "0",
+        NICKNAME_TRIES: "1",
         MIN_ROOM_SIZE: "3",
         LINK_DISTANCE_M: "75.5",
         REACH_LIMIT_M: "1500",
@@ -75,6 +79,8 @@ describe("parseConfig", () => {
       liveWindowMs: 45_000,
       activeWindowMs: 600_000,
       maxMessageLength: 280,
+      nicknameChangesPerRoom: 0,
+      nicknameTries: 1,
       groupParameters: {
         minRoomSize: 3,
         linkDistanceM: 75.5,
@@ -99,6 +105,16 @@ describe("parseConfig", () => {
       "a live window shorter than a report interval and a tick",
       { SERVER_PORT: "0", LIVE_WINDOW_MS: "34999" },
       ["34999", "30000", "5000", "35000"],
+    ],
+    [
+      "more nickname changes than a room may send",
+      { SERVER_PORT: "0", NICKNAME_CHANGES_PER_ROOM: "101" },
+      ["101", "100"],
+    ],
+    [
+      "more nickname tries than a calculation may draw",
+      { SERVER_PORT: "0", NICKNAME_TRIES: "1001" },
+      ["1001", "1000"],
     ],
     [
       "a live window that a longer tick makes too short",
@@ -168,11 +184,15 @@ describe("parseConfig", () => {
         RECALC_INTERVAL_MS: "2147483647",
         LIVE_WINDOW_MS: "2147513647",
         MAX_MESSAGE_LENGTH: "2500",
+        NICKNAME_CHANGES_PER_ROOM: "100",
+        NICKNAME_TRIES: "1000",
       }).rooms,
     ).toMatchObject({
       recalcIntervalMs: 2_147_483_647,
       liveWindowMs: 2_147_513_647,
       maxMessageLength: 2_500,
+      nicknameChangesPerRoom: 100,
+      nicknameTries: 1_000,
     });
     expect(
       parseConfig({ SERVER_PORT: "0", LIVE_WINDOW_MS: "35000" }).rooms
@@ -227,6 +247,19 @@ describe("parseConfig", () => {
       { SERVER_PORT: "0", RECALC_INTERVAL_MS: "2.5" },
     ],
     ["a message length of 0", { SERVER_PORT: "0", MAX_MESSAGE_LENGTH: "0" }],
+    [
+      "a fractional number of nickname changes",
+      { SERVER_PORT: "0", NICKNAME_CHANGES_PER_ROOM: "1.5" },
+    ],
+    [
+      "a negative number of nickname changes",
+      { SERVER_PORT: "0", NICKNAME_CHANGES_PER_ROOM: "-1" },
+    ],
+    ["no nickname tries", { SERVER_PORT: "0", NICKNAME_TRIES: "0" }],
+    [
+      "a fractional number of nickname tries",
+      { SERVER_PORT: "0", NICKNAME_TRIES: "2.5" },
+    ],
     [
       "a live window that is not a number",
       { SERVER_PORT: "0", LIVE_WINDOW_MS: "soon" },

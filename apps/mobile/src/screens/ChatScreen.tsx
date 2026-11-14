@@ -1,8 +1,13 @@
 /**
  * The chat screen: the connection, how the position report went, the user's
  * room with when it began and its members, live or away and the reader's own
- * marked, the room's messages with how each of the user's own is going, and a
- * box to write one.
+ * marked, the reader's own nickname with a control to ask for another, the
+ * room's messages with how each of the user's own is going, and a box to write
+ * one.
+ *
+ * A nickname is the server's text, shown as an identifier, never wording of
+ * the app's own; a message shows its sender's nickname as it is now while the
+ * sender is in the room (`memberList.ts`).
  *
  * It is function only, the plainest screen that shows those.
  */
@@ -17,10 +22,18 @@ import { AppButton } from "../components/AppButton";
 import { AppText } from "../components/AppText";
 import { AppTextField } from "../components/AppTextField";
 import { FixedScreenFrame } from "../components/ScreenFrame";
-import { memberChips } from "../lib/memberList";
+import {
+  memberChips,
+  readerNickname,
+  senderNickname,
+  type SeenNicknames,
+} from "../lib/memberList";
 import type { LogEntry } from "../lib/messageLog";
+import { resultTone } from "../lib/nicknameChoice";
 import { canPressSend, chooseSend } from "../lib/sendChoice";
 import { isConnectionStopped } from "../lib/socketClient";
+import { useAnotherNickname } from "../hooks/useAnotherNickname";
+import { useSeenNicknames } from "../hooks/useSeenNicknames";
 import { connectionWords, useConnection } from "../hooks/useConnection";
 import { useOpenDebug } from "../hooks/useOpenDebug";
 import {
@@ -70,13 +83,48 @@ function isRoomStateComing(status: ReportStatus): boolean {
   );
 }
 
+/** The reader's own nickname, which their chip may be scrolled out of view from. */
+function ReaderName({ nickname }: { readonly nickname: string | null }) {
+  return nickname === null ? null : (
+    <AppText testID="reader-nickname">{say("chat.you", { nickname })}</AppText>
+  );
+}
+
+/** The control that asks for another nickname, and the result to show in this stay. */
+function AnotherNickname({
+  canAsk,
+  ask,
+  result,
+}: ReturnType<typeof useAnotherNickname>) {
+  return (
+    <View style={styles.another}>
+      <AppButton
+        label={say("chat.another")}
+        onPress={ask}
+        isDisabled={!canAsk}
+        testID="another-nickname"
+      />
+      {result === null ? null : (
+        <AppText
+          variant={resultTone(result) === "warning" ? "warning" : "danger"}
+          testID="another-result"
+        >
+          {say(`chat.another.${result}`)}
+        </AppText>
+      )}
+    </View>
+  );
+}
+
 function RoomHeader({
   roomState,
   noStateText,
+  another,
 }: {
   readonly roomState: RoomState | null;
   /** What to say before any room state has come. */
   readonly noStateText: string;
+  readonly another: ReturnType<typeof useAnotherNickname>;
 }) {
   if (roomState === null) {
     return <AppText testID="room-summary">{noStateText}</AppText>;
@@ -94,6 +142,8 @@ function RoomHeader({
           reachM,
         })}
       </AppText>
+      <ReaderName nickname={readerNickname(room, you)} />
+      <AnotherNickname {...another} />
       <ScrollView style={styles.members} testID="room-members">
         <View style={styles.memberRow}>
           {memberChips(room, you).map((chip) => (
@@ -113,14 +163,21 @@ function RoomHeader({
   );
 }
 
-function Entry({ entry }: { readonly entry: LogEntry }) {
+function Entry({
+  entry,
+  seen,
+}: {
+  readonly entry: LogEntry;
+  /** The last nickname seen for each member of the reader's room. */
+  readonly seen: SeenNicknames;
+}) {
   if (entry.kind === "delivered") {
     const { message, isOwn } = entry;
     return (
       <View style={[styles.message, isOwn && styles.ownMessage]}>
         <AppText variant="caption">
           {say("chat.from", {
-            nickname: message.nickname,
+            nickname: senderNickname(message, seen),
             sentAtMs: message.sentAtMs,
             isOwn,
           })}
@@ -159,6 +216,8 @@ export function ChatScreen() {
   const reportStatus = usePositionKeeper(replies);
   const roomId = roomState?.room?.id ?? null;
   const { entries, send } = useRoomMessages(roomState);
+  const another = useAnotherNickname(roomId);
+  const seen = useSeenNicknames(roomState?.room ?? null);
   const openDebug = useOpenDebug();
   const [draft, setDraft] = useState("");
   const list = useRef<ComponentRef<typeof FlatList<LogEntry>>>(null);
@@ -207,12 +266,17 @@ export function ChatScreen() {
           testID="debug-link"
         />
       </View>
-      <RoomHeader roomState={roomState} noStateText={noStateText} />
+      <RoomHeader
+        roomState={roomState}
+        noStateText={noStateText}
+        another={another}
+      />
       <FlatList
         style={styles.messages}
         data={entries}
         keyExtractor={entryKey}
-        renderItem={({ item }) => <Entry entry={item} />}
+        renderItem={({ item }) => <Entry entry={item} seen={seen} />}
+        extraData={seen}
         ListEmptyComponent={
           roomId === null ? undefined : (
             <AppText variant="caption">{say("chat.noMessages")}</AppText>
@@ -252,6 +316,12 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: "row", alignItems: "flex-start", gap: space.md },
   statusText: { flex: 1, gap: space.xs },
   room: { gap: space.xs },
+  another: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    flexWrap: "wrap",
+  },
   members: { maxHeight: maxMemberListHeight, flexGrow: 0 },
   memberRow: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
   member: {
