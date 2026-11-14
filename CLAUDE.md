@@ -4,7 +4,7 @@ A mobile chat app that puts each user in a room with the people physically aroun
 
 **The foundation has landed** (`docs/specs/000-foundation.md`): the four workspaces and the gate `npm run check`; the wire protocol, the server skeleton and its test harness; the app skeleton with its connection, identity, position override, theme and wording; and the tools for parallel work, `npm run setup`, `npm run dev:start`, `npm run dev:stop` and `npm run land`. Two parts wait: nothing has run on a phone or an emulator yet, and starting the app on a chosen emulator is not built, because the Android SDK is not installed. `docs/DECISIONS.md` lists what the owner still has to settle.
 
-**Five specs have landed on it** (`docs/specs/`): 001, the calculation that says which groups exist and its sandbox page; 002, rooms that last and messages; 003, the room's rough size; 004, names the server gives each member for each room; and 006, a filter each person can switch off that hides listed words in what they read. `docs/zones/rooms.md` is the place to start for anything about rooms, members or messages, and `docs/zones/mobile.md` for the app's side.
+**Six specs have landed on it** (`docs/specs/`): 001, the calculation that says which groups exist and its sandbox page; 002, rooms that last and messages; 003, the room's rough size; 004, names the server gives each member for each room; 005, polls a member asks the room; and 006, a filter each person can switch off that hides listed words in what they read. `docs/zones/rooms.md` is the place to start for anything about rooms, members or messages, and `docs/zones/mobile.md` for the app's side.
 
 ## Who is who
 

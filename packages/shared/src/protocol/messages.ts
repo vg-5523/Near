@@ -43,6 +43,9 @@ export const MAX_TEXT_TRANSPORT_LENGTH = 2_500;
 /** The longest room id the request's schema accepts, in code points. */
 export const MAX_SENT_ROOM_ID_LENGTH = 64;
 
+/** A room id as an app sends it: any short string, so that a wrong one is refused with its request's own code and not as malformed. */
+export const sentRoomIdSchema = z.string().max(MAX_SENT_ROOM_ID_LENGTH);
+
 /** The token a sender's app makes up for one message, so that it can match the delivered message to its own. */
 export const messageTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/u);
 
@@ -62,7 +65,7 @@ export const messageSend = defineRequest({
   name: "message:send",
   payload: z
     .object({
-      roomId: z.string().max(MAX_SENT_ROOM_ID_LENGTH),
+      roomId: sentRoomIdSchema,
       text: z.string().max(MAX_TEXT_TRANSPORT_LENGTH),
       token: messageTokenSchema,
     })

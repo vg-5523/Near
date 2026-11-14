@@ -21,6 +21,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   connectionWelcome,
+  messageDelivered,
   messageSend,
   positionReport,
   roomStateEvent,
@@ -55,7 +56,17 @@ afterEach(async () => {
   scenes = [];
 });
 
-/** What `name`'s connection received since `since`, as event and reply names in order, without the replies to reports and the scene's own settling. */
+/** The wire names these cases are about: the rooms feature's own and the connection's, so that another feature's events at the same moment do not count. */
+const ROOMS_MESSAGES: ReadonlySet<string> = new Set([
+  roomStateEvent.name,
+  messageDelivered.name,
+  messageSend.name,
+  positionReport.name,
+  connectionWelcome.name,
+  harnessSettle.name,
+]);
+
+/** What `name`'s connection received since `since`, as event and reply names in order, of `ROOMS_MESSAGES` only, without the replies to reports and the scene's own settling. */
 function receivedSince(
   scene: RoomScene,
   name: string,
@@ -69,6 +80,7 @@ function receivedSince(
   return client
     .transcript()
     .slice(since.get(client) ?? 0)
+    .filter((entry) => ROOMS_MESSAGES.has(entry.name))
     .map((entry) => `${entry.kind}:${entry.name}`)
     .filter((entry) => !left.has(entry));
 }

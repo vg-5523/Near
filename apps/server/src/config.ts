@@ -44,6 +44,7 @@ import {
   REPORT_INTERVAL_MS,
 } from "@proximity/shared/protocol";
 import { LOG_LEVELS, type LogLevel } from "./log.ts";
+import type { PollConfig } from "./polls/pollConfig.ts";
 
 /** The rooms feature's settings: one calculation's, and the server's own around it. */
 export interface RoomConfig extends RoomSettings, ReachSettings {
@@ -81,6 +82,8 @@ export interface ServerConfig {
   readonly slot: number | null;
   readonly logLevel: LogLevel;
   readonly rooms: RoomConfig;
+  /** Room polls' settings (spec 005), their starting values when not given. */
+  readonly polls?: PollConfig;
 }
 
 /** A setting in the environment is missing or malformed. */
