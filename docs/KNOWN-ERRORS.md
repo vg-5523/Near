@@ -37,4 +37,9 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** both are typed `any`. A JSDoc `@type` naming a specific type on the assignment does not stop the rule: it sees an `any` assigned to a typed variable.
 - **Fix:** annotate the variable `/** @type {unknown} */`, then narrow it with a check, or cast it with `/** @type {T} */ (value)` only where it has just been validated (a lint rule's options are validated against its `meta.schema`).
 
+### Unsafe call of an `any` typed value  @typescript-eslint/no-unsafe-call
+- **Where:** `npm run check`, lint of `apps/sandbox/src/main.ts`, on `.addEventListener` called on each value of `Object.values(form)`, where `form` is an interface whose fields are `HTMLInputElement`s.
+- **Cause:** an interface has no index signature, so `Object.values` takes its `{}` overload and returns `any[]`; every call on an element is then unsafe.
+- **Fix:** list the values by name in an array (`[form.a, form.b]`), or type the object as a `Record<K, HTMLInputElement>`.
+
 ## Devices and networks

@@ -20,7 +20,6 @@ export {
 } from "./eligibility.ts";
 export {
   STARTING_GROUP_PARAMETERS,
-  checkGroupParameters,
   formGroups,
   type Group,
   type GroupParameters,
@@ -28,4 +27,3 @@ export {
   type Member,
 } from "./groups.ts";
 export { InvalidParameterError, RepeatedUserError } from "./refusal.ts";
-export { compareUserIds } from "./user-order.ts";

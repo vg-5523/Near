@@ -121,15 +121,8 @@ export function formGroups(
   return finish(drafts, unplaced);
 }
 
-/**
- * Throws if any of calculation 2's parameters is outside its valid range.
- *
- * Exported so that a caller, such as the sandbox page, can check a value before it
- * is used, with the calculation's own words.
- *
- * @throws InvalidParameterError naming the first parameter found outside its range.
- */
-export function checkGroupParameters(parameters: GroupParameters): void {
+/** Throws an `InvalidParameterError` naming the first of calculation 2's parameters found outside its valid range. */
+function checkGroupParameters(parameters: GroupParameters): void {
   const { minRoomSize, linkDistanceM, reachLimitM, widenFactor } = parameters;
   if (
     !Number.isFinite(minRoomSize) ||
