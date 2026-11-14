@@ -2,13 +2,21 @@
 
 For the owner. Written by the lead on 2026-11-13 from Expo's guide for SDK 58 (`docs.expo.dev/workflow/android-studio-emulator`, as modified 2026-10-16) and Android's own pages on installing the Studio and on emulator acceleration, all read that day. **None of it has been run on this machine yet.** It takes about half an hour, most of it downloads, and one restart.
 
-## What this machine has today (read 2026-11-13)
+## What this machine has today (read 2026-11-14)
+
+Steps 1 to 4 below are done (2026-11-14, by another session of the owner's, reported to the lead; the lead read the hypervisor, the SDK's folders, `adb` and the list of emulators itself the same day). **No restart was needed:** the Windows Hypervisor Platform was usable without one, so steps 6 and 7 fall away.
 
 | Item | State |
 |---|---|
-| Windows Hypervisor Platform | **off**. The emulator needs it, and turning it on needs a restart |
-| Android Studio, the Android SDK, `adb` | not installed; `ANDROID_HOME` is not set |
-| Free space on `C:` | 85 GB. The install takes several |
+| Windows Hypervisor Platform | on and usable: `emulator -accel-check` answers "WHPX(10.0.26200) is installed and usable" |
+| Android Studio | 2026.2.2.9 |
+| The SDK | `C:\Users\leofo\AppData\Local\Android\Sdk`: platform-tools 37.0.1 (`adb` 1.0.41), emulator 37.2.13, cmdline-tools 23.0, platforms/android-37.0, build-tools/37.0.0, system-images/android-37.0/google_apis_playstore/x86_64 |
+| Emulators | none. A throwaway one booted in 37 seconds and was deleted. `emu geo fix` answered OK on it, but the position change was not confirmed, since nothing had asked for location yet |
+| `ANDROID_HOME` | set for the user. A session started before that does not see it, so a tool is handed the SDK's path |
+| An `adb` server | running, started by the other session's probe. It is not this project's to stop |
+| Agent device access in T3 Code (step 5) | not reported |
+
+**`sdkmanager` 23.0 is deprecated, and `sdkmanager.bat` splits a package name at its `;` and still exits 0.** Use `android --no-metrics sdk …` with `/` in the names. (From the same report; not run by the lead.)
 
 ## Before you start
 
