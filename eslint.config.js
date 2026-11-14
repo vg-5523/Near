@@ -59,7 +59,7 @@ export default defineConfig(
       "no-console": "error",
       "proximity/workspace-imports": [
         "error",
-        { packageAllowed: [], packageTestAllowed: ["vitest"] },
+        { packageAllowed: ["zod"], packageTestAllowed: ["vitest"] },
       ],
     },
   },
