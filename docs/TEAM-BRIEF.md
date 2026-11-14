@@ -18,7 +18,7 @@ Decided by the owner, except the two distances, which are starting guesses that 
 - **Gatherings become rooms.** People within about 50 m of each other chain together, and any chain of 2 or more is a room. A crowd of 200 is one room. There is no maximum size.
 - **Lone people look further.** Someone with nobody that close searches outward in steps, up to about 1 km. They join the nearest existing room, or pair up with another lone person.
 - **Nobody within reach.** They have no room for now.
-- **A room is a place, not a friend group.** Nobody chooses a room and nobody is invited to one.
+- **Nobody chooses a room,** and nobody is invited to one. For now a room follows the majority of its people: a group that walks off together keeps its chat, and whoever splits off gets a new one. A change of room takes about a minute to happen.
 
 ## What your feature can count on
 
@@ -46,7 +46,7 @@ Do not build on a guess about any of these. If your feature depends on one, say 
 
 The owner is working on:
 
-- what happens to you, and to your conversation, when you move or your room changes
+- the final rules for what happens when you move or your room changes. The stand-in above holds until then
 - any change to how rooms are formed
 
 Open, and any of them could be someone's feature:

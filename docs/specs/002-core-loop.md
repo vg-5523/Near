@@ -1,6 +1,6 @@
 # Spec 002: The core loop
 
-Author: the lead (Claude), 2026-11-13, from the owner's answers that day. **Draft:** it has not been through the design check, and the owner has not read it. It is not built until both have happened. It is a whole feature, so it lands on the owner's word.
+Author: the lead (Claude), 2026-11-13, from the owner's answers that day, corrected after a design check. It is a whole feature, so it lands on the owner's word. Each choice says whose it is.
 
 ## What it is
 
@@ -12,88 +12,154 @@ It is function only. How it looks is a later round.
 
 As in `docs/specs/001-room-clustering.md`, plus:
 
-- **room:** a lasting chat. It has an id, the time it began, and members. At any moment a room corresponds to one group.
-- **room state:** what a user is told about where they are: no room, or their room's id, when it began, and its members' names.
+- **room:** a lasting chat. It has an id, the time it began, and members.
+- **user id:** a random secret the app makes the first time it opens and keeps on the device. It goes to the server with every report and message, and is never sent to another user.
+- **member key:** a short public id the server gives a user when it first sees their user id. Other users see this, never the user id.
+- **nickname:** two random words the app makes the first time it opens and keeps on the device, at most 40 characters. (The lead's default. The team brief offers naming as a teammate's feature.)
+- **live:** a user whose newest report is at most `LIVE_WINDOW` old. An open app is live; a closed one stops being live within a minute.
+- **connected:** the transport reports the user's connection open. A new connection for a user id replaces the older one.
+- **room state:** what a user is told about where they are: no room; or their room's id, when it began, and each member's member key, nickname and whether they are live.
+- **calculation:** one run of the steps under "From groups to rooms". It happens on a fixed tick.
 
 ## Rules
 
 **Reporting a position**
 
-1. While the app is open, it sends a position report when it opens, when it returns to the front, and every `REPORT_INTERVAL` after that. It sends none while closed.
-2. A position goes to the server and nowhere else. No user is ever sent another user's position.
+1. While the app is open and has a position, it sends a report when it opens, when it returns to the front, when it reconnects, and every `REPORT_INTERVAL` after that. A report carries the user id, the nickname and the position. A closed app sends none.
+2. An app with no position, because permission was refused or no fix has come, sends no report. A user who has never reported has no room state.
+3. The server answers every report with the user's room state as it stood after the last calculation. A user reporting for the first time is therefore told "no room", and learns of a room after the next calculation.
+4. A position goes to the server and nowhere else. No user is ever sent another user's position or user id.
 
 **From groups to rooms**
 
-3. Every `RECALC_INTERVAL`, if a report arrived or a user stopped being eligible since the last time, the server runs spec 001's two calculations on the newest reports.
-4. Each group is then matched to a room. This is the owner's choice, 2026-11-13, "majority stays", as a stand-in until the rules for movement are designed:
-   - A group **keeps** an existing room if it contains more than half of the members that room had after the previous calculation.
-   - A group that could keep more than one room (two rooms merged) keeps the one it shares the most members with. On a tie it keeps the room that began earlier, then the one with the lower id. The other room ends.
-   - A group that keeps no room gets a new room, which begins now.
-   - A room that no group keeps ends, and its conversation ends with it.
-5. A room's members are its group's members.
+5. A calculation runs every `RECALC_INTERVAL`, on a fixed tick from when the server started. Reports that arrive between ticks are only stored. A tick is skipped when no report arrived, nobody stopped being eligible, nobody stopped being live and no hold is running. The server is handed its clock and its tick, so that a test can drive time.
+
+6. Each calculation does these steps in order, without interruption:
+
+   a. **Remove the timed out.** A user who is no longer eligible leaves their room now.
+
+   b. **Calculate.** Run spec 001's two calculations on the newest reports. Users are given to them by user id.
+
+   c. **Claim.** Each group claims at most one existing room. It may claim a room if it contains more than half of that room's **counted members**: the room's live members, or all its members if none is live. If it may claim several, it claims the one it shares the most **live** members with, so a room with no live member ranks last; on a tie the room that began earlier, then the lower id. A group that claims no room is **marked for a new room**. (The owner's choice, "majority stays": a room follows its people.)
+
+   d. **Destinations.** Each user's destination is the room their group claimed, or "a new room" if their group is marked, or "no room" if they are unplaced. "A new room" is one destination: it stays the same destination when the marked group's makeup changes.
+
+   e. **Apply, with a hold.** (The owner asked for the hold, so that wobbling positions do not flip rooms.)
+      - A user with no room whose destination is an existing room joins it now.
+      - A user whose destination is the room they are in stays, and any hold on them is cleared.
+      - A user in a room whose destination is anything else is **held**: they stay where they are. The hold starts at the calculation where that destination first appears, and restarts if the destination changes. The user is **free** at the first calculation that is at least `ROOM_HOLD` after the one where the hold started, if the destination has been the same at every calculation between.
+      - A free user whose destination is an existing room moves to it. A free user whose destination is "no room" leaves their room.
+      - A marked group gets its new room once at least `MIN_ROOM_SIZE` of its users are free or have no room. The room begins now with exactly those users. Marked groups are handled in spec 001's group order.
+      - When a marked group's room begins, the group's other users keep their holds: a hold whose destination was "a new room" carries on, with its start time, as a hold for that room.
+      - A hold ends when its user leaves a room for any reason.
+
+   f. **End empty rooms.** A room with no members ends, and its conversation ends with it.
+
+   g. **Tell.** Every connected user whose room, member list or members' liveness changed is sent their room state, before any message that follows it.
+
+7. A room's id is the server's start time and a rising counter, so no id is ever used twice, even across a restart. "Lower id" means the lower counter, compared as a number.
 
 **What a user is told**
 
-6. A user is sent their room state when they first report, and again whenever it changes: they gain or lose a room, their room becomes a different room, or its members change.
-7. When a user's room becomes a different room, they are told that it did, so the app can show that the conversation is a new one.
+8. A room state says why it was sent: `reply` (the answer to a report), `entered` (the user's room is a different one than before, or they had none), `members` (the same room, with a changed member list or liveness), or `left` (the user now has no room).
+9. A `members` room state lists the member keys that arrived and that left, and how many rooms ended at this calculation with at least one of their members moving into this one.
+10. The app treats any room id other than the one it holds as a different room and a new conversation. It drops a message whose room id is not its current one.
 
 **Messages**
 
-8. A member sends a text message of 1 to `MAX_MESSAGE_LENGTH` characters. A user with no room cannot send.
-9. The server gives the message an id and a time, and delivers it to every member of the sender's room whose app is connected, the sender included. The room is the one the sender is in when the server receives the message.
-10. A message is not kept. A user sees only messages delivered while they were a member and connected. (The lead's default. `docs/TEAM-BRIEF.md` offers "what a newcomer sees" as a teammate's feature.)
+11. A member sends a text of 1 to `MAX_MESSAGE_LENGTH` characters, counted as Unicode code points, with the id of the room they believe they are in and a token their app made up.
+12. The server refuses a message, answering the sender only, with the token and the first of these codes that applies, in this order: `NO_ROOM` (the sender has none), `WRONG_ROOM` (the room id is not the sender's room), `EMPTY`, `TOO_LONG`.
+13. Otherwise the server gives the message an id and a time and delivers it to every connected member of that room, the sender included. A delivered message carries its id, its time, the room id, the sender's member key and nickname, the text, and the sender's token.
+14. A message is not kept. A user sees only messages delivered while they were a member and connected. (The lead's default. The team brief offers "what a newcomer sees" as a teammate's feature.)
 
-**Names**
+**Leaving and coming back**
 
-11. Each user has a nickname of two random words, made by the app the first time it opens and kept on the device. Members see each other's nicknames and nothing else about each other. (The lead's default. The brief offers naming as a teammate's feature.)
-
-**Losing the connection**
-
-12. A user stays a member for `ACTIVE_WINDOW` after their last report, connected or not, as spec 001 defines. A message is not delivered to a member who is not connected.
-13. When the app reconnects it reports its position again and is sent its room state.
-14. The server keeps everything in memory. After a restart no room exists; rooms form again as new rooms when users report.
+15. A user stays eligible for `ACTIVE_WINDOW` after their last report, connected or not, and so can stay a member with their app closed. They are shown as not live, and nothing is delivered to them.
+16. The server keeps everything in memory. After a restart no room exists; rooms form again, as new rooms with new ids, when users report.
 
 ## Settings
 
 | Name | Starting value | What it controls | Decided by |
 |---|---|---|---|
 | `REPORT_INTERVAL` | 30 s | How often an open app reports its position | The lead's guess |
-| `RECALC_INTERVAL` | 5 s | How often rooms are recalculated, at most | The lead's guess |
-| `MAX_MESSAGE_LENGTH` | 500 | Longest message, in characters | The lead's guess |
+| `RECALC_INTERVAL` | 5 s | The tick on which rooms are recalculated | The lead's guess |
+| `ROOM_HOLD` | 60 s | How long a change of room must last before it happens | The owner said about a minute |
+| `LIVE_WINDOW` | 60 s | How recent a report makes a user live | The lead's guess |
+| `MAX_MESSAGE_LENGTH` | 500 | Longest message, in code points | The lead's guess |
 
 ## Cases
 
-1. **Two users meet.** A and B report positions 20 m apart. Both are sent a room state with the same room and each other's nicknames.
-2. **A message.** In that room A sends "hello". A and B each receive it once, with the same id and time.
-3. **Alone.** C reports with nobody within reach. C's room state is "no room", and a message from C is refused.
-4. **A third arrives.** D reports 20 m from A. The room keeps its id and its start time. A, B and D are sent the new member list.
-5. **One leaves a room of three.** D stops being eligible. A and B keep the room: they are 2 of its 3 members.
-6. **One leaves a room of two.** B stops being eligible. A has no room, and the room ends.
-7. **An even split.** A room of 4 becomes two groups of 2. Neither has more than half, so both get new rooms and the old room ends. All four are told their room is a different one.
-8. **A merge.** A room of 5 and a room of 3 become one group. It keeps the room of 5. The three are told their room is a different one; the five are sent a new member list.
-9. **A merge of equals.** Two rooms of 3 become one group. It keeps the one that began earlier.
-10. **Wrong room.** A message from a member is never delivered to a user in another room, including a user who was in the sender's room one calculation earlier.
-11. **Not connected.** A member whose app is closed stays in the member list for 30 minutes and receives nothing.
-12. **Reconnect.** A member loses the connection, reconnects, and reports. They are sent their current room state and receive messages sent from then on.
-13. **Too long.** A message of 501 characters is refused with a code, and nothing is delivered.
-14. **Positions stay private.** Nothing sent to any app contains another user's position.
+Each is a test, named by its number, on the real server with scripted clients and a clock the test drives. "For `ROOM_HOLD`" means each user's destination stays the same at every calculation for that long. Every user reports at least every `REPORT_INTERVAL`, and all of a case's reports land between the same two ticks, unless the case says otherwise or says an app is closed.
+
+**Arriving**
+
+1. **Two users meet.** A and B, with no room, report 20 m apart. Each report is answered "no room". After the next calculation both are sent the same room, `entered`, with each other's nickname and member key.
+2. **A third arrives.** D reports 20 m from A. At the next calculation D joins at once. The room keeps its id and start time. D is sent `entered`; A and B are sent `members` with D as arrived.
+3. **Alone.** C reports with nobody in reach. The answer is "no room".
+4. **No position.** An app with no position sends no report and is sent nothing.
+
+**Messages**
+
+5. **A message.** A sends "hello" with the room's id and a token. A and B each receive it once, with the same id and time, the room id, A's member key and nickname, and the token.
+6. **Refused.** From C, who has no room: `NO_ROOM`. With another room's id: `WRONG_ROOM`. Empty: `EMPTY`. 501 code points: `TOO_LONG`. Each answer goes to the sender only, and nothing is delivered. A message of 300 emoji that are two units each is accepted.
+7. **Never across rooms.** A message is never delivered to a user in another room.
+
+**Rooms that hold**
+
+8. **Wobble.** A room of 4 whose fresh groups alternate between two pairs and one group of 4, every 30 s for 5 minutes. Nobody's room changes, and nobody is sent `entered` or `left`.
+9. **Timed out of three.** In a room of A, B and D, D stops being eligible while A and B keep reporting. D leaves at that calculation. A and B keep the room and are sent `members`.
+10. **Two time out together.** In a room of 4, two users stop being eligible between the same two calculations. The other two keep the room.
+11. **Left alone, then rejoined.** In a room of A and B, B stops being eligible. A stays in the room alone. B reports again 20 s later and rejoins at once: same room id, same start time.
+12. **Left alone for good.** As case 11, but B does not return. After `ROOM_HOLD`, A is sent `left` and the room ends.
+
+**Rooms that change**
+
+13. **An uneven split.** A room of 5 becomes groups of 3 and 2 for `ROOM_HOLD`. Until then, a message from one of the 2 still reaches the 3. Then the 2 are sent `entered` with a new room, and the 3 keep the room and are sent `members`.
+14. **An even split.** A room of 4 becomes two groups of 2 for `ROOM_HOLD`. Then the room ends, two rooms begin, and all four are sent `entered`. The group that comes first in spec 001's order gets the lower id.
+15. **A merge.** A room of 5 and a room of 3 become one group for `ROOM_HOLD`. Until then each room's messages stay in it. Then the three move into the room of 5 and are sent `entered`; their room ends; the five are sent `members` with three arrived and one room ended into theirs.
+16. **A stale message.** After case 15, a message from one of the three carrying their ended room's id is refused `WRONG_ROOM`.
+17. **A merge of equals.** Two rooms of 3 that began at different times become one group for `ROOM_HOLD`. The one that began earlier survives.
+18. **Three rooms merge.** Rooms of 4, 3 and 2 become one group for `ROOM_HOLD`. The room of 4 survives and the other two end.
+19. **A room follows its people.** 5 of a room of 9 walk to stand with a room of 3, for `ROOM_HOLD`. The walkers keep their room. The 3 already there move into it and their own room ends. The 4 left behind get a new room.
+20. **Closed apps do not hold a room.** In a room of 5, three users close their apps and stop being live. The other two then move 80 m away together and keep reporting, for `ROOM_HOLD`. The two keep the room. The three get a new room.
+20a. **Closed apps do not win a merge.** A room of 4 with no live member, and a room of 3 live users who walk to stand among the 4, for `ROOM_HOLD`. The room of 3 survives, and the 4 are moved into it.
+
+**Leaving and coming back**
+
+21. **Not connected.** A member whose app is closed stays in the member list, is shown as not live after `LIVE_WINDOW`, receives nothing, and leaves when no longer eligible.
+22. **Reconnect.** A member loses the connection, reconnects and reports. The answer carries their current room state, and they receive messages sent from then on. If a second connection opens for the same user id, a message reaches that user once.
+23. **Restart.** After a restart at a later clock time, two users 20 m apart who report are each answered "no room", then get a room whose id was never used before.
+
+**Throughout**
+
+24. **Private.** Nothing sent to any app contains another user's position or user id.
+25. **Order does not matter.** The same reports, one from each of several users, arriving in a different order between the same two ticks, give the same rooms with the same ids.
+
+## Accepted for now
+
+- **A room follows its people, not its spot** (the owner, 2026-11-13, for now). People who walk together keep their room, and can take over the room of people already standing where they arrive (case 19). The team brief says a room is a place; it now says this too.
+- **Rooms change about a minute late.** Someone who walks from one room's area into another's keeps the first room's chat for `ROOM_HOLD`, and for up to twice that if they pass through having no destination on the way.
+- **A newcomer can wait.** A user with no room joins an existing room at once, but if the only people near them are still held in another room, they wait until those people are free.
+- **Which tick a report lands on can change the outcome.** Two people arriving on the same tick, or one tick apart, can leave a room with different halves. When exactly half of a room walks away, neither half keeps it.
+- **One live member can decide a room.** If everyone else's app is closed, the room goes where that one person goes.
+- **People can bounce once.** When a group leaves a room in stages, the first to leave can be moved back into the old room a minute later, if by then it holds as many of them as their new one.
+- **Nicknames can repeat.** The member key tells two users with the same nickname apart.
 
 ## What must not happen
 
-- A user's position reaching another user.
+- A user's position or user id reaching another user.
 - A message delivered twice, or to a room the sender is not in.
-- A room's conversation continuing in a room with a different id.
+- A room's conversation continuing under a different room id.
 
 ## Not in this spec
 
-- **The rules for movement,** beyond "majority stays". The owner designs them after watching the sandbox.
+- **The rules for movement,** beyond "majority stays" and the hold. The owner designs them after watching the sandbox.
 - **Earlier messages** for someone who arrives, and anything kept after a restart.
-- **Choosing or changing a name.**
+- **Choosing or changing a nickname.**
 - **What a user with no room sees and can do,** beyond being told they have none.
 - **Notifications.**
 - **A leaderboard of the longest-lasting rooms.** It is the owner's idea, 2026-11-13, and not yet a spec. A room records when it began so that it can be built.
 
 ## Open questions
 
-- Should the room that survives a merge be the larger one, as here, or the older one? The owner's leaderboard idea would reward the older.
-- A closed app keeps its user in the member list for 30 minutes. Should members be told who is connected?
+- Should the room that survives a merge be the one with more live members, as here, or the older one? The owner's leaderboard idea would reward the older.

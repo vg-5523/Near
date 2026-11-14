@@ -1,0 +1,8 @@
+{
+  "name": "@proximity/mobile",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@proximity/shared": "*"
+  }
+}

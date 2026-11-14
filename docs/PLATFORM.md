@@ -70,11 +70,12 @@ T3 Code has device tools that list and open Android emulators and iPhone simulat
 
 | Item | State |
 |---|---|
-| Node | 24.15, above the 22.13 the SDK needs |
+| Node | 24.15, above the 22.13 the SDK needs. The gate and the tooling scripts are TypeScript that Node runs directly, which needs a Node that strips types without a flag |
+| Windows Firewall | `node.exe` is allowed inbound on the Public profile only, and the Ethernet connection is on the Public profile (seen 2026-11-13). If that connection's profile changes, phones stop reaching the dev servers until a rule is added, which is a system setting and the owner's to change |
 | git, npm | present |
 | Android Studio, the Android SDK, `adb` | **not installed** |
 | Android emulators | none created |
-| Hypervisor | present; whether the Windows Hypervisor Platform feature is on could not be read without administrator rights |
+| Hypervisor | present. The Windows Hypervisor Platform feature, which the emulator needs, is off (read 2026-11-13 through `Win32_OptionalFeature`, which needs no administrator rights). Turning it on needs a restart |
 | Memory | 32 GB, enough for two emulators beside the dev servers |
 
 ## Before the clock starts
@@ -84,7 +85,7 @@ None of this is project code: it is installs, accounts and rehearsal.
 1. Ask the team whether anyone has a paid Apple Developer membership.
 2. Make the shared Expo account. Sign in to it on every dev machine and every iPhone.
 3. Install Expo Go on every phone, and open a blank test project on each.
-4. Install Android Studio with a Google Play system image, create two emulators, and confirm `adb emu geo fix` moves the position.
+4. Install Android Studio with a Google Play system image, create two emulators, and confirm `adb emu geo fix` moves the position. `docs/ANDROID-SETUP.md` has the steps for this machine.
 5. Rehearse the whole path with a throwaway project: a phone shows its position and exchanges a message with a server on the laptop.
 6. Decide where the dev machine will be during the event. Try the venue's network with a phone and that machine, and bring a router or plan a hotspot.
 7. Decide where the server runs for the demo. It needs a secure address (`wss://`). Free hosts sleep when idle and take about a minute to wake (confirmed for one of them).
@@ -101,6 +102,5 @@ A small Node server holding its state in memory, speaking WebSockets, is the sim
 - How Expo's tooling behaves in a repository with several workspaces on this SDK.
 - Whether the dev server prompts when its port is busy, which would hang an agent, and whether its cache is shared between worktrees.
 - Whether the dev server, asked to open Android, picks the emulator itself. `docs/PARALLEL.md` assumes it may.
-- Whether the Windows Hypervisor Platform feature is on. Turning it on may need a restart, which is the owner's to do.
 - Faking an iPhone's position from Windows over USB. Tools exist (reported), but the in-app override makes them unnecessary.
 - Prices and minimum terms for rented Macs, which matter only if the recommendation above is rejected.

@@ -1,0 +1,8 @@
+{
+  "name": "@proximity/server",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@proximity/shared": "*"
+  }
+}

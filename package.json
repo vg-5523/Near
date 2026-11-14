@@ -1,0 +1,29 @@
+{
+  "name": "proximity-chat",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "apps/server",
+    "apps/mobile",
+    "apps/sandbox"
+  ],
+  "scripts": {
+    "check": "node scripts/check.ts",
+    "check:types": "node scripts/typecheck.ts",
+    "check:lint": "eslint --max-warnings 0 .",
+    "check:format": "prettier --check .",
+    "check:test": "vitest run",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.2",
+    "eslint": "^10.15.0",
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.2",
+    "vitest": "^5.1.0"
+  }
+}
