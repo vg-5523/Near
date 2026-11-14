@@ -1,15 +1,42 @@
 /**
- * Tests of whether the reader may ask for another nickname, and what each
- * answer becomes.
+ * Tests of whether the reader may ask for another nickname, where each answer
+ * is filed, and what is shown in which stay.
  */
 
 import { describe, expect, it } from "vitest";
 import {
+  FIRST_STAY,
   NO_REQUEST,
   afterAnother,
   anotherResult,
   canAskAnother,
+  followRoom,
+  resultTone,
+  shownResult,
+  startAsking,
+  type AnotherResult,
+  type Stay,
 } from "./nicknameChoice";
+
+/** The stays of entering room A, leaving for B, and coming back to A. */
+const IN_A = followRoom(FIRST_STAY, "1-7");
+const IN_B = followRoom(IN_A, "1-8");
+const BACK_IN_A = followRoom(IN_B, "1-7");
+
+/** The state after one request sent in `stay` ended with `result`. */
+function answered(stay: Stay, result: AnotherResult) {
+  return afterAnother(startAsking(NO_REQUEST, stay), stay, result);
+}
+
+describe("followRoom", () => {
+  it("keeps the stay while the room id is unchanged, and starts a new one when it changes, coming back included", () => {
+    expect(followRoom(IN_A, "1-7")).toBe(IN_A);
+    expect(IN_A).toEqual({ roomId: "1-7", number: 1 });
+    expect(BACK_IN_A.roomId).toBe("1-7");
+    expect(BACK_IN_A.number).not.toBe(IN_A.number);
+    expect(followRoom(IN_A, null)).toEqual({ roomId: null, number: 2 });
+  });
+});
 
 describe("canAskAnother", () => {
   const base = {
@@ -35,25 +62,39 @@ describe("canAskAnother", () => {
     ],
     ["when the connection is stopped", { connectionState: "stopped" as const }],
     [
-      "while a request is on its way",
-      { state: { isAsking: true, noMoreRoomId: null } },
+      "while a request is on its way, whatever room it was sent in",
+      { roomId: "1-8", state: startAsking(NO_REQUEST, IN_A) },
     ],
-    [
-      "after NO_MORE for this room",
-      { state: { isAsking: false, noMoreRoomId: "1-7" } },
-    ],
+    ["after NO_MORE for this room", { state: answered(IN_A, "NO_MORE") }],
   ])("may not ask %s", (_label, change) => {
     expect(canAskAnother({ ...base, ...change })).toBe(false);
   });
 
-  it("may ask again in another room after NO_MORE in one", () => {
-    expect(
-      canAskAnother({
-        ...base,
-        roomId: "1-8",
-        state: { isAsking: false, noMoreRoomId: "1-7" },
-      }),
-    ).toBe(true);
+  it("keeps every room NO_MORE was answered for: A, then B, then back to A is still no", () => {
+    const afterA = answered(IN_A, "NO_MORE");
+    expect(canAskAnother({ ...base, roomId: "1-8", state: afterA })).toBe(true);
+    const afterB = afterAnother(startAsking(afterA, IN_B), IN_B, "NO_MORE");
+    expect(canAskAnother({ ...base, roomId: "1-7", state: afterB })).toBe(
+      false,
+    );
+    expect(canAskAnother({ ...base, roomId: "1-8", state: afterB })).toBe(
+      false,
+    );
+    expect(canAskAnother({ ...base, roomId: "1-9", state: afterB })).toBe(true);
+  });
+
+  it("may ask again once an answer other than NO_MORE has come", () => {
+    for (const result of ["changed", "notDelivered", "INTERNAL"] as const) {
+      expect(canAskAnother({ ...base, state: answered(IN_A, result) })).toBe(
+        true,
+      );
+    }
+  });
+});
+
+describe("startAsking", () => {
+  it("marks a request as on its way, in the stay it is sent in", () => {
+    expect(startAsking(NO_REQUEST, IN_A).asking).toBe(IN_A);
   });
 });
 
@@ -85,30 +126,56 @@ describe("anotherResult", () => {
 });
 
 describe("afterAnother", () => {
-  const asking = { isAsking: true, noMoreRoomId: null };
+  it("ends the request and files the answer under the room it was sent for, not the room held now", () => {
+    // Sent in A; the reader is in B when NO_MORE comes.
+    const state = afterAnother(startAsking(NO_REQUEST, IN_A), IN_A, "NO_MORE");
+    expect(state.asking).toBeNull();
+    expect([...state.noMoreRoomIds]).toEqual(["1-7"]);
+    expect(shownResult(state, IN_B)).toBeNull();
+    expect(shownResult(state, BACK_IN_A)).toBe("NO_MORE");
+  });
+});
 
-  it("ends the request whatever its result, and keeps no room as used up but on NO_MORE", () => {
-    for (const result of [
-      "changed",
-      "notDelivered",
+describe("shownResult", () => {
+  it("shows nothing after changed: the room state shows the new nickname", () => {
+    expect(shownResult(answered(IN_A, "changed"), IN_A)).toBeNull();
+  });
+
+  it.each(["notDelivered", "WRONG_ROOM", "NO_ROOM", "INTERNAL"] as const)(
+    "shows %s in the stay it was made in, and not after leaving and coming back",
+    (result) => {
+      const state = answered(IN_A, result);
+      expect(shownResult(state, IN_A)).toBe(result);
+      expect(shownResult(state, IN_B)).toBeNull();
+      expect(shownResult(state, BACK_IN_A)).toBeNull();
+    },
+  );
+
+  it("shows NO_MORE in every stay in that room, and in no other room", () => {
+    const state = answered(IN_A, "NO_MORE");
+    expect(shownResult(state, IN_A)).toBe("NO_MORE");
+    expect(shownResult(state, BACK_IN_A)).toBe("NO_MORE");
+    expect(shownResult(state, IN_B)).toBeNull();
+  });
+
+  it("shows nothing before any answer, or with no room", () => {
+    expect(shownResult(NO_REQUEST, IN_A)).toBeNull();
+    expect(shownResult(NO_REQUEST, FIRST_STAY)).toBeNull();
+  });
+});
+
+describe("resultTone", () => {
+  it("reads not delivered as a warning, since it may have worked, and every refusal as a refusal", () => {
+    expect(resultTone("notDelivered")).toBe("warning");
+    for (const code of [
       "NO_ROOM",
       "WRONG_ROOM",
+      "NO_MORE",
+      "INVALID_PAYLOAD",
       "INTERNAL",
+      "UNKNOWN_REQUEST",
     ] as const) {
-      expect(afterAnother(asking, "1-7", result)).toEqual(NO_REQUEST);
+      expect(resultTone(code)).toBe("refusal");
     }
-  });
-
-  it("keeps the room NO_MORE was answered for", () => {
-    expect(afterAnother(asking, "1-7", "NO_MORE")).toEqual({
-      isAsking: false,
-      noMoreRoomId: "1-7",
-    });
-  });
-
-  it("keeps an earlier NO_MORE through a later result for another room", () => {
-    expect(
-      afterAnother({ isAsking: true, noMoreRoomId: "1-7" }, "1-8", "changed"),
-    ).toEqual({ isAsking: false, noMoreRoomId: "1-7" });
   });
 });

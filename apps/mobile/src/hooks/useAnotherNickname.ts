@@ -1,11 +1,10 @@
 /**
  * Asking the server for another nickname in the reader's room, for the chat
- * screen. Whether the control may be pressed, and what each answer becomes,
- * are `nicknameChoice.ts`'s; this only wires them to the client.
+ * screen. Every rule (whether the control may be pressed, where an answer is
+ * filed, what is shown and for how long) is `nicknameChoice.ts`'s; this only
+ * wires them to the client and to the room the screen holds.
  *
  * The new nickname itself arrives as a pushed room state, before the reply.
- * The result shown is the last request's, and only while the reader is in the
- * room it was sent for.
  *
  * Lifecycle: no answer changes anything after the screen unmounts.
  */
@@ -13,10 +12,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { log as rootLog } from "../lib/log";
 import {
+  FIRST_STAY,
   NO_REQUEST,
   afterAnother,
   anotherResult,
   canAskAnother,
+  followRoom,
+  shownResult,
+  startAsking,
   type AnotherResult,
   type AnotherState,
 } from "../lib/nicknameChoice";
@@ -25,21 +28,24 @@ import { useConnection } from "./useConnection";
 
 const log = rootLog.child({ module: "anotherNickname" });
 
-/** Whether the reader may ask for another nickname in the room `roomId`, the way to ask, and the last request's result in this room. */
+/** Whether the reader may ask for another nickname in the room `roomId`, the way to ask, and the result to show in this stay. */
 export function useAnotherNickname(roomId: string | null): {
   readonly canAsk: boolean;
   readonly ask: () => void;
-  /** The last request's result, when it was sent for the room the reader is in now; `null` otherwise. */
-  readonly result: AnotherResult | null;
+  readonly result: Exclude<AnotherResult, "changed"> | null;
 } {
   const { client } = useAppServices();
   const connection = useConnection();
+  const [stay, setStay] = useState(FIRST_STAY);
   const [state, setState] = useState<AnotherState>(NO_REQUEST);
-  const [last, setLast] = useState<{
-    readonly roomId: string;
-    readonly result: AnotherResult;
-  } | null>(null);
+  // Read and written inside `ask`, so a second press before a render commits is refused too.
+  const latest = useRef(state);
   const isMounted = useRef(true);
+
+  const current = followRoom(stay, roomId);
+  if (current !== stay) {
+    setStay(current);
+  }
 
   useEffect(() => {
     isMounted.current = true;
@@ -48,41 +54,42 @@ export function useAnotherNickname(roomId: string | null): {
     };
   }, []);
 
-  const canAsk = canAskAnother({
-    roomId,
-    connectionState: connection?.state ?? null,
-    state,
-  });
-
   const ask = useCallback(() => {
-    if (client === null || roomId === null) {
+    if (client === null) {
       return;
     }
+    const sent = current;
     const isAllowed = canAskAnother({
-      roomId,
+      roomId: sent.roomId,
       connectionState: client.snapshot().state,
-      state,
+      state: latest.current,
     });
-    if (!isAllowed) {
+    if (!isAllowed || sent.roomId === null) {
       return;
     }
-    setState({ ...state, isAsking: true });
-    void client.request("nickname:another", { roomId }).then((outcome) => {
-      if (!isMounted.current) {
-        return;
-      }
-      const result = anotherResult(outcome);
-      if (result !== "changed") {
-        log.debug("nickname change not made", { result });
-      }
-      setState((current) => afterAnother(current, roomId, result));
-      setLast({ roomId, result });
-    });
-  }, [client, roomId, state]);
+    latest.current = startAsking(latest.current, sent);
+    setState(latest.current);
+    void client
+      .request("nickname:another", { roomId: sent.roomId })
+      .then((outcome) => {
+        const result = anotherResult(outcome);
+        if (result !== "changed") {
+          log.debug("nickname change not made", { result });
+        }
+        latest.current = afterAnother(latest.current, sent, result);
+        if (isMounted.current) {
+          setState(latest.current);
+        }
+      });
+  }, [client, current]);
 
   return {
-    canAsk,
+    canAsk: canAskAnother({
+      roomId,
+      connectionState: connection?.state ?? null,
+      state,
+    }),
     ask,
-    result: last !== null && last.roomId === roomId ? last.result : null,
+    result: shownResult(state, current),
   };
 }

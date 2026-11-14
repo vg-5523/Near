@@ -6,7 +6,13 @@
 
 import { describe, expect, it } from "vitest";
 import type { Room } from "@proximity/shared/protocol";
-import { memberChips, readerNickname, senderNickname } from "./memberList";
+import {
+  NO_NICKNAMES_SEEN,
+  memberChips,
+  readerNickname,
+  rememberNicknames,
+  senderNickname,
+} from "./memberList";
 
 const ROOM: Room = {
   id: "1-7",
@@ -61,22 +67,61 @@ describe("readerNickname", () => {
 
 describe("senderNickname", () => {
   const message = { roomId: "1-7", memberKey: "m1", nickname: "Old Name" };
+  /** The room with member m1 renamed. */
+  const renamed = (nickname: string): Room => ({
+    ...ROOM,
+    members: ROOM.members.map((member) =>
+      member.memberKey === "m1" ? { ...member, nickname } : member,
+    ),
+  });
+  /** What is seen after each room state of `rooms`, in turn. */
+  const after = (...rooms: (Room | null)[]) =>
+    rooms.reduce(rememberNicknames, NO_NICKNAMES_SEEN);
 
   it("shows a member's message under their nickname as it is now", () => {
-    expect(senderNickname(message, ROOM)).toBe("Kind Owl");
-    expect(senderNickname({ ...message, memberKey: "m10" }, ROOM)).toBe(
+    const seen = after(ROOM, renamed("New Name"));
+    expect(senderNickname(message, seen)).toBe("New Name");
+    expect(senderNickname({ ...message, memberKey: "m10" }, seen)).toBe(
       "Kind Owl",
     );
   });
 
-  it("keeps the nickname a message was delivered with once its sender has left", () => {
-    expect(senderNickname({ ...message, memberKey: "m4" }, ROOM)).toBe(
+  it("shows a sender who changed and then left under the last nickname seen, whatever each message arrived with", () => {
+    const gone: Room = {
+      ...ROOM,
+      members: ROOM.members.filter((member) => member.memberKey !== "m1"),
+    };
+    const seen = after(ROOM, renamed("Second"), renamed("Third"), gone);
+    for (const nickname of ["Kind Owl", "Second", "Third"]) {
+      expect(senderNickname({ ...message, nickname }, seen)).toBe("Third");
+    }
+  });
+
+  it("shows a sender who left and came back under their new nickname", () => {
+    const gone: Room = {
+      ...ROOM,
+      members: ROOM.members.filter((member) => member.memberKey !== "m1"),
+    };
+    const seen = after(ROOM, gone, renamed("Back Again"));
+    expect(senderNickname(message, seen)).toBe("Back Again");
+  });
+
+  it("shows a member key never seen in a room state under the nickname the message was delivered with", () => {
+    expect(senderNickname({ ...message, memberKey: "m4" }, after(ROOM))).toBe(
       "Old Name",
     );
   });
 
-  it("keeps the delivered nickname with no room, or a room the message is not from", () => {
-    expect(senderNickname(message, null)).toBe("Old Name");
-    expect(senderNickname(message, { ...ROOM, id: "1-8" })).toBe("Old Name");
+  it("starts again in another room or with none, and keeps the delivered nickname for a message of another room", () => {
+    expect(senderNickname(message, after(ROOM, null))).toBe("Old Name");
+    expect(senderNickname(message, after(ROOM, { ...ROOM, id: "1-8" }))).toBe(
+      "Old Name",
+    );
+    expect(
+      senderNickname(
+        { ...message, roomId: "1-8" },
+        after(renamed("Elsewhere"), { ...ROOM, id: "1-8" }),
+      ),
+    ).toBe("Kind Owl");
   });
 });

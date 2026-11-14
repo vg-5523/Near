@@ -16,19 +16,24 @@ import { useRef, useState, type ComponentRef } from "react";
 import { FlatList, ScrollView, StyleSheet, View } from "react-native";
 import {
   MAX_TEXT_TRANSPORT_LENGTH,
-  type Room,
   type RoomState,
 } from "@proximity/shared/protocol";
 import { AppButton } from "../components/AppButton";
 import { AppText } from "../components/AppText";
 import { AppTextField } from "../components/AppTextField";
 import { FixedScreenFrame } from "../components/ScreenFrame";
-import { memberChips, readerNickname, senderNickname } from "../lib/memberList";
+import {
+  memberChips,
+  readerNickname,
+  senderNickname,
+  type SeenNicknames,
+} from "../lib/memberList";
 import type { LogEntry } from "../lib/messageLog";
-import type { AnotherResult } from "../lib/nicknameChoice";
+import { resultTone } from "../lib/nicknameChoice";
 import { canPressSend, chooseSend } from "../lib/sendChoice";
 import { isConnectionStopped } from "../lib/socketClient";
 import { useAnotherNickname } from "../hooks/useAnotherNickname";
+import { useSeenNicknames } from "../hooks/useSeenNicknames";
 import { connectionWords, useConnection } from "../hooks/useConnection";
 import { useOpenDebug } from "../hooks/useOpenDebug";
 import {
@@ -78,27 +83,19 @@ function isRoomStateComing(status: ReportStatus): boolean {
   );
 }
 
-/** What the screen says about the last request for another nickname, or `null` when it was given. */
-function anotherWords(result: AnotherResult | null): string | null {
-  if (result === null || result === "changed") {
-    return null;
-  }
-  return say(`chat.another.${result}`);
-}
-
-/** The reader's own nickname, which their chip may be scrolled out of view from, and the control that asks for another. */
+/** The reader's own nickname, which their chip may be scrolled out of view from. */
 function ReaderName({ nickname }: { readonly nickname: string | null }) {
   return nickname === null ? null : (
     <AppText testID="reader-nickname">{say("chat.you", { nickname })}</AppText>
   );
 }
 
+/** The control that asks for another nickname, and the result to show in this stay. */
 function AnotherNickname({
   canAsk,
   ask,
   result,
 }: ReturnType<typeof useAnotherNickname>) {
-  const text = anotherWords(result);
   return (
     <View style={styles.another}>
       <AppButton
@@ -107,12 +104,12 @@ function AnotherNickname({
         isDisabled={!canAsk}
         testID="another-nickname"
       />
-      {text === null ? null : (
+      {result === null ? null : (
         <AppText
-          variant={result === "notDelivered" ? "warning" : "danger"}
+          variant={resultTone(result) === "warning" ? "warning" : "danger"}
           testID="another-result"
         >
-          {text}
+          {say(`chat.another.${result}`)}
         </AppText>
       )}
     </View>
@@ -167,11 +164,11 @@ function RoomHeader({
 
 function Entry({
   entry,
-  room,
+  seen,
 }: {
   readonly entry: LogEntry;
-  /** The reader's room, whose members' nicknames are current. */
-  readonly room: Room | null;
+  /** The last nickname seen for each member of the reader's room. */
+  readonly seen: SeenNicknames;
 }) {
   if (entry.kind === "delivered") {
     const { message, isOwn } = entry;
@@ -179,7 +176,7 @@ function Entry({
       <View style={[styles.message, isOwn && styles.ownMessage]}>
         <AppText variant="caption">
           {say("chat.from", {
-            nickname: senderNickname(message, room),
+            nickname: senderNickname(message, seen),
             sentAtMs: message.sentAtMs,
             isOwn,
           })}
@@ -219,7 +216,7 @@ export function ChatScreen() {
   const roomId = roomState?.room?.id ?? null;
   const { entries, send } = useRoomMessages(roomState);
   const another = useAnotherNickname(roomId);
-  const room = roomState?.room ?? null;
+  const seen = useSeenNicknames(roomState?.room ?? null);
   const openDebug = useOpenDebug();
   const [draft, setDraft] = useState("");
   const list = useRef<ComponentRef<typeof FlatList<LogEntry>>>(null);
@@ -277,8 +274,8 @@ export function ChatScreen() {
         style={styles.messages}
         data={entries}
         keyExtractor={entryKey}
-        renderItem={({ item }) => <Entry entry={item} room={room} />}
-        extraData={room}
+        renderItem={({ item }) => <Entry entry={item} seen={seen} />}
+        extraData={seen}
         ListEmptyComponent={
           roomId === null ? undefined : (
             <AppText variant="caption">{say("chat.noMessages")}</AppText>

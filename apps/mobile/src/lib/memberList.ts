@@ -11,8 +11,10 @@
  * A nickname is the server's, and a member can be given another while in the
  * room. A message is shown under its sender's nickname as it is now while the
  * sender is still a member, found by member key, so one member is one name on
- * the screen; once the sender has left, under the nickname it was delivered
- * with.
+ * the screen. Once the sender has left, it is shown under the last nickname
+ * the app saw for them in this room, so a member who changed and then left is
+ * still one name; a sender the app never saw in a room state is shown under
+ * the nickname the message was delivered with.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
@@ -50,22 +52,52 @@ export function readerNickname(room: Room, you: string): string | null {
 }
 
 /**
- * The nickname to show a delivered message under: its sender's as it is now
- * in `room` when `room` is the message's room and the sender is a member of it,
- * otherwise the one it was delivered with.
+ * The nickname to show a delivered message under: the last one `seen` holds
+ * for its sender when `seen` is of the message's room, which is the nickname
+ * now while the sender is a member; otherwise the one it was delivered with.
  */
 export function senderNickname(
   message: Pick<
     EventPayload<"message:delivered">,
     "roomId" | "memberKey" | "nickname"
   >,
-  room: Room | null,
+  seen: SeenNicknames,
 ): string {
-  if (room === null || room.id !== message.roomId) {
+  if (seen.roomId !== message.roomId) {
     return message.nickname;
   }
-  const sender = room.members.find(
-    (member) => member.memberKey === message.memberKey,
-  );
-  return sender?.nickname ?? message.nickname;
+  return seen.byKey.get(message.memberKey) ?? message.nickname;
+}
+
+/** The last nickname the app saw for each member key in one room. */
+export interface SeenNicknames {
+  /** The room they were seen in; `null` with no room. */
+  readonly roomId: string | null;
+  readonly byKey: ReadonlyMap<string, string>;
+}
+
+/** Nothing seen yet. */
+export const NO_NICKNAMES_SEEN: SeenNicknames = {
+  roomId: null,
+  byKey: new Map(),
+};
+
+/**
+ * What has been seen once `room` is the reader's room: every member's
+ * nickname as it is now, over what was seen before in the same room, so a
+ * member who has left keeps the last one seen. A room with another id, or no
+ * room, starts again.
+ */
+export function rememberNicknames(
+  seen: SeenNicknames,
+  room: Room | null,
+): SeenNicknames {
+  if (room === null) {
+    return seen.roomId === null ? seen : NO_NICKNAMES_SEEN;
+  }
+  const byKey = new Map(seen.roomId === room.id ? seen.byKey : []);
+  for (const member of room.members) {
+    byKey.set(member.memberKey, member.nickname);
+  }
+  return { roomId: room.id, byKey };
 }

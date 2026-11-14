@@ -7,7 +7,7 @@ Recorded by the builder, 2026-11-14, from the lead's brief of that day. The team
 - Rule 1: the server gives each member of a room a nickname of two words, an adjective and an animal ("Mellow Otter"), never given before in that room. When no free pair is found, a number is added ("Mellow Otter 2"). The app no longer makes, keeps or sends a nickname of its own.
 - Rule 2's reservation: no nickname is ever given twice in one room, so one a member has dropped, or had when they left, never passes to another member of the same conversation.
 - The half of rule 3 that asks for another generated nickname: a member presses one control and the server gives them another, up to `NICKNAME_CHANGES_PER_ROOM` times in one room.
-- Rule 5: a member gets a new nickname in every room they enter, a room they return to included.
+- Rule 5: a member gets a new nickname in every room they enter, a room they return to included, and never the one they held in the room they just left (the lead's call, 2026-11-14: "new" means different).
 - Rule 8: a nickname is sent only to the members of its room.
 
 **Not built:** a nickname the member types (the rest of rule 3, and rule 4), and flagging and automatic moderation (rules 6 and 7). They are with the author to define.
@@ -18,13 +18,13 @@ Recorded by the builder, 2026-11-14, from the lead's brief of that day. The team
 
 | Name | Starting value | What it controls |
 |---|---|---|
-| `NICKNAME_CHANGES_PER_ROOM` | 3 | How many times a member may ask for another nickname in one room. The count lasts as long as the room, so leaving and returning gives no more; it starts again in another room. |
-| `NICKNAME_TRIES` | 20 | How many pairs are drawn before a number is added to the last. |
+| `NICKNAME_CHANGES_PER_ROOM` | 3 | How many times a member may ask for another nickname in one room, from 0 to 100. The count lasts as long as the room, so leaving and returning gives no more; it starts again in another room. |
+| `NICKNAME_TRIES` | 20 | How many pairs are drawn before a number is added to the last, from 1 to 1,000. |
 
 - The words are about 100 adjectives of mood or energy and about 100 well-known animals, written out by hand in the server, with their rules at the top of `apps/server/src/rooms/nicknameWords.ts`. Every pair must be acceptable to a person of 14 to 22, not only every word.
-- A message on screen shows its sender's nickname as it is now while the sender is still a member of the room; once they have left, it keeps the nickname it was delivered with. So one member is one name on a screen, however often they change it.
+- A message on screen shows its sender's nickname as it is now while the sender is still a member of the room; once they have left, the last nickname the app saw for them in this room (the lead's call, 2026-11-14). So one member is one name on a screen, however often they change it. A sender the app never saw in a room state shows the nickname the message arrived with.
 - The reader is told their own nickname in the room's header, besides their marked chip.
-- The control is off with no room, with no usable connection, while a request is on its way, and after the server says the limit is reached in that room. It never asks again by itself: a request that was not answered in time may still have been handled.
+- The control is shown only in a room. It is off with no usable connection, while a request is on its way, and in a room the server has said is at its limit, for as long as the app runs. It never asks again by itself: a request that was not answered in time may still have been handled. What an answer says stays on screen only for that stay in the room; that the limit is reached stays for the room.
 - When a member's nickname changes, every connected member of the room is sent the room as it is now, at once.
 
 **What is accepted (the lead's, 2026-11-14):**
