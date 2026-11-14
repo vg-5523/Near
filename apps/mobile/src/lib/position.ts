@@ -8,15 +8,28 @@
  *
  * Owns: the saved made-up position, and telling subscribers when it changes.
  * Delegates: the order of the sources, to `positionSource.ts`; the device's
- * position, to `expo-location`.
+ * position, to `expo-location`; the record of each attempt to read it and the
+ * accuracy asked for, to `positionDiagnostics.ts` (DIAG(android-position)).
  */
 
 import * as Location from "expo-location";
+import { Platform } from "react-native";
 import type { Position } from "@proximity/shared";
 import { positionSchema } from "@proximity/shared/protocol";
 import type { AddressParams } from "./addressParams";
 import { log as rootLog } from "./log";
+// DIAG(android-position): the record of device readings and the accuracy choice.
 import {
+  createPositionDiagnostics,
+  fixRequest,
+  type PositionDiagnostics,
+} from "./positionDiagnostics";
+import {
+  ACCURACY_VALUES,
+  readAttemptContext,
+} from "./positionDiagnosticsDevice";
+import {
+  DEVICE_WAIT_MS,
   choosePosition,
   choosePositionWithoutAsking,
   madeUpPosition,
@@ -44,30 +57,46 @@ export interface PositionStore {
   choose(): Promise<PositionChoice>;
   /** The position to report now, or why there is none, without asking for the location permission. */
   chooseWithoutAsking(): Promise<PositionChoice>;
+  /** DIAG(android-position): each attempt to read the device's position, and the accuracy asked for. */
+  readonly diagnostics: PositionDiagnostics;
 }
 
-const deviceSource: DeviceSource = {
-  async hasPermission() {
-    const permission = await Location.getForegroundPermissionsAsync();
-    return permission.granted;
-  },
-  async requestPermission() {
-    const permission = await Location.requestForegroundPermissionsAsync();
-    return permission.granted;
-  },
-  readFix: () => readLocation({ mayShowUserSettingsDialog: true }),
-  // On Android a fix may otherwise raise the system's "turn on location accuracy" dialog.
-  readFixWithoutDialog: () =>
-    readLocation({ mayShowUserSettingsDialog: false }),
-};
+function deviceSourceWith(diagnostics: PositionDiagnostics): DeviceSource {
+  return {
+    async hasPermission() {
+      const permission = await Location.getForegroundPermissionsAsync();
+      return permission.granted;
+    },
+    async requestPermission() {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      return permission.granted;
+    },
+    readFix: () =>
+      readLocation({ mayShowUserSettingsDialog: true }, diagnostics),
+    // On Android a fix may otherwise raise the system's "turn on location accuracy" dialog.
+    readFixWithoutDialog: () =>
+      readLocation({ mayShowUserSettingsDialog: false }, diagnostics),
+  };
+}
 
-async function readLocation(options: {
-  readonly mayShowUserSettingsDialog: boolean;
-}): Promise<Position | null> {
-  const fix = await Location.getCurrentPositionAsync({
-    accuracy: Location.Accuracy.Balanced,
-    mayShowUserSettingsDialog: options.mayShowUserSettingsDialog,
+async function readLocation(
+  options: { readonly mayShowUserSettingsDialog: boolean },
+  diagnostics: PositionDiagnostics,
+): Promise<Position | null> {
+  // DIAG(android-position): with the default accuracy chosen, the request is
+  // `{ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog }`.
+  const request = fixRequest(
+    diagnostics.accuracy(),
+    ACCURACY_VALUES,
+    options.mayShowUserSettingsDialog,
+  );
+  const attempt = diagnostics.begin({
+    call: "getCurrentPositionAsync",
+    accuracyValue: String(request.accuracy),
+    mayShowUserSettingsDialog: request.mayShowUserSettingsDialog,
   });
+  readAttemptContext(attempt, () => Date.now());
+  const fix = await attempt.track(Location.getCurrentPositionAsync(request));
   const parsed = positionSchema.safeParse({
     lat: fix.coords.latitude,
     lng: fix.coords.longitude,
@@ -106,6 +135,14 @@ export async function loadPositionStore(
   let saved = parseSaved(await readStored(STORAGE_KEYS.savedPosition));
   let snapshot = madeUpPosition(address, saved);
   const listeners = new Set<() => void>();
+  // DIAG(android-position)
+  const diagnostics = createPositionDiagnostics({
+    now: () => Date.now(),
+    platform: Platform.OS,
+    appWaitMs: DEVICE_WAIT_MS,
+    log,
+  });
+  const deviceSource = deviceSourceWith(diagnostics);
 
   function changed(): void {
     snapshot = madeUpPosition(address, saved);
@@ -134,10 +171,17 @@ export async function loadPositionStore(
       return removeStored(STORAGE_KEYS.savedPosition);
     },
     choose: () =>
-      logged(choosePosition({ address, saved, device: deviceSource })),
+      logged(
+        diagnostics.watchChoice(() =>
+          choosePosition({ address, saved, device: deviceSource }),
+        ),
+      ),
     chooseWithoutAsking: () =>
       logged(
-        choosePositionWithoutAsking({ address, saved, device: deviceSource }),
+        diagnostics.watchChoice(() =>
+          choosePositionWithoutAsking({ address, saved, device: deviceSource }),
+        ),
       ),
+    diagnostics,
   };
 }

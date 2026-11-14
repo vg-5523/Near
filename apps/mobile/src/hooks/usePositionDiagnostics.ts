@@ -1,0 +1,37 @@
+/**
+ * DIAG(android-position): the record of device readings and the accuracy
+ * choice, kept current, for the debug screen.
+ */
+
+import { useCallback, useSyncExternalStore } from "react";
+import type { DeviceAccuracy, DeviceAttempt } from "../lib/positionDiagnostics";
+import { useAppServices } from "./appServices";
+
+/** The kept attempts, the accuracy in use, and the way to choose another. */
+export interface PositionDiagnosticsView {
+  readonly attempts: readonly DeviceAttempt[];
+  readonly accuracy: DeviceAccuracy;
+  readonly chooseAccuracy: (accuracy: DeviceAccuracy) => void;
+}
+
+/** The record of device readings, kept current. */
+export function usePositionDiagnostics(): PositionDiagnosticsView {
+  const { diagnostics } = useAppServices().positions;
+  const subscribe = useCallback(
+    (listener: () => void) => diagnostics.subscribe(listener),
+    [diagnostics],
+  );
+  const attempts = useSyncExternalStore(subscribe, () =>
+    diagnostics.attempts(),
+  );
+  const accuracy = useSyncExternalStore(subscribe, () =>
+    diagnostics.accuracy(),
+  );
+  const chooseAccuracy = useCallback(
+    (chosen: DeviceAccuracy) => {
+      diagnostics.chooseAccuracy(chosen);
+    },
+    [diagnostics],
+  );
+  return { attempts, accuracy, chooseAccuracy };
+}
