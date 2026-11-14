@@ -1,5 +1,6 @@
 /**
- * The server's only source of time and of recurring work.
+ * The server's only source of time, of work done once after a delay, and of
+ * recurring work.
  *
  * Everything on the server that needs the time or a timer is handed a `Clock`
  * and a `Scheduler`, so that a test can drive time. `main.ts` hands in the real
@@ -12,11 +13,37 @@ export interface Clock {
   now(): number;
 }
 
-/** Stops a recurring task. Calling it again does nothing. */
+/** Stops a task that has not run yet, or a recurring one. Calling it again, or after a one-off task has run, does nothing. */
 export type Cancel = () => void;
 
-/** Runs tasks on a fixed interval. */
+/** The longest delay a one-off task takes, in milliseconds: the longest a Node timer waits. */
+export const MAX_DELAY_MS = 2_147_483_647;
+
+/**
+ * Throws unless `delayMs` is a delay a one-off task takes.
+ *
+ * @throws RangeError for a delay below 0, above `MAX_DELAY_MS`, or not a number.
+ */
+export function checkDelay(delayMs: number): void {
+  if (!(delayMs >= 0 && delayMs <= MAX_DELAY_MS)) {
+    throw new RangeError(
+      `A one-off task needs a delay from 0 to ${String(MAX_DELAY_MS)} ms (got ${String(delayMs)}).`,
+    );
+  }
+}
+
+/** Runs tasks once after a delay, or on a fixed interval. */
 export interface Scheduler {
+  /**
+   * Runs `task` once, `delayMs` after this call, unless the returned function
+   * is called first.
+   *
+   * The task must not reject: the server's guard catches and logs every failure
+   * before it reaches the scheduler.
+   *
+   * @throws RangeError for a delay `checkDelay` refuses.
+   */
+  after(delayMs: number, task: () => Promise<void>): Cancel;
   /**
    * Runs `task` every `intervalMs`, first `intervalMs` after this call, until
    * the returned function is called.
@@ -40,6 +67,15 @@ export const systemClock: Clock = {
  * for each run.
  */
 export const systemScheduler: Scheduler = {
+  after(delayMs, task) {
+    checkDelay(delayMs);
+    const timer = setTimeout(() => {
+      void task();
+    }, delayMs);
+    return () => {
+      clearTimeout(timer);
+    };
+  },
   every(intervalMs, task) {
     let isRunning = false;
     const timer = setInterval(() => {

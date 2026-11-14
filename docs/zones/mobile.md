@@ -17,6 +17,7 @@ Not here: the wire types, which are in `packages/shared/src/protocol/`. The gate
 - **A user id is a secret and a position is private.** Neither is logged. A token the app makes up for a message comes from `makeToken`, never from the user id, because the room sees it.
 - **The connection has five states:** connected, reconnecting, offline, replaced and stopped. In the last two the client never calls `connect()` again until the app is reloaded, or two tabs holding one stored id would take the connection from each other for ever. A lost connection is a state, never a thrown error: a request answers "not delivered" after its wait, and the server may or may not have handled it.
 - **Events pushed before `on` is called are dropped.** A feature subscribes before it sends the request whose result it waits for.
+- **A feature that follows rooms keeps its state by room id, from its event listener,** through `useFeatureState` and the keeper in `src/lib/featureStateKeeper.ts`: never compared against the screen's room state, which is a render late, or a state pushed right behind a room state is lost. `docs/zones/rooms.md` has the rule and the catch-up request.
 - **A reply can be applied after a newer event.** Over long-polling both can arrive in one response, and the awaited reply is handled a moment after the event's listener.
 - **Reading the position without asking never prompts,** and passes the option that stops Android's own settings dialog. Only the first read, on open, asks for permission.
 - **The override bar sits outside the navigator.** A native modal covers it.
@@ -33,7 +34,7 @@ Not here: the wire types, which are in `packages/shared/src/protocol/`. The gate
 
 ## Reuse
 
-`ScreenFrame` and `FixedScreenFrame`, `AppText`, `AppButton`, `AppTextField`; `useConnection`, `useAppReturnedToFront`; `choosePosition` and `choosePositionWithoutAsking`; `makeToken`; the storage module and its list of keys; `src/wording.ts` for every sentence a person reads; `src/theme/tokens.ts` for every colour and size.
+`ScreenFrame` and `FixedScreenFrame`, `AppText`, `AppButton`, `AppTextField`; `useConnection`, `useAppReturnedToFront`, `useFeatureState`; `choosePosition` and `choosePositionWithoutAsking`; `makeToken`; the storage module and its list of keys; `src/wording.ts` for every sentence a person reads; `src/theme/tokens.ts` for every colour and size.
 
 ## How to verify
 

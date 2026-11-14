@@ -54,3 +54,9 @@ export {
   type RoomStepState,
   type UserRoomChange,
 } from "./room-step.ts";
+export {
+  roomMoves,
+  type EndedRoomMove,
+  type RoomMoves,
+  type UserMove,
+} from "./room-moves.ts";

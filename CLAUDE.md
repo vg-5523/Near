@@ -51,6 +51,7 @@ TypeScript in strict mode everywhere, in one repository with npm workspaces. The
 | a rule about groups, positions or distance | `packages/shared` | a handler, a screen |
 | a rule about who may see or do what | a domain module in `apps/server` | a handler, a screen |
 | a feature's handling of its messages | its own handler file in `apps/server`, named on one line of the handler index | written inline in `main.ts` |
+| a feature that follows rooms (who is in a room, who moved, which rooms ended, which messages were delivered) | `start.rooms` on the server (`apps/server/src/featureRooms.ts`), and `useFeatureState` on the app; `docs/zones/rooms.md` says how | an import from `apps/server/src/rooms/`, or `sendToUser` in a handler |
 | a screen | its own thin route file under `apps/mobile/app/`, plus its hooks | logic or network calls in the render body |
 | a colour, a size or a look | a token in `apps/mobile/src/theme/tokens.ts` | a raw value in a component |
 | wording a user reads | the app's one wording module, from a typed code | a sentence sent by the server |

@@ -132,6 +132,54 @@ export default defineConfig(
     },
   },
   {
+    // The rooms feature's store, view and offer stay its own: every other
+    // feature reaches the rooms through `start.rooms` (`featureRooms.ts`).
+    files: [`apps/server/src/**/*.${EXTENSIONS}`],
+    ignores: [
+      "apps/server/src/rooms/**",
+      "apps/server/src/handlers/rooms.ts",
+      "apps/server/src/handlers/rooms.*.test.ts",
+      "apps/server/src/testing/**",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "(^|/)rooms/",
+              message:
+                "Only the rooms feature imports from apps/server/src/rooms/; a feature uses the rooms it is handed as start.rooms.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // A feature, and any domain module it uses, sends to members through
+    // `rooms.sendToRoom` and `rooms.sendToMember`, which take member keys and
+    // room ids, never a user id.
+    files: [`apps/server/src/**/*.${EXTENSIONS}`],
+    ignores: [
+      "apps/server/src/rooms/**",
+      "apps/server/src/handlers/rooms.ts",
+      "apps/server/src/transport.ts",
+      "apps/server/src/feature.ts",
+      "apps/server/src/testing/**",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "Identifier[name='sendToUser']",
+          message:
+            "Only the rooms feature calls sendToUser; a feature sends with rooms.sendToRoom or rooms.sendToMember.",
+        },
+      ],
+    },
+  },
+  {
     // Node's CommonJS globals, declared as ESLint's documentation gives
     // ("Specifying Globals"), and `require`, which is how such a file imports.
     files: COMMONJS_FILES,

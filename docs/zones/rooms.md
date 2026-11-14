@@ -4,9 +4,137 @@ The core loop of spec 002, and the nicknames the server gives (`docs/specs/004-r
 
 ## What it covers
 
-Folders: `packages/shared/src/room-step.ts`, `packages/shared/src/reach.ts` and the protocol files for rooms, messages, nicknames, the reach and the position report; `apps/server/src/rooms`, `apps/server/src/handlers/rooms.ts` and the test scene in `apps/server/src/testing`; in `apps/mobile`, the chat screen, its five hooks, and the position keeper, the message log, the member list, the send choice and the nickname choice under `src/lib`.
+Folders: `packages/shared/src/room-step.ts`, `packages/shared/src/reach.ts` and the protocol files for rooms, messages, nicknames, the reach and the position report; `packages/shared/src/room-moves.ts`; `apps/server/src/rooms` (the offer to other features included), `apps/server/src/featureRooms.ts`, `apps/server/src/handlers/rooms.ts`, and the test scene and the probe feature in `apps/server/src/testing`; in `apps/mobile`, the chat screen, its five hooks, and the position keeper, the message log, the member list, the send choice and the nickname choice under `src/lib`; and the keeper of a feature's state by room, `src/lib/featureStateKeeper.ts`, with its hook `useFeatureState`.
 
 Not here: which groups exist at one moment (`docs/zones/shared.md`); the connection, the wrapper and the test harness (`docs/zones/server.md`); the app's connection, identity and position sources (`docs/zones/mobile.md`).
+
+## How a feature follows rooms
+
+A feature other than the rooms feature never sees the store, a position or a user id. Its factory is handed `start.rooms`, of type `Rooms` in `apps/server/src/featureRooms.ts`, made by `apps/server/src/rooms/roomsOffer.ts`. Through it a feature reads a room exactly as its members' phones are told it (`room`, `roomOf`), checks that the user behind a request is in the room they name (`askerIn`, `memberKeyOf`), sends its own events to a room or a member (`sendToRoom`, `sendToMember`), and registers its listeners once, in its factory (`listen`): `roomsChanged`, once per calculation that moved someone, with every move in member-key order and every ended room with the rooms its last members went `into`; and `messageDelivered`, once per delivered message, with its room and time only. A one-off timer is `scheduler.after`. On the app, `useFeatureState(roomState, SOURCE)` gives the feature's state for the room the screen holds.
+
+Three rules for a feature's requests (the lead's, 2026-11-14): a request about a room carries the room id and is answered `WRONG_ROOM` whenever `askerIn` is `null`, one code for no report, no room, another room and no such room, so a reply never says whether a room exists; a request that names a member is answered with one code unless that member is in `asker.room.members` now; and no reply depends on what a send did. The payload's schema takes the room id as any short string, so the handler and not the schema refuses it.
+
+What a feature builder gets wrong:
+
+- Inside a listener, `rooms` already shows the rooms after the calculation. Who was in a room before it is known only from the moves: a member with `from` equal to the room was in it.
+- What a handler reads from `rooms` holds only until its first `await`; a calculation can run in the gap.
+- A listener must not `await`. Awaited work from a listener goes through `scheduler.after(0, task)`, whose task runs in a later turn and looks its own state up again first.
+- `into` covers only the members who left the room at the calculation that ended it. A hold is per member, so a side that walks over to another room can arrive across several calculations, and those who went earlier look like plain arrivals.
+- The source handed to `useFeatureState` must be the same object on every render, a module-level constant. A source made in the render body rebuilds the keeper at every render.
+- `useFeatureState` serves one whole state per room. State that follows a member across rooms, such as a count kept by member key, needs its own keeping on both sides.
+- A feature on the handler index is run by every test server already. A scene's `features` option is for a feature that is not on the index, such as the probe; a feature on the index passed there too is built twice and refused ("listens to the rooms twice").
+
+A made-up feature, `wave`, shows the shape; it is not built. A member waves at another member of their room for a while, or until either leaves it. Its protocol file, `packages/shared/src/protocol/wave.ts`, is not shown: it would declare the requests `waveStart` (`{ roomId, at }`, refused `WRONG_ROOM` or `NOT_HERE`) and `waveState` (`{ roomId }`), and the event `waveChanged`, whose payload `{ roomId, by, at }` types `roomId` with `roomIdSchema` and `by` and `at` as nullable `memberKeySchema`. `ServerConfig` would gain one line, `readonly wave?: WaveConfig;`. The handler file, `apps/server/src/handlers/wave.ts`:
+
+```ts
+import {
+  waveStart,
+  waveState,
+  type EventPayload,
+} from "@proximity/shared/protocol";
+import type { Cancel } from "../clock.ts";
+import { handle, type FeatureFactory } from "../feature.ts";
+
+/** `WAVE_MS`: how long a wave lasts. */
+export interface WaveConfig {
+  readonly waveMs: number;
+}
+
+/** The starting value of the wave's settings. */
+export const STARTING_WAVE_CONFIG: WaveConfig = { waveMs: 10_000 };
+
+/** A room's wave, whole, as its members are sent it. */
+type Wave = EventPayload<"wave:changed">;
+
+/** The wave of a room with none. */
+const none = (roomId: string): Wave => ({ roomId, by: null, at: null });
+
+/** Lets a member wave at another member of their room. */
+export const waveFeature: FeatureFactory = ({ config, rooms, scheduler }) => {
+  const { waveMs } = config.wave ?? STARTING_WAVE_CONFIG;
+  const waves = new Map<string, { readonly state: Wave; readonly stop: Cancel }>();
+  function end(roomId: string): void {
+    const wave = waves.get(roomId);
+    if (wave !== undefined) {
+      wave.stop();
+      waves.delete(roomId);
+      rooms.sendToRoom(roomId, "wave:changed", none(roomId));
+    }
+  }
+  rooms.listen("wave", {
+    roomsChanged({ moves }) {
+      for (const { memberKey, from, to } of moves) {
+        const left = from === null ? undefined : waves.get(from)?.state;
+        if (from !== null && (left?.by === memberKey || left?.at === memberKey)) {
+          end(from);
+        }
+        const entered = to === null ? undefined : waves.get(to)?.state;
+        if (entered !== undefined) {
+          rooms.sendToMember(memberKey, "wave:changed", entered);
+        }
+      }
+    },
+  });
+  return {
+    name: "wave",
+    requests: [
+      handle(waveStart, (context, { roomId, at }) => {
+        const asker = rooms.askerIn(context.userId, roomId);
+        if (asker === null) {
+          return { ok: false, code: "WRONG_ROOM" };
+        }
+        if (!asker.room.members.some((member) => member.memberKey === at)) {
+          return { ok: false, code: "NOT_HERE" };
+        }
+        end(roomId);
+        const state: Wave = { roomId, by: asker.memberKey, at };
+        const stop = scheduler.after(waveMs, () => {
+          end(roomId);
+          return Promise.resolve();
+        });
+        waves.set(roomId, { state, stop });
+        rooms.sendToRoom(roomId, "wave:changed", state);
+        return { ok: true, data: {} };
+      }),
+      handle(waveState, (context, { roomId }) =>
+        rooms.askerIn(context.userId, roomId) === null
+          ? { ok: false, code: "WRONG_ROOM" }
+          : { ok: true, data: waves.get(roomId)?.state ?? none(roomId) },
+      ),
+    ],
+  };
+};
+```
+
+What to copy from it: the state is whole, kept per room id, and holds member keys, never a user id; every change goes to the room; a member who enters a room with a wave is sent it, right behind their room state; one request (`wave:state`) answers it to whoever asks; the wave ends when its waver or the one waved at leaves the room, which covers the room ending; its timer does nothing if the wave is already over. Its settings are one optional key on `ServerConfig` with a starting constant in its own file, so nothing else must set it. On the app, `WAVE_SOURCE` is a module-level `FeatureStateSource` (`follow` subscribes to `wave:changed`; `ask` sends `wave:state` and gives `null` unless answered `ok`), and the chat screen calls `useFeatureState(roomState, WAVE_SOURCE)` itself, before the hook that sends the first report, so the subscription exists before the first reply. The keeper asks `wave:state` for the held room each time the connection becomes connected and at the first room noted after that, however it was learnt. It forgets a room's wave as soon as the screen leaves the room, because a wave ended while the member was away is sent to the room and never reaches them; on their return they are shown no wave until the feature sends one, which it does to a newcomer when a wave is running.
+
+A feature's test is a scene. The wave is on the handler index, so the test server already runs it, and the case passes only its settings (spec W is made up):
+
+```ts
+it("spec W case 3: a member who enters during a wave is told it, after their room", async () => {
+  const scene = await startScene({ config: { wave: { waveMs: 60_000 } } });
+  const formed = await scene.roomAt(["Ada", "Ben"], ORIGIN);
+  const roomId = formed.room?.id ?? "";
+  const wave = { roomId, by: scene.keyOf("Ada"), at: scene.keyOf("Ben") };
+  await scene.client("Ada").request("wave:start", { roomId, at: wave.at });
+  const since = await scene.mark();
+  await scene.arrive({ Cy: spot(20, 90) });
+  await scene.tick();
+  expect.soft(await scene.eventsOf("Cy", waveChanged, since)).toEqual([wave]);
+  await scene.advance(60_000);
+  expect.soft(await scene.eventsOf("Ben", waveChanged, since)).toEqual([
+    { roomId, by: null, at: null },
+  ]);
+  expect.soft(await scene.endOfCaseProblems()).toEqual([]);
+});
+```
+
+## Building features side by side
+
+Several builders add features on this seam at once, each on their own branch. Two things meet when they land:
+
+- Once a feature is on the handler index, its events arrive in every scene, the rooms feature's cases included. A case that compares a whole transcript, or every event a client received, breaks as soon as another feature sends something at the same moment. A case filters to the events it is about, by name, as `eventsOf` does.
+- Every feature adds a line at the same spot in `apps/server/src/config.ts` (its optional key on `ServerConfig`), `apps/server/src/handlers/index.ts`, `packages/shared/src/protocol/index.ts`, `apps/mobile/src/screens/ChatScreen.tsx` and `apps/mobile/src/wording.ts`. Expect textual conflicts there when landing, and resolve each by keeping both sides' lines.
 
 ## Invariants and contracts
 
@@ -56,8 +184,30 @@ Not here: which groups exist at one moment (`docs/zones/shared.md`); the connect
 - **Nothing on the server reads `Math.random`.** The random source is handed in as the clock is; a test server draws a deterministic walk through the pairs unless a test hands in another, so the same run gives the same nicknames.
 - **"Sent." is not a step every message passes through.** The server sends the delivery before the reply, so it shows only when the sender's own delivery was lost.
 - **The wiring of the five hooks is held by no test.** Their rules are in plain modules that are tested; a hook that stopped calling one would pass the gate. Two rules live in `useSeenNicknames` itself and are held by nothing: the memory is handed on from one render to the next, and it remembers again whenever the room object handed in is another one, by identity. A hook that followed by room id would miss a change of nickname within a room. Starting again at a change of room id is `rememberNicknames`'s rule, which its tests hold.
+- **A feature is told of a calculation after every room state the calculation sends, and in the same turn.** `recalculate` calls `offer.calculated` after its send loop, without an `await`, and only when a change is `entered` or `left`. So at every phone a calculation's room states come before anything a feature sends because of it, and a request handled after the calculation finds the rooms and every feature's state moved on. Proof: rooms offer case 1, seen to fail with the call moved before the send loop; case 6, seen to fail with the call deferred by a real timer.
+- **A delivered message is told after the delivery and before the reply; a refused one is told to nobody.** Proof: rooms offer case 4, seen to fail with the call moved before the delivery loop.
+- **A change of liveness alone, and a wobble a hold absorbs, tell no feature.** The offer tells nobody when nobody moved, and the rooms feature does not call it without an `entered` or `left`: two guards for one rule. Proof: rooms offer case 3c, seen to fail only with both guards removed. Its wobble is shown to be one: the member is still in the room while away, the same walk kept past the hold moves him, and the case fails when the first walk outlasts the hold.
+- **Moves are in member-key order, through `byMemberKey`; ended rooms and each `into` are in room-id order, by counter as a number.** `roomMoves` works in user ids and the offer turns them into member keys and sorts them. Proof: rooms offer case 3a, whose ids sort against arrival, seen to fail with the offer's sort removed; `packages/shared/src/room-moves.test.ts`, seen to fail with ended rooms sorted as text.
+- **Which room carries on through a merge is the step's rule, never the offer's.** `roomMoves` only compares the states before and after. Rooms offer case 2 asserts only that one room ends into the other, which holds under either rule for the survivor.
+- **The offer reads the view through a getter,** because the rooms feature replaces its view at every calculation and every change of nickname. Proof: rooms offer case 7, seen to fail with the offer holding the first view.
+- **A built room is frozen,** since one is shared by every reader of a view, features included. Proof: the view's "freezes a built room" test.
+- **A listener runs to its end and returns nothing.** One that throws, or returns anything but `undefined`, is logged as `room listener failed`, and a returned promise's rejection is logged too; the other features are still told and nothing is retried. The linter (`@typescript-eslint/no-misused-promises`) fails an `async` listener written in place or passed as a property, and does not see a listeners object built whole and passed later; the run-time check holds every shape. Proof: rooms offer case 5, which uses the shape the linter misses, seen to fail with a returned promise not logged.
+- **A feature listens once, in its factory, and only a feature listed after the rooms feature can read `start.rooms`.** The start object's `rooms` is a getter that throws `FeatureWiringError` until the rooms are offered, so a feature listed before stops the server from being built; a second feature that offers rooms, a second `listen` with one name, and a `listen` after anything was told are refused the same way. Proof: rooms offer case 11, the late `listen` seen to fail with its check removed.
+- **A send with a payload that fails its schema throws only when someone is connected:** `sendToUser` returns before it checks anything for a user with no connection. `sendToRoom` has no `try`, so the first connected member's send throws before anyone is told. `connection:welcome`'s schema is a plain `z.number()`, which in the installed zod takes every finite number, negative and fractional ones included, and refuses NaN, both infinities and anything that is not a number. Proof: rooms offer case 9.
+- **A feature can push only to someone who has reported:** a member key is given at the first report. Anything for a user who never has travels in a reply.
+- **Nothing a feature is told holds a user id or a position.** The offer is handed the store's two key lookups and a getter for three lookups of the view, never a step state. Proof: rooms offer case 12 reads everything the probe was told, and fails with a user id or a coordinate planted in the change.
+- **On the app a feature's state is kept by room id, from the event listener itself,** and shown when that room is the one the screen holds: the newest whole state per room, of the `KEPT_ROOMS` rooms told most recently. The keeper asks for the held room's state each time the connection becomes connected, and again at the first room noted after that, however it was learnt: the screen notes a room a render late, when a push may already have followed the reply that named it. It forgets a room's state as soon as the screen leaves that room, and drops a reply for a room it no longer holds, since a change sent to the room while the member was out never reaches them; on a return it shows no state until the feature sends one, which a feature with state there sends to a newcomer. A leave and a return the screen notes in one render are not seen, and the state is kept through them: that takes two calculations within one render, which only a paused app is known to allow. A reply whose request went out before a push for its own room is ignored; a push for another room does not touch it. Proof: `apps/mobile/src/lib/featureStateKeeper.test.ts`, each rule seen to fail with its code removed; that `useFeatureState` wires the keeper is held by no test.
+- **A one-off task's cancel leaves the guarded scheduler's set once the task has started or been cancelled,** and the test clock drops a finished or cancelled timer, so a feature that sets a timer per move keeps no more than are waiting. Proof: rooms offer case 10a and `apps/server/src/testing/testClock.test.ts`, each seen to fail with the dropping removed.
+- **A timer set for a whole number of ticks from inside `roomsChanged` falls due at the instant of a tick.** The test clock runs the tick first, because it was set first; real timers promise no order. A feature must not rely on it.
+- **A listener holds every request on the server while it runs.** Nothing measures it.
+- **State a feature keeps per room lasts the server's life unless it drops it when the room ends.** Nothing checks that. Member keys start again at `m1` after a restart, so nothing kept for good is filed under one.
 
 ## What has gone wrong
+
+- The app's keeper kept the state of a room the screen had left, so a member who walked out while a wave ended there and walked back in was shown the old wave until it next changed: the end was sent to the room, which no longer held them. A room's state is forgotten as the screen leaves it, and a reply for a room no longer held is dropped.
+- The keeper decided whether to ask by how the screen's room was learnt, from a reply or a push. The screen's room is a render late, so a push right behind the first reply made a room learnt from a reply look pushed, and no ask went. The keeper asks at the first room noted after each connection, however it was learnt.
+- A wobble case asserted only that nothing was told, and passed holding nobody: a lone user within `REACH_LIMIT` (1 km) joins the nearest group, so a walk of 300 m changed nothing. A case of "nothing happened" also shows that something could have.
+- A doc example passed a feature on the handler index as a scene's `features`, which builds it twice and is refused.
 
 - **A trap to cure when the page is rebuilt** (the lead's, 2026-11-14): the effect in `apps/mobile/src/hooks/useRoomMessages.ts` dispatches a room learnt from a reply one render late. A push that lands between that commit and its effect moves the log back and forward again, and every carried line is dropped. The cure is to dispatch the room to the log where the reply is applied, as pushes are, and drop the effect.
 
@@ -78,12 +228,13 @@ Not here: which groups exist at one moment (`docs/zones/shared.md`); the connect
 - The step: `advanceRooms`, `needsCalculation` for the skip, `roomOfUser`, and `checkRoomSettings`.
 - The server: `RoomStore`, `createRoomView`, `messageRefusal` for the order in which a message is refused, `nicknameRefusal` for a request for another nickname, `changeNickname` for the order of a change and its telling, and `createWalkRandom` and `createRepeatingRandom` for a test's random source.
 - The reach: `roomReachM`, `cellCentre`, `checkReachSettings` and the step's and square's starting values in `@proximity/shared`; `reachMSchema` and the cap, `REACH_CAP_M`, in `packages/shared/src/protocol/reach.ts`. The cap is not a server setting, so the app's "or more" always matches the server.
-- The cases' scene, `startScene` in `apps/server/src/testing/roomScene.ts`: named users at spots measured from one origin, ids that sort against arrival when a case asks, users found by member key (`keyOf`, `keyIn`, `nicknameIn`, `namesIn`, `nameOf`), `roomAt`, `openSending` for a message written before a connection opens, `endOfCaseProblems` (`scanForPrivateData`, `nicknamesSeen`, `readerProblems` and `reachProblems`), `expectedReachM`, `noRoomReply` and `withoutReader`. `startScene` is at the 150-line limit for a function: a new scene method goes in a module-level function it calls.
+- The cases' scene, `startScene` in `apps/server/src/testing/roomScene.ts`: named users at spots measured from one origin, ids that sort against arrival when a case asks, users found by member key (`keyOf`, `keyIn`, `nicknameIn`, `namesIn`, `nameOf`), `roomAt`, `openSending` for a message written before a connection opens, `endOfCaseProblems` (`scanForPrivateData`, `nicknamesSeen`, `readerProblems` and `reachProblems`), `expectedReachM`, `noRoomReply` and `withoutReader`; for a feature that follows rooms, `features` and `config` in its options, `eventsOf` for a declared event's payloads, `elapse` for time without a tick, `keepText` for a text sent through a feature's own request, and `failureProblems`, which `endOfCaseProblems` runs. `startScene` is close to the 150-line limit for a function: a new scene method goes in a module-level function it calls.
+- The offer's: `roomMoves` in `packages/shared`, and the probe feature, `createRoomProbe` with `markRoom` and `probeAsk`, in `apps/server/src/testing/roomProbe.ts`. On the app, `createFeatureStateKeeper` and `useFeatureState`.
 - The app: `messageLogReducer` and `roomAction`, `followRoomPushes`, `memberChips`, `readerNickname`, `senderNickname` with `rememberNicknames`, `createPositionKeeper`, `chooseSend`, `canAskAnother` with the rest of `nicknameChoice.ts` (`followRoom`, `startAsking`, `afterAnother`, `shownResult`, `resultTone`), `createReplyOrder`, and `createStoredValueLoader` for a value made once and kept on the device.
 
 ## How to verify
 
-`npm run check`: the spec's cases run on the real server and are named `spec 002 case <n>`. A case ends with `endOfCaseProblems`: the reader check of case 26, and the scene's privacy scan, which fails on any number sent to a phone that is not whole and on a key named like a position or a user id: a feature that sends a fraction teaches the scan first. The sweep's reach check fails on a `reachM` that is not a whole multiple of the scene's step, is outside one step to the cap, is a number with no room or a room of one, or is `null` in a room of more, and on no room state to look at. It skips, without counting, a state that fails its schema: a reach of 0, a fraction or a missing field is found by the reader check, as a state that is not one. Spec 003's and spec 004's cases are named `spec 003 case <n>` and `spec 004 case <n>`, with letters for those that are not the spec's. The scan also reads the server's log, keys and values, for each nickname any of the scene's clients was sent and each text of the case, as a whole word, so a case sends no text that is a word the server logs. It fails when a room was seen and no nickname was collected. It counts what the scene handed it against the replies it saw: a report or a message sent through a client's `request`, not through the scene, fails the case as "fewer positions" or "fewer texts". In a scene, asking for a user's id creates the user, and what a user received is read from their current connection only. The scene's own search for events takes any string as an event's name: a name that matches nothing returns an empty list, and "nobody was told" then passes on nothing, so a name is taken from the protocol's definition. A test server whose live window is shorter than the report interval plus one tick refuses to start.
+`npm run check`: the spec's cases run on the real server and are named `spec 002 case <n>`. A case ends with `endOfCaseProblems`: the reader check of case 26, and the scene's privacy scan, which fails on any number sent to a phone that is not whole and on a key named like a position or a user id: a feature that sends a fraction teaches the scan first. The sweep's reach check fails on a `reachM` that is not a whole multiple of the scene's step, is outside one step to the cap, is a number with no room or a room of one, or is `null` in a room of more, and on no room state to look at. It skips, without counting, a state that fails its schema: a reach of 0, a fraction or a missing field is found by the reader check, as a state that is not one. The offer's cases are named `rooms offer case <n>`, in `apps/server/src/handlers/rooms.features.test.ts`, and `endOfCaseProblems` also fails on any `room listener failed`, `room change could not be told` or `scheduled task failed` the server logged, so a feature whose listener throws fails its own cases. Spec 003's and spec 004's cases are named `spec 003 case <n>` and `spec 004 case <n>`, with letters for those that are not the spec's. The scan also reads the server's log, keys and values, for each nickname any of the scene's clients was sent and each text of the case, as a whole word, so a case sends no text that is a word the server logs. It fails when a room was seen and no nickname was collected. It counts what the scene handed it against the replies it saw: a report or a message sent through a client's `request`, not through the scene, fails the case as "fewer positions" or "fewer texts". In a scene, asking for a user's id creates the user, and what a user received is read from their current connection only. The scene's own search for events takes any string as an event's name: a name that matches nothing returns an empty list, and "nobody was told" then passes on nothing, so a name is taken from the protocol's definition. A test server whose live window is shorter than the report interval plus one tick refuses to start.
 
 Then `npm run dev:start` and the web build as three users, two 20 m apart and one far away (`/?user=<id>&lat=<lat>&lng=<lng>`), and a second tab with one user's id to see "open somewhere else". For nicknames: one of the two asks for another until refused, and both screens show each new one at once, on old messages too. Restart the server after a protocol change: a new app against an old server has every report refused. Two tabs with no `?user=` share one stored id, so the second replaces the first. `scripts/room-step.probe.ts` times the step on a large room.
 
