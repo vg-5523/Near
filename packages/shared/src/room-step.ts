@@ -21,7 +21,11 @@
  * user who is in a room. No error thrown here carries a user id in its message.
  */
 
-import { eligibleUsers, type PositionReport } from "./eligibility.ts";
+import {
+  eligibleUsers,
+  type EligibleUser,
+  type PositionReport,
+} from "./eligibility.ts";
 import {
   formGroups,
   type GroupParameters,
@@ -122,8 +126,6 @@ export type RoomChange =
       readonly leftIds: readonly string[];
       /** How many rooms ended at this calculation with at least one of their members moving into this one. */
       readonly roomsEndedInto: number;
-      /** Whether nothing changed but whether members are live. */
-      readonly isLivenessOnly: boolean;
     };
 
 /** One user's change. */
@@ -175,23 +177,24 @@ export function checkRoomSettings(settings: RoomSettings): void {
   }
 }
 
-/** The ids of the users eligible at `nowMs`: spec 001's calculation 1, the one comparison that decides it. */
-function eligibleIdsAt(input: RoomStepInput): Set<string> {
-  return new Set(
-    eligibleUsers(
-      input.reports,
-      input.nowMs,
-      input.settings.activeWindowMs,
-    ).map((user) => user.userId),
+/** The ids among `users`. */
+function idsOf(users: readonly EligibleUser[]): Set<string> {
+  return new Set(users.map((user) => user.userId));
+}
+
+/** The users eligible at `nowMs`: spec 001's calculation 1, the one comparison that decides it. */
+function eligibleAt(input: RoomStepInput): readonly EligibleUser[] {
+  return eligibleUsers(
+    input.reports,
+    input.nowMs,
+    input.settings.activeWindowMs,
   );
 }
 
 /** The ids of the users live at `nowMs`: the same comparison as eligibility, with `LIVE_WINDOW`. */
 function liveIdsAt(input: RoomStepInput): Set<string> {
-  return new Set(
-    eligibleUsers(input.reports, input.nowMs, input.settings.liveWindowMs).map(
-      (user) => user.userId,
-    ),
+  return idsOf(
+    eligibleUsers(input.reports, input.nowMs, input.settings.liveWindowMs),
   );
 }
 
@@ -219,6 +222,8 @@ function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
  * Whether a calculation at `input.nowMs` has anything to do (rule 5): a report
  * arrived since the last one, the eligible or the live users would differ, or a
  * hold is running. A tick for which this is false is skipped.
+ *
+ * Its caller has checked the settings with `checkRoomSettings`; this does not.
  */
 export function needsCalculation(
   state: RoomStepState,
@@ -227,7 +232,7 @@ export function needsCalculation(
   return (
     highestSequence(input.reports) > state.lastSequence ||
     state.holds.size > 0 ||
-    !sameSet(eligibleIdsAt(input), state.eligibleIds) ||
+    !sameSet(idsOf(eligibleAt(input)), state.eligibleIds) ||
     !sameSet(liveIdsAt(input), state.liveIds)
   );
 }
@@ -240,6 +245,14 @@ function sameDestination(a: Destination, b: Destination): boolean {
   return a.kind === b.kind;
 }
 
+/** A state this module keeps by construction turned out not to hold. Never expected. */
+class BrokenInvariantError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BrokenInvariantError";
+  }
+}
+
 /** A room while a calculation changes it. */
 interface WorkingRoom {
   readonly id: string;
@@ -248,37 +261,50 @@ interface WorkingRoom {
   readonly memberIds: Set<string>;
 }
 
-/** The rooms while a calculation changes them, with each user's room. */
-class Rooms {
-  readonly byId = new Map<string, WorkingRoom>();
-  readonly roomOf = new Map<string, string>();
+/** The rooms while a calculation changes them, and each user's room id. */
+interface WorkingRooms {
+  readonly byId: Map<string, WorkingRoom>;
+  readonly roomIdOf: Map<string, string>;
+}
 
-  constructor(rooms: readonly RoomRecord[]) {
-    for (const room of rooms) {
-      this.byId.set(room.id, { ...room, memberIds: new Set(room.memberIds) });
-      for (const userId of room.memberIds) {
-        this.roomOf.set(userId, room.id);
-      }
+function workingRooms(records: readonly RoomRecord[]): WorkingRooms {
+  const rooms: WorkingRooms = { byId: new Map(), roomIdOf: new Map() };
+  for (const record of records) {
+    rooms.byId.set(record.id, {
+      ...record,
+      memberIds: new Set(record.memberIds),
+    });
+    for (const userId of record.memberIds) {
+      rooms.roomIdOf.set(userId, record.id);
     }
   }
+  return rooms;
+}
 
-  begin(id: string, counter: number, beganAtMs: number): void {
-    this.byId.set(id, { id, counter, beganAtMs, memberIds: new Set() });
+/** The working room with this id. */
+function roomById(rooms: WorkingRooms, roomId: string): WorkingRoom {
+  const room = rooms.byId.get(roomId);
+  if (room === undefined) {
+    throw new BrokenInvariantError(
+      "A room id names no room of this calculation.",
+    );
   }
+  return room;
+}
 
-  join(userId: string, roomId: string): void {
-    this.leave(userId);
-    this.byId.get(roomId)?.memberIds.add(userId);
-    this.roomOf.set(userId, roomId);
+function leaveRoom(rooms: WorkingRooms, userId: string): void {
+  const roomId = rooms.roomIdOf.get(userId);
+  if (roomId !== undefined) {
+    roomById(rooms, roomId).memberIds.delete(userId);
+    rooms.roomIdOf.delete(userId);
   }
+}
 
-  leave(userId: string): void {
-    const roomId = this.roomOf.get(userId);
-    if (roomId !== undefined) {
-      this.byId.get(roomId)?.memberIds.delete(userId);
-      this.roomOf.delete(userId);
-    }
-  }
+function joinRoom(rooms: WorkingRooms, userId: string, roomId: string): void {
+  const room = roomById(rooms, roomId);
+  leaveRoom(rooms, userId);
+  room.memberIds.add(userId);
+  rooms.roomIdOf.set(userId, roomId);
 }
 
 /** What a group shares with one room, for step 6c. */
@@ -293,13 +319,13 @@ interface Share {
  */
 function claimFor(
   groupIds: readonly string[],
-  rooms: Rooms,
+  rooms: WorkingRooms,
   liveIds: ReadonlySet<string>,
   liveCountOf: ReadonlyMap<string, number>,
 ): WorkingRoom | null {
   const shares = new Map<string, Share>();
   for (const userId of groupIds) {
-    const roomId = rooms.roomOf.get(userId);
+    const roomId = rooms.roomIdOf.get(userId);
     if (roomId === undefined) {
       continue;
     }
@@ -318,10 +344,7 @@ function claimFor(
 
   let best: { room: WorkingRoom; live: number } | null = null;
   for (const [roomId, share] of shares) {
-    const room = rooms.byId.get(roomId);
-    if (room === undefined) {
-      continue;
-    }
+    const room = roomById(rooms, roomId);
     const liveCount = liveCountOf.get(roomId) ?? 0;
     const countedSize = liveCount > 0 ? liveCount : room.memberIds.size;
     // More than half of the counted members.
@@ -343,7 +366,7 @@ function claimFor(
 }
 
 function liveCounts(
-  rooms: Rooms,
+  rooms: WorkingRooms,
   liveIds: ReadonlySet<string>,
 ): Map<string, number> {
   const counts = new Map<string, number>();
@@ -367,16 +390,12 @@ interface PlacedGroup {
 
 /** Steps 6b to 6d: the groups, their claims, and each eligible user's destination. */
 function destinationsOf(
-  input: RoomStepInput,
-  rooms: Rooms,
+  eligible: readonly EligibleUser[],
+  settings: RoomSettings,
+  rooms: WorkingRooms,
   liveIds: ReadonlySet<string>,
 ): { groups: PlacedGroup[]; destinations: Map<string, Destination> } {
-  const eligible = eligibleUsers(
-    input.reports,
-    input.nowMs,
-    input.settings.activeWindowMs,
-  );
-  const result = formGroups(eligible, input.settings.groupParameters);
+  const result = formGroups(eligible, settings.groupParameters);
   const liveCountOf = liveCounts(rooms, liveIds);
   const destinations = new Map<string, Destination>();
   const groups: PlacedGroup[] = [];
@@ -405,7 +424,7 @@ function destinationsOf(
 function applyDestinations(
   input: RoomStepInput,
   state: RoomStepState,
-  rooms: Rooms,
+  rooms: WorkingRooms,
   placed: {
     groups: readonly PlacedGroup[];
     destinations: ReadonlyMap<string, Destination>;
@@ -413,20 +432,20 @@ function applyDestinations(
 ): { holds: Map<string, Hold>; nextCounter: number } {
   const { nowMs, settings } = input;
   const holds = new Map<string, Hold>();
-  const isFree = new Set<string>();
-  const hadNoRoom = new Set<string>();
+  const freeIds = new Set<string>();
+  const roomlessIds = new Set<string>();
   const userIds = [...placed.destinations.keys()].sort(compareUserIds);
 
   for (const userId of userIds) {
     const destination = placed.destinations.get(userId);
     if (destination === undefined) {
-      continue;
+      throw new BrokenInvariantError("A placed user has no destination.");
     }
-    const current = rooms.roomOf.get(userId) ?? null;
+    const current = rooms.roomIdOf.get(userId) ?? null;
     if (current === null) {
-      hadNoRoom.add(userId);
+      roomlessIds.add(userId);
       if (destination.kind === "room") {
-        rooms.join(userId, destination.roomId);
+        joinRoom(rooms, userId, destination.roomId);
       }
       continue;
     }
@@ -444,12 +463,12 @@ function applyDestinations(
       continue;
     }
     if (destination.kind === "room") {
-      rooms.join(userId, destination.roomId);
+      joinRoom(rooms, userId, destination.roomId);
     } else if (destination.kind === "none") {
-      rooms.leave(userId);
+      leaveRoom(rooms, userId);
     } else {
       holds.set(userId, { destination, startedAtMs });
-      isFree.add(userId);
+      freeIds.add(userId);
     }
   }
 
@@ -459,7 +478,7 @@ function applyDestinations(
       continue;
     }
     const ready = group.memberIds.filter(
-      (userId) => isFree.has(userId) || hadNoRoom.has(userId),
+      (userId) => freeIds.has(userId) || roomlessIds.has(userId),
     );
     if (ready.length < settings.groupParameters.minRoomSize) {
       continue;
@@ -467,9 +486,14 @@ function applyDestinations(
     const counter = nextCounter;
     nextCounter += 1;
     const roomId = `${String(input.serverStartMs)}-${String(counter)}`;
-    rooms.begin(roomId, counter, nowMs);
+    rooms.byId.set(roomId, {
+      id: roomId,
+      counter,
+      beganAtMs: nowMs,
+      memberIds: new Set(),
+    });
     for (const userId of ready) {
-      rooms.join(userId, roomId);
+      joinRoom(rooms, userId, roomId);
       holds.delete(userId);
     }
     // The group's other users keep their holds, now for the room that began.
@@ -496,19 +520,20 @@ export function advanceRooms(
   input: RoomStepInput,
 ): RoomStepResult {
   checkRoomSettings(input.settings);
-  const eligibleIds = eligibleIdsAt(input);
+  const eligible = eligibleAt(input);
+  const eligibleIds = idsOf(eligible);
   const liveIds = liveIdsAt(input);
-  const rooms = new Rooms(state.rooms);
+  const rooms = workingRooms(state.rooms);
 
   // 6a. Remove the timed out.
-  for (const userId of [...rooms.roomOf.keys()]) {
+  for (const userId of [...rooms.roomIdOf.keys()]) {
     if (!eligibleIds.has(userId)) {
-      rooms.leave(userId);
+      leaveRoom(rooms, userId);
     }
   }
 
   // 6b to 6d. Calculate, claim, and find each user's destination.
-  const placed = destinationsOf(input, rooms, liveIds);
+  const placed = destinationsOf(eligible, input.settings, rooms, liveIds);
 
   // 6e. Apply, with a hold.
   const applied = applyDestinations(input, state, rooms, placed);
@@ -583,24 +608,24 @@ function changesBetween(
   ].sort(compareUserIds);
   const changes: UserRoomChange[] = [];
   for (const userId of userIds) {
-    const was = roomBefore.get(userId);
-    const now = roomAfter.get(userId);
-    if (now === undefined) {
+    const oldRoom = roomBefore.get(userId);
+    const newRoom = roomAfter.get(userId);
+    if (newRoom === undefined) {
       changes.push({ userId, change: { kind: "left" } });
       continue;
     }
-    if (was === undefined || was.id !== now.id) {
-      changes.push({ userId, change: { kind: "entered", roomId: now.id } });
+    if (oldRoom === undefined || oldRoom.id !== newRoom.id) {
+      changes.push({ userId, change: { kind: "entered", roomId: newRoom.id } });
       continue;
     }
-    const wasIds = new Set(was.memberIds);
-    const nowIds = new Set(now.memberIds);
-    const arrivedIds = now.memberIds.filter((id) => !wasIds.has(id));
-    const leftIds = was.memberIds.filter((id) => !nowIds.has(id));
-    const roomsEndedInto = endedInto.get(now.id)?.size ?? 0;
-    const isLivenessChanged = now.memberIds.some(
+    const oldIds = new Set(oldRoom.memberIds);
+    const newIds = new Set(newRoom.memberIds);
+    const arrivedIds = newRoom.memberIds.filter((id) => !oldIds.has(id));
+    const leftIds = oldRoom.memberIds.filter((id) => !newIds.has(id));
+    const roomsEndedInto = endedInto.get(newRoom.id)?.size ?? 0;
+    const isLivenessChanged = newRoom.memberIds.some(
       (id) =>
-        wasIds.has(id) && before.liveIds.has(id) !== after.liveIds.has(id),
+        oldIds.has(id) && before.liveIds.has(id) !== after.liveIds.has(id),
     );
     const isListChanged = arrivedIds.length > 0 || leftIds.length > 0;
     if (isListChanged || isLivenessChanged) {
@@ -608,11 +633,10 @@ function changesBetween(
         userId,
         change: {
           kind: "members",
-          roomId: now.id,
+          roomId: newRoom.id,
           arrivedIds,
           leftIds,
           roomsEndedInto,
-          isLivenessOnly: !isListChanged,
         },
       });
     }

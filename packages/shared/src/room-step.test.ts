@@ -16,6 +16,7 @@ import {
   needsCalculation,
   roomOfUser,
   type RoomReport,
+  type RoomSettings,
   type RoomStepState,
 } from "./room-step.ts";
 
@@ -29,46 +30,56 @@ const FAR_EAST = positionAt(ORIGIN, 6_000, 90);
 const FAR_WEST = positionAt(ORIGIN, 6_000, 270);
 
 /** Places users 10 m apart in a row starting at `at`, so they form one group. */
-function cluster(at: Position, count: number): Position[] {
+function row(at: Position, count: number): Position[] {
   return Array.from({ length: count }, (_, i) => positionAt(at, 10 * i, 90));
 }
 
 /** The reports a test keeps, newest per user, with a rising sequence. */
-class Reports {
-  private readonly byUser = new Map<string, RoomReport>();
-  private sequence = 0;
+interface Reports {
+  readonly byUser: Map<string, RoomReport>;
+  sequence: number;
+}
 
-  report(userId: string, position: Position, atMs: number): void {
-    this.byUser.set(userId, {
-      userId,
-      position,
-      receivedAtMs: atMs,
-      sequence: this.sequence++,
-    });
-  }
+function newReports(): Reports {
+  return { byUser: new Map(), sequence: 0 };
+}
 
-  /** Every user reports again from where they last were, so that everyone stays live. */
-  refresh(atMs: number): void {
-    for (const report of [...this.byUser.values()]) {
-      this.report(report.userId, report.position, atMs);
-    }
-  }
+function report(
+  reports: Reports,
+  userId: string,
+  position: Position,
+  atMs: number,
+): void {
+  reports.byUser.set(userId, {
+    userId,
+    position,
+    receivedAtMs: atMs,
+    sequence: reports.sequence++,
+  });
+}
 
-  all(): RoomReport[] {
-    return [...this.byUser.values()];
+/** Every user reports again from where they last were, so that everyone stays live. */
+function refresh(reports: Reports, atMs: number): void {
+  for (const last of [...reports.byUser.values()]) {
+    report(reports, last.userId, last.position, atMs);
   }
+}
+
+function allReports(reports: Reports): RoomReport[] {
+  return [...reports.byUser.values()];
 }
 
 function step(
   state: RoomStepState,
   reports: Reports,
   nowMs: number,
+  settings: RoomSettings = STARTING_ROOM_SETTINGS,
 ): RoomStepState {
   return advanceRooms(state, {
     nowMs,
     serverStartMs: START_MS,
-    reports: reports.all(),
-    settings: STARTING_ROOM_SETTINGS,
+    reports: allReports(reports),
+    settings,
   }).state;
 }
 
@@ -82,25 +93,26 @@ function formRoom(
   ids: readonly string[],
   at: Position,
   atMs: number,
+  settings: RoomSettings = STARTING_ROOM_SETTINGS,
 ): RoomStepState {
-  cluster(at, ids.length).forEach((position, i) => {
-    reports.report(ids[i] ?? "", position, atMs);
+  row(at, ids.length).forEach((position, i) => {
+    report(reports, ids[i] ?? "", position, atMs);
   });
-  return step(initialRoomState(), reports, atMs);
+  return step(initialRoomState(), reports, atMs, settings);
 }
 
 describe("advanceRooms: the hold", () => {
   it("frees a user at the first calculation ROOM_HOLD after the hold began, not before", () => {
-    const reports = new Reports();
+    const reports = newReports();
     let state = formRoom(reports, ["a", "b", "c", "d"], ORIGIN, START_MS);
     const room = roomIdOf(state, "a");
     expect(room).toBe(`${String(START_MS)}-1`);
 
     const splitMs = START_MS + 10_000;
-    reports.report("a", NORTH, splitMs);
-    reports.report("b", positionAt(NORTH, 10, 90), splitMs);
-    reports.report("c", SOUTH, splitMs);
-    reports.report("d", positionAt(SOUTH, 10, 90), splitMs);
+    report(reports, "a", NORTH, splitMs);
+    report(reports, "b", positionAt(NORTH, 10, 90), splitMs);
+    report(reports, "c", SOUTH, splitMs);
+    report(reports, "d", positionAt(SOUTH, 10, 90), splitMs);
     state = step(state, reports, splitMs);
     expect(state.holds.get("a")).toEqual({
       destination: { kind: "newRoom" },
@@ -122,28 +134,28 @@ describe("advanceRooms: the hold", () => {
   });
 
   it("restarts a hold when its destination changes", () => {
-    const reports = new Reports();
+    const reports = newReports();
     let state = formRoom(reports, ["a", "b", "c", "d", "e"], ORIGIN, START_MS);
     const room = roomIdOf(state, "a");
 
     // d and e walk off together: a new room is their destination.
     const splitMs = START_MS + 10_000;
-    reports.report("d", NORTH, splitMs);
-    reports.report("e", positionAt(NORTH, 10, 90), splitMs);
+    report(reports, "d", NORTH, splitMs);
+    report(reports, "e", positionAt(NORTH, 10, 90), splitMs);
     state = step(state, reports, splitMs);
     expect(state.holds.get("d")?.startedAtMs).toBe(splitMs);
 
     // Then they part, each out of everyone's reach: no room is their destination.
     const partMs = splitMs + 30_000;
-    reports.report("d", FAR_EAST, partMs);
-    reports.report("e", FAR_WEST, partMs);
+    report(reports, "d", FAR_EAST, partMs);
+    report(reports, "e", FAR_WEST, partMs);
     state = step(state, reports, partMs);
     expect(state.holds.get("d")).toEqual({
       destination: { kind: "none" },
       startedAtMs: partMs,
     });
 
-    reports.refresh(splitMs + HOLD_MS - 1_000);
+    refresh(reports, splitMs + HOLD_MS - 1_000);
     state = step(state, reports, splitMs + HOLD_MS);
     expect(roomIdOf(state, "d")).toBe(room);
     state = step(state, reports, partMs + HOLD_MS - 1);
@@ -155,22 +167,22 @@ describe("advanceRooms: the hold", () => {
   });
 
   it("keeps 'a new room' one destination while the marked group's makeup changes", () => {
-    const reports = new Reports();
+    const reports = newReports();
     let state = formRoom(reports, ["a", "b", "c", "d", "e"], ORIGIN, START_MS);
 
     const splitMs = START_MS + 10_000;
-    reports.report("d", NORTH, splitMs);
-    reports.report("e", positionAt(NORTH, 10, 90), splitMs);
+    report(reports, "d", NORTH, splitMs);
+    report(reports, "e", positionAt(NORTH, 10, 90), splitMs);
     state = step(state, reports, splitMs);
 
     // A newcomer joins them; the group is new, the destination is not.
     const joinMs = splitMs + 30_000;
-    reports.report("f", positionAt(NORTH, 20, 90), joinMs);
+    report(reports, "f", positionAt(NORTH, 20, 90), joinMs);
     state = step(state, reports, joinMs);
     expect(roomIdOf(state, "f")).toBeNull();
     expect(state.holds.get("d")?.startedAtMs).toBe(splitMs);
 
-    reports.refresh(splitMs + HOLD_MS - 1_000);
+    refresh(reports, splitMs + HOLD_MS - 1_000);
     state = step(state, reports, splitMs + HOLD_MS);
     const newRoom = roomOfUser(state, "d");
     expect(newRoom?.memberIds).toEqual(["d", "e", "f"]);
@@ -178,15 +190,15 @@ describe("advanceRooms: the hold", () => {
   });
 
   it("carries a hold on, with its start, as a hold for the room its marked group began", () => {
-    const reports = new Reports();
+    const reports = newReports();
     let state = formRoom(reports, ["a", "b", "c"], ORIGIN, START_MS);
     const room = roomIdOf(state, "a");
 
     // c walks to two newcomers, who have no room and begin one at once.
     const moveMs = START_MS + 10_000;
-    reports.report("c", NORTH, moveMs);
-    reports.report("n1", positionAt(NORTH, 10, 90), moveMs);
-    reports.report("n2", positionAt(NORTH, 20, 90), moveMs);
+    report(reports, "c", NORTH, moveMs);
+    report(reports, "n1", positionAt(NORTH, 10, 90), moveMs);
+    report(reports, "n2", positionAt(NORTH, 20, 90), moveMs);
     state = step(state, reports, moveMs);
     const newRoom = roomIdOf(state, "n1");
     expect(newRoom).toBe(`${String(START_MS)}-2`);
@@ -198,17 +210,63 @@ describe("advanceRooms: the hold", () => {
 
     state = step(state, reports, moveMs + 5_000);
     expect(state.holds.get("c")?.startedAtMs).toBe(moveMs);
-    reports.refresh(moveMs + HOLD_MS - 1_000);
+    refresh(reports, moveMs + HOLD_MS - 1_000);
     state = step(state, reports, moveMs + HOLD_MS - 1);
     expect(roomIdOf(state, "c")).toBe(room);
     state = step(state, reports, moveMs + HOLD_MS);
     expect(roomIdOf(state, "c")).toBe(newRoom);
   });
+
+  it("frees a user after a ROOM_HOLD of 20 seconds, read from the settings, not LIVE_WINDOW", () => {
+    const settings: RoomSettings = {
+      ...STARTING_ROOM_SETTINGS,
+      roomHoldMs: 20_000,
+    };
+    const reports = newReports();
+    let state = formRoom(reports, ["a", "b", "c"], ORIGIN, START_MS, settings);
+    const room = roomIdOf(state, "a");
+
+    const leaveMs = START_MS + 10_000;
+    report(reports, "c", NORTH, leaveMs);
+    state = step(state, reports, leaveMs, settings);
+    expect(state.holds.get("c")?.startedAtMs).toBe(leaveMs);
+
+    state = step(state, reports, leaveMs + 19_999, settings);
+    expect(roomIdOf(state, "c")).toBe(room);
+    state = step(state, reports, leaveMs + 20_000, settings);
+    expect(roomIdOf(state, "c")).toBeNull();
+    expect(roomIdOf(state, "a")).toBe(room);
+  });
+
+  it("begins a marked group's room only once MIN_ROOM_SIZE of its users are ready", () => {
+    const settings: RoomSettings = {
+      ...STARTING_ROOM_SETTINGS,
+      groupParameters: {
+        ...STARTING_ROOM_SETTINGS.groupParameters,
+        minRoomSize: 3,
+      },
+    };
+    const reports = newReports();
+    let state = formRoom(reports, ["a", "b", "c"], ORIGIN, START_MS, settings);
+
+    // c walks to two newcomers: with only the two of them ready, three are not.
+    const moveMs = START_MS + 10_000;
+    report(reports, "c", NORTH, moveMs);
+    report(reports, "n1", positionAt(NORTH, 10, 90), moveMs);
+    report(reports, "n2", positionAt(NORTH, 20, 90), moveMs);
+    state = step(state, reports, moveMs, settings);
+    expect(roomIdOf(state, "n1")).toBeNull();
+    expect(state.holds.get("c")?.destination).toEqual({ kind: "newRoom" });
+
+    refresh(reports, moveMs + HOLD_MS - 1_000);
+    state = step(state, reports, moveMs + HOLD_MS, settings);
+    expect(roomOfUser(state, "n1")?.memberIds).toEqual(["c", "n1", "n2"]);
+  });
 });
 
 describe("advanceRooms: claims", () => {
   it("counts every member of a room with no live member", () => {
-    const reports = new Reports();
+    const reports = newReports();
     let state = formRoom(reports, ["a", "b", "c", "d"], ORIGIN, START_MS);
     const room = roomIdOf(state, "a");
 
@@ -216,16 +274,16 @@ describe("advanceRooms: claims", () => {
     const laterMs = START_MS + 120_000;
     state = step(state, reports, laterMs);
     expect(state.liveIds.size).toBe(0);
-    reports.report("n", positionAt(ORIGIN, 5, 0), laterMs + 1_000);
+    report(reports, "n", positionAt(ORIGIN, 5, 0), laterMs + 1_000);
     state = step(state, reports, laterMs + 5_000);
     expect(roomIdOf(state, "n")).toBe(room);
   });
 
   it("breaks a tie between rooms that began together by the lower counter, as a number", () => {
-    const reports = new Reports();
-    const spot = cluster(ORIGIN, 6);
+    const reports = newReports();
+    const spot = row(ORIGIN, 6);
     ["a", "b", "c", "d", "e", "f"].forEach((id, i) => {
-      reports.report(id, spot[i] ?? ORIGIN, START_MS);
+      report(reports, id, spot[i] ?? ORIGIN, START_MS);
     });
     const state: RoomStepState = {
       ...initialRoomState(),
@@ -249,25 +307,25 @@ describe("needsCalculation (rule 5's skip)", () => {
     return {
       nowMs,
       serverStartMs: START_MS,
-      reports: reports.all(),
+      reports: allReports(reports),
       settings: STARTING_ROOM_SETTINGS,
     };
   }
 
   it("is false when nothing changed, and true when a report arrived", () => {
-    const reports = new Reports();
+    const reports = newReports();
     const state = formRoom(reports, ["a", "b"], ORIGIN, START_MS);
     expect(needsCalculation(state, input(reports, START_MS + 5_000))).toBe(
       false,
     );
-    reports.report("a", ORIGIN, START_MS + 6_000);
+    report(reports, "a", ORIGIN, START_MS + 6_000);
     expect(needsCalculation(state, input(reports, START_MS + 10_000))).toBe(
       true,
     );
   });
 
   it("is true when somebody stopped being live", () => {
-    const reports = new Reports();
+    const reports = newReports();
     const state = formRoom(reports, ["a", "b"], ORIGIN, START_MS);
     const liveMs = START_MS + STARTING_ROOM_SETTINGS.liveWindowMs;
     expect(needsCalculation(state, input(reports, liveMs))).toBe(false);
@@ -275,7 +333,7 @@ describe("needsCalculation (rule 5's skip)", () => {
   });
 
   it("is true when somebody stopped being eligible", () => {
-    const reports = new Reports();
+    const reports = newReports();
     let state = formRoom(reports, ["a", "b"], ORIGIN, START_MS);
     state = step(state, reports, START_MS + 120_000);
     expect(state.liveIds.size).toBe(0);
@@ -285,9 +343,9 @@ describe("needsCalculation (rule 5's skip)", () => {
   });
 
   it("is true while a hold is running", () => {
-    const reports = new Reports();
+    const reports = newReports();
     let state = formRoom(reports, ["a", "b", "c"], ORIGIN, START_MS);
-    reports.report("c", NORTH, START_MS + 1_000);
+    report(reports, "c", NORTH, START_MS + 1_000);
     state = step(state, reports, START_MS + 5_000);
     expect(state.holds.size).toBe(1);
     expect(needsCalculation(state, input(reports, START_MS + 10_000))).toBe(

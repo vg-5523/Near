@@ -11,22 +11,39 @@
 
 import { z } from "zod";
 import { countCodePoints } from "../code-points.ts";
-import { defineEvent } from "./common.ts";
+import { defineEvent, serverCounterIdSchema, timeMsSchema } from "./common.ts";
 
 /** The most code points a nickname has. */
 export const MAX_NICKNAME_LENGTH = 40;
 
-/** A nickname: 1 to `MAX_NICKNAME_LENGTH` Unicode code points. */
+/**
+ * What a nickname may not hold, since other users are shown it as it is: a
+ * control character (line breaks and tabs among them), a line or paragraph
+ * separator, or a character that sets the direction of the text around it
+ * (embeddings, overrides, isolates and marks).
+ */
+const NOT_IN_A_NICKNAME =
+  /[\p{Cc}\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
+
+/**
+ * A nickname: 1 to `MAX_NICKNAME_LENGTH` Unicode code points, not only
+ * whitespace, with none of the characters `NOT_IN_A_NICKNAME` lists.
+ */
 export const nicknameSchema = z.string().refine((nickname) => {
   const length = countCodePoints(nickname);
-  return length >= 1 && length <= MAX_NICKNAME_LENGTH;
+  return (
+    length >= 1 &&
+    length <= MAX_NICKNAME_LENGTH &&
+    nickname.trim() !== "" &&
+    !NOT_IN_A_NICKNAME.test(nickname)
+  );
 });
 
 /** A member key: `m` and digits. The server gives one to each user id it sees, and other users see only this. */
 export const memberKeySchema = z.string().regex(/^m[0-9]{1,15}$/u);
 
 /** A room's id: the server's start time and a rising counter, `<startMs>-<counter>`. */
-export const roomIdSchema = z.string().regex(/^[0-9]{1,16}-[0-9]{1,15}$/u);
+export const roomIdSchema = serverCounterIdSchema;
 
 /** One member of a room, as the other members see them. */
 export const memberSchema = z
@@ -44,7 +61,7 @@ export type RoomMember = z.output<typeof memberSchema>;
 export const roomSchema = z
   .object({
     id: roomIdSchema,
-    beganAtMs: z.number(),
+    beganAtMs: timeMsSchema,
     members: z.array(memberSchema).readonly(),
   })
   .readonly();

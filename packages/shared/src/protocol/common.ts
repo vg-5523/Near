@@ -54,6 +54,17 @@ export const userIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/u);
 /** A user id that has passed `userIdSchema`. */
 export type UserId = z.output<typeof userIdSchema>;
 
+/** A time on the wire, in epoch milliseconds: a whole number, zero or more. */
+export const timeMsSchema = z.number().int().min(0);
+
+/**
+ * An id the server makes from its start time and a rising counter,
+ * `<startMs>-<counter>`, as room ids and message ids are.
+ */
+export const serverCounterIdSchema = z
+  .string()
+  .regex(/^[0-9]{1,16}-[0-9]{1,15}$/u);
+
 /** A position on the wire, in degrees, each coordinate finite and within the range below. */
 export const positionSchema = z
   .object({

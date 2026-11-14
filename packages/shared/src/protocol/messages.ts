@@ -15,17 +15,39 @@
  */
 
 import { z } from "zod";
-import { defineEvent, defineRequest } from "./common.ts";
+import {
+  defineEvent,
+  defineRequest,
+  serverCounterIdSchema,
+  timeMsSchema,
+} from "./common.ts";
 import { memberKeySchema, nicknameSchema, roomIdSchema } from "./rooms.ts";
 
-/** The longest text the request's schema accepts, in UTF-16 units: a transport bound, not the message limit. */
-export const MAX_TEXT_TRANSPORT_LENGTH = 4_000;
+/**
+ * The longest text the request's schema accepts, in code points (the installed
+ * zod counts a string's `max` in code points): a transport bound, not the
+ * message limit, which is the server's `MAX_MESSAGE_LENGTH` and may not exceed
+ * this.
+ *
+ * It is chosen so that the largest request the schema accepts still fits the
+ * server's transport limit, `MAX_MESSAGE_BYTES` in `apps/server/src/transport.ts`,
+ * 16,384 bytes. A code point costs at most 6 bytes in the frame: a control
+ * character or a lone surrogate is written as a `\u` escape. So the text is at
+ * most 2,500 × 6 = 15,000 bytes, which leaves 1,384 bytes for the rest of the
+ * frame: a room id of at most 64 code points (384 bytes), a token of at most
+ * 64 letters, the field names, the event name and socket.io's framing.
+ * `apps/server/src/handlers/rooms.limits.test.ts` sends that largest request.
+ */
+export const MAX_TEXT_TRANSPORT_LENGTH = 2_500;
+
+/** The longest room id the request's schema accepts, in code points. */
+export const MAX_SENT_ROOM_ID_LENGTH = 64;
 
 /** The token a sender's app makes up for one message, so that it can match the delivered message to its own. */
 export const messageTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/u);
 
 /** A delivered message's id: the server's start time and a rising counter, `<startMs>-<counter>`. */
-export const messageIdSchema = z.string().regex(/^[0-9]{1,16}-[0-9]{1,15}$/u);
+export const messageIdSchema = serverCounterIdSchema;
 
 /**
  * Sends a text to the room the sender believes they are in.
@@ -38,7 +60,7 @@ export const messageSend = defineRequest({
   name: "message:send",
   payload: z
     .object({
-      roomId: z.string().max(64),
+      roomId: z.string().max(MAX_SENT_ROOM_ID_LENGTH),
       text: z.string().max(MAX_TEXT_TRANSPORT_LENGTH),
       token: messageTokenSchema,
     })
@@ -56,7 +78,7 @@ export const messageDelivered = defineEvent({
   payload: z
     .object({
       id: messageIdSchema,
-      sentAtMs: z.number(),
+      sentAtMs: timeMsSchema,
       roomId: roomIdSchema,
       memberKey: memberKeySchema,
       nickname: nicknameSchema,

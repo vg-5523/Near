@@ -5,7 +5,8 @@
  * The crowd is spec 001's case 1: 200 users in a line, 40 m apart. It times
  * the calculation that forms their room, then one where every user has just
  * reported again and nothing changes, then one that splits the crowd in two
- * and starts 100 holds. Each is run many times and the median is printed.
+ * and holds all 200: each half shares exactly half of the room, so neither
+ * claims it. Each is run many times and the median is printed.
  */
 
 import {
@@ -89,7 +90,7 @@ const split = line.map((position, i) =>
   i < USERS / 2 ? position : positionAt(position, 5_000, 0),
 );
 time(
-  "the crowd splits in half, 100 held",
+  "the crowd splits in half, all 200 held",
   same,
   reportsAt(split, START_MS + 60_000, 2_000),
   START_MS + 64_000,

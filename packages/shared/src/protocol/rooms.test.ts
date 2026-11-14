@@ -1,0 +1,110 @@
+/**
+ * Tests of the room state's protocol: nicknames, member keys, room ids and the
+ * `room:state` event.
+ */
+
+import { describe, expect, it } from "vitest";
+import { findEvent } from "./lookup.ts";
+import {
+  memberKeySchema,
+  nicknameSchema,
+  roomIdSchema,
+  roomStateEvent,
+  roomStateSchema,
+} from "./rooms.ts";
+
+/** An emoji outside the basic plane: one code point, two UTF-16 units. */
+const EMOJI = String.fromCodePoint(0x1f600);
+
+describe("nicknameSchema", () => {
+  it("takes 1 to 40 code points, emoji counted as one each", () => {
+    expect(nicknameSchema.safeParse("").success).toBe(false);
+    expect(nicknameSchema.safeParse("a").success).toBe(true);
+    expect(nicknameSchema.safeParse("a".repeat(40)).success).toBe(true);
+    expect(nicknameSchema.safeParse("a".repeat(41)).success).toBe(false);
+    expect(nicknameSchema.safeParse(EMOJI.repeat(40)).success).toBe(true);
+    expect(nicknameSchema.safeParse(EMOJI.repeat(41)).success).toBe(false);
+  });
+
+  it("takes spaces between words and letters of any script", () => {
+    expect(nicknameSchema.safeParse("Quiet Otter").success).toBe(true);
+    expect(nicknameSchema.safeParse("Ölçek Çağrı").success).toBe(true);
+    expect(nicknameSchema.safeParse("سارة").success).toBe(true);
+  });
+
+  it.each([
+    ["only spaces", "   "],
+    ["only a tab and a space", "\t "],
+    ["a line break", "Quiet\nOtter"],
+    ["a carriage return", "Quiet\rOtter"],
+    ["a tab", "Quiet\tOtter"],
+    ["a NUL", "Quiet\u0000Otter"],
+    ["a C1 control", "Quiet\u0085Otter"],
+    ["a line separator", "Quiet Otter"],
+    ["a paragraph separator", "Quiet Otter"],
+    ["a right-to-left override", "‮Quiet Otter"],
+    ["a left-to-right embedding", "‪Quiet Otter"],
+    ["a pop directional formatting", "Quiet Otter‬"],
+    ["a right-to-left isolate", "⁧Quiet Otter"],
+    ["a pop directional isolate", "Quiet Otter⁩"],
+    ["a right-to-left mark", "‏Quiet Otter"],
+  ])("refuses %s", (_label, nickname) => {
+    expect(nicknameSchema.safeParse(nickname).success).toBe(false);
+  });
+});
+
+describe("memberKeySchema", () => {
+  it("takes m and digits, and refuses a user id the app makes", () => {
+    expect(memberKeySchema.safeParse("m1").success).toBe(true);
+    expect(memberKeySchema.safeParse("m204").success).toBe(true);
+    expect(memberKeySchema.safeParse("Xq3_pR8v-T2mK9aZ1bC4dE").success).toBe(
+      false,
+    );
+    expect(memberKeySchema.safeParse("m").success).toBe(false);
+    expect(memberKeySchema.safeParse("m1a").success).toBe(false);
+  });
+});
+
+describe("roomIdSchema", () => {
+  it("takes the server's start time and a counter, and nothing else", () => {
+    expect(roomIdSchema.safeParse("1767225600000-3").success).toBe(true);
+    expect(roomIdSchema.safeParse("1767225600000").success).toBe(false);
+    expect(roomIdSchema.safeParse("a-3").success).toBe(false);
+  });
+});
+
+describe("room:state", () => {
+  const state = {
+    reason: "members",
+    room: {
+      id: "1767225600000-3",
+      beganAtMs: 1_767_225_605_000,
+      members: [{ memberKey: "m1", nickname: "Quiet Otter", isLive: true }],
+    },
+    arrived: ["m1"],
+    left: [],
+    roomsEndedInto: 0,
+  };
+
+  it("is found by its name and refuses a user id in a member list", () => {
+    expect(findEvent("room:state")).toBe(roomStateEvent);
+    expect(roomStateSchema.safeParse(state).success).toBe(true);
+    expect(
+      roomStateSchema.safeParse({ ...state, arrived: ["user-alpha-secret"] })
+        .success,
+    ).toBe(false);
+  });
+
+  it.each([
+    ["a latitude", 48.8566],
+    ["a negative time", -1],
+    ["a fraction of a millisecond", 1_767_225_605_000.5],
+  ])("refuses %s as the time a room began", (_label, beganAtMs) => {
+    expect(
+      roomStateSchema.safeParse({
+        ...state,
+        room: { ...state.room, beganAtMs },
+      }).success,
+    ).toBe(false);
+  });
+});
