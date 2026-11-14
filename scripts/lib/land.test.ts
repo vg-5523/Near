@@ -248,6 +248,26 @@ describe("land refuses, before the check", () => {
   );
 
   it(
+    "a branch already landed, naming the work still in its worktree",
+    async () => {
+      makeBranch(checkScript(PASSING_REPORT));
+      git(main, ["merge", "-q", "--no-ff", "--no-edit", "feature"]);
+      writeFileSync(join(worktree, "afterwards.txt"), "worked in after\n");
+      await expectRefusal(
+        /feature has already landed: [\s\S]*still has uncommitted or untracked work, which removing it would lose; keep it first:\n\?\? afterwards\.txt/u,
+      );
+      await expect(land(input())).rejects.toThrow(
+        /feature has already landed/u,
+      );
+      rmSync(join(worktree, "afterwards.txt"));
+      await expectRefusal(
+        /feature has already landed: .* Its worktree .* is clean\./u,
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "a branch already landed whose worktree is gone, as landed",
     async () => {
       makeBranch(checkScript(PASSING_REPORT));
@@ -790,6 +810,25 @@ describe("land merges, then stops and says what is left", () => {
   );
 
   it(
+    "when main itself is not the merge commit the main checkout is at",
+    async () => {
+      makeBranch(checkScript(PASSING_REPORT));
+      writeFileSync(
+        join(main, ".git", "hooks", "post-merge"),
+        "#!/bin/sh\ngit checkout -q -b elsewhere\ngit branch -f main HEAD~1\n",
+      );
+
+      const result = await land(input());
+
+      expect(result.verified).toBe(false);
+      expect(result.stoppedBecause).toMatch(/is not main itself/u);
+      expect(result.setup).toBe("not run");
+      expect(result.worktree).toBe("left");
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "when the merge commit is not the one the script made",
     async () => {
       makeBranch(checkScript(PASSING_REPORT));
@@ -801,7 +840,7 @@ describe("land merges, then stops and says what is left", () => {
       const result = await land(input());
 
       expect(result.stoppedBecause).toMatch(
-        /is not the noted main .* merged with the noted .* and its tree/u,
+        /is not main itself as the noted main .* merged with the noted .* and its tree/u,
       );
       expect(result.setup).toBe("not run");
       expect(result.worktree).toBe("left");

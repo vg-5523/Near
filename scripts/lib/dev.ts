@@ -398,7 +398,7 @@ export async function startServices(
   const setupLock = setupLockPath(input.root);
   if (existsSync(setupLock)) {
     throw new ToolError(
-      `npm run setup is running in this worktree (it holds ${setupLock}), and a service started now could find node_modules half installed. Nothing was started. Start it once setup has finished.`,
+      `A setup lock is present in this worktree, at ${setupLock}: a setup may be running, and a service started under it could find node_modules half installed. Nothing was started. Run npm run setup here: it waits for a running setup, or says whether the lock is left over.`,
     );
   }
   const records = readRecords(input.root);

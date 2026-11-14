@@ -217,7 +217,7 @@ describe("dev:start decisions", () => {
         system,
       ),
     ).rejects.toThrow(
-      /npm run setup is running in this worktree \(it holds .*setup\.lock\).*Nothing was started/u,
+      /A setup lock is present in this worktree, at .*setup\.lock: a setup may be running.*Nothing was started\. Run npm run setup here: it waits for a running setup, or says whether the lock is left over/u,
     );
     expect(calls.probed).toEqual([]);
   });

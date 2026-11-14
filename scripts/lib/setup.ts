@@ -133,48 +133,48 @@ export async function runSetup(
   root: string,
   steps: SetupSteps,
 ): Promise<SlotEnv> {
+  // The lock wait blocks the event loop, so a handler subscribed before it
+  // would only swallow Ctrl+C: it is subscribed once the lock is held.
+  const lock = step("lock", () =>
+    takeLock(setupLockPath(root), {
+      waitMs: steps.lockWaitMs,
+      advice:
+        "A setup holds it while it runs; if the process named is gone, the folder is left over and may be removed by hand.",
+      onWait: steps.log,
+      ownerGone: steps.lockOwnerGone,
+    }),
+  );
   const flag: InterruptFlag = { requested: false };
-  const unsubscribe = steps.interrupts(() => {
-    flag.requested = true;
-  });
+  let unsubscribe = (): void => undefined;
   try {
-    const lock = step("lock", () =>
-      takeLock(setupLockPath(root), {
-        waitMs: steps.lockWaitMs,
-        advice:
-          "A setup holds it while it runs; if the process named is gone, the folder is left over and may be removed by hand.",
-        onWait: steps.log,
-        ownerGone: steps.lockOwnerGone,
-      }),
+    unsubscribe = steps.interrupts(() => {
+      flag.requested = true;
+    });
+    await notInterrupted(flag, "processes");
+    step("processes", () => {
+      const live = steps.liveRecords(root);
+      if (live.length > 0) {
+        throw new ToolError(
+          `these recorded processes may be running: ${live.join(", ")}. Stop them with npm run dev:stop first: reinstalling under a running server leaves node_modules half deleted.`,
+        );
+      }
+    });
+    await notInterrupted(flag, "install");
+    step("install", () => {
+      installIfNeeded(root, () => steps.npmCi(root), steps.log);
+    });
+    await notInterrupted(flag, "env");
+    step("env", () => {
+      ensureEnvFile(root, steps.log);
+    });
+    await notInterrupted(flag, "slot");
+    const slot = step("slot", () => steps.claimSlot(root));
+    steps.log(
+      `slot: ${String(slot.SLOT)} (app ${String(slot.APP_PORT)}, server ${String(slot.SERVER_PORT)}, sandbox ${String(slot.SANDBOX_PORT)})`,
     );
-    try {
-      await notInterrupted(flag, "processes");
-      step("processes", () => {
-        const live = steps.liveRecords(root);
-        if (live.length > 0) {
-          throw new ToolError(
-            `these recorded processes may be running: ${live.join(", ")}. Stop them with npm run dev:stop first: reinstalling under a running server leaves node_modules half deleted.`,
-          );
-        }
-      });
-      await notInterrupted(flag, "install");
-      step("install", () => {
-        installIfNeeded(root, () => steps.npmCi(root), steps.log);
-      });
-      await notInterrupted(flag, "env");
-      step("env", () => {
-        ensureEnvFile(root, steps.log);
-      });
-      await notInterrupted(flag, "slot");
-      const slot = step("slot", () => steps.claimSlot(root));
-      steps.log(
-        `slot: ${String(slot.SLOT)} (app ${String(slot.APP_PORT)}, server ${String(slot.SERVER_PORT)}, sandbox ${String(slot.SANDBOX_PORT)})`,
-      );
-      return slot;
-    } finally {
-      lock.release();
-    }
+    return slot;
   } finally {
     unsubscribe();
+    lock.release();
   }
 }

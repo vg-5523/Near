@@ -19,8 +19,9 @@ import type { PortKey, SlotEnv } from "./lib/slots.ts";
  *
  * - `whoami`: `GET /whoami` answers JSON whose `pid` is the recorded id.
  * - `header`: `GET <path>` answers with the response header `header` equal to
- *   `value`, both compared after percent-decoding (the Expo dev server
- *   percent-encodes the paths it puts in headers).
+ *   `value`. The header is percent-decoded before the comparison (the Expo
+ *   dev server percent-encodes the paths it puts in headers); `value` is
+ *   compared as written.
  * - `answers`: the recorded process is alive and the port accepts a connection.
  *   It is the weaker proof: it does not show the answer came from that process.
  */

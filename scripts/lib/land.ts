@@ -260,6 +260,22 @@ function checkWorktreeHead(
   }
 }
 
+/**
+ * What a landed branch's worktree holds, for the refusal that tells a person to
+ * remove it: work that removing it would lose, or that it is clean. Empty when
+ * the branch has no worktree any more.
+ */
+function landedWorktreeState(mainRoot: string, branch: string): string {
+  const worktree = listWorktrees(mainRoot).find((w) => w.branch === branch);
+  if (worktree === undefined || samePath(worktree.path, mainRoot)) {
+    return "";
+  }
+  const changes = allChanges(worktree.path);
+  return changes === ""
+    ? ` Its worktree ${worktree.path} is clean.`
+    : ` Its worktree ${worktree.path} still has uncommitted or untracked work, which removing it would lose; keep it first:\n${changes}`;
+}
+
 /** Refuses unless every precondition of a landing holds, and notes the commits. */
 function checkPreconditions(input: LandInput): Noted {
   const { mainRoot, branch } = input;
@@ -280,7 +296,7 @@ function checkPreconditions(input: LandInput): Noted {
   const inMain = isAncestor(mainRoot, commit, mainCommit);
   if (inMain && !onFirstParentChain(mainRoot, commit, mainCommit)) {
     refuse(
-      `${branch} has already landed: its commit ${commit} was merged into main. If an earlier run stopped after its merge, finish by hand: run npm run setup in the main checkout, since the merge may have changed the lockfile; remove the links inside the branch's worktree before git worktree remove <path> (findLinks in scripts/lib/worktree-links.ts lists them without following any); then git branch -d ${branch}.`,
+      `${branch} has already landed: its commit ${commit} was merged into main. If an earlier run stopped after its merge, finish by hand: run npm run setup in the main checkout, since the merge may have changed the lockfile; remove the links inside the branch's worktree before git worktree remove <path> (findLinks in scripts/lib/worktree-links.ts lists them without following any); then git branch -d ${branch}.${landedWorktreeState(mainRoot, branch)}`,
     );
   }
   const worktree = branchWorktree(mainRoot, branch);
@@ -503,11 +519,12 @@ async function cleanUp(
       parents[1] !== mainCommit ||
       parents[2] !== commit ||
       parents.length !== 3 ||
+      revParse(mainRoot, MAIN) !== mergeCommit ||
       git(mainRoot, ["rev-parse", `${mergeCommit}^{tree}`]).trim() !==
         git(mainRoot, ["rev-parse", `${commit}^{tree}`]).trim()
     ) {
       return stop(
-        `the merge commit ${mergeCommit} is not the noted main ${mainCommit} merged with the noted ${commit} and its tree, so nothing more was done. Look at main before anything else.`,
+        `the commit the main checkout is at, ${mergeCommit}, is not main itself as the noted main ${mainCommit} merged with the noted ${commit} and its tree, so nothing more was done. Look at main before anything else.`,
       );
     }
     result = { ...result, verified: true };

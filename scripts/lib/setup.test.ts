@@ -167,6 +167,34 @@ describe("the setup lock", () => {
     expect(installs).toBe(0);
   });
 
+  it("listens for interrupts only once it holds the lock", async () => {
+    holdLock(process.pid, Date.now());
+    let subscribed = 0;
+    await expect(
+      runSetup(
+        root,
+        steps({
+          interrupts: () => {
+            subscribed++;
+            return () => undefined;
+          },
+        }),
+      ),
+    ).rejects.toThrow(/step "lock" failed/u);
+    expect(subscribed).toBe(0);
+    rmSync(setupLockPath(root), { recursive: true });
+    await runSetup(
+      root,
+      steps({
+        interrupts: () => {
+          subscribed++;
+          return () => undefined;
+        },
+      }),
+    );
+    expect(subscribed).toBe(1);
+  });
+
   it("fails at once when the holder no longer runs, and removes nothing", async () => {
     holdLock(4_000_000_000, Date.now());
     const started = Date.now();
