@@ -131,6 +131,59 @@ export const socketIoFactory: SocketFactory = (url, auth) => {
   };
 };
 
+/** Sends a request on `socket` and checks its reply against the request's schemas. Never rejects. */
+async function sendRequest<N extends RequestName>(
+  socket: ClientSocket,
+  name: N,
+  payload: RequestPayload<N>,
+): Promise<RequestOutcome<N>> {
+  const definition = findRequest(name);
+  if (definition === null) {
+    return { isDelivered: false };
+  }
+  let raw: unknown;
+  try {
+    raw = await socket.emitWithAck(REPLY_WAIT_MS, name, payload);
+  } catch {
+    log.warn("no reply in time", { request: name });
+    return { isDelivered: false };
+  }
+  const reply = checkReply(definition, raw);
+  if (reply === null) {
+    log.error("reply fails its schema", { request: name });
+    return { isDelivered: false };
+  }
+  // `definition` is the request declared with this name, so its reply is this name's reply.
+  return { isDelivered: true, reply: reply as RequestReply<N> };
+}
+
+/** Calls `listener` with each checked event of this name on `socket`; one that throws is logged. Returns the way to stop. */
+function listen<N extends EventName>(
+  socket: ClientSocket,
+  name: N,
+  listener: (payload: EventPayload<N>) => void,
+): () => void {
+  const definition = findEvent(name);
+  const handler = (raw: unknown): void => {
+    const payload =
+      definition === null ? null : checkPayload(definition.payload, raw);
+    if (payload === null || !payload.ok) {
+      log.error("event fails its schema", { event: name });
+      return;
+    }
+    try {
+      // The payload has just passed the schema of the event of this name.
+      listener(payload.payload as EventPayload<N>);
+    } catch (error: unknown) {
+      log.error("event listener failed", { event: name, error });
+    }
+  };
+  socket.on(name, handler);
+  return () => {
+    socket.off(name, handler);
+  };
+}
+
 /** Builds the client and starts connecting to `url` as `userId`. */
 export function createSocketClient(options: {
   readonly url: string;
@@ -250,47 +303,12 @@ export function createSocketClient(options: {
         listeners.delete(listener);
       };
     },
-    async request(name, payload) {
-      const definition = findRequest(name);
-      if (isStopped() || definition === null) {
-        return { isDelivered: false };
-      }
-      let raw: unknown;
-      try {
-        raw = await socket.emitWithAck(REPLY_WAIT_MS, name, payload);
-      } catch {
-        log.warn("no reply in time", { request: name });
-        return { isDelivered: false };
-      }
-      const reply = checkReply(definition, raw);
-      if (reply === null) {
-        log.error("reply fails its schema", { request: name });
-        return { isDelivered: false };
-      }
-      // `definition` is the request declared with this name, so its reply is this name's reply.
-      return { isDelivered: true, reply: reply as RequestReply<typeof name> };
+    request(name, payload) {
+      return isStopped()
+        ? Promise.resolve({ isDelivered: false })
+        : sendRequest(socket, name, payload);
     },
-    on(name, listener) {
-      const definition = findEvent(name);
-      const handler = (raw: unknown): void => {
-        const payload =
-          definition === null ? null : checkPayload(definition.payload, raw);
-        if (payload === null || !payload.ok) {
-          log.error("event fails its schema", { event: name });
-          return;
-        }
-        try {
-          // The payload has just passed the schema of the event of this name.
-          listener(payload.payload as EventPayload<typeof name>);
-        } catch (error: unknown) {
-          log.error("event listener failed", { event: name, error });
-        }
-      };
-      socket.on(name, handler);
-      return () => {
-        socket.off(name, handler);
-      };
-    },
+    on: (name, listener) => listen(socket, name, listener),
     close() {
       isClosed = true;
       stopOfflineTimer();

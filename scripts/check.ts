@@ -12,8 +12,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { ROOT } from "../workspaces.js";
 
 const STEPS = [
   "check:types",
@@ -24,9 +23,6 @@ const STEPS = [
   "check:web-bundle",
   "check:expo-deps",
 ] as const;
-
-/** The repository root: every step runs here, wherever the gate was called from. */
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const extraArguments = process.argv.slice(2);
 if (extraArguments.length > 0) {

@@ -97,6 +97,52 @@ export class WireCheckError extends Error {
   override name = "WireCheckError";
 }
 
+/** An event's payload once it has passed the schema of the event of its name. */
+function checkedEvent<N extends EventName>(
+  name: N,
+  payload: unknown,
+): EventPayload<N> {
+  const definition = findEvent(name);
+  const checked =
+    definition === null ? null : checkPayload(definition.payload, payload);
+  if (checked === null || !checked.ok) {
+    throw new WireCheckError(`A "${name}" event fails its schema.`);
+  }
+  // The payload has just passed the schema of the event of this name.
+  return checked.payload as EventPayload<N>;
+}
+
+/** The oldest queued payload of this name, or the next to arrive; rejects after `waitMs`. */
+function takeEvent(
+  queues: Map<string, unknown[]>,
+  waiters: Map<string, ((payload: unknown) => void)[]>,
+  name: string,
+  waitMs: number,
+): Promise<unknown> {
+  const queued = queues.get(name);
+  if (queued !== undefined && queued.length > 0) {
+    return Promise.resolve(queued.shift());
+  }
+  return new Promise((resolve, reject) => {
+    const list = waiters.get(name) ?? [];
+    const waiter = (payload: unknown): void => {
+      clearTimeout(timer);
+      resolve(payload);
+    };
+    const timer = setTimeout(() => {
+      const index = list.indexOf(waiter);
+      if (index !== -1) {
+        list.splice(index, 1);
+      }
+      reject(
+        new Error(`No "${name}" event arrived within ${String(waitMs)} ms.`),
+      );
+    }, waitMs);
+    list.push(waiter);
+    waiters.set(name, list);
+  });
+}
+
 /**
  * Opens a connection to `url` as `userId`, and resolves once the server has
  * accepted it. `serverSawDisconnect` resolves when the server has finished with
@@ -163,20 +209,6 @@ export function connectTestClient(
     return reply;
   }
 
-  function checkedEvent<N extends EventName>(
-    name: N,
-    payload: unknown,
-  ): EventPayload<N> {
-    const definition = findEvent(name);
-    const checked =
-      definition === null ? null : checkPayload(definition.payload, payload);
-    if (checked === null || !checked.ok) {
-      throw new WireCheckError(`A "${name}" event fails its schema.`);
-    }
-    // The payload has just passed the schema of the event of this name.
-    return checked.payload as EventPayload<N>;
-  }
-
   const client: TestClient = {
     async request(name, payload) {
       const definition = findRequest(name);
@@ -193,35 +225,8 @@ export function connectTestClient(
     sendWithoutReply(name, payload) {
       socket.emit(name, payload);
     },
-    next(name, waitMs = TEST_WAIT_MS) {
-      const queued = queues.get(name);
-      if (queued !== undefined && queued.length > 0) {
-        return Promise.resolve().then(() => checkedEvent(name, queued.shift()));
-      }
-      return new Promise((resolve, reject) => {
-        const list = waiters.get(name) ?? [];
-        const waiter = (payload: unknown): void => {
-          clearTimeout(timer);
-          try {
-            resolve(checkedEvent(name, payload));
-          } catch (error: unknown) {
-            reject(error instanceof Error ? error : new Error(String(error)));
-          }
-        };
-        const timer = setTimeout(() => {
-          const index = list.indexOf(waiter);
-          if (index !== -1) {
-            list.splice(index, 1);
-          }
-          reject(
-            new Error(
-              `No "${name}" event arrived within ${String(waitMs)} ms.`,
-            ),
-          );
-        }, waitMs);
-        list.push(waiter);
-        waiters.set(name, list);
-      });
+    async next(name, waitMs = TEST_WAIT_MS) {
+      return checkedEvent(name, await takeEvent(queues, waiters, name, waitMs));
     },
     discard(name) {
       if (name === undefined) {

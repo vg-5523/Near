@@ -4,10 +4,11 @@
  * own dependency check.
  *
  * Expo's command line is run as `node` with its own entry file, never through
- * `npx`, with `EXPO_NO_TYPESCRIPT_SETUP` so it rewrites no tsconfig and writes
- * no type file, `EXPO_OFFLINE` so it makes no network request, and
- * `EXPO_NO_TELEMETRY`. The dependency check also runs with `CI`, so it never
- * prompts; the export does not need it.
+ * `npx`. `EXPO_NO_TYPESCRIPT_SETUP` is set because the project's rule sets it on
+ * every Expo command, so that none of them rewrites a tsconfig or writes a type
+ * file. `EXPO_OFFLINE` keeps it off the network and `EXPO_NO_TELEMETRY` stops
+ * its reporting. The dependency check also runs with `CI`, so it never prompts;
+ * the export does not need it.
  *
  * Exits with the command's own exit code.
  */
@@ -20,26 +21,28 @@ import { fileURLToPath } from "node:url";
 const APP_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const EXPO_CLI = createRequire(import.meta.url).resolve("expo/bin/cli");
 
-const COMMANDS = {
+interface ExpoCommand {
+  readonly args: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+}
+
+const COMMANDS: Readonly<Record<string, ExpoCommand>> = {
   "bundle-web": {
     args: ["export", "--platform", "web", "--output-dir", "dist"],
     env: {},
   },
   "check-deps": { args: ["install", "--check"], env: { CI: "1" } },
-} as const;
+};
 
-const name = process.argv[2];
-if (
-  process.argv.length !== 3 ||
-  !(name === "bundle-web" || name === "check-deps")
-) {
+const name = process.argv[2] ?? "";
+const command = process.argv.length === 3 ? COMMANDS[name] : undefined;
+if (command === undefined) {
   process.stderr.write(
     `Usage: node scripts/expo.ts ${Object.keys(COMMANDS).join("|")}\n`,
   );
   process.exit(2);
 }
 
-const command = COMMANDS[name];
 const result = spawnSync(process.execPath, [EXPO_CLI, ...command.args], {
   cwd: APP_FOLDER,
   stdio: "inherit",

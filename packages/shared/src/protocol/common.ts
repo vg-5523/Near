@@ -177,9 +177,8 @@ export function checkReply<R extends RequestDefinition>(
     const code = envelope.data.code;
     const isKnown =
       (COMMON_CODES as readonly string[]).includes(code) ||
-      (request.codes as readonly string[]).includes(code);
-    // The code has just been found among this request's codes and the common ones.
-    return isKnown ? ({ ok: false, code } as ReplyTo<R>) : null;
+      request.codes.includes(code);
+    return isKnown ? { ok: false, code } : null;
   }
   const data = checkPayload(request.data, envelope.data.data);
   // The data has just passed this request's own data schema.

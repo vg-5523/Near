@@ -3,12 +3,10 @@
     "name": "proximity-chat",
     "slug": "proximity-chat",
     "scheme": "proximitychat",
-    "version": "1.0.0",
-    "orientation": "portrait",
     "web": {
       "output": "single"
     },
-    "plugins": ["expo-router", "expo-status-bar"],
+    "plugins": ["expo-router"],
     "experiments": {
       "typedRoutes": false
     }

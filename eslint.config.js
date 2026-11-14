@@ -3,9 +3,11 @@
  * typescript-eslint's strict type-checked preset, plus the rules
  * `docs/CONVENTIONS.md` marks as checked.
  *
- * Every block matches `CODE_FILES`, every script extension, so a file of any of
- * them is linted with type information and fails loudly when no tsconfig in
- * `TSCONFIGS` includes it.
+ * The main block matches `CODE_FILES`, every script extension, so a file of any
+ * of them is linted with type information and fails loudly when no tsconfig in
+ * `TSCONFIGS` includes it. Every other block adds to it or relaxes it for a
+ * narrower set of those files: one workspace, the app's config files, tests,
+ * scripts and the logging modules.
  *
  * Delegates: the workspace folders and tsconfig list, to `workspaces.js`; the
  * import layers, to `lint/workspace-imports.js`.
@@ -21,13 +23,25 @@ import { TSCONFIGS } from "./workspaces.js";
 const EXTENSIONS = "{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
 const CODE_FILES = [`**/*.${EXTENSIONS}`];
 const TEST_FILES = ["**/*.test.ts", "**/*.test.tsx"];
-/** CommonJS config files, such as the app's Metro config, which Expo documents in CommonJS. */
-const COMMONJS_FILES = ["**/*.cjs"];
+/** An app's own top-level CommonJS config files, such as its Metro config, which Expo documents in CommonJS. */
+const COMMONJS_FILES = ["apps/*/*.cjs"];
 /** A colour written as a string: a hex colour, or an rgb(), rgba(), hsl() or hsla() value. */
 const COLOR_PATTERN =
   "/^\\s*(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\\s*$|(rgba?|hsla?)\\s*\\()/i";
 const COLOR_MESSAGE =
   "A colour is written only in apps/mobile/src/theme/tokens.ts; use a token from there.";
+/**
+ * The `no-restricted-syntax` entries for the app. A second block setting
+ * `no-restricted-syntax` for app files would replace these, not add to them:
+ * add its entries here instead.
+ */
+const APP_RESTRICTED_SYNTAX = [
+  { selector: `Literal[value=${COLOR_PATTERN}]`, message: COLOR_MESSAGE },
+  {
+    selector: `TemplateElement[value.raw=${COLOR_PATTERN}]`,
+    message: COLOR_MESSAGE,
+  },
+];
 /** The one logging module of each app, the only app code that writes to the console. */
 const LOGGING_MODULES = [
   "apps/server/src/log.ts",
@@ -114,14 +128,7 @@ export default defineConfig(
     files: [`apps/mobile/**/*.${EXTENSIONS}`],
     ignores: ["apps/mobile/src/theme/tokens.ts"],
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        { selector: `Literal[value=${COLOR_PATTERN}]`, message: COLOR_MESSAGE },
-        {
-          selector: `TemplateElement[value.raw=${COLOR_PATTERN}]`,
-          message: COLOR_MESSAGE,
-        },
-      ],
+      "no-restricted-syntax": ["error", ...APP_RESTRICTED_SYNTAX],
     },
   },
   {
@@ -132,7 +139,7 @@ export default defineConfig(
       sourceType: "commonjs",
       globals: {
         __dirname: "readonly",
-        module: "writable",
+        module: "readonly",
         require: "readonly",
       },
     },
