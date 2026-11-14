@@ -101,6 +101,7 @@ describe("messageLogReducer", () => {
       IN_ROOM,
       { type: "delivered", message: delivered() },
       { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+      { type: "accepted", token: "mine" },
       IN_ROOM,
     );
     expect(kept.entries).toHaveLength(2);
@@ -112,12 +113,14 @@ describe("messageLogReducer", () => {
       you: ME,
       entries: [],
       ownTokens: new Set(),
+      carriedTokens: new Set(),
     });
     expect(messageLogReducer(kept, roomAction(roomState(null)))).toEqual({
       roomId: null,
       you: ME,
       entries: [],
       ownTokens: new Set(),
+      carriedTokens: new Set(),
     });
   });
 
@@ -338,5 +341,194 @@ describe("messageLogReducer", () => {
       text: "late",
     });
     expect(log.entries).toEqual([]);
+  });
+});
+
+describe("a change of room while the app's own line waits for its answer", () => {
+  it.each([
+    ["another room", "1-9", "WRONG_ROOM"],
+    ["no room", null, "NO_ROOM"],
+  ] as const)(
+    "keeps the line through a change to %s and marks it with its refusal",
+    (_, roomId, code) => {
+      const log = run(
+        IN_ROOM,
+        { type: "delivered", message: delivered() },
+        { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+        roomAction(roomState(roomId)),
+        { type: "refused", token: "mine", code },
+      );
+      expect(log.roomId).toBe(roomId);
+      expect(log.entries).toEqual([
+        { kind: "refused", token: "mine", text: "hi", code },
+      ]);
+    },
+  );
+
+  it("shows the carried line first and still sending, before the new room's messages, and marks it not delivered when no answer comes", () => {
+    const moved = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+      roomAction(roomState("1-9")),
+    );
+    expect(moved.entries).toEqual([
+      { kind: "pending", token: "mine", text: "hi" },
+    ]);
+    expect(moved.ownTokens).toEqual(new Set());
+    const fresh = delivered({ roomId: "1-9" });
+    const log = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+      roomAction(roomState("1-9")),
+      { type: "delivered", message: fresh },
+      { type: "notDelivered", token: "mine" },
+    );
+    expect(log.entries).toEqual([
+      { kind: "notDelivered", token: "mine", text: "hi" },
+      { kind: "delivered", message: fresh, isOwn: false },
+    ]);
+  });
+
+  it("carries only the lines still waiting, and lets every line that had its answer go", () => {
+    const log = run(
+      IN_ROOM,
+      { type: "delivered", message: delivered() },
+      { type: "sent", roomId: "1-7", token: "a", text: "one" },
+      { type: "sent", roomId: "1-7", token: "b", text: "two" },
+      { type: "sent", roomId: "1-7", token: "c", text: "three" },
+      { type: "sent", roomId: "1-7", token: "d", text: "four" },
+      { type: "sent", roomId: "1-7", token: "e", text: "five" },
+      { type: "sent", roomId: "1-7", token: "f", text: "six" },
+      { type: "accepted", token: "a" },
+      { type: "refused", token: "b", code: "TOO_LONG" },
+      { type: "notDelivered", token: "c" },
+      {
+        type: "delivered",
+        message: mine({ id: "1-2", token: "d", text: "four" }),
+      },
+      roomAction(roomState("1-9")),
+    );
+    expect(log.entries).toEqual([
+      { kind: "pending", token: "e", text: "five" },
+      { kind: "pending", token: "f", text: "six" },
+    ]);
+    expect(log.carriedTokens).toEqual(new Set(["e", "f"]));
+  });
+
+  it.each(["accepted first", "delivered first"] as const)(
+    "removes a carried line its acceptance answers, and drops its delivered copy for the room left (%s)",
+    (order) => {
+      const copy = mine({ token: "mine", text: "hi" });
+      const answers: MessageLogAction[] = [
+        { type: "accepted", token: "mine" },
+        { type: "delivered", message: copy },
+      ];
+      const log = run(
+        IN_ROOM,
+        { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+        roomAction(roomState("1-9")),
+        ...(order === "accepted first" ? answers : answers.reverse()),
+      );
+      expect(log.entries).toEqual([]);
+    },
+  );
+
+  it("removes only the carried line, not a line of the new room, on acceptance", () => {
+    const log = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "old", text: "hi" },
+      roomAction(roomState("1-9")),
+      { type: "sent", roomId: "1-9", token: "new", text: "again" },
+      { type: "accepted", token: "old" },
+      { type: "accepted", token: "new" },
+    );
+    expect(log.entries).toEqual([
+      { kind: "sent", token: "new", text: "again" },
+    ]);
+  });
+
+  it("keeps the first answer of a carried line when a second comes", () => {
+    const refusedFirst = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+      roomAction(roomState("1-9")),
+      { type: "refused", token: "mine", code: "WRONG_ROOM" },
+      { type: "accepted", token: "mine" },
+      { type: "notDelivered", token: "mine" },
+    );
+    expect(refusedFirst.entries).toEqual([
+      { kind: "refused", token: "mine", text: "hi", code: "WRONG_ROOM" },
+    ]);
+    const acceptedFirst = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+      roomAction(roomState("1-9")),
+      { type: "accepted", token: "mine" },
+      { type: "refused", token: "mine", code: "WRONG_ROOM" },
+    );
+    expect(acceptedFirst.entries).toEqual([]);
+  });
+
+  it.each([
+    ["still sending", []],
+    ["refused", [{ type: "refused", token: "mine", code: "WRONG_ROOM" }]],
+  ] as const)(
+    "lets a carried line go at the next change of room when it is %s, and carries the new room's waiting line instead",
+    (_, answers) => {
+      const log = run(
+        IN_ROOM,
+        { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+        roomAction(roomState("1-9")),
+        ...answers,
+        { type: "sent", roomId: "1-9", token: "new", text: "again" },
+        roomAction(roomState("1-7")),
+      );
+      expect(log.entries).toEqual([
+        { kind: "pending", token: "new", text: "again" },
+      ]);
+      expect(log.carriedTokens).toEqual(new Set(["new"]));
+      const throughNoRoom = run(
+        IN_ROOM,
+        { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+        roomAction(roomState(null)),
+        ...answers,
+        roomAction(roomState("1-7")),
+      );
+      expect(throughNoRoom.entries).toEqual([]);
+    },
+  );
+
+  it("lets the line go when its refusal arrives before the room state", () => {
+    const log = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+      { type: "refused", token: "mine", code: "WRONG_ROOM" },
+      roomAction(roomState("1-9")),
+    );
+    expect(log.entries).toEqual([]);
+  });
+
+  it("keeps only the newest MAX_LOG_ENTRIES with a carried line at the head", () => {
+    const actions: MessageLogAction[] = [
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+      roomAction(roomState("1-9")),
+    ];
+    for (let i = 1; i <= MAX_LOG_ENTRIES; i++) {
+      actions.push({
+        type: "delivered",
+        message: delivered({ id: `1-${String(i)}`, roomId: "1-9" }),
+      });
+    }
+    const full = run(...actions.slice(0, -1));
+    expect(full.entries).toHaveLength(MAX_LOG_ENTRIES);
+    expect(full.entries[0]).toEqual({
+      kind: "pending",
+      token: "mine",
+      text: "hi",
+    });
+    const log = run(...actions);
+    expect(log.entries).toHaveLength(MAX_LOG_ENTRIES);
+    expect(log.entries[0]?.kind).toBe("delivered");
   });
 });

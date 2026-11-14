@@ -6,8 +6,13 @@
  * The log follows the room through one action, made from a room state by
  * `roomAction`, which carries the room id and the reader's member key
  * together. A room id other than the one held is a different room: the log is
- * emptied. A delivered message whose room id is not the current one is
- * dropped.
+ * emptied, except for the app's own lines still waiting for their answer in
+ * the room left. Those are carried, at the head of the new log, until their
+ * answer: a refusal or "not delivered" marks them as in any room, and
+ * acceptance removes them, since the message went to a conversation the app no
+ * longer shows. A carried line goes at the next change of room, whatever its
+ * state, and nothing is sent again. A delivered message whose room id is not
+ * the current one is dropped, a carried line's own copy included.
  *
  * A delivered message is the user's own exactly when its member key is the
  * reader's, which the server says; while no room state has named the reader,
@@ -18,8 +23,8 @@
  * token it carries, since any member can read a token and send it again. Only
  * the newest `MAX_LOG_ENTRIES` are kept.
  *
- * Owns: the room's lines, the reader's member key and the tokens waiting for
- * their delivery.
+ * Owns: the room's lines, the reader's member key, the tokens waiting for
+ * their delivery and the tokens of the lines carried from the room left.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
@@ -63,6 +68,8 @@ export type LogEntry =
       readonly text: string;
     };
 
+type PendingEntry = Extract<LogEntry, { kind: "pending" }>;
+
 /** The log of one room. */
 export interface MessageLog {
   /** The room the log belongs to; `null` when the app has no room. */
@@ -72,6 +79,8 @@ export interface MessageLog {
   readonly entries: readonly LogEntry[];
   /** The tokens of the messages this app sent in this room whose own delivery has not arrived. */
   readonly ownTokens: ReadonlySet<string>;
+  /** The tokens of the app's own lines carried from the room left, which go at the next change of room. */
+  readonly carriedTokens: ReadonlySet<string>;
 }
 
 /** What changes the log. */
@@ -105,6 +114,7 @@ export const EMPTY_MESSAGE_LOG: MessageLog = {
   you: null,
   entries: [],
   ownTokens: new Set(),
+  carriedTokens: new Set(),
 };
 
 /**
@@ -145,6 +155,45 @@ function replacePending(
   };
 }
 
+/**
+ * The log of the room `roomId`, read by `you`, holding only the lines of the
+ * room left that wait for their answer and were not themselves carried into it.
+ */
+function changedRoom(
+  log: MessageLog,
+  roomId: string | null,
+  you: string | null,
+): MessageLog {
+  const carried = log.entries.filter(
+    (entry): entry is PendingEntry =>
+      entry.kind === "pending" && !log.carriedTokens.has(entry.token),
+  );
+  return {
+    roomId,
+    you,
+    entries: carried,
+    ownTokens: new Set(),
+    carriedTokens: new Set(carried.map((entry) => entry.token)),
+  };
+}
+
+/** Accepts the app's own pending message with this token: removed when it was carried from the room left, shown as sent otherwise. */
+function accepted(log: MessageLog, token: string): MessageLog {
+  if (!log.carriedTokens.has(token)) {
+    return replacePending(log, token, (text) => ({
+      kind: "sent",
+      token,
+      text,
+    }));
+  }
+  return {
+    ...log,
+    entries: log.entries.filter(
+      (entry) => entry.kind !== "pending" || entry.token !== token,
+    ),
+  };
+}
+
 function delivered(log: MessageLog, message: DeliveredMessage): MessageLog {
   if (message.roomId !== log.roomId) {
     return log;
@@ -176,12 +225,7 @@ export function messageLogReducer(
   switch (action.type) {
     case "room":
       if (action.roomId !== log.roomId) {
-        return {
-          roomId: action.roomId,
-          you: action.you,
-          entries: [],
-          ownTokens: new Set(),
-        };
+        return changedRoom(log, action.roomId, action.you);
       }
       return action.you === log.you ? log : { ...log, you: action.you };
     case "delivered":
@@ -202,11 +246,7 @@ export function messageLogReducer(
       };
     }
     case "accepted":
-      return replacePending(log, action.token, (text) => ({
-        kind: "sent",
-        token: action.token,
-        text,
-      }));
+      return accepted(log, action.token);
     case "refused":
       return replacePending(log, action.token, (text) => ({
         kind: "refused",

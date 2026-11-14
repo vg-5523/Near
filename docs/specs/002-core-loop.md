@@ -63,7 +63,7 @@ As in `docs/specs/001-room-clustering.md`, plus:
 
 8. A room state says why it was sent: `reply` (the answer to a report), `entered` (the user's room is a different one than before, or they had none), `members` (the same room, with a changed member list, liveness or nickname), or `left` (the user now has no room).
 9. A `members` room state lists the member keys that arrived and that left, and how many rooms ended at this calculation with at least one of their members moving into this one.
-10. The app treats any room id other than the one it holds as a different room and a new conversation. It drops a message whose room id is not its current one.
+10. The app treats any room id other than the one it holds as a different room and a new conversation. It drops a message whose room id is not its current one. One exception: a message of the user's own still waiting for the server's answer when the room changes is kept, first in the new conversation (or on the page with no room) and still shown as sending, so that a refusal that follows the move is shown on it. When the answer is a refusal or none comes, it is marked as any message is; when the server accepted it after all, it went to the room left, and the line is removed. It goes at the next change of room whatever its state, and nothing is sent again. The server sends the room state before the refusal of a message handled after the move, on one connection. (The lead, 2026-11-14, as this spec's author: a fix, after a reviewer found the message vanished with no word.)
 
 **Messages**
 
