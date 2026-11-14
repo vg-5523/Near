@@ -17,6 +17,12 @@
  * first is `m<n>`. The server names users, so the scene finds a user in a room
  * state by that key, never by a nickname, and the privacy scan searches the log
  * for every nickname the scene's clients were sent.
+ *
+ * A feature that follows rooms is tested in a scene too: `features` and
+ * `config` start the server with it, `eventsOf` reads its events, `elapse`
+ * moves time to its timers without a tick, and `keepText` hands the scan a
+ * text sent through its own request. The end of a case fails on any listener,
+ * room change or scheduled task the server logged as failed.
  */
 
 import { positionAt, roomReachM, type Position } from "@proximity/shared";
@@ -27,13 +33,20 @@ import {
   positionReport,
   roomStateEvent,
   roomStateSchema,
+  type EventDefinition,
   type EventPayload,
+  type EventPayloadOf,
   type RequestReply,
   type Room,
   type RoomMember,
   type RoomState,
 } from "@proximity/shared/protocol";
-import { STARTING_ROOM_CONFIG, type RoomConfig } from "../config.ts";
+import {
+  STARTING_ROOM_CONFIG,
+  type RoomConfig,
+  type ServerConfig,
+} from "../config.ts";
+import type { FeatureFactory } from "../feature.ts";
 import type { Random } from "../random.ts";
 import type { TestClient } from "./testClient.ts";
 import {
@@ -75,6 +88,10 @@ export interface SceneOptions {
   readonly idsAgainstArrival?: readonly string[];
   /** The server's source of randomness, the test server's walk when not given. */
   readonly random?: Random;
+  /** Features to run after the real ones, such as a feature that follows rooms. */
+  readonly features?: readonly FeatureFactory[];
+  /** Settings besides the rooms', such as a feature's own. */
+  readonly config?: Partial<Omit<ServerConfig, "rooms">>;
 }
 
 /** The scene's users and their server. */
@@ -151,6 +168,24 @@ export interface RoomScene {
   statesSince(name: string, since: Mark | null): Promise<RoomState[]>;
   /** The messages delivered to the user's open connection since `since`, or since it opened. */
   messagesSince(name: string, since: Mark | null): Promise<Delivered[]>;
+  /**
+   * The payloads of one declared event the user's open connection received
+   * since `since`, or since it opened, each parsed by the event's schema. It
+   * takes the definition, not a name, so a misspelt event cannot match nothing.
+   */
+  eventsOf<E extends EventDefinition>(
+    name: string,
+    event: E,
+    since: Mark | null,
+  ): Promise<EventPayloadOf<E>[]>;
+  /**
+   * Moves time on by `ms`, 0 included, running every timer that falls due and
+   * sending no report. Throws when the scene would then sit on a tick, where a
+   * later report would land on one.
+   */
+  elapse(ms: number): Promise<void>;
+  /** Hands the privacy scan a text sent through a feature's own request, which the scene did not send. */
+  keepText(text: string): void;
   /** Waits until everything the server has sent to every open connection has arrived. */
   settle(): Promise<void>;
   /**
@@ -283,13 +318,15 @@ async function startSceneServer(options: SceneOptions) {
       `A scene's tick of ${String(tickMs)} ms divides ${String(OFF_TICK_MS)} ms, so every report would land on a tick.`,
     );
   }
+  const startMs = options.startMs ?? TEST_START_MS;
   const server = await startTestServer({
-    startMs: options.startMs ?? TEST_START_MS,
-    config: { rooms },
+    startMs,
+    config: { ...options.config, rooms },
+    ...(options.features === undefined ? {} : { features: options.features }),
     ...(options.random === undefined ? {} : { random: options.random }),
   });
   await server.clock.advance(OFF_TICK_MS);
-  return { server, rooms, tickMs };
+  return { server, rooms, tickMs, startMs };
 }
 
 /** Moves a scene's time on by `ms`, a whole number of ticks, one tick at a time, reporting for each open user whose app would report by then. */
@@ -324,7 +361,7 @@ async function advanceTicks(
 export async function startScene(
   options: SceneOptions = {},
 ): Promise<RoomScene> {
-  const { server, rooms, tickMs } = await startSceneServer(options);
+  const { server, rooms, tickMs, startMs } = await startSceneServer(options);
   const prefixes = prefixesAgainst(options.idsAgainstArrival ?? []);
   const actors = new Map<string, Actor>();
   const clients: TestClient[] = [];
@@ -447,11 +484,43 @@ export async function startScene(
       const raw = await eventsSince(client(name), messageDelivered.name, since);
       return raw.map((payload) => messageDelivered.payload.parse(payload));
     },
+    eventsOf: (name, event, since) => eventsOf(client(name), event, since),
+    elapse: (ms) => elapse(server, { tickMs, startMs }, ms),
+    keepText(text) {
+      texts.push(text);
+    },
     settle,
     endOfCaseProblems: () => settle().then(() => endOfCase(record)),
     stop: () => server.close(),
   };
   return { ...scene, roomAt: (names, at) => formRoom(scene, names, at) };
+}
+
+/** The payloads of `event` that `open` received since `since`, each parsed by its schema. */
+async function eventsOf<E extends EventDefinition>(
+  open: TestClient,
+  event: E,
+  since: Mark | null,
+): Promise<EventPayloadOf<E>[]> {
+  const raw = await eventsSince(open, event.name, since);
+  return raw.map(
+    (payload) => event.payload.parse(payload) as EventPayloadOf<E>,
+  );
+}
+
+/** Moves the scene's time on by `ms` with no report; throws when it would then sit on a tick. */
+async function elapse(
+  server: TestServer,
+  ticks: { readonly tickMs: number; readonly startMs: number },
+  ms: number,
+): Promise<void> {
+  const nowMs = server.clock.now() + ms;
+  if ((nowMs - ticks.startMs) % ticks.tickMs === 0) {
+    throw new Error(
+      `elapse(${String(ms)}) would leave the scene on a tick of ${String(ticks.tickMs)} ms.`,
+    );
+  }
+  await server.clock.advance(ms);
 }
 
 /** Opens `message.name`'s app through `open` with `message` queued before it connects, and keeps its text in `texts`. */
@@ -537,7 +606,36 @@ function endOfCase(record: SceneRecord): string[] {
       reachStepM: record.rooms.reachStepM,
       reachCapM: record.rooms.reachCapM,
     }),
+    ...failureProblems(server.logLines),
   ];
+}
+
+/** The log messages that say a feature was not told something, or did not finish it. */
+export const FAILURE_MESSAGES: readonly string[] = [
+  "room listener failed",
+  "room change could not be told",
+  "scheduled task failed",
+];
+
+/** One line per log line whose message is one of `FAILURE_MESSAGES`. */
+export function failureProblems(logLines: readonly string[]): string[] {
+  const problems: string[] = [];
+  for (const line of logLines) {
+    let message: unknown;
+    try {
+      const parsed: unknown = JSON.parse(line);
+      message =
+        typeof parsed === "object" && parsed !== null && "msg" in parsed
+          ? parsed.msg
+          : null;
+    } catch {
+      message = null;
+    }
+    if (typeof message === "string" && FAILURE_MESSAGES.includes(message)) {
+      problems.push(`the server logged ${message}`);
+    }
+  }
+  return problems;
 }
 
 /** Field names that carry a secret or a position, which nothing sent to a phone may hold. */
