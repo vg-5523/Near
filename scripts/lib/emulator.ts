@@ -68,24 +68,18 @@ export function findAdb(
   const home = env["ANDROID_HOME"];
   if (home === undefined || home.trim() === "") {
     const localAppData = env["LOCALAPPDATA"];
-    const usual =
-      localAppData === undefined || localAppData === ""
-        ? null
-        : join(localAppData, "Android", "Sdk");
-    const usualAdb =
-      usual === null
-        ? null
-        : join(
-            usual,
-            "platform-tools",
-            platform === "win32" ? "adb.exe" : "adb",
-          );
-    const seen =
-      usual !== null && usualAdb !== null && exists(usualAdb)
+    let seen = "";
+    if (localAppData !== undefined && localAppData !== "") {
+      const usual = join(localAppData, "Android", "Sdk");
+      const usualAdb = join(
+        usual,
+        "platform-tools",
+        platform === "win32" ? "adb.exe" : "adb",
+      );
+      seen = exists(usualAdb)
         ? ` An SDK is at ${usual}, where Android Studio puts it, but this program does not see ANDROID_HOME: a terminal or session started before the variable was set keeps the old environment. Open a new one, or give it for this command (PowerShell: $env:ANDROID_HOME = "${usual}").`
-        : usual === null
-          ? ""
-          : ` There is no adb at ${usualAdb} either, where Android Studio puts the SDK.`;
+        : ` There is no adb at ${usualAdb} either, where Android Studio puts the SDK.`;
+    }
     throw new ToolError(
       `ANDROID_HOME is not set in this program's environment, so the Android SDK cannot be found; the tool looks only there, and does not use an SDK it was not given.${seen} docs/ANDROID-SETUP.md has the steps. Nothing was started.`,
     );
