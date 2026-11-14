@@ -42,4 +42,14 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** an interface has no index signature, so `Object.values` takes its `{}` overload and returns `any[]`; every call on an element is then unsafe.
 - **Fix:** list the values by name in an array (`[form.a, form.b]`), or type the object as a `Record<K, HTMLInputElement>`.
 
+### Symptom: a `PointerEvent` dispatched from script lands at the wrong place on the sandbox's canvas
+- **Where:** the Chromaphore browser, headless, with a device pixel ratio of 1.25, driving the sandbox page with `eval_js` and `canvas.dispatchEvent(new PointerEvent(...))`.
+- **Cause:** for a dispatched event that browser reports `offsetX` as `clientX / 1.25` minus the canvas's left edge (and the same for y), so a point aimed at by `clientX = rect.left + x` arrives at about `0.8 × x − 0.2 × rect.left`. Measured by listening to dispatched events and comparing `clientX` with `offsetX`. Real input from the browser tools is not affected.
+- **Fix:** measure the mapping first (dispatch one event and read its `offsetX`), and aim with the inverse; or drive the page with the browser's own pointer tools.
+
+### Symptom: a Bash command starting with `python3 -` never finishes
+- **Where:** the Bash tool on this Windows machine.
+- **Cause:** `python3` is the Windows Store stub here, not Python; given `-` it waits on standard input that never closes, and the command runs until the tool's timeout.
+- **Fix:** use `py -3 -I`, as the owner's global rules do.
+
 ## Devices and networks
