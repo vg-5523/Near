@@ -39,7 +39,6 @@ describe("the address phones are served at", () => {
       address: "192.168.1.87",
       adapter: "Ethernet",
       adapterDescription: null,
-      withExpoAccount: false,
     });
     expect(reach.why).toMatch(/chosen by the rule.*passed over 3 others/u);
   });
@@ -115,7 +114,6 @@ describe("the address phones are served at", () => {
         adapter: "HotspotShield Network Adapter",
         adapterDescription: null,
         why: "given with --address",
-        withExpoAccount: false,
       },
     );
   });

@@ -337,7 +337,7 @@ describe("opening the app", () => {
   const OPEN =
     "-s emulator-5554 shell am start -a android.intent.action.VIEW -d 'exp://127.0.0.1:8101?__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1'";
 
-  it("reverses the slot's two ports on that emulator alone and opens the app through its loopback", () => {
+  it("reverses the slot's two ports on that emulator alone, closes an open copy, and opens the app through its loopback", () => {
     const { adb, calls } = fakeAdb({
       "-s emulator-5554 shell dumpsys": ok("    versionName=58.0.5\n"),
     });
@@ -357,7 +357,10 @@ describe("opening the app", () => {
       "-s emulator-5554 shell dumpsys package host.exp.exponent",
       "-s emulator-5554 reverse tcp:8101 tcp:8101",
       "-s emulator-5554 reverse tcp:3101 tcp:3101",
-      "-s emulator-5554 shell am start -n host.exp.exponent/.experience.HomeActivity",
+      // An open copy would be brought forward with the code it last loaded.
+      "-s emulator-5554 shell am force-stop host.exp.exponent",
+      // -W waits until Expo Go is up: a VIEW sent while it starts cold is lost.
+      "-s emulator-5554 shell am start -W -n host.exp.exponent/.experience.HomeActivity",
       OPEN,
     ]);
     expect(lines.join("\n")).toMatch(/Expo Go 58\.0\.5 is installed/u);
@@ -459,7 +462,7 @@ describe("opening the app", () => {
 
   it("fails when the activity manager reports an error with a zero exit", () => {
     const { adb } = fakeAdb({
-      "-s emulator-5554 shell am start -n": ok(
+      "-s emulator-5554 shell am start -W -n": ok(
         "Error: Activity class {host.exp.exponent/.experience.HomeActivity} does not exist.\n",
       ),
     });

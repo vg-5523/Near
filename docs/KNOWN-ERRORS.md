@@ -181,3 +181,9 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** the first `npm run dev:start` in a checkout whose services were started by the dev tools from before phone mode, which listened on every interface; seen in tests, and expected in the main checkout after phone mode lands.
 - **Cause:** confirmed by reading: the running services are kept only if they serve this machine only, and the old tools started the app's dev server without `--localhost` and the server on `0.0.0.0`.
 - **Fix:** `npm run dev:stop` in that checkout, then `npm run dev:start`.
+
+### Symptom: after `npm run dev:start -- --emulator <serial>`, the emulator shows the app from an earlier run, "No connection to the server. The app keeps trying."
+- **Where:** `emulator-5554`, 2026-11-14, opening the app again after a `dev:stop` and a new start. The dev server's log showed no bundle request after the start; the app's log showed the same process since the earlier run, its connection "offline".
+- **Cause:** confirmed: Expo Go brings an open copy of a project forward when asked to open the same address, with the code it last loaded. After a force-stop, a VIEW sent at once is lost while Expo Go starts cold (the emulator showed Expo Go's home); with `am start -W` before the VIEW, the bundle was requested and built.
+- **Fix:** the emulator command force-stops Expo Go on that emulator (no data cleared), starts its home with `am start -W`, then opens the app. Seen working the same day.
+- **Also seen:** the app's connection stayed "offline" after its server came back, while its banner said "The app keeps trying". That is the app's, not the tools'; not diagnosed.

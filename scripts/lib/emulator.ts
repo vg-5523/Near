@@ -29,6 +29,11 @@
  * network, where a connection to it never completes. A reverse lasts until the
  * emulator or the adb server restarts, and points at this slot's ports.
  *
+ * Expo Go is force-stopped on that emulator before the app is opened, which
+ * clears no data: an open copy would otherwise be brought forward with the code
+ * it last loaded. Its home is started with `am start -W`, which waits until it
+ * is up, since a VIEW sent while it starts cold is lost.
+ *
  * The address carries the launch parameters Expo's own tool adds when no
  * terminal is attached, which keep Expo Go's floating developer button and its
  * developer menu introduction off; the button would otherwise sit over the
@@ -549,6 +554,14 @@ export function openOnEmulator(input: OpenInput): string {
     );
   }
   const url = `exp://127.0.0.1:${String(input.appPort)}?${NO_DEV_MENU_QUERY}`;
+  // An open copy of the project is brought forward, not reloaded, with the
+  // code it last loaded; stopping Expo Go first loads this checkout's bundle.
+  // It clears no data.
+  run(
+    input,
+    ["-s", serial, "shell", "am", "force-stop", EXPO_GO_PACKAGE],
+    "Closing Expo Go",
+  );
   run(
     input,
     [
@@ -557,6 +570,8 @@ export function openOnEmulator(input: OpenInput): string {
       "shell",
       "am",
       "start",
+      // Waits until Expo Go is up: a VIEW sent while it starts cold is lost.
+      "-W",
       "-n",
       `${EXPO_GO_PACKAGE}/.experience.HomeActivity`,
     ],

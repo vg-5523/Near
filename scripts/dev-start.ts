@@ -26,7 +26,7 @@ import { networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
 import { devServices } from "./dev-services.ts";
 import { runTool, WORKTREE_ROOT } from "./lib/cli.ts";
-import { realSystem, startServices } from "./lib/dev.ts";
+import { manifestAccount, realSystem, startServices } from "./lib/dev.ts";
 import {
   askAdbServer,
   openOnEmulator,
@@ -79,7 +79,9 @@ void runTool("dev:start", async () => {
   }
   if (reach.kind === "network") {
     const path = phoneGuidePath(WORKTREE_ROOT);
+    const expoAccount = await manifestAccount(reach.address, env.APP_PORT);
     const guide = phoneGuide({
+      expoAccount,
       reach,
       slot: env,
       worktree: displayPath(WORKTREE_ROOT),

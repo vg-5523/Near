@@ -87,14 +87,13 @@ describe("what dev:start decides before it starts anything", () => {
     expect(using.asked).toEqual([]);
   });
 
-  it("chooses the address with the adapters' descriptions, and carries the Expo account choice", async () => {
+  it("chooses the address with the adapters' descriptions", async () => {
     const using = deps();
-    const result = await plan(["--phone", "--online-with-expo-account"], using);
+    const result = await plan(["--phone"], using);
     expect(result.reach).toMatchObject({
       kind: "network",
       address: "192.168.1.87",
       adapterDescription: "Realtek PCIe 2.5GbE Family Controller",
-      withExpoAccount: true,
     });
     expect(using.asked).toEqual(["interfaces", "descriptions"]);
   });

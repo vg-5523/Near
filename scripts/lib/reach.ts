@@ -33,11 +33,6 @@ export type Reach =
       readonly adapterDescription: string | null;
       /** How the address was chosen, in one sentence. */
       readonly why: string;
-      /**
-       * Whether Expo may go online with this machine's Expo account, so the
-       * manifest names it for Expo Go on an iPhone to check.
-       */
-      readonly withExpoAccount: boolean;
     };
 
 /** Served to the network, at one address. */
@@ -249,7 +244,6 @@ export function chooseNetworkReach(
       adapter: match.adapter,
       adapterDescription: match.description,
       why: "given with --address",
-      withExpoAccount: false,
     };
   }
   const taken = all.filter((candidate) => whySkipped(candidate) === null);
@@ -277,7 +271,6 @@ export function chooseNetworkReach(
     address: only.address,
     adapter: only.adapter,
     adapterDescription: only.description,
-    withExpoAccount: false,
     why: `chosen by the rule: the only private IPv4 address on an adapter that is not a VPN's or a virtual one${skipped.length === 0 ? "" : `; passed over ${String(skipped.length)} other${skipped.length === 1 ? "" : "s"}`}`,
   };
 }

@@ -82,6 +82,7 @@ An agent builds, runs, tests and commits in its own worktree without asking. The
 - installing system software, turning on a Windows feature, or restarting the machine, which ends every other session
 - publishing or deploying: the shared server, a store submission, an update pushed to phones
 - `expo start --tunnel` or any other tunnel, which puts a dev server at a public address
+- Expo going online. Allowed in phone mode only (the owner, 2026-11-14): `npm run dev:start -- --phone` runs Expo online with the account signed in on this machine, so an iPhone's Expo Go opens the project; every other start runs it offline. Phone mode sends `api.expo.dev`, when someone is signed in, the session (to ask who it is) and a development-session notice: this machine's host name, the app's name, slug and description, the dev server's local address and the device ids Expo recorded. No tunnel is opened: phones reach this machine over the local network. `docs/PHONES.md` has the detail. Signing in is the owner's to do.
 - signing in to any account from the command line, and anything that touches credentials or signing
 - pushing to any git remote
 - the app's identifiers (its bundle id, package name and project id), which are fixed once and never changed

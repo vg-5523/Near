@@ -22,10 +22,13 @@
  * value in the shell cannot change what the manifest announces. The server
  * is given `SERVER_HOST` the same way.
  *
- * Expo stays off the network (`EXPO_OFFLINE`) unless phone mode is asked to
- * use the machine's Expo account. Offline, Expo does not read the signed-in
- * account, and the manifest carries no `username`, which Expo Go on an iPhone
- * checks against its own account.
+ * Expo runs online in phone mode only, and offline (`EXPO_OFFLINE`) in every
+ * other start (the owner's decision, 2026-11-14). Offline, Expo does not read
+ * the account signed in on this machine, and the manifest carries no
+ * `username`, which Expo Go on an iPhone checks against its own account. The
+ * variable is always set, to `0` in phone mode, so a shell's value cannot
+ * decide it. Expo's own dependency check stays off in every start: the gate
+ * runs it, offline.
  *
  * Extend: add a row to the list `devServices` returns. Nothing else changes.
  */
@@ -142,8 +145,8 @@ export function devServices(root: string): readonly DevService[] {
         EXPO_PUBLIC_DEV_BRANCH: currentBranch(root),
         EXPO_NO_TYPESCRIPT_SETUP: "1",
         EXPO_NO_TELEMETRY: "1",
-        EXPO_OFFLINE:
-          reach.kind === "network" && reach.withExpoAccount ? "0" : "1",
+        EXPO_OFFLINE: reach.kind === "network" ? "0" : "1",
+        EXPO_NO_DEPENDENCY_VALIDATION: "1",
       }),
       portKey: "APP_PORT",
       // The dev server names its project folder, with backslashes on Windows.

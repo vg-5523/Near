@@ -4,13 +4,21 @@ For the owner and teammates. How to open a checkout's app on your own Android ph
 
 **Nothing on this page has been seen on a phone.** Where a line says "not seen", nobody has watched it happen on a phone yet; the first person to try it should tell the lead what they saw, word for word. What *has* been seen is marked "seen": on this machine, or on its Android emulators.
 
-## Before you start: iPhones
+## Before you start: the Expo account, for iPhones
 
-**Until the owner allows it, an iPhone in Expo Go is expected to be refused.** Expo Go on an iPhone opens a project only when the dev machine names the same Expo account the phone is signed in to (`docs/PLATFORM.md`, "Risks"). Phone mode keeps Expo offline, because going online contacts Expo's servers with this machine's Expo account, which needs the owner's word; offline, the app does not name any account. Read in the installed Expo command line; not seen on an iPhone.
+Expo Go on an iPhone opens a project only when the dev machine names the same Expo account the phone is signed in to (`docs/PLATFORM.md`, "Risks"). So phone mode runs Expo online, with the account signed in on this machine (the owner's decision, 2026-11-14, phone mode only); every other start stays offline.
 
-**On an iPhone, use the web build in Safari:** open the `http://` address phone mode prints. It needs no Expo Go and no account. Set a made-up position on its Debug screen: Safari gives no real position to a plain local address.
+- **Signing in is the owner's to do,** once, on the dev machine, in the checkout's `apps/mobile` folder: `npx expo login`. The tools never sign in and store no credential; Expo keeps the session in the signed-in Windows user's own `.expo` folder. `npx expo whoami` there says who is signed in.
+- **Every iPhone must be signed in to that same account,** inside Expo Go.
+- **Phone mode says which account the app names,** read from the app's own manifest on this machine. If it names none, it says plainly that an iPhone will be refused and what the owner runs. Seen on 2026-11-14 with nobody signed in. With an account, not run on an iPhone.
+- **Without the account, on an iPhone, use the web build in Safari:** open the `http://` address phone mode prints. It needs no Expo Go and no account. Set a made-up position on its Debug screen: Safari gives no real position to a plain local address.
 
-When the owner allows it, phone mode is started with `--online-with-expo-account`, and the iPhone's Expo Go and this machine's Expo command line must be signed in to the same account.
+Read in `@expo/cli` 58.1.20, this is what phone mode's dev server sends to Expo's servers (`api.expo.dev`), and only when someone is signed in on this machine or Expo has recorded devices for the project:
+
+- the signed-in session (the `expo-session` header), to ask who is signed in, so the manifest can name the account;
+- a "development session" notice when the dev server starts (`development-sessions/notify-alive`), and another when it stops cleanly: this machine's host name, the app's name, slug and description, the dev server's local address (`exp://<address>:<port>`), and the ids of devices Expo has recorded for the project. It lists the project in Expo Go for the same account.
+
+Nothing else: the telemetry and Expo's own dependency check are switched off, and nothing is signed, since the app has no EAS project. No tunnel is opened and no relay is used: phones still reach this machine over the local network. With nobody signed in, nothing is sent.
 
 ## What the phone needs
 
@@ -80,7 +88,7 @@ The question names Expo Go, not this app, because the app runs inside it. If you
 
 None of these has been seen on a phone; each is what the setup makes likely.
 
-1. **An iPhone in Expo Go shows an error about the account or the project, and nothing appears on the dev machine.** Expected until the owner allows going online (above). **Cure:** use the web build in Safari; or, once allowed, start with `--online-with-expo-account` and sign Expo Go in to the same account as the dev machine.
+1. **An iPhone in Expo Go shows an error about the account or the project, and nothing appears on the dev machine.** Nobody is signed in on the dev machine (phone mode said so), or the iPhone's Expo Go is signed in to another account. **Cure:** the owner runs `npx expo login` in the checkout's `apps/mobile` folder and restarts phone mode; sign Expo Go in to the account phone mode names. Meanwhile, the web build in Safari.
 2. **No code to scan and no way to type the address.** An agent ran phone mode, or the code did not draw. **Cure:** the code and the addresses are in `.dev/logs/phone.log` in that checkout; type the `exp://` address in Expo Go on Android, or into Safari on an iPhone.
 3. **The phone cannot reach the dev machine.** Expo Go spins, then shows "Could not connect to development server" or a timeout, and the dev machine's log shows nothing new. The phone is on mobile data, on its own VPN, on a guest Wi-Fi, the network keeps devices apart, or the firewall blocked Node. **Cure:** Wi-Fi on, mobile data and VPN off, same network; try the `/whoami` address in the phone's browser; if that fails too, use a phone hotspot or the team's own router, and ask whoever is at the dev machine about the Windows prompt.
 4. **The wrong address, or a second try at another one.** The dev machine has more than one network, or a VPN of its own. **Cure:** compare the adapter phone mode names with the phone's network; `npm run dev:stop`, then `npm run dev:start -- --address <the address on the phone's network>`. Without the stop, the tool refuses: the running app still announces the first address.

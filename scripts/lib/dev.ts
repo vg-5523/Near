@@ -417,6 +417,19 @@ async function announcedHost(
   host: string,
   port: number,
 ): Promise<string | null> {
+  const hostUri = manifestText(
+    await fetchManifest(host, port),
+    "expoClient",
+    "hostUri",
+  );
+  return hostUri === null ? null : (hostUri.split(":")[0] ?? null);
+}
+
+/**
+ * The Expo dev server's manifest, asked for at `host` as Expo Go asks for it,
+ * or null when no JSON came back.
+ */
+async function fetchManifest(host: string, port: number): Promise<unknown> {
   try {
     const response = await fetch(urlOf(host, port, "/"), {
       headers: {
@@ -426,24 +439,47 @@ async function announcedHost(
       signal: AbortSignal.timeout(MANIFEST_TIMEOUT_MS),
     });
     const body: unknown = await response.json();
-    const hostUri =
-      typeof body === "object" &&
-      body !== null &&
-      "extra" in body &&
-      typeof body.extra === "object" &&
-      body.extra !== null &&
-      "expoClient" in body.extra &&
-      typeof body.extra.expoClient === "object" &&
-      body.extra.expoClient !== null &&
-      "hostUri" in body.extra.expoClient &&
-      typeof body.extra.expoClient.hostUri === "string"
-        ? body.extra.expoClient.hostUri
-        : null;
-    return hostUri === null ? null : (hostUri.split(":")[0] ?? null);
+    return body;
   } catch {
-    // No answer, or not a manifest: nothing is announced.
+    // No answer, or not a manifest.
     return null;
   }
+}
+
+/** The text at `extra.<section>.<field>` of a manifest, or null. */
+function manifestText(
+  manifest: unknown,
+  section: string,
+  field: string,
+): string | null {
+  if (
+    typeof manifest !== "object" ||
+    manifest === null ||
+    !("extra" in manifest) ||
+    typeof manifest.extra !== "object" ||
+    manifest.extra === null
+  ) {
+    return null;
+  }
+  const part: unknown = (manifest.extra as Record<string, unknown>)[section];
+  if (typeof part !== "object" || part === null) {
+    return null;
+  }
+  const value: unknown = (part as Record<string, unknown>)[field];
+  return typeof value === "string" && value !== "" ? value : null;
+}
+
+/**
+ * The Expo account the dev server's manifest names (`extra.expoGo.username`),
+ * which Expo Go on an iPhone checks against its own; null when it names none,
+ * as when nobody is signed in on this machine or Expo is offline. It asks the
+ * dev server on this machine only.
+ */
+export async function manifestAccount(
+  host: string,
+  port: number,
+): Promise<string | null> {
+  return manifestText(await fetchManifest(host, port), "expoGo", "username");
 }
 
 /**

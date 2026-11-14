@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DevService, Proof } from "../dev-services.ts";
 import {
   forgetService,
+  manifestAccount,
   portHolders,
   probeHosts,
   realSystem,
@@ -371,7 +372,6 @@ describe("dev:start decisions", () => {
     adapter: "Ethernet",
     adapterDescription: null,
     why: "given with --address",
-    withExpoAccount: false,
   };
 
   it("refuses, for this machine only, a running service that also answers at a network address", async () => {
@@ -669,7 +669,7 @@ const STAND_IN = [
   '    response.setHeader("x-project-root", "C:%5Cwork%5Ctree");',
   "    const file = process.env.STAND_IN_ANNOUNCE_FILE;",
   '    const hostUri = file !== undefined && existsSync(file) ? readFileSync(file, "utf8") : request.headers.host;',
-  '    response.end(JSON.stringify({ pid: mode === "other-pid" ? process.pid + 1 : process.pid, extra: { expoClient: { hostUri } } }));',
+  '    response.end(JSON.stringify({ pid: mode === "other-pid" ? process.pid + 1 : process.pid, extra: { expoClient: { hostUri }, expoGo: process.env.STAND_IN_USERNAME === undefined ? {} : { username: process.env.STAND_IN_USERNAME } } }));',
   "  }).listen(Number(process.env.SERVER_PORT), process.env.STAND_IN_HOST);",
   "}",
 ].join("\n");
@@ -961,6 +961,43 @@ function ownNetworkAddress(): string | null {
 const OWN_ADDRESS = ownNetworkAddress();
 
 describe("the host a manifest announces", () => {
+  it("reads the Expo account a manifest names, and says null when it names none", async () => {
+    const named = await standIn("expo", "serve", { kind: "whoami" }, 15_000, {
+      announcesHost: true,
+    });
+    const service = named.services[0];
+    if (service === undefined) {
+      throw new Error("The stand-in has no service.");
+    }
+    const withName: DevService = {
+      ...service,
+      env: (s, r) => ({
+        ...service.env(s, r),
+        STAND_IN_USERNAME: "team-account",
+      }),
+    };
+    const system = loggingRealSystem();
+    try {
+      expect(
+        await startServices({ ...named, services: [withName] }, system),
+      ).toBe(true);
+      expect(await manifestAccount("127.0.0.1", named.slot.SERVER_PORT)).toBe(
+        "team-account",
+      );
+    } finally {
+      await stopLeftovers();
+    }
+    const unnamed = await standIn("expo", "serve", { kind: "whoami" }, 15_000);
+    try {
+      expect(await startServices(unnamed, system)).toBe(true);
+      expect(
+        await manifestAccount("127.0.0.1", unnamed.slot.SERVER_PORT),
+      ).toBeNull();
+    } finally {
+      await stopLeftovers();
+    }
+  }, 60_000);
+
   it("proves a service for this machine only that announces 127.0.0.1", async () => {
     const input = await standIn("expo", "serve", { kind: "whoami" }, 15_000, {
       announcesHost: true,
@@ -1095,6 +1132,5 @@ function phoneReach(address: string): Reach {
     adapter: "test",
     adapterDescription: null,
     why: "given with --address",
-    withExpoAccount: false,
   };
 }

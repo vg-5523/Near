@@ -15,7 +15,6 @@ const reach = {
   adapter: "Ethernet",
   adapterDescription: "Realtek PCIe 2.5GbE Family Controller",
   why: "given with --address",
-  withExpoAccount: false,
 } as const;
 
 function guide(overrides: Partial<GuideInput> = {}): string {
@@ -26,6 +25,7 @@ function guide(overrides: Partial<GuideInput> = {}): string {
     branch: "t3/x",
     qr: null,
     logPath: "C:\\work\\tree\\.dev\\logs\\phone.log",
+    expoAccount: "team-account",
     ...overrides,
   }).join("\n");
 }
@@ -51,19 +51,18 @@ describe("the phone guide", () => {
     );
   });
 
-  it("tells an iPhone to expect a refusal in Expo Go while Expo stays offline, and to use Safari", () => {
-    const text = guide();
-    expect(text).toMatch(
-      /An iPhone in Expo Go is expected to be refused: Expo is kept offline, so the app does not name this machine's Expo account, which Expo Go on an iPhone checks\.[\s\S]*in Safari instead/u,
+  it("names the Expo account the app announces, which every iPhone's Expo Go must be signed in to", () => {
+    expect(guide()).toMatch(
+      /Expo is online, with the Expo account team-account signed in on this machine: every iPhone's Expo Go must be signed in to team-account/u,
     );
   });
 
-  it("says, when Expo is online, that the iPhone must be signed in to this machine's Expo account", () => {
-    const text = guide({ reach: { ...reach, withExpoAccount: true } });
+  it("says plainly when no Expo account is signed in, and what the owner runs", () => {
+    const text = guide({ expoAccount: null });
     expect(text).toMatch(
-      /Expo is online with this machine's Expo account: an iPhone's Expo Go must be signed in to the same account/u,
+      /No Expo account is signed in on this machine \(the app's manifest names none\), so an iPhone in Expo Go will be refused\. The owner signs in, in this checkout's apps\/mobile folder: npx expo login/u,
     );
-    expect(text).not.toMatch(/expected to be refused/u);
+    expect(text).toMatch(/Safari/u);
   });
 
   it("draws two rows of modules to a line inside a border", () => {

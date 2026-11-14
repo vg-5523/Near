@@ -94,6 +94,8 @@ export interface GuideInput {
   readonly qr: readonly string[] | null;
   /** Where the guide is written, for a person who did not run the command. */
   readonly logPath: string;
+  /** The Expo account the app's manifest names, or null when it names none. */
+  readonly expoAccount: string | null;
 }
 
 /** The address Expo Go opens. */
@@ -101,15 +103,15 @@ export function expoGoUrl(address: string, slot: SlotEnv): string {
   return `exp://${address}:${String(slot.APP_PORT)}`;
 }
 
-/** What an iPhone in Expo Go should expect, by whether Expo is online. */
-function iPhoneLines(reach: GuideInput["reach"], app: string): string[] {
-  return reach.withExpoAccount
+/** What an iPhone in Expo Go should expect, by the account the app names. */
+function iPhoneLines(account: string | null, app: string): string[] {
+  return account === null
     ? [
-        "Expo is online with this machine's Expo account: an iPhone's Expo Go must be signed in to the same account, or it shows an error and nothing appears here.",
+        "No Expo account is signed in on this machine (the app's manifest names none), so an iPhone in Expo Go will be refused. The owner signs in, in this checkout's apps/mobile folder: npx expo login",
+        `Until then, open ${app} in Safari on an iPhone: the web build, with a made-up position on its Debug screen.`,
       ]
     : [
-        "An iPhone in Expo Go is expected to be refused: Expo is kept offline, so the app does not name this machine's Expo account, which Expo Go on an iPhone checks. Going online needs the owner's word (npm run dev:start -- --phone --online-with-expo-account).",
-        `On an iPhone, open ${app} in Safari instead: the web build, with a made-up position on its Debug screen.`,
+        `Expo is online, with the Expo account ${account} signed in on this machine: every iPhone's Expo Go must be signed in to ${account}, or it shows an error and nothing appears here.`,
       ];
 }
 
@@ -140,7 +142,7 @@ export function phoneGuide(input: GuideInput): string[] {
     "What was checked: the app and the server answered at that address from this machine, each proven to be this checkout's, and the app's manifest announces that address.",
     "That does not prove a phone can reach them. The phone must be on the same network, and a firewall, or a network that keeps devices apart (guest or campus Wi-Fi), can still stand in the way.",
     "",
-    ...iPhoneLines(reach, app),
+    ...iPhoneLines(input.expoAccount, app),
     "",
     'Windows may show a "Windows Security" window the first time a program listens on the network, on the desktop of the person signed in to this machine, asking whether to allow Node.js; allowing it needs an administrator. Nobody has seen it here. Nothing here changes the firewall.',
     "",

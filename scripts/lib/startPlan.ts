@@ -87,14 +87,7 @@ export async function planStart(
 ): Promise<StartPlan> {
   requireServicesForMode(args, deps.services);
   const reach: Reach = args.phone
-    ? {
-        ...chooseNetworkReach(
-          args.address,
-          deps.interfaces(),
-          deps.descriptions(),
-        ),
-        withExpoAccount: args.withExpoAccount,
-      }
+    ? chooseNetworkReach(args.address, deps.interfaces(), deps.descriptions())
     : MACHINE_REACH;
   const emulator =
     args.emulator === null

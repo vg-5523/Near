@@ -18,7 +18,6 @@ const network: NetworkReach = {
   adapter: "Wi-Fi",
   adapterDescription: null,
   why: "given with --address",
-  withExpoAccount: false,
 };
 
 function row(name: string): DevService {
@@ -96,7 +95,6 @@ describe("the dev services table", () => {
       REACT_NATIVE_PACKAGER_HOSTNAME: "192.168.1.50",
       EXPO_PACKAGER_PROXY_URL: "",
       EXPO_PUBLIC_SERVER_PORT: "3107",
-      EXPO_OFFLINE: "1",
     });
     expect(
       devServices(WORKTREE_ROOT)
@@ -105,11 +103,13 @@ describe("the dev services table", () => {
     ).toEqual(["server", "app"]);
   });
 
-  it("contacts Expo with the machine's account only when phone mode is asked to", () => {
+  it("keeps Expo offline in every start but phone mode, and never checks dependencies online", () => {
     const app = row("app");
-    expect(
-      app.env(slot, { ...network, withExpoAccount: true })["EXPO_OFFLINE"],
-    ).toBe("0");
-    expect(app.env(slot, network)["EXPO_OFFLINE"]).toBe("1");
+    expect(app.env(slot, MACHINE_REACH)["EXPO_OFFLINE"]).toBe("1");
+    // Set, not left out, so a shell's EXPO_OFFLINE=1 cannot keep phone mode offline.
+    expect(app.env(slot, network)["EXPO_OFFLINE"]).toBe("0");
+    for (const reach of [MACHINE_REACH, network]) {
+      expect(app.env(slot, reach)["EXPO_NO_DEPENDENCY_VALIDATION"]).toBe("1");
+    }
   });
 });
