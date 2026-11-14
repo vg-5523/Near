@@ -9,7 +9,7 @@ Parts of this file describe tools the foundation builds (`docs/specs/000-foundat
 ## Worktrees
 
 - Every builder works on its own branch in its own worktree, made by `delegate_task` with `isolation: "worktree"`.
-- The main checkout is for people: it is where a teammate runs what has landed. No agent edits, builds or commits there.
+- The main checkout is for people: it is where a teammate runs what has landed. No agent edits, builds or commits there. The one exception is the lead, which commits docs-only changes there, straight to `main` (the owner, 2026-11-13).
 - `node_modules`, the `.env` and local data are per worktree. A new worktree gets them from the setup script. Install with `npm ci`, never `npm install`, which can rewrite the lockfile.
 - Commit on the branch as work finishes. Other sessions find overlap by reading committed work, so an uncommitted edit is invisible to them.
 - After an agent fails, its worktree may hold half-written files: read `git status` there before reusing it.
@@ -90,7 +90,7 @@ Secrets live in a git-ignored `.env`. They never reach a commit, a log line or a
 
 ## Landing
 
-`main` moves only through the land script, one branch at a time, after review and approval (`.claude/skills/spec-pipeline/SKILL.md`, step 7).
+`main` moves only through the land script, one branch at a time, after review and approval (`.claude/skills/spec-pipeline/SKILL.md`, step 7). The lead's docs-only commits are the exception (the owner, 2026-11-13): a branch that is about to land merges `main` in first, as always, and so picks them up.
 
 - Before landing, merge `main` into the branch and verify again. The script refuses a branch that `main` has moved past, so the tree that was verified is the tree that lands.
 - The script runs `npm run check` in the branch's worktree and refuses on a failure, or on a run that executed no tests.
