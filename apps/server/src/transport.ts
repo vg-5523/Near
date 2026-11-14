@@ -106,6 +106,9 @@ function emitEvent(socket: Socket, event: string, payload: unknown): void {
   socket.emit(event, checked.payload);
 }
 
+/** The log message of a scheduled task that threw or rejected. */
+export const SCHEDULED_TASK_FAILED = "scheduled task failed";
+
 /** Runs a hook or task; one that throws is logged with `message` and goes no further. */
 async function guard(
   log: Logger,
@@ -140,7 +143,7 @@ export function guardedScheduler(
       }
       const cancel = base.after(delayMs, () => {
         cancels.delete(cancel);
-        return guard(taskLog(), "scheduled task failed", task);
+        return guard(taskLog(), SCHEDULED_TASK_FAILED, task);
       });
       cancels.add(cancel);
       return () => {
@@ -153,7 +156,7 @@ export function guardedScheduler(
         return () => undefined;
       }
       const cancel = base.every(intervalMs, () =>
-        guard(taskLog(), "scheduled task failed", task),
+        guard(taskLog(), SCHEDULED_TASK_FAILED, task),
       );
       cancels.add(cancel);
       return () => {

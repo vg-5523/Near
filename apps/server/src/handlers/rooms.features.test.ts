@@ -13,6 +13,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Position } from "@proximity/shared";
 import {
   connectionWelcome,
+  messageDelivered,
+  messageSend,
+  roomStateEvent,
   type EventPayload,
 } from "@proximity/shared/protocol";
 import { STARTING_ROOM_CONFIG } from "../config.ts";
@@ -23,14 +26,19 @@ import { createLogger } from "../log.ts";
 import { createServer } from "../server.ts";
 import {
   FeatureWiringError,
+  SCHEDULED_TASK_FAILED,
   WirePayloadError,
   guardedScheduler,
 } from "../transport.ts";
-import { harnessSettle } from "../testing/harnessFeature.ts";
+import {
+  ROOM_CHANGE_NOT_TOLD,
+  ROOM_LISTENER_FAILED,
+} from "../rooms/roomsOffer.ts";
 import { createRoomProbe, markRoom, probeAsk } from "../testing/roomProbe.ts";
 import {
   FAR_AWAY,
   ORIGIN,
+  failureProblems,
   placesInRow,
   spot,
   startScene,
@@ -50,6 +58,12 @@ const CASE_MS = 30_000;
 const P2 = spot(300, 0);
 /** An active window short enough that a closed app times out within a case. */
 const SHORT_ACTIVE = { ...STARTING_ROOM_CONFIG, activeWindowMs: 120_000 };
+/** What case 4 is about: the delivery, the probe's mark and the reply. */
+const DELIVERY_NAMES = [
+  messageDelivered.name,
+  connectionWelcome.name,
+  messageSend.name,
+];
 
 let scenes: RoomScene[] = [];
 
@@ -66,18 +80,24 @@ afterEach(async () => {
   scenes = [];
 });
 
-/** The names of the events and replies `name`'s open connection received since `since`, as `<kind> <name>`, without the harness's own replies. */
+/**
+ * The events and replies of the wire names `only` that `name`'s open
+ * connection received since `since`, as `<kind> <name>`, in order. A case
+ * names what it is about, so another feature's events at the same moment do
+ * not break it.
+ */
 async function receivedSince(
   scene: RoomScene,
   name: string,
   since: Mark,
+  only: readonly string[],
 ): Promise<string[]> {
   await scene.settle();
   const client = scene.client(name);
   return client
     .transcript()
     .slice(since.get(client) ?? 0)
-    .filter((entry) => entry.name !== harnessSettle.name)
+    .filter((entry) => only.includes(entry.name))
     .map((entry) => `${entry.kind} ${entry.name}`);
 }
 
@@ -91,9 +111,10 @@ async function markAfterStates(
   name: string,
   since: Mark,
 ): Promise<string[]> {
-  const events = (await receivedSince(scene, name, since)).filter((entry) =>
-    entry.startsWith("event "),
-  );
+  const events = await receivedSince(scene, name, since, [
+    roomStateEvent.name,
+    connectionWelcome.name,
+  ]);
   const marks = events.filter((entry) => entry === "event connection:welcome");
   const lastState = events.lastIndexOf("event room:state");
   const mark = events.indexOf("event connection:welcome");
@@ -309,7 +330,11 @@ describe("the rooms offer", () => {
       probe
         .rooms()
         .sendToRoom(roomIdOf(1), connectionWelcome.name, probe.nextMark());
-      expect.soft(await receivedSince(scene, "Ada", since)).toEqual([]);
+      expect
+        .soft(
+          await receivedSince(scene, "Ada", since, [connectionWelcome.name]),
+        )
+        .toEqual([]);
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
@@ -320,22 +345,32 @@ describe("the rooms offer", () => {
     async () => {
       const probe = createRoomProbe();
       const scene = await start({ features: [probe.factory] });
-      await scene.roomAt(["Ada", "Ben"], ORIGIN);
+      const formed = await scene.roomAt(["Ada", "Ben", "Cy"], ORIGIN);
+      const roomId = formed.room?.id ?? "";
       const told = probe.told.length;
 
-      // Ben walks away and comes back before his hold frees him.
-      await scene.move({ Ben: P2 });
+      // Ben walks out of everyone's reach (a lone user within REACH_LIMIT joins the nearest group), is held in the room while away, and comes back before his hold frees him.
+      await scene.move({ Ben: FAR_AWAY });
       await scene.advance(scene.rooms.roomHoldMs - scene.tickMs);
+      expect.soft((await scene.report("Ben")).room?.id).toBe(roomId);
       await scene.move({ Ben: spot(10, 90) });
       await scene.advance(scene.rooms.roomHoldMs + scene.tickMs);
       expect.soft(probe.told.length).toBe(told);
 
-      // Ben closes his app: the others are told he is away, and no feature is.
+      // The same walk, kept up past the hold, moves him: so he was held, not left in place.
+      await scene.move({ Ben: FAR_AWAY });
+      await scene.advance(scene.rooms.roomHoldMs + scene.tickMs);
+      expect
+        .soft(probe.changes().slice(told).map(movesOf))
+        .toEqual([["m2 1>-"]]);
+      const moved = probe.told.length;
+
+      // Cy closes his app: the others are told he is away, and no feature is.
       const since = await scene.mark();
-      await scene.close("Ben");
+      await scene.close("Cy");
       await scene.advance(scene.rooms.liveWindowMs + scene.tickMs);
       expect.soft(await scene.statesSince("Ada", since)).not.toEqual([]);
-      expect.soft(probe.told.length).toBe(told);
+      expect.soft(probe.told.length).toBe(moved);
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
@@ -358,14 +393,14 @@ describe("the rooms offer", () => {
       const reply = await scene.send("Ada", roomId, "quietly");
       expect.soft(reply.ok).toBe(true);
       expect
-        .soft(await receivedSince(scene, "Ada", since))
+        .soft(await receivedSince(scene, "Ada", since, DELIVERY_NAMES))
         .toEqual([
           "event message:delivered",
           "event connection:welcome",
           "reply message:send",
         ]);
       expect
-        .soft(await receivedSince(scene, "Ben", since))
+        .soft(await receivedSince(scene, "Ben", since, DELIVERY_NAMES))
         .toEqual(["event message:delivered", "event connection:welcome"]);
       const notices = probe.told.slice(told);
       expect
@@ -422,7 +457,7 @@ describe("the rooms offer", () => {
       expect.soft(await scene.statesSince("Ben", since)).toHaveLength(1);
       const failures = scene.server.logLines
         .map((line) => JSON.parse(line) as Record<string, unknown>)
-        .filter((line) => line.msg === "room listener failed")
+        .filter((line) => line.msg === ROOM_LISTENER_FAILED)
         .map((line) => `${String(line.feature)} ${String(line.listener)}`);
       expect
         .soft(failures)
@@ -552,8 +587,13 @@ describe("the rooms offer", () => {
       expect(() => {
         rooms.sendToRoom(roomId, connectionWelcome.name, bad);
       }).toThrow(WirePayloadError);
-      expect.soft(await receivedSince(scene, "Ada", since)).toEqual([]);
-      expect.soft(await receivedSince(scene, "Ben", since)).toEqual([]);
+      for (const name of ["Ada", "Ben"]) {
+        expect
+          .soft(
+            await receivedSince(scene, name, since, [connectionWelcome.name]),
+          )
+          .toEqual([]);
+      }
 
       await scene.close("Ada");
       await scene.close("Ben");
@@ -679,6 +719,28 @@ describe("the rooms offer", () => {
       probe.rooms().listen("late", {});
     }).toThrow(FeatureWiringError);
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
+  });
+
+  it("rooms offer case 13: the end of a case fails on each failure message as the server logs it", () => {
+    const lines: string[] = [];
+    const logger = createLogger({
+      clock: createTestClock(0),
+      level: "error",
+      sink: (line) => lines.push(line),
+    });
+    for (const message of [
+      ROOM_LISTENER_FAILED,
+      ROOM_CHANGE_NOT_TOLD,
+      SCHEDULED_TASK_FAILED,
+    ]) {
+      logger.error(message, {});
+    }
+    logger.error("room state could not be sent", {});
+    expect(failureProblems(lines)).toEqual([
+      `the server logged ${ROOM_LISTENER_FAILED}`,
+      `the server logged ${ROOM_CHANGE_NOT_TOLD}`,
+      `the server logged ${SCHEDULED_TASK_FAILED}`,
+    ]);
   });
 
   it(

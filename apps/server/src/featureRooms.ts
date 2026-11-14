@@ -34,7 +34,15 @@ import type {
   UserId,
 } from "@proximity/shared/protocol";
 
-/** Any event but the rooms feature's two, and the one that tells an app to stop reconnecting. */
+/**
+ * Any event but the rooms feature's two, and the one that tells an app to stop
+ * reconnecting.
+ *
+ * `connection:welcome` stays sendable, and the app replaces the last welcome
+ * it holds with each one it receives, server time included: a feature does not
+ * send it. The probe in the tests sends it as a mark only because a test-only
+ * event cannot be sent.
+ */
 export type FeatureEventName = Exclude<
   EventName,
   "room:state" | "message:delivered" | "connection:replaced"

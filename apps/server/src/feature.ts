@@ -6,8 +6,9 @@
  * each factory once when it is built, so every server, and every test's server,
  * has features of its own with state of their own. A factory declares the
  * feature's request handlers with `handle`, optionally hooks for a user becoming
- * connected or no longer connected, and schedules any recurring work with the
- * scheduler it is given. No transport type appears here: a feature sees user ids
+ * connected or no longer connected, and schedules any one-off or recurring work
+ * with the scheduler it is given. A feature that follows rooms is handed them
+ * as `start.rooms` (`featureRooms.ts`). No transport type appears here: a feature sees user ids
  * and the protocol's names and payloads, never a socket.
  *
  * Extend: a new capability every feature may use is a field of `FeatureContext`,

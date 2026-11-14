@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import {
+  MAX_SENT_ROOM_ID_LENGTH,
   connectionWelcome,
   defineRequest,
   type EventPayload,
@@ -21,7 +22,7 @@ import type { MessageNotice, Rooms, RoomsChange } from "../featureRooms.ts";
 /** The probe's request: what `rooms` shows the asker about the room they name, and how much the probe has been told. */
 export const probeAsk = defineRequest({
   name: "probe:ask",
-  payload: z.object({ roomId: z.string().max(64) }),
+  payload: z.object({ roomId: z.string().max(MAX_SENT_ROOM_ID_LENGTH) }),
   data: z.object({
     asker: z.string().nullable(),
     members: z.array(z.string()).nullable(),

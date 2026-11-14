@@ -30,6 +30,12 @@ import { FeatureWiringError } from "../transport.ts";
 import type { RoomStore } from "./roomStore.ts";
 import { byMemberKey, RoomViewError, type RoomView } from "./roomView.ts";
 
+/** The log message of a listener that threw, returned a value, or rejected. */
+export const ROOM_LISTENER_FAILED = "room listener failed";
+
+/** The log message of a calculation's moves that could not be turned into a change, so no feature was told. */
+export const ROOM_CHANGE_NOT_TOLD = "room change could not be told";
+
 /** What the offer is made from. */
 export interface RoomsOfferParts {
   readonly store: Pick<RoomStore, "memberKeyOf" | "userIdOf">;
@@ -94,7 +100,7 @@ export function createRoomsOffer(parts: RoomsOfferParts): RoomsOffer {
       if (returned === undefined) {
         return;
       }
-      log.error("room listener failed", {
+      log.error(ROOM_LISTENER_FAILED, {
         feature,
         listener,
         reason:
@@ -102,11 +108,11 @@ export function createRoomsOffer(parts: RoomsOfferParts): RoomsOffer {
       });
       if (returned instanceof Promise) {
         returned.catch((error: unknown) => {
-          log.error("room listener failed", { feature, listener, error });
+          log.error(ROOM_LISTENER_FAILED, { feature, listener, error });
         });
       }
     } catch (error: unknown) {
-      log.error("room listener failed", { feature, listener, error });
+      log.error(ROOM_LISTENER_FAILED, { feature, listener, error });
     }
   }
 
@@ -163,7 +169,7 @@ export function createRoomsOffer(parts: RoomsOfferParts): RoomsOffer {
         }
         change = changeOf(store, moves, atMs);
       } catch (error: unknown) {
-        log.error("room change could not be told", { error });
+        log.error(ROOM_CHANGE_NOT_TOLD, { error });
         return;
       }
       hasTold = true;

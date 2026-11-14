@@ -157,10 +157,17 @@ export default defineConfig(
     },
   },
   {
-    // A feature sends to members through `rooms.sendToRoom` and
-    // `rooms.sendToMember`, which take member keys and room ids, never a user id.
-    files: [`apps/server/src/handlers/**/*.${EXTENSIONS}`],
-    ignores: ["apps/server/src/handlers/rooms.ts"],
+    // A feature, and any domain module it uses, sends to members through
+    // `rooms.sendToRoom` and `rooms.sendToMember`, which take member keys and
+    // room ids, never a user id.
+    files: [`apps/server/src/**/*.${EXTENSIONS}`],
+    ignores: [
+      "apps/server/src/rooms/**",
+      "apps/server/src/handlers/rooms.ts",
+      "apps/server/src/transport.ts",
+      "apps/server/src/feature.ts",
+      "apps/server/src/testing/**",
+    ],
     rules: {
       "no-restricted-syntax": [
         "error",

@@ -1,5 +1,6 @@
 /**
- * The server's only source of time and of recurring work.
+ * The server's only source of time, of work done once after a delay, and of
+ * recurring work.
  *
  * Everything on the server that needs the time or a timer is handed a `Clock`
  * and a `Scheduler`, so that a test can drive time. `main.ts` hands in the real

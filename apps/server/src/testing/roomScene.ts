@@ -47,6 +47,11 @@ import {
   type ServerConfig,
 } from "../config.ts";
 import type { FeatureFactory } from "../feature.ts";
+import {
+  ROOM_CHANGE_NOT_TOLD,
+  ROOM_LISTENER_FAILED,
+} from "../rooms/roomsOffer.ts";
+import { SCHEDULED_TASK_FAILED } from "../transport.ts";
 import type { Random } from "../random.ts";
 import type { TestClient } from "./testClient.ts";
 import {
@@ -88,7 +93,11 @@ export interface SceneOptions {
   readonly idsAgainstArrival?: readonly string[];
   /** The server's source of randomness, the test server's walk when not given. */
   readonly random?: Random;
-  /** Features to run after the real ones, such as a feature that follows rooms. */
+  /**
+   * Features to run after those on the handler index, which every test server
+   * runs already: a feature that is not on the index, such as the probe. A
+   * feature on the index passed here too is built twice and refused.
+   */
   readonly features?: readonly FeatureFactory[];
   /** Settings besides the rooms', such as a feature's own. */
   readonly config?: Partial<Omit<ServerConfig, "rooms">>;
@@ -612,9 +621,9 @@ function endOfCase(record: SceneRecord): string[] {
 
 /** The log messages that say a feature was not told something, or did not finish it. */
 export const FAILURE_MESSAGES: readonly string[] = [
-  "room listener failed",
-  "room change could not be told",
-  "scheduled task failed",
+  ROOM_LISTENER_FAILED,
+  ROOM_CHANGE_NOT_TOLD,
+  SCHEDULED_TASK_FAILED,
 ];
 
 /** One line per log line whose message is one of `FAILURE_MESSAGES`. */
