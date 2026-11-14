@@ -37,6 +37,8 @@ describe("parseConfig", () => {
       maxMessageLength: 500,
       nicknameChangesPerRoom: 3,
       nicknameTries: 20,
+      sendLimit: 10,
+      sendWindowMs: 30_000,
       reachStepM: 50,
       privacyCellM: 100,
       reachCapM: 1_000,
@@ -63,6 +65,8 @@ describe("parseConfig", () => {
         MAX_MESSAGE_LENGTH: "280",
         NICKNAME_CHANGES_PER_ROOM: "0",
         NICKNAME_TRIES: "1",
+        SEND_LIMIT: "3",
+        SEND_WINDOW_MS: "7000",
         MIN_ROOM_SIZE: "3",
         LINK_DISTANCE_M: "75.5",
         REACH_LIMIT_M: "1500",
@@ -81,6 +85,8 @@ describe("parseConfig", () => {
       maxMessageLength: 280,
       nicknameChangesPerRoom: 0,
       nicknameTries: 1,
+      sendLimit: 3,
+      sendWindowMs: 7_000,
       groupParameters: {
         minRoomSize: 3,
         linkDistanceM: 75.5,
@@ -124,6 +130,31 @@ describe("parseConfig", () => {
         RECALC_INTERVAL_MS: "31000",
       },
       ["60000", "30000", "31000", "61000"],
+    ],
+    [
+      "a send limit of 0",
+      { SERVER_PORT: "0", SEND_LIMIT: "0" },
+      ["SEND_LIMIT", "0"],
+    ],
+    [
+      "a fractional send limit",
+      { SERVER_PORT: "0", SEND_LIMIT: "2.5" },
+      ["SEND_LIMIT", "2.5"],
+    ],
+    [
+      "a send limit above the most times kept for one user",
+      { SERVER_PORT: "0", SEND_LIMIT: "1001" },
+      ["SEND_LIMIT", "1001", "1000"],
+    ],
+    [
+      "a send window of 0",
+      { SERVER_PORT: "0", SEND_WINDOW_MS: "0" },
+      ["SEND_WINDOW_MS", "0"],
+    ],
+    [
+      "a fractional send window",
+      { SERVER_PORT: "0", SEND_WINDOW_MS: "1.5" },
+      ["SEND_WINDOW_MS", "1.5"],
     ],
     [
       "a reach step of 0",
@@ -186,6 +217,8 @@ describe("parseConfig", () => {
         MAX_MESSAGE_LENGTH: "2500",
         NICKNAME_CHANGES_PER_ROOM: "100",
         NICKNAME_TRIES: "1000",
+        SEND_LIMIT: "1000",
+        SEND_WINDOW_MS: "1",
       }).rooms,
     ).toMatchObject({
       recalcIntervalMs: 2_147_483_647,
@@ -193,7 +226,12 @@ describe("parseConfig", () => {
       maxMessageLength: 2_500,
       nicknameChangesPerRoom: 100,
       nicknameTries: 1_000,
+      sendLimit: 1_000,
+      sendWindowMs: 1,
     });
+    expect(
+      parseConfig({ SERVER_PORT: "0", SEND_LIMIT: "1" }).rooms.sendLimit,
+    ).toBe(1);
     expect(
       parseConfig({ SERVER_PORT: "0", LIVE_WINDOW_MS: "35000" }).rooms
         .liveWindowMs,

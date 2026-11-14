@@ -54,7 +54,9 @@ export const messageIdSchema = serverCounterIdSchema;
  *
  * Refused, with the first that applies: `NO_ROOM` (the sender has no room),
  * `WRONG_ROOM` (the room id is not the sender's room), `EMPTY`, `TOO_LONG`
- * (more code points than the server allows).
+ * (more code points than the server allows),
+ * `TOO_FAST` (the sender has had `SEND_LIMIT` messages delivered within
+ * `SEND_WINDOW`, `docs/specs/007-send-limit.md`).
  */
 export const messageSend = defineRequest({
   name: "message:send",
@@ -66,7 +68,7 @@ export const messageSend = defineRequest({
     })
     .readonly(),
   data: z.object({}).readonly(),
-  codes: ["NO_ROOM", "WRONG_ROOM", "EMPTY", "TOO_LONG"],
+  codes: ["NO_ROOM", "WRONG_ROOM", "EMPTY", "TOO_LONG", "TOO_FAST"],
 });
 
 /** A refusal code of `message:send`. */

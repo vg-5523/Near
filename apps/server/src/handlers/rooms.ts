@@ -3,7 +3,7 @@
  * it stores each report and answers with the user's room state, recalculates
  * the rooms on a fixed tick, names the members of each room, tells each
  * connected user whose room changed, delivers messages to the connected
- * members of a room, and gives a member another nickname when they ask.
+ * members of a room within each sender's send limit (spec 007), and gives a member another nickname when they ask.
  *
  * A calculation runs from the skip test to its last send without an `await`, so
  * no request is handled in the middle of one, and every room state it sends
@@ -48,6 +48,7 @@ import { changeNickname } from "../rooms/nicknameChange.ts";
 import { RoomStore } from "../rooms/roomStore.ts";
 import { createRoomView } from "../rooms/roomView.ts";
 import { createRoomsOffer } from "../rooms/roomsOffer.ts";
+import { SendLimitStore } from "../rooms/sendLimitStore.ts";
 
 /** Answers `position:report`, `message:send` and `nickname:another`, recalculates the rooms every `RECALC_INTERVAL`, and offers the rooms to every later feature. */
 export const roomsFeature: FeatureFactory = (start) => {
@@ -58,6 +59,7 @@ export const roomsFeature: FeatureFactory = (start) => {
     tries: settings.nicknameTries,
   });
   const log = start.log.child({ feature: "rooms" });
+  const sendLimit = new SendLimitStore(settings);
   let view = createRoomView(store, store.stepState(), settings);
   const offer = createRoomsOffer({
     store,
@@ -113,6 +115,7 @@ export const roomsFeature: FeatureFactory = (start) => {
   }
 
   start.scheduler.every(settings.recalcIntervalMs, () => {
+    sendLimit.forgetExpired(start.clock.now());
     recalculate();
     return Promise.resolve();
   });
@@ -136,6 +139,7 @@ export const roomsFeature: FeatureFactory = (start) => {
         deliverMessage({
           context,
           store,
+          sendLimit,
           maxLength: settings.maxMessageLength,
           payload,
           onDelivered: (notice) => {
