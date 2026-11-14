@@ -73,6 +73,16 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** `python3` is the Windows Store stub here, not Python; given `-` it waits on standard input that never closes, and the command runs until the tool's timeout.
 - **Fix:** use `py -3 -I`, as the owner's global rules do.
 
+### Unnecessary conditional, value is always truthy  @typescript-eslint/no-unnecessary-condition
+- **Where:** `npm run check`, lint of `apps/mobile/src/lib/positionKeeper.ts`, on `if (!isClosed)` after an `await`, in a function that had already returned when `isClosed` was true before the `await`.
+- **Cause:** the compiler narrows a `let` across an `await` and does not see that another call (here `close`) can change it meanwhile; the rule trusts the narrowing. The check is needed.
+- **Fix:** read the variable through a function (`const hasClosed = () => isClosed`), which is not narrowed, and say why beside it. Do not delete the check or disable the rule.
+
+### bash: -c: line N: unexpected EOF while looking for matching `''
+- **Where:** the Bash tool, on one command that wrote a long TypeScript file through a quoted heredoc and then ran a second heredoc.
+- **Cause:** not confirmed. The same text written with the Write tool and applied by a script file worked.
+- **Fix:** write a long file, or a script that edits one, with the Write tool, and run it as a file (`py -3 -I <path>`).
+
 ### error TS1294: This syntax is not allowed when 'erasableSyntaxOnly' is enabled.
 - **Where:** `tsc -p apps/server/tsconfig.json`, on a class constructor's parameter property (`constructor(readonly serverStartMs: number) {}`) in `apps/server/src/rooms/roomStore.ts`.
 - **Cause:** the base tsconfig sets `erasableSyntaxOnly`, because Node loads the source by stripping types, and a parameter property emits code.
