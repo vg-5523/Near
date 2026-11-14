@@ -9,11 +9,11 @@
 import { runTool, WORKTREE_ROOT } from "./lib/cli.ts";
 import { claimWorktreeSlot } from "./lib/slots.ts";
 
-runTool("slot", () => {
+void runTool("slot", () => {
   const { env, envChanged } = claimWorktreeSlot(WORKTREE_ROOT);
   console.log(
     `slot ${String(env.SLOT)}: app ${String(env.APP_PORT)}, server ${String(env.SERVER_PORT)}, sandbox ${String(env.SANDBOX_PORT)}`,
   );
   console.log(envChanged ? ".env updated" : ".env already up to date");
-  return Promise.resolve(true);
+  return true;
 });

@@ -20,6 +20,13 @@ const APP = join(ROOT, "apps", "server", "src", "case.ts");
 const PACKAGE = join(ROOT, "packages", "shared", "src", "case.ts");
 const PACKAGE_TEST = join(ROOT, "packages", "shared", "src", "case.test.ts");
 const PACKAGE_JS_TEST = join(ROOT, "packages", "shared", "src", "case.test.js");
+const PACKAGE_TSX_TEST = join(
+  ROOT,
+  "packages",
+  "shared",
+  "src",
+  "case.test.tsx",
+);
 const OUTSIDE_WORKSPACES = join(ROOT, "scripts", "case.ts");
 const OUTSIDE_ROOT = resolve(ROOT, "..", "not-this-repository", "case.ts");
 
@@ -34,6 +41,7 @@ const FORMS: Readonly<Record<string, (specifier: string) => string>> = {
   "import() with a template literal": (s) => `void import(\`${s}\`);`,
   'import("…") in a type': (s) => `type T = import("${s}").T;`,
   "import x = require()": (s) => `import x = require("${s}");`,
+  "plain require()": (s) => `const x = require("${s}");`,
 };
 
 function eachForm(
@@ -74,6 +82,7 @@ tester.run("workspace-imports", workspaceImports, {
     ...valid(APP, "socket.io"),
     ...valid(PACKAGE, "./position.ts"),
     ...valid(PACKAGE_TEST, "vitest"),
+    ...valid(PACKAGE_TSX_TEST, "vitest"),
     ...valid(OUTSIDE_WORKSPACES, "../workspaces.js"),
     ...valid(OUTSIDE_WORKSPACES, "node:fs"),
     ...valid(OUTSIDE_WORKSPACES, "@proximity/server"),
@@ -96,6 +105,8 @@ tester.run("workspace-imports", workspaceImports, {
     ...eachForm(PACKAGE_JS_TEST, "vitest", "packageImport"),
     ...eachForm(OUTSIDE_WORKSPACES, "./missing.mjs", "missingScriptFile"),
     ...eachForm(OUTSIDE_WORKSPACES, "../lint/missing.cjs", "missingScriptFile"),
+    ...eachForm(APP, "./missing.jsx", "missingScriptFile"),
+    ...eachForm(OUTSIDE_WORKSPACES, "/etc/config.js", "absoluteSpecifier"),
     {
       name: "a file outside the repository root is reported, not skipped",
       code: `import { a } from "./x.ts";`,

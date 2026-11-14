@@ -12,12 +12,17 @@
  *
  * Stopping is one PowerShell call that checks the root again, walks down from
  * it accepting a child only if it was created after its parent, and stops each
- * accepted process by its id. No process is ever chosen by its name, its port or
- * its command line.
+ * accepted process by its id, through a handle opened before its start time is
+ * compared. No process is ever chosen by its name, its port or its command
+ * line.
  *
- * Owns: `.dev/processes.json`, the alive decision, and the stop script.
+ * Owns: `.dev/processes.json` and its lock, the alive decision, and the stop
+ * script.
+ * Concurrency: every read-change-write of the records runs under the records
+ * lock, synchronously, so a record still lands in the spawn's tick.
  * Invariants: Windows only; on another system every call that inspects or stops
- * a process refuses with a `ToolError`.
+ * a process refuses with a `ToolError`. Creation times are integer epoch
+ * microseconds everywhere.
  */
 
 import {
@@ -34,12 +39,26 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { withLock } from "./dir-lock.ts";
 import { ToolError } from "./git.ts";
+import { devDir, recordsLockPath, recordsPath } from "./paths.ts";
 
 /** How far a creation time may lie outside the spawn window and still match. */
-export const SLACK_MS = 1000;
+const SLACK_MS = 1000;
+
+/** Microseconds in a millisecond: creation times are µs, this process's clock ms. */
+export const US_PER_MS = 1000;
+
+/**
+ * The largest difference, in microseconds, between two readings of one
+ * process's creation time: the system's process table and a process handle
+ * round it differently.
+ */
+const SAME_PROCESS_TOLERANCE_US = 1000;
 
 const POWERSHELL_TIMEOUT_MS = 30_000;
+const RECORDS_LOCK_WAIT_MS = 10_000;
+const GONE_POLL_MS = 250;
 
 /** One process a tool started, as `.dev/processes.json` holds it. */
 export interface ProcessRecord {
@@ -55,21 +74,17 @@ export interface ProcessRecord {
 /**
  * What the system says about a recorded process: `alive` (its id and creation
  * time match), `gone` (no process has its id), `reused` (another program has
- * its id) or `unknown` (the system could not be asked).
+ * its id) or `unknown` (the system could not be asked, or gave no time).
  */
-export type ProcessState = "alive" | "gone" | "reused" | "unknown";
+type ProcessState = "alive" | "gone" | "reused" | "unknown";
 
 /**
- * Creation times by process id, in epoch ms, as the system reported them: an id
- * that is absent has no process, and a null time is one the system did not
- * give. The whole answer is "unknown" when the system could not be asked.
+ * Creation times by process id, in integer epoch µs, as the system reported
+ * them: an id that is absent has no process, and a null time is one the system
+ * did not give. The whole answer is "unknown" when the system could not be
+ * asked.
  */
 export type CreationTimes = ReadonlyMap<number, number | null> | "unknown";
-
-/** The path of a worktree's process records. */
-export function recordsPath(root: string): string {
-  return join(root, ".dev", "processes.json");
-}
 
 function isRecord(value: unknown): value is ProcessRecord {
   return (
@@ -85,6 +100,16 @@ function isRecord(value: unknown): value is ProcessRecord {
     Number.isFinite(value.spawnStartMs) &&
     typeof value.spawnEndMs === "number" &&
     Number.isFinite(value.spawnEndMs)
+  );
+}
+
+/** Whether two records name the same start of the same process. */
+function sameRecord(a: ProcessRecord, b: ProcessRecord): boolean {
+  return (
+    a.pid === b.pid &&
+    a.service === b.service &&
+    a.spawnStartMs === b.spawnStartMs &&
+    a.spawnEndMs === b.spawnEndMs
   );
 }
 
@@ -116,37 +141,89 @@ export function readRecords(root: string): ProcessRecord[] {
   return parsed;
 }
 
-/** Replaces a worktree's process records, through a file renamed into place. */
-export function writeRecords(
+/** Replaces the records file through a file renamed into place. */
+function writeRecordsFile(
   root: string,
   records: readonly ProcessRecord[],
 ): void {
   const path = recordsPath(root);
-  mkdirSync(join(root, ".dev"), { recursive: true });
+  mkdirSync(devDir(root), { recursive: true });
   const temporary = `${path}.${String(process.pid)}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(records, null, 2)}\n`);
   renameSync(temporary, path);
 }
 
-/** Removes the records of the given process ids, keeping the rest. */
-export function dropRecords(root: string, pids: readonly number[]): void {
-  writeRecords(
-    root,
-    readRecords(root).filter(({ pid }) => !pids.includes(pid)),
+const RECORDS_LOCK = {
+  waitMs: RECORDS_LOCK_WAIT_MS,
+  advice:
+    "An update of the records takes under a second, so if that process is gone the folder is left over and may be removed by hand.",
+};
+
+/**
+ * Reads, changes and writes a worktree's records under the records lock.
+ *
+ * @throws ToolError when the lock stays held or the records are unreadable.
+ */
+function updateRecords(
+  root: string,
+  change: (records: ProcessRecord[]) => readonly ProcessRecord[],
+): void {
+  withLock(recordsLockPath(root), RECORDS_LOCK, () => {
+    writeRecordsFile(root, change(readRecords(root)));
+  });
+}
+
+/** Replaces a worktree's records, under the records lock. */
+export function writeRecords(
+  root: string,
+  records: readonly ProcessRecord[],
+): void {
+  updateRecords(root, () => records);
+}
+
+/** Removes a record, matched on its id and its spawn times, keeping the rest. */
+export function dropRecord(root: string, record: ProcessRecord): void {
+  updateRecords(root, (records) =>
+    records.filter((other) => !sameRecord(other, record)),
   );
 }
 
 /** A process started by `spawnRecorded`, and its record. */
-export interface RecordedSpawn {
+interface RecordedSpawn {
   readonly child: ChildProcess;
   readonly record: ProcessRecord;
 }
 
 /**
+ * Writes the record of a child already spawned, ending the child through its
+ * own handle if the record cannot be written.
+ *
+ * @throws ToolError naming the id, after ending the child.
+ */
+function recordOrEnd(
+  write: () => void,
+  child: ChildProcess,
+  service: string,
+): void {
+  try {
+    write();
+  } catch (error) {
+    child.kill();
+    throw new ToolError(
+      `${service} (pid ${String(child.pid)}) was started but its record could not be written, so it was ended.`,
+      { cause: error },
+    );
+  }
+}
+
+/**
  * Starts a process and records it in the worktree's `.dev/processes.json`
  * before anything is awaited, so an interrupted caller still leaves the record.
+ * The whole read, spawn and write runs under the records lock.
  *
- * @throws ToolError when the system gave the process no id.
+ * @throws ToolError when the system gave the process no id, or when the record
+ * could not be written, in which case the process is ended through its own
+ * handle first.
  */
 export function spawnRecorded(
   root: string,
@@ -155,21 +232,41 @@ export function spawnRecorded(
   args: readonly string[],
   options: SpawnOptions,
 ): RecordedSpawn {
-  const existing = readRecords(root);
-  const spawnStartMs = Date.now();
-  const child = spawn(command, args, options);
-  const spawnEndMs = Date.now();
-  if (child.pid === undefined) {
-    throw new ToolError(`${service} could not be started: it was given no id.`);
-  }
-  const record = { service, pid: child.pid, spawnStartMs, spawnEndMs };
-  writeRecords(root, [...existing, record]);
-  return { child, record };
+  return withLock(recordsLockPath(root), RECORDS_LOCK, () => {
+    const existing = readRecords(root);
+    const spawnStartMs = Date.now();
+    const child = spawn(command, args, options);
+    const spawnEndMs = Date.now();
+    child.on("error", () => {
+      // A start that failed shows as a missing id below; a later error of a
+      // running child is the service's own and reaches its log.
+    });
+    if (child.pid === undefined) {
+      throw new ToolError(
+        `${service} could not be started: it was given no id.`,
+      );
+    }
+    const record = { service, pid: child.pid, spawnStartMs, spawnEndMs };
+    recordOrEnd(
+      () => {
+        writeRecordsFile(root, [...existing, record]);
+      },
+      child,
+      service,
+    );
+    return { child, record };
+  });
 }
 
-/**
- * Decides a recorded process's state from the system's creation times.
- */
+/** The window a recorded process's creation time must lie in, in epoch µs. */
+function windowUs(record: ProcessRecord): [number, number] {
+  return [
+    Math.floor((record.spawnStartMs - SLACK_MS) * US_PER_MS),
+    Math.ceil((record.spawnEndMs + SLACK_MS) * US_PER_MS),
+  ];
+}
+
+/** Decides a recorded process's state from the system's creation times. */
 export function processState(
   record: ProcessRecord,
   times: CreationTimes,
@@ -184,10 +281,8 @@ export function processState(
   if (created === undefined || created === null) {
     return "unknown";
   }
-  return created >= record.spawnStartMs - SLACK_MS &&
-    created <= record.spawnEndMs + SLACK_MS
-    ? "alive"
-    : "reused";
+  const [earliest, latest] = windowUs(record);
+  return created >= earliest && created <= latest ? "alive" : "reused";
 }
 
 /**
@@ -203,32 +298,66 @@ export function requireWindows(action: string): void {
   }
 }
 
-/** The PowerShell expression for a CIM process's creation time, in epoch µs. */
-const CREATED_US =
-  "if ($p.CreationDate) { [long](($p.CreationDate.ToUniversalTime().Ticks - 621355968000000000) / 10) } else { $null }";
+/** Windows PowerShell, by its full path, so no folder on the search path can stand in for it. */
+function powerShellPath(): string {
+  const systemRoot = process.env["SystemRoot"];
+  if (systemRoot === undefined || systemRoot === "") {
+    throw new ToolError(
+      "SystemRoot is not set, so Windows PowerShell cannot be found by its full path.",
+    );
+  }
+  return join(
+    systemRoot,
+    "System32",
+    "WindowsPowerShell",
+    "v1.0",
+    "powershell.exe",
+  );
+}
 
 /**
- * Runs a PowerShell script and returns its output lines, or null when it failed,
- * timed out or did not reach its last line, `END`.
+ * The PowerShell every script starts with: strict errors, no progress output,
+ * and the one conversion of a time to integer epoch microseconds.
  */
-export function runPowerShell(script: string): string[] | null {
-  const preamble =
-    "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n";
+const PRELUDE = `
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+function ConvertTo-EpochUs($Time) {
+  if ($null -eq $Time) { return $null }
+  return [long](($Time.ToUniversalTime().Ticks - 621355968000000000) / 10)
+}
+`;
+
+/** What a PowerShell script printed, and whether it reached its last line. */
+interface PowerShellOutput {
+  readonly lines: readonly string[];
+  /** True only when it exited zero and printed `END` last. */
+  readonly complete: boolean;
+}
+
+/**
+ * Runs a PowerShell script and returns the lines it printed before `END`, or
+ * every line it printed when it failed, timed out or never reached `END`.
+ */
+function runPowerShell(script: string): PowerShellOutput {
   const result = spawnSync(
-    "powershell.exe",
+    powerShellPath(),
     [
       "-NoProfile",
       "-NonInteractive",
       "-EncodedCommand",
-      Buffer.from(preamble + script, "utf16le").toString("base64"),
+      Buffer.from(PRELUDE + script, "utf16le").toString("base64"),
     ],
     { encoding: "utf8", timeout: POWERSHELL_TIMEOUT_MS, windowsHide: true },
   );
-  if (result.error !== undefined || result.status !== 0) {
-    return null;
-  }
-  const lines = result.stdout.split(/\r?\n/u).filter((line) => line !== "");
-  return lines.at(-1) === "END" ? lines.slice(0, -1) : null;
+  // A spawn that failed outright leaves no output, whatever the types say.
+  const stdout: unknown = result.stdout;
+  const lines = (typeof stdout === "string" ? stdout : "")
+    .split(/\r?\n/u)
+    .filter((line) => line !== "");
+  const complete =
+    result.error === undefined && result.status === 0 && lines.at(-1) === "END";
+  return { lines: complete ? lines.slice(0, -1) : lines, complete };
 }
 
 /**
@@ -245,17 +374,17 @@ export function queryCreationTimes(pids: readonly number[]): CreationTimes {
   if (!pids.every((pid) => Number.isSafeInteger(pid) && pid >= 0)) {
     return "unknown";
   }
-  const lines = runPowerShell(
+  const { lines, complete } = runPowerShell(
     [
       `$filter = 'ProcessId=${pids.join(" OR ProcessId=")}'`,
       "foreach ($p in @(Get-CimInstance -ClassName Win32_Process -Filter $filter)) {",
-      `  $created = ${CREATED_US}`,
+      "  $created = ConvertTo-EpochUs $p.CreationDate",
       '  "{0} {1}" -f $p.ProcessId, $(if ($null -eq $created) { "-" } else { $created })',
       "}",
       '"END"',
     ].join("\n"),
   );
-  if (lines === null) {
+  if (!complete) {
     return "unknown";
   }
   const times = new Map<number, number | null>();
@@ -264,27 +393,46 @@ export function queryCreationTimes(pids: readonly number[]): CreationTimes {
     if (match?.[1] === undefined || match[2] === undefined) {
       return "unknown";
     }
-    times.set(
-      Number(match[1]),
-      match[2] === "-" ? null : Number(match[2]) / 1000,
-    );
+    times.set(Number(match[1]), match[2] === "-" ? null : Number(match[2]));
   }
   return times;
 }
 
 /**
+ * Says whether the process that was `pid` at `atMs` has certainly ended: no
+ * process has the id, or the one that has it was created later. Null when the
+ * system cannot tell.
+ */
+export function processEndedSince(pid: number, atMs: number): boolean | null {
+  const times = queryCreationTimes([pid]);
+  if (times === "unknown") {
+    return null;
+  }
+  if (!times.has(pid)) {
+    return true;
+  }
+  const created = times.get(pid);
+  if (created === undefined || created === null) {
+    return null;
+  }
+  return created > atMs * US_PER_MS + SAME_PROCESS_TOLERANCE_US;
+}
+
+/**
  * The PowerShell function that decides what to stop: given a table of
  * processes (`Id`, `Parent`, `Created` in epoch µs), a root id and its window,
- * it returns the verdict and the accepted processes, root first.
+ * it returns the verdict and the accepted processes, root first. A root with
+ * no creation time is `UNKNOWN`, never taken for another program.
  *
  * It is the same text in the stop script and in the test that feeds it a
  * made-up table.
  */
-export const SELECT_TREE_FUNCTION = `
+const SELECT_TREE_FUNCTION = `
 function Select-Tree($Table, [long]$RootId, [long]$EarliestUs, [long]$LatestUs) {
   $root = @($Table | Where-Object { $_.Id -eq $RootId }) | Select-Object -First 1
   if ($null -eq $root) { return @('GONE') }
-  if ($null -eq $root.Created -or $root.Created -lt $EarliestUs -or $root.Created -gt $LatestUs) { return @('REUSED') }
+  if ($null -eq $root.Created) { return @('UNKNOWN') }
+  if ($root.Created -lt $EarliestUs -or $root.Created -gt $LatestUs) { return @('REUSED') }
   $accepted = New-Object 'System.Collections.Generic.List[object]'
   $seen = New-Object 'System.Collections.Generic.HashSet[long]'
   [void]$seen.Add([long]$root.Id)
@@ -301,9 +449,26 @@ function Select-Tree($Table, [long]$RootId, [long]$EarliestUs, [long]$LatestUs) 
 }
 `;
 
+/** The verdicts `Select-Tree` prints, and what each means here. */
+const VERDICTS = {
+  ALIVE: "alive",
+  GONE: "gone",
+  REUSED: "reused",
+  UNKNOWN: "unknown",
+} as const;
+
+function verdictOf(line: string | undefined): ProcessState | null {
+  return line === "ALIVE" ||
+    line === "GONE" ||
+    line === "REUSED" ||
+    line === "UNKNOWN"
+    ? VERDICTS[line]
+    : null;
+}
+
 /** The decision of `Select-Tree`, as the script prints it. */
-export interface TreeSelection {
-  readonly verdict: "alive" | "gone" | "reused";
+interface TreeSelection {
+  readonly verdict: ProcessState;
   /** The accepted processes, root first, each with its creation time in µs. */
   readonly accepted: readonly {
     readonly pid: number;
@@ -311,21 +476,13 @@ export interface TreeSelection {
   }[];
 }
 
-/** The window a recorded process's creation time must lie in, in epoch µs. */
-function windowUs(record: ProcessRecord): [number, number] {
-  return [
-    Math.floor((record.spawnStartMs - SLACK_MS) * 1000),
-    Math.ceil((record.spawnEndMs + SLACK_MS) * 1000),
-  ];
-}
-
 /** What happened to one process the stop script accepted. */
-export interface StoppedProcess {
+interface StoppedProcess {
   readonly pid: number;
   readonly createdUs: number;
   /**
    * `stopped` when it was stopped; `exited` when it had already ended (a console
-   * host ends with its owner); `failed` when it is still running.
+   * host ends with its owner); `failed` when it may still be running.
    */
   readonly outcome: "stopped" | "exited" | "failed";
   /** The error, when it failed. */
@@ -336,29 +493,37 @@ export interface StoppedProcess {
 export interface StopReport {
   /**
    * `stopped` when the root matched and its accepted tree was acted on; `gone`
-   * and `reused` when it stopped nothing; `unknown` when the call failed and
-   * nothing is known.
+   * and `reused` when it stopped nothing; `unknown` when the root's state could
+   * not be read, or the call did not finish, so what was stopped is not known.
    */
   readonly verdict: "stopped" | "gone" | "reused" | "unknown";
+  /** One entry per line of the stop loop that arrived, complete or not. */
   readonly processes: readonly StoppedProcess[];
+  /** Output lines that arrived but could not be read, for the message. */
+  readonly unreadLines: readonly string[];
 }
 
 /**
- * The stop loop. Each process is opened by id and its start time compared with
- * the one the walk accepted before it is stopped: while the handle is open the
- * system cannot give the id to another process.
+ * The stop loop. Each accepted process is opened by id and its handle taken
+ * before its start time is compared and before it is stopped, so the check and
+ * the kill use the one handle, and while it is open the system cannot give the
+ * id to another process.
  */
 const STOP_LOOP = `
 foreach ($p in @($selection | Select-Object -Skip 1)) {
   try { $h = [System.Diagnostics.Process]::GetProcessById([int]$p.Id) } catch { "EXITED {0} {1}" -f $p.Id, $p.Created; continue }
   try {
-    $startUs = [long](($h.StartTime.ToUniversalTime().Ticks - 621355968000000000) / 10)
-    if ([Math]::Abs($startUs - $p.Created) -gt 1000) { "EXITED {0} {1}" -f $p.Id, $p.Created; continue }
+    $null = $h.Handle
+    $startUs = ConvertTo-EpochUs $h.StartTime
+    if ([Math]::Abs($startUs - $p.Created) -gt ${String(SAME_PROCESS_TOLERANCE_US)}) { "EXITED {0} {1}" -f $p.Id, $p.Created; continue }
     $h.Kill()
     "STOPPED {0} {1}" -f $p.Id, $p.Created
   } catch {
-    if ($h.HasExited) { "EXITED {0} {1}" -f $p.Id, $p.Created }
-    else { "FAILED {0} {1} {2}" -f $p.Id, $p.Created, ($_.Exception.Message -replace "\\s+", " ") }
+    $message = $_.Exception.Message -replace "\\s+", " "
+    $exited = $false
+    try { $exited = $h.HasExited } catch { $exited = $false }
+    if ($exited) { "EXITED {0} {1}" -f $p.Id, $p.Created }
+    else { "FAILED {0} {1} {2}" -f $p.Id, $p.Created, $message }
   } finally { $h.Dispose() }
 }
 `;
@@ -369,37 +534,14 @@ const OUTCOMES = {
   FAILED: "failed",
 } as const;
 
-/**
- * Checks a recorded process again and, if it is still the one recorded, stops
- * it and every descendant it accepts, by id, in one PowerShell call.
- */
-export function stopRecorded(record: ProcessRecord): StopReport {
-  requireWindows("Stopping a process");
-  const [earliest, latest] = windowUs(record);
-  const lines = runPowerShell(
-    [
-      SELECT_TREE_FUNCTION,
-      "$table = foreach ($p in @(Get-CimInstance -ClassName Win32_Process)) {",
-      `  [pscustomobject]@{ Id = [long]$p.ProcessId; Parent = [long]$p.ParentProcessId; Created = ${CREATED_US} }`,
-      "}",
-      `$selection = @(Select-Tree $table ${String(record.pid)} ${String(earliest)} ${String(latest)})`,
-      "$selection[0]",
-      STOP_LOOP,
-      '"END"',
-    ].join("\n"),
-  );
-  const verdict = lines?.[0];
-  if (lines === null || verdict === undefined) {
-    return { verdict: "unknown", processes: [] };
-  }
-  if (verdict === "GONE" || verdict === "REUSED") {
-    return {
-      verdict: verdict === "GONE" ? "gone" : "reused",
-      processes: [],
-    };
-  }
+/** Reads the stop loop's lines into processes, keeping what it cannot read. */
+function readStopLines(lines: readonly string[]): {
+  processes: StoppedProcess[];
+  unreadLines: string[];
+} {
   const processes: StoppedProcess[] = [];
-  for (const line of lines.slice(1)) {
+  const unreadLines: string[] = [];
+  for (const line of lines) {
     const match = /^(STOPPED|EXITED|FAILED) ([0-9]+) ([0-9]+)(?: (.*))?$/u.exec(
       line,
     );
@@ -409,7 +551,8 @@ export function stopRecorded(record: ProcessRecord): StopReport {
       match?.[2] === undefined ||
       match[3] === undefined
     ) {
-      return { verdict: "unknown", processes };
+      unreadLines.push(line);
+      continue;
     }
     processes.push({
       pid: Number(match[2]),
@@ -418,14 +561,51 @@ export function stopRecorded(record: ProcessRecord): StopReport {
       failure: kind === "FAILED" ? (match[4] ?? "no message") : null,
     });
   }
-  return verdict === "ALIVE"
-    ? { verdict: "stopped", processes }
-    : { verdict: "unknown", processes };
+  return { processes, unreadLines };
+}
+
+/**
+ * Checks a recorded process again and, if it is still the one recorded, stops
+ * it and every descendant it accepts, by id, in one PowerShell call.
+ */
+export function stopRecorded(record: ProcessRecord): StopReport {
+  requireWindows("Stopping a process");
+  const [earliest, latest] = windowUs(record);
+  const { lines, complete } = runPowerShell(
+    [
+      SELECT_TREE_FUNCTION,
+      "$table = foreach ($p in @(Get-CimInstance -ClassName Win32_Process)) {",
+      "  [pscustomobject]@{ Id = [long]$p.ProcessId; Parent = [long]$p.ParentProcessId; Created = (ConvertTo-EpochUs $p.CreationDate) }",
+      "}",
+      `$selection = @(Select-Tree $table ${String(record.pid)} ${String(earliest)} ${String(latest)})`,
+      "$selection[0]",
+      STOP_LOOP,
+      '"END"',
+    ].join("\n"),
+  );
+  const verdict = verdictOf(lines[0]);
+  const { processes, unreadLines } = readStopLines(lines.slice(1));
+  if (verdict === null) {
+    return {
+      verdict: "unknown",
+      processes,
+      unreadLines:
+        lines[0] === undefined ? unreadLines : [lines[0], ...unreadLines],
+    };
+  }
+  if (!complete || unreadLines.length > 0 || verdict === "unknown") {
+    return { verdict: "unknown", processes, unreadLines };
+  }
+  if (verdict === "alive") {
+    return { verdict: "stopped", processes, unreadLines };
+  }
+  return { verdict, processes, unreadLines };
 }
 
 /**
  * Runs `Select-Tree` on a made-up table, for tests: it decides and prints, and
- * stops nothing.
+ * stops nothing. Null when the script did not finish or printed no known
+ * verdict.
  */
 export function selectTreeFromTable(
   table: readonly {
@@ -441,7 +621,7 @@ export function selectTreeFromTable(
     ({ pid, parent, createdUs }) =>
       `[pscustomobject]@{ Id = [long]${String(pid)}; Parent = [long]${String(parent)}; Created = ${createdUs === null ? "$null" : `[long]${String(createdUs)}`} }`,
   );
-  const lines = runPowerShell(
+  const { lines, complete } = runPowerShell(
     [
       SELECT_TREE_FUNCTION,
       `$table = @(${rows.join(", ")})`,
@@ -451,19 +631,15 @@ export function selectTreeFromTable(
       '"END"',
     ].join("\n"),
   );
-  if (lines === null) {
+  const verdict = verdictOf(lines[0]);
+  if (!complete || verdict === null) {
     return null;
   }
   const accepted = lines.slice(1).map((line) => {
     const [pid, createdUs] = line.split(" ").map(Number);
     return { pid: pid ?? Number.NaN, createdUs: createdUs ?? Number.NaN };
   });
-  const verdict = lines[0];
-  return {
-    verdict:
-      verdict === "ALIVE" ? "alive" : verdict === "GONE" ? "gone" : "reused",
-    accepted,
-  };
+  return { verdict, accepted };
 }
 
 /**
@@ -486,13 +662,14 @@ export async function waitUntilGone(
         const created = times.get(pid);
         return (
           created === null ||
-          (created !== undefined && Math.abs(created * 1000 - createdUs) < 1)
+          (created !== undefined &&
+            Math.abs(created - createdUs) <= SAME_PROCESS_TOLERANCE_US)
         );
       })
       .map(({ pid }) => pid);
     if (remaining.length === 0 || Date.now() >= deadline) {
       return remaining;
     }
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((resolve) => setTimeout(resolve, GONE_POLL_MS));
   }
 }

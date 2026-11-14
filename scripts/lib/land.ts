@@ -3,51 +3,63 @@
  * "Landing").
  *
  * It lands exactly the tree that was checked. It refuses unless the main
- * checkout is clean on `main`, the branch's worktree is clean, `main` is an
- * ancestor of the branch, and no recorded process is running where the merge
- * would disturb it. It notes the branch's commit, runs `npm run check` in the
+ * checkout is clean on `main`, the branch has its own worktree with commits
+ * beyond `main`, that worktree is clean and installed from its own lockfile,
+ * `main` is an ancestor of the branch, and no recorded process is running where
+ * the merge would disturb it. It notes both commits, runs `npm run check` in the
  * worktree, and reads the test report that run wrote. Before merging it checks
- * that nothing moved meanwhile, and it merges the noted commit, not the branch
- * name. Then it sets up the main checkout, removes the worktree and deletes the
- * branch, never forcing either.
+ * that nothing moved meanwhile, merges the noted commit, and verifies the merge
+ * commit's parents and tree. Then it sets up the main checkout, removes the
+ * worktree and deletes the branch, never forcing either.
+ *
+ * Once the merge is made, nothing makes it throw: an error, an interrupt or a
+ * clean-up step it may not take ends the run with a result that says the
+ * landing succeeded and what is left.
  *
  * Owns: the landing's preconditions, the order of its steps, and the test
  * report's acceptance.
- * Delegates: git, to `git.ts`; recorded processes, to `setup.ts`.
+ * Delegates: git, to `git.ts`; links, to `worktree-links.ts`; the install
+ * marker, to `install-marker.ts`.
  * Concurrency: one landing at a time, under a lock in the git common dir.
+ * Lifecycle: an interrupt (Ctrl+C) is noted and acted on between steps.
  */
 
-import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { takeLock } from "./dir-lock.ts";
 import {
-  existsSync,
-  lstatSync,
-  readdirSync,
-  readFileSync,
-  readlinkSync,
-  rmSync,
-  unlinkSync,
-} from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { takeLock, type HeldLock } from "./dir-lock.ts";
-import {
-  cleanChildEnv,
-  comparablePath,
   git,
   gitCommonDir,
+  gitResult,
   gitSucceeds,
   isMainCheckout,
   listWorktrees,
   samePath,
   ToolError,
 } from "./git.ts";
-
-/** The test report `npm run check` writes, relative to the checkout. */
-export const TEST_REPORT = join(".dev", "test-report.json");
+import { deleteInstallMarker, installMarkerMatches } from "./install-marker.ts";
+import { testReportPath } from "./paths.ts";
+import { findLinks, linksLeaving, removeLinks } from "./worktree-links.ts";
 
 /** The lock directory's name in the git common dir. */
 export const LAND_LOCK = "proximity-land.lock";
 
 const MAIN = "refs/heads/main";
+
+/**
+ * Subscribes to an interrupt and returns the unsubscribe; by default Ctrl+C and
+ * a termination request.
+ */
+export type InterruptSource = (onInterrupt: () => void) => () => void;
+
+const PROCESS_SIGNALS: InterruptSource = (onInterrupt) => {
+  process.on("SIGINT", onInterrupt);
+  process.on("SIGTERM", onInterrupt);
+  return () => {
+    process.off("SIGINT", onInterrupt);
+    process.off("SIGTERM", onInterrupt);
+  };
+};
 
 /** What a landing reaches outside git through, so a test can watch it. */
 export interface LandInput {
@@ -59,27 +71,31 @@ export interface LandInput {
   /** Describes each recorded process of a checkout that is alive or unknown. */
   readonly liveRecords: (root: string) => string[];
   readonly log: (line: string) => void;
+  /** Where interrupts come from; Ctrl+C and termination by default. */
+  readonly interrupts?: InterruptSource;
 }
 
 /** How a landing that merged ended. */
-export interface LandResult {
+interface LandResult {
   readonly mergeCommit: string;
-  readonly setupClean: boolean;
-  readonly worktreeRemoved: boolean;
-  /** A folder git unregistered but could not delete, or null. */
-  readonly leftoverFolder: string | null;
-  readonly branchDeleted: boolean;
+  readonly setup: "ran cleanly" | "failed" | "not run";
+  readonly worktree: "removed" | "unregistered, folder left" | "left";
+  /** The worktree's folder, when it is still there. */
+  readonly worktreePath: string;
+  readonly branch: "deleted" | "left";
+  /** Why the clean-up stopped before its end, or null when it ran through. */
+  readonly stoppedBecause: string | null;
 }
 
-function refuse(reason: string): never {
-  throw new ToolError(`refused: ${reason}`);
+function refuse(reason: string, cause?: unknown): never {
+  throw new ToolError(`refused: ${reason}`, { cause });
 }
 
 /**
  * Reads the test report and refuses unless it says the run succeeded, at least
  * one test passed and none failed.
  */
-export function acceptTestReport(path: string): {
+function acceptTestReport(path: string): {
   readonly passed: number;
   readonly skipped: number;
 } {
@@ -89,8 +105,8 @@ export function acceptTestReport(path: string): {
   let report: unknown;
   try {
     report = JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    refuse(`the test report ${path} is not readable JSON.`);
+  } catch (error) {
+    refuse(`the test report ${path} is not readable JSON.`, error);
   }
   if (
     typeof report !== "object" ||
@@ -125,66 +141,6 @@ export function acceptTestReport(path: string): {
   return { passed: report.numPassedTests, skipped };
 }
 
-/** A link (a symbolic link or a junction) inside a folder, and where it points. */
-export interface FolderLink {
-  readonly path: string;
-  /** The absolute path it points to, which may not exist. */
-  readonly target: string;
-}
-
-/**
- * Every link inside `root`, found without following any link.
- *
- * Git for Windows follows a junction when it removes a worktree and deletes
- * what the junction points to, so the land script looks before it removes.
- */
-export function findLinks(root: string): FolderLink[] {
-  const links: FolderLink[] = [];
-  const pending = [root];
-  for (
-    let folder = pending.pop();
-    folder !== undefined;
-    folder = pending.pop()
-  ) {
-    for (const name of readdirSync(folder)) {
-      const path = join(folder, name);
-      const stats = lstatSync(path);
-      if (stats.isSymbolicLink()) {
-        const raw = readlinkSync(path).replace(/^\\\\\?\\/u, "");
-        links.push({ path, target: resolve(dirname(path), raw) });
-      } else if (stats.isDirectory()) {
-        pending.push(path);
-      }
-    }
-  }
-  return links;
-}
-
-/** Whether `path` is inside `folder`, compared as `comparablePath` spells them. */
-function isWithin(folder: string, path: string): boolean {
-  return comparablePath(path).startsWith(`${comparablePath(folder)}/`);
-}
-
-/**
- * Prepares a worktree for `git worktree remove`: refuses, with the reason,
- * when a link inside it points outside it, and otherwise removes every link
- * (the link alone, never what it points to), so git neither follows one nor
- * fails on one left dangling.
- *
- * @returns null when the worktree is ready, or why it must be left.
- */
-export function unlinkForRemoval(worktree: string): string | null {
-  const links = findLinks(worktree);
-  const outside = links.filter(({ target }) => !isWithin(worktree, target));
-  if (outside.length > 0) {
-    return `it holds links to folders outside it, which git worktree remove would empty: ${outside.map(({ path, target }) => `${path} -> ${target}`).join(", ")}`;
-  }
-  for (const { path } of links) {
-    unlinkSync(path);
-  }
-  return null;
-}
-
 function revParse(cwd: string, ref: string): string {
   return git(cwd, [
     "rev-parse",
@@ -194,12 +150,19 @@ function revParse(cwd: string, ref: string): string {
   ]).trim();
 }
 
-function uncommitted(cwd: string, includeUntracked: boolean): string {
-  return git(cwd, [
-    "status",
-    "--porcelain",
-    includeUntracked ? "--untracked-files=all" : "--untracked-files=no",
-  ]).trim();
+/** Whether commit `a` is an ancestor of commit `b`, or the same commit. */
+function isAncestor(cwd: string, a: string, b: string): boolean {
+  return gitSucceeds(cwd, ["merge-base", "--is-ancestor", a, b]);
+}
+
+/** Changes to tracked files, as `git status --porcelain` lists them. */
+function trackedChanges(cwd: string): string {
+  return git(cwd, ["status", "--porcelain", "--untracked-files=no"]).trim();
+}
+
+/** Changes to tracked files and untracked files that are not ignored. */
+function allChanges(cwd: string): string {
+  return git(cwd, ["status", "--porcelain", "--untracked-files=all"]).trim();
 }
 
 /** The worktree that has `branch` checked out; refuses when it has none. */
@@ -207,6 +170,11 @@ function branchWorktree(mainRoot: string, branch: string): string {
   const worktree = listWorktrees(mainRoot).find((w) => w.branch === branch);
   if (worktree === undefined) {
     refuse(`the branch ${branch} has no worktree.`);
+  }
+  if (samePath(worktree.path, mainRoot)) {
+    refuse(
+      `${branch} is checked out in the main checkout itself, not in a worktree of its own.`,
+    );
   }
   return worktree.path;
 }
@@ -218,16 +186,12 @@ function checkMainCheckout(mainRoot: string): void {
       `${mainRoot} is a linked worktree. Run npm run land in the main checkout.`,
     );
   }
-  const head = spawnSync(
-    "git",
-    ["symbolic-ref", "--quiet", "--short", "HEAD"],
-    {
-      cwd: mainRoot,
-      encoding: "utf8",
-      env: cleanChildEnv(),
-      windowsHide: true,
-    },
-  );
+  const head = gitResult(mainRoot, [
+    "symbolic-ref",
+    "--quiet",
+    "--short",
+    "HEAD",
+  ]);
   if (head.status !== 0 || head.stdout.trim() !== "main") {
     refuse(
       `the main checkout is on ${head.status === 0 ? head.stdout.trim() : "a detached HEAD"}, not main.`,
@@ -238,7 +202,7 @@ function checkMainCheckout(mainRoot: string): void {
   ) {
     refuse("the main checkout has a merge in progress.");
   }
-  const changes = uncommitted(mainRoot, false);
+  const changes = trackedChanges(mainRoot);
   if (changes !== "") {
     refuse(`the main checkout has changes to tracked files:\n${changes}`);
   }
@@ -246,26 +210,10 @@ function checkMainCheckout(mainRoot: string): void {
 
 /** Refuses when the worktree has anything uncommitted or untracked and not ignored. */
 function checkWorktreeClean(worktree: string): void {
-  const changes = uncommitted(worktree, true);
+  const changes = allChanges(worktree);
   if (changes !== "") {
     refuse(
       `the worktree ${worktree} has uncommitted or untracked files:\n${changes}`,
-    );
-  }
-}
-
-/** Refuses unless `main` is an ancestor of the branch. */
-function checkAncestor(mainRoot: string, branch: string): void {
-  if (
-    !gitSucceeds(mainRoot, [
-      "merge-base",
-      "--is-ancestor",
-      MAIN,
-      `refs/heads/${branch}`,
-    ])
-  ) {
-    refuse(
-      `main has moved past ${branch}. Merge main into the branch, check it again, then land.`,
     );
   }
 }
@@ -280,8 +228,15 @@ function checkNoLiveProcess(input: LandInput, root: string, why: string): void {
   }
 }
 
-/** Refuses unless every precondition of a landing holds, and returns the worktree. */
-function checkPreconditions(input: LandInput): string {
+/** The worktree and the two commits a landing works from. */
+interface Noted {
+  readonly worktree: string;
+  readonly commit: string;
+  readonly mainCommit: string;
+}
+
+/** Refuses unless every precondition of a landing holds, and notes the commits. */
+function checkPreconditions(input: LandInput): Noted {
   const { mainRoot, branch } = input;
   checkMainCheckout(mainRoot);
   if (
@@ -296,15 +251,37 @@ function checkPreconditions(input: LandInput): string {
     refuse(`there is no branch named ${branch}.`);
   }
   const worktree = branchWorktree(mainRoot, branch);
+  const commit = revParse(mainRoot, `refs/heads/${branch}`);
+  const mainCommit = revParse(mainRoot, MAIN);
+  if (commit === mainCommit) {
+    refuse(`${branch} has nothing beyond main: it is at main's own commit.`);
+  }
+  if (isAncestor(mainRoot, commit, mainCommit)) {
+    refuse(
+      `${branch} is already in main: its commit ${commit} is an ancestor of main. If it was landed by an earlier run that stopped, remove its worktree and branch by hand.`,
+    );
+  }
   checkWorktreeClean(worktree);
-  checkAncestor(mainRoot, branch);
+  if (!isAncestor(mainRoot, mainCommit, commit)) {
+    refuse(
+      `main has moved past ${branch}. Merge main into the branch, check it again, then land.`,
+    );
+  }
   checkNoLiveProcess(input, worktree, `the worktree ${worktree}`);
+  if (!existsSync(join(worktree, "package-lock.json"))) {
+    refuse(`the worktree ${worktree} has no package-lock.json.`);
+  }
+  if (!installMarkerMatches(worktree)) {
+    refuse(
+      `the worktree ${worktree} was not installed from its own package-lock.json, so its check would run against other packages. Run npm run setup there, then land.`,
+    );
+  }
   if (
     !gitSucceeds(mainRoot, [
       "diff",
       "--quiet",
-      MAIN,
-      `refs/heads/${branch}`,
+      mainCommit,
+      commit,
       "--",
       "package-lock.json",
     ])
@@ -315,60 +292,76 @@ function checkPreconditions(input: LandInput): string {
       "The merge changes package-lock.json, and the main checkout",
     );
   }
-  return worktree;
+  return { worktree, commit, mainCommit };
+}
+
+/** An interrupt noted by the handler, acted on between steps. */
+interface InterruptFlag {
+  requested: boolean;
+}
+
+/** Lets the event loop run, so a signal handler can note an interrupt. */
+function yieldToSignals(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
 }
 
 /**
  * Lands `branch` on `main` as the module header says, and returns how it ended.
  *
- * @throws ToolError when it refuses, before anything is merged.
+ * @throws ToolError when it refuses or is interrupted, before anything is
+ * merged. After the merge it does not throw.
  */
-export function land(input: LandInput): LandResult {
-  const { mainRoot, log } = input;
-  let lock: HeldLock;
+export async function land(input: LandInput): Promise<LandResult> {
+  let lock;
   try {
-    lock = takeLock(join(gitCommonDir(mainRoot), LAND_LOCK), {
+    lock = takeLock(join(gitCommonDir(input.mainRoot), LAND_LOCK), {
       waitMs: 0,
       advice:
         "Another landing is running. If that process is gone, the folder is left over and may be removed by hand.",
     });
   } catch (error) {
-    throw new ToolError(
-      `refused: ${error instanceof Error ? error.message : String(error)}`,
-      { cause: error },
-    );
+    refuse(error instanceof Error ? error.message : String(error), error);
   }
-  const onSignal = () => {
-    lock.release();
-    process.exit(130);
-  };
-  process.once("SIGINT", onSignal);
-  process.once("SIGTERM", onSignal);
+  const flag: InterruptFlag = { requested: false };
+  const unsubscribe = (input.interrupts ?? PROCESS_SIGNALS)(() => {
+    flag.requested = true;
+  });
   try {
-    return landUnderLock(input, log);
+    return await landUnderLock(input, flag);
   } finally {
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
+    unsubscribe();
     lock.release();
   }
 }
 
-function landUnderLock(
-  input: LandInput,
-  log: (line: string) => void,
-): LandResult {
-  const { mainRoot, branch } = input;
-  log(`land: lock taken`);
-  const worktree = checkPreconditions(input);
-  log(`land: preconditions hold; worktree ${worktree}`);
+async function interrupted(flag: InterruptFlag): Promise<boolean> {
+  await yieldToSignals();
+  return flag.requested;
+}
 
-  const mainCommit = revParse(mainRoot, MAIN);
-  const commit = revParse(mainRoot, `refs/heads/${branch}`);
+async function landUnderLock(
+  input: LandInput,
+  flag: InterruptFlag,
+): Promise<LandResult> {
+  const { mainRoot, branch, log } = input;
+  const notInterrupted = async (when: string) => {
+    if (await interrupted(flag)) {
+      refuse(`interrupted ${when}; nothing was merged.`);
+    }
+  };
+  log("land: lock taken");
+  const noted = checkPreconditions(input);
+  const { worktree, commit, mainCommit } = noted;
+  log(`land: preconditions hold; worktree ${worktree}`);
   log(`land: ${branch} is at ${commit}; main is at ${mainCommit}`);
-  const report = join(worktree, TEST_REPORT);
+  await notInterrupted("before the check");
+
+  const report = testReportPath(worktree);
   rmSync(report, { force: true });
   log(`land: npm run check in ${worktree}`);
-  if (!input.runNpm(worktree, ["run", "check"])) {
+  const checked = input.runNpm(worktree, ["run", "check"]);
+  await notInterrupted("during the check");
+  if (!checked) {
     refuse("npm run check failed in the worktree; its output is above.");
   }
   const { passed, skipped } = acceptTestReport(report);
@@ -379,12 +372,15 @@ function landUnderLock(
   if (revParse(mainRoot, MAIN) !== mainCommit) {
     refuse("main moved while the check ran. Land again.");
   }
-  checkAncestor(mainRoot, branch);
   if (revParse(mainRoot, `refs/heads/${branch}`) !== commit) {
     refuse(`${branch} moved while the check ran. Land again.`);
   }
+  if (!isAncestor(mainRoot, mainCommit, commit)) {
+    refuse(`main is no longer an ancestor of ${branch}. Land again.`);
+  }
   checkWorktreeClean(worktree);
   checkMainCheckout(mainRoot);
+  await notInterrupted("before the merge");
   git(mainRoot, [
     "merge",
     "--no-ff",
@@ -395,69 +391,157 @@ function landUnderLock(
   ]);
   const mergeCommit = revParse(mainRoot, "HEAD");
   log(`land: merged ${commit} into main as ${mergeCommit}`);
+  return cleanUp(input, flag, noted, mergeCommit);
+}
 
-  const setupClean = input.runNpm(mainRoot, ["run", "setup"]);
-  log(
-    setupClean
-      ? "land: npm run setup in the main checkout succeeded"
-      : "land: npm run setup in the main checkout FAILED; the landing itself has happened. Run it again there.",
-  );
-
-  const unsafe = unlinkForRemoval(worktree);
-  if (unsafe !== null) {
+/** The clean-up after the merge: it records how far it got and never throws. */
+async function cleanUp(
+  input: LandInput,
+  flag: InterruptFlag,
+  noted: Noted,
+  mergeCommit: string,
+): Promise<LandResult> {
+  const { mainRoot, branch, log } = input;
+  const { worktree, commit, mainCommit } = noted;
+  let result: LandResult = {
+    mergeCommit,
+    setup: "not run",
+    worktree: "left",
+    worktreePath: worktree,
+    branch: "left",
+    stoppedBecause: null,
+  };
+  const stop = (why: string): LandResult => {
+    log(`land: stopped after the merge: ${why}`);
+    result = { ...result, stoppedBecause: why };
+    return result;
+  };
+  try {
+    const parents = git(mainRoot, ["rev-list", "--parents", "-n", "1", "HEAD"])
+      .trim()
+      .split(" ");
+    if (
+      parents[0] !== mergeCommit ||
+      parents[1] !== mainCommit ||
+      parents[2] !== commit ||
+      parents.length !== 3 ||
+      git(mainRoot, ["rev-parse", `${mergeCommit}^{tree}`]).trim() !==
+        git(mainRoot, ["rev-parse", `${commit}^{tree}`]).trim()
+    ) {
+      return stop(
+        `the merge commit ${mergeCommit} is not the noted main ${mainCommit} merged with the noted ${commit} and its tree, so nothing more was done. Look at main before anything else.`,
+      );
+    }
+    if (await interrupted(flag)) {
+      return stop("interrupted before setup");
+    }
+    const setupClean = input.runNpm(mainRoot, ["run", "setup"]);
+    result = { ...result, setup: setupClean ? "ran cleanly" : "failed" };
     log(
-      `land: the worktree ${worktree} was not removed: ${unsafe}. The landing itself succeeded. Left: the worktree and the branch ${branch}. Remove the links, then the worktree, by hand.`,
+      setupClean
+        ? "land: npm run setup in the main checkout succeeded"
+        : "land: npm run setup in the main checkout FAILED; run it again there",
     );
+    if (await interrupted(flag)) {
+      return stop("interrupted before the worktree was removed");
+    }
+    const live = input.liveRecords(worktree);
+    if (live.length > 0) {
+      return stop(
+        `the worktree records processes that may be running: ${live.join(", ")}. Stop them with npm run dev:stop there, then remove it by hand.`,
+      );
+    }
+    const removal = removeWorktree(mainRoot, worktree, log);
+    result = { ...result, worktree: removal.state };
+    if (removal.stoppedBecause !== null) {
+      return stop(removal.stoppedBecause);
+    }
+    if (await interrupted(flag)) {
+      return stop("interrupted before the branch was deleted");
+    }
+    const deleted = gitSucceeds(mainRoot, ["branch", "-d", branch]);
+    log(
+      deleted
+        ? `land: branch ${branch} deleted`
+        : `land: git branch -d ${branch} failed; the branch is left`,
+    );
+    result = { ...result, branch: deleted ? "deleted" : "left" };
+    return result;
+  } catch (error) {
+    return stop(
+      `an error: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+/**
+ * Removes a worktree without forcing: refuses when a link inside it points out
+ * of it, removes its links and its install marker, then asks git.
+ */
+function removeWorktree(
+  mainRoot: string,
+  worktree: string,
+  log: (line: string) => void,
+): {
+  readonly state: LandResult["worktree"];
+  readonly stoppedBecause: string | null;
+} {
+  const links = findLinks(worktree);
+  const leaving = linksLeaving(worktree, links);
+  if (leaving.length > 0) {
     return {
-      mergeCommit,
-      setupClean,
-      worktreeRemoved: false,
-      leftoverFolder: null,
-      branchDeleted: false,
+      state: "left",
+      stoppedBecause: `the worktree holds links to folders outside it, which git worktree remove would empty: ${leaving.map(({ path, target }) => `${path} -> ${target}`).join(", ")}. Remove the links, then the worktree, by hand.`,
     };
   }
-  const removal = spawnSync("git", ["worktree", "remove", worktree], {
-    cwd: mainRoot,
-    encoding: "utf8",
-    env: cleanChildEnv(),
-    windowsHide: true,
-  });
-  let leftoverFolder: string | null = null;
-  if (removal.status === 0) {
-    log(`land: worktree ${worktree} removed`);
-  } else {
-    const stillListed = listWorktrees(mainRoot).some((w) =>
-      samePath(w.path, worktree),
-    );
-    if (stillListed) {
-      log(
-        `land: git worktree remove failed (${removal.stderr.trim()}). The landing itself succeeded. Left: the worktree ${worktree} and the branch ${branch}. A process may still hold the folder; remove both by hand once it is free.`,
-      );
-      return {
-        mergeCommit,
-        setupClean,
-        worktreeRemoved: false,
-        leftoverFolder: null,
-        branchDeleted: false,
-      };
-    }
-    leftoverFolder = worktree;
+  if (links.length > 0) {
+    deleteInstallMarker(worktree);
+    removeLinks(links);
     log(
-      `land: git unregistered the worktree but could not delete its folder (${removal.stderr.trim()}). Leftover folder: ${worktree}`,
+      `land: removed ${String(links.length)} links inside the worktree, and its install marker`,
     );
   }
-
-  const branchDeleted = gitSucceeds(mainRoot, ["branch", "-d", branch]);
-  log(
-    branchDeleted
-      ? `land: branch ${branch} deleted`
-      : `land: git branch -d ${branch} failed; the branch is left`,
+  const removal = gitResult(mainRoot, ["worktree", "remove", worktree]);
+  if (removal.status === 0) {
+    log(`land: worktree ${worktree} removed`);
+    return { state: "removed", stoppedBecause: null };
+  }
+  const stillListed = listWorktrees(mainRoot).some((w) =>
+    samePath(w.path, worktree),
   );
-  return {
-    mergeCommit,
-    setupClean,
-    worktreeRemoved: true,
-    leftoverFolder,
-    branchDeleted,
-  };
+  if (stillListed) {
+    return {
+      state: "left",
+      stoppedBecause: `git worktree remove failed (${removal.stderr.trim()}). A process may still hold the folder; remove the worktree and the branch by hand once it is free, and run npm run setup there if it is kept.`,
+    };
+  }
+  log(
+    `land: git unregistered the worktree but could not delete its folder (${removal.stderr.trim()}). Leftover folder: ${worktree}`,
+  );
+  return { state: "unregistered, folder left", stoppedBecause: null };
+}
+
+/** The lines that end every landing that merged. */
+export function landSummary(result: LandResult): string[] {
+  return [
+    "",
+    "land: summary. The landing itself succeeded: main holds the branch.",
+    `  merge commit:  ${result.mergeCommit}`,
+    `  setup:         ${result.setup}`,
+    `  worktree:      ${result.worktree}${result.worktree === "removed" ? "" : ` (${result.worktreePath})`}`,
+    `  branch:        ${result.branch}`,
+    ...(result.stoppedBecause === null
+      ? []
+      : [`  stopped:       ${result.stoppedBecause}`]),
+  ];
+}
+
+/** Whether a landing that merged also finished every clean-up step. */
+export function landFinished(result: LandResult): boolean {
+  return (
+    result.stoppedBecause === null &&
+    result.setup === "ran cleanly" &&
+    result.worktree === "removed" &&
+    result.branch === "deleted"
+  );
 }

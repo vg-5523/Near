@@ -4,11 +4,14 @@
  *
  * Every git call fails loudly on a non-zero exit, because each tool decides
  * something from the answer, and a wrong answer read as "no worktrees" would
- * free every slot.
+ * free every slot. Every child is started without the variables that point git
+ * at a repository (`GIT_DIR` and the rest of `git rev-parse --local-env-vars`),
+ * so a tool run from inside a git hook still acts on the folder it names.
  */
 
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 
 /**
@@ -21,17 +24,57 @@ export class ToolError extends Error {
   override name = "ToolError";
 }
 
+let localEnvVars: readonly string[] | null = null;
+
+/**
+ * The variables git reads to find a repository, from `git rev-parse
+ * --local-env-vars`, asked once with every `GIT_` variable removed.
+ *
+ * @throws ToolError when git cannot answer.
+ */
+function gitLocalEnvVars(): readonly string[] {
+  if (localEnvVars !== null) {
+    return localEnvVars;
+  }
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (!/^GIT_/iu.test(key)) {
+      env[key] = value;
+    }
+  }
+  const result = spawnSync("git", ["rev-parse", "--local-env-vars"], {
+    cwd: tmpdir(),
+    encoding: "utf8",
+    env,
+    windowsHide: true,
+  });
+  if (result.error !== undefined || result.status !== 0) {
+    throw new ToolError(
+      `git rev-parse --local-env-vars failed: ${result.error?.message ?? result.stderr.trim()}`,
+      { cause: result.error },
+    );
+  }
+  localEnvVars = result.stdout.split(/\r?\n/u).filter((line) => line !== "");
+  return localEnvVars;
+}
+
 /**
  * The environment for a child `npm` or `git` started in another checkout.
  *
  * `npm run` passes its own settings to its children as `npm_*` variables, and
- * an `npm` started inside one could read them as its own. They are removed so a
- * child takes everything from its own folder.
+ * an `npm` started inside one could read them as its own; a git hook sets
+ * `GIT_DIR` and its kin, which would point a child git at another repository.
+ * Both are removed, so a child takes everything from its own folder.
  */
 export function cleanChildEnv(): NodeJS.ProcessEnv {
+  const gitVars = new Set(gitLocalEnvVars().map((name) => name.toUpperCase()));
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (!/^npm_/iu.test(key) && key !== "INIT_CWD") {
+    if (
+      !/^npm_/iu.test(key) &&
+      key !== "INIT_CWD" &&
+      !gitVars.has(key.toUpperCase())
+    ) {
       env[key] = value;
     }
   }
@@ -39,11 +82,15 @@ export function cleanChildEnv(): NodeJS.ProcessEnv {
 }
 
 /**
- * Runs git in `cwd` and returns its standard output.
+ * Runs git in `cwd` and returns the whole result, for a caller that reads the
+ * exit code and the error output itself.
  *
- * @throws ToolError when git cannot start or exits non-zero, with its error output.
+ * @throws ToolError when git cannot start.
  */
-export function git(cwd: string, args: readonly string[]): string {
+export function gitResult(
+  cwd: string,
+  args: readonly string[],
+): SpawnSyncReturns<string> {
   const result = spawnSync("git", args, {
     cwd,
     encoding: "utf8",
@@ -53,8 +100,19 @@ export function git(cwd: string, args: readonly string[]): string {
   if (result.error !== undefined) {
     throw new ToolError(
       `git ${args.join(" ")} could not start in ${cwd}: ${result.error.message}`,
+      { cause: result.error },
     );
   }
+  return result;
+}
+
+/**
+ * Runs git in `cwd` and returns its standard output.
+ *
+ * @throws ToolError when git cannot start or exits non-zero, with its error output.
+ */
+export function git(cwd: string, args: readonly string[]): string {
+  const result = gitResult(cwd, args);
   if (result.status !== 0) {
     throw new ToolError(
       `git ${args.join(" ")} failed in ${cwd} (exit ${String(result.status)}): ${result.stderr.trim()}`,
@@ -70,22 +128,11 @@ export function git(cwd: string, args: readonly string[]): string {
  * --is-ancestor`. A git that cannot start is still an error.
  */
 export function gitSucceeds(cwd: string, args: readonly string[]): boolean {
-  const result = spawnSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: cleanChildEnv(),
-    windowsHide: true,
-  });
-  if (result.error !== undefined) {
-    throw new ToolError(
-      `git ${args.join(" ")} could not start in ${cwd}: ${result.error.message}`,
-    );
-  }
-  return result.status === 0;
+  return gitResult(cwd, args).status === 0;
 }
 
 /** One entry of `git worktree list --porcelain`. */
-export interface Worktree {
+interface Worktree {
   /** The folder, as git prints it. */
   readonly path: string;
   /** The checked-out branch's short name, or null when detached or bare. */
@@ -97,7 +144,7 @@ export interface Worktree {
  *
  * @throws ToolError when a record has no `worktree` line.
  */
-export function parseWorktreeList(porcelain: string): Worktree[] {
+function parseWorktreeList(porcelain: string): Worktree[] {
   const worktrees: Worktree[] = [];
   for (const record of porcelain.split(/\r?\n\r?\n/u)) {
     const lines = record.split(/\r?\n/u).filter((line) => line !== "");
@@ -161,6 +208,7 @@ export function displayPath(path: string): string {
   try {
     real = realpathSync.native(path);
   } catch {
+    // A path that does not exist keeps the spelling it was given.
     real = resolve(path);
   }
   return real.replaceAll("\\", "/");
@@ -169,4 +217,9 @@ export function displayPath(path: string): string {
 /** Whether two paths name the same folder, compared as `comparablePath` says. */
 export function samePath(a: string, b: string): boolean {
   return comparablePath(a) === comparablePath(b);
+}
+
+/** Whether `path` is inside `folder` (not the folder itself), compared as `comparablePath` says. */
+export function isWithin(folder: string, path: string): boolean {
+  return comparablePath(path).startsWith(`${comparablePath(folder)}/`);
 }

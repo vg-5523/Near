@@ -12,8 +12,8 @@
 import { runTool, WORKTREE_ROOT } from "./lib/cli.ts";
 import { REAL_SETUP_STEPS, runSetup } from "./lib/setup.ts";
 
-runTool("setup", () => {
+void runTool("setup", () => {
   runSetup(WORKTREE_ROOT, REAL_SETUP_STEPS);
   console.log("setup: done");
-  return Promise.resolve(true);
+  return true;
 });

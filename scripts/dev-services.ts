@@ -19,7 +19,8 @@ import type { PortKey, SlotEnv } from "./lib/slots.ts";
  *
  * - `whoami`: `GET /whoami` answers JSON whose `pid` is the recorded id.
  * - `header`: `GET <path>` answers with the response header `header` equal to
- *   `value`.
+ *   `value`, both compared after percent-decoding (the Expo dev server
+ *   percent-encodes the paths it puts in headers).
  * - `answers`: the recorded process is alive and the port accepts a connection.
  *   It is the weaker proof: it does not show the answer came from that process.
  */
@@ -39,7 +40,8 @@ export interface DevService {
   readonly name: string;
   /** The JavaScript or TypeScript file run with `process.execPath`. */
   readonly entry: string;
-  readonly args: readonly string[];
+  /** Its arguments, which may name the slot's ports. */
+  readonly args: (slot: SlotEnv) => readonly string[];
   /** The working directory it runs in. */
   readonly cwd: string;
   /** The variables it is given on top of the tools' own environment. */
@@ -59,7 +61,7 @@ export function devServices(root: string): readonly DevService[] {
     {
       name: "sandbox",
       entry: join(root, "node_modules", "vite", "bin", "vite.js"),
-      args: ["--host", "127.0.0.1"],
+      args: () => ["--host", "127.0.0.1"],
       cwd: join(root, "apps", "sandbox"),
       env: (slot) => ({ SANDBOX_PORT: String(slot.SANDBOX_PORT) }),
       portKey: "SANDBOX_PORT",

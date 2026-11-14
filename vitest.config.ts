@@ -6,11 +6,12 @@
  * run instead of quietly narrowing it.
  *
  * Besides the output a person reads, every run writes a machine-readable report
- * to `.dev/test-report.json`, which the land script reads to know that tests
+ * to `TEST_REPORT`, which the land script reads to know that tests
  * ran and passed.
  */
 
 import { defineConfig } from "vitest/config";
+import { TEST_REPORT } from "./scripts/lib/paths.ts";
 
 export default defineConfig({
   test: {
@@ -18,6 +19,6 @@ export default defineConfig({
     passWithNoTests: false,
     allowOnly: false,
     reporters: ["default", "json"],
-    outputFile: { json: ".dev/test-report.json" },
+    outputFile: { json: TEST_REPORT },
   },
 });

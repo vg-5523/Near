@@ -6,10 +6,10 @@
  * derived from it, so a new workspace is picked up by the type check and the
  * import rule without another edit. A workspace under `packages/` is a pure
  * package: it imports nothing but what the import rule allows it. A workspace
- * under `apps/` is an app. Each entry is normalised before it is classified,
- * and anything but a plain folder directly under one of those two, holding a
- * named `package.json`, is refused, so no spelling can turn a package into an
- * app and lose its purity rule.
+ * under `apps/` is an app. Anything but a plain folder directly under one of
+ * those two, written in that one spelling and holding a named `package.json`,
+ * is refused, so no spelling can turn a package into an app and lose its
+ * purity rule.
  *
  * Owns: which folders are workspaces, which are packages, and which tsconfig
  * files the type check and the linter use.
@@ -45,8 +45,12 @@ function readManifest(path) {
 }
 
 /**
- * Returns a workspace entry in its one spelling, `packages/<name>` or
- * `apps/<name>`.
+ * Returns a workspace entry, which must already be in its one spelling,
+ * `packages/<name>` or `apps/<name>`.
+ *
+ * Another spelling of the same folder (`./packages/shared`,
+ * `packages/shared/`) is refused with the spelling to write, so no tool has
+ * to agree on how to read it.
  *
  * @param {string} entry the entry as the root `package.json` writes it
  * @returns {string}
@@ -57,12 +61,14 @@ export function normaliseWorkspaceEntry(entry) {
     .normalize(entry.replaceAll("\\", "/"))
     .replace(/^\.\//u, "")
     .replace(/\/$/u, "");
-  if (
-    !/^(?:packages|apps)\/[A-Za-z0-9._-]+$/u.test(folder) ||
-    /\/\.\.?$/u.test(folder)
-  ) {
+  if (!/^(?:packages|apps)\/[A-Za-z0-9._-]+$/u.test(folder)) {
     throw new Error(
       `The workspace entry ${JSON.stringify(entry)} in the root package.json must be a plain folder directly under packages/ or apps/, such as "packages/shared": no pattern, no deeper folder, no path outside the repository.`,
+    );
+  }
+  if (folder !== entry) {
+    throw new Error(
+      `The workspace entry ${JSON.stringify(entry)} in the root package.json must be written ${JSON.stringify(folder)}.`,
     );
   }
   return folder;
@@ -109,7 +115,15 @@ export const WORKSPACES = rootWorkspaces.map((entry) => {
  * @throws {Error} when it cannot be parsed
  */
 export function hasOwnInputs(path) {
-  const result = ts.parseConfigFileTextToJson(path, readFileSync(path, "utf8"));
+  const text = readFileSync(path, "utf8");
+  /** @type {ReturnType<typeof ts.parseConfigFileTextToJson>} */
+  let result;
+  try {
+    result = ts.parseConfigFileTextToJson(path, text);
+  } catch (cause) {
+    // TypeScript's parser throws on some broken text instead of reporting it.
+    throw new Error(`${path} cannot be parsed.`, { cause });
+  }
   const error = result.error;
   if (error !== undefined) {
     throw new Error(

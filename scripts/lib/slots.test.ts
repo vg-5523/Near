@@ -115,7 +115,11 @@ describe("claimSlot", () => {
     mkdirSync(lock, { recursive: true });
     writeFileSync(
       join(lock, "owner.json"),
-      JSON.stringify({ pid: 4242, takenAt: Date.now() - 5000 }),
+      JSON.stringify({
+        pid: 4242,
+        takenAt: Date.now() - 5000,
+        token: "someone-else",
+      }),
     );
     expect(() => claim(a, [a], 300)).toThrow(ToolError);
     expect(() => claim(a, [a], 300)).toThrow(
@@ -156,6 +160,44 @@ describe("claimSlot", () => {
     mkdirSync(join(storeDir, "slot-3.json"), { recursive: true });
     expect(() => claim(a, [a])).toThrow(/slot-3\.json cannot be read/u);
     expect(storeFiles()).toEqual(["slot-3.json"]);
+  });
+
+  it("reads the worktree list while it holds the lock", () => {
+    const a = worktree("a");
+    let lockHeld: boolean | null = null;
+    claimSlot({
+      storeDir,
+      worktree: a,
+      isMain: false,
+      listWorktreePaths: () => {
+        lockHeld = readdirSync(join(storeDir, "lock")).includes("owner.json");
+        return [a];
+      },
+    });
+    expect(lockHeld).toBe(true);
+    expect(storeFiles()).toEqual(["slot-1.json"]);
+  });
+
+  it.each([
+    ["slot-0.json", "the main checkout's number"],
+    ["slot-41.json", "a number above the highest slot"],
+    ["slot-680.json", "a number whose app port is 8780"],
+    ["slot-01.json", "a leading zero"],
+    ["slot-x.json", "no number"],
+  ])("fails on an entry named %s (%s), naming it", (name) => {
+    const a = worktree("a");
+    mkdirSync(storeDir, { recursive: true });
+    writeFileSync(
+      join(storeDir, name),
+      `{ "worktree": "${a.replaceAll("\\", "/")}" }\n`,
+    );
+    expect(() => claim(a, [a])).toThrow(
+      new RegExp(
+        `${name.replace(".", "\\.")} is not named slot-<n>\\.json with n from 1 to 40`,
+        "u",
+      ),
+    );
+    expect(storeFiles()).toEqual([name]);
   });
 
   it("refuses a worktree that git does not list", () => {
@@ -210,6 +252,20 @@ describe("the .env keys", () => {
         "SERVER_PORT=3102",
         "",
       ].join("\n"),
+    );
+  });
+
+  it("keeps a line whose key is a name every object inherits", () => {
+    expect(updateEnvText("toString=keep\nconstructor=too\n", { SLOT: 1 })).toBe(
+      "toString=keep\nconstructor=too\nSLOT=1\n",
+    );
+  });
+
+  it("writes through a temporary file and leaves none behind", () => {
+    const path = join(base, ".env");
+    writeSlotEnv(path, slotEnv(1));
+    expect(readdirSync(base).filter((name) => name.startsWith(".env"))).toEqual(
+      [".env"],
     );
   });
 

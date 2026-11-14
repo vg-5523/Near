@@ -15,26 +15,49 @@ import { ToolError } from "./git.ts";
  */
 export const WORKTREE_ROOT = resolve(import.meta.dirname, "..", "..");
 
+/** Where a tool's failure goes; the console and the process by default. */
+export interface ToolOutput {
+  readonly error: (...parts: unknown[]) => void;
+  readonly fail: () => void;
+}
+
+const PROCESS_OUTPUT: ToolOutput = {
+  error: (...parts) => {
+    console.error(...parts);
+  },
+  fail: () => {
+    process.exitCode = 1;
+  },
+};
+
 /**
  * Runs a tool's entry and exits non-zero when it fails or returns false.
  *
- * A `ToolError` prints its message alone; anything else prints its stack, since
- * it is a bug.
+ * `main` may throw before returning a promise, or not be async at all: both
+ * are caught. A `ToolError` prints its message alone; anything else prints its
+ * stack, since it is a bug.
  */
-export function runTool(name: string, main: () => Promise<boolean>): void {
-  main().then(
+export function runTool(
+  name: string,
+  main: () => boolean | Promise<boolean>,
+  output: ToolOutput = PROCESS_OUTPUT,
+): Promise<void> {
+  // `Promise.try`, which the configured library does not declare yet.
+  return new Promise<boolean>((resolvePromise) => {
+    resolvePromise(main());
+  }).then(
     (succeeded) => {
       if (!succeeded) {
-        process.exitCode = 1;
+        output.fail();
       }
     },
     (error: unknown) => {
       if (error instanceof ToolError) {
-        console.error(`${name}: ${error.message}`);
+        output.error(`${name}: ${error.message}`);
       } else {
-        console.error(`${name} failed:`, error);
+        output.error(`${name} failed:`, error);
       }
-      process.exitCode = 1;
+      output.fail();
     },
   );
 }

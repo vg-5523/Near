@@ -1,12 +1,13 @@
 /**
  * Tests of the setup steps, in a temporary folder, with npm and the slot claim
- * replaced.
+ * replaced, and of its lock.
  */
 
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -14,14 +15,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { liveRecords } from "./live-records.ts";
+import { npmCommand } from "./npm.ts";
+import { installMarkerPath, setupLockPath } from "./paths.ts";
 import { queryCreationTimes, writeRecords } from "./processes.ts";
-import {
-  installMarkerPath,
-  liveRecords,
-  npmCommand,
-  runSetup,
-  type SetupSteps,
-} from "./setup.ts";
+import { REAL_SETUP_STEPS, runSetup, type SetupSteps } from "./setup.ts";
 import { slotEnv } from "./slots.ts";
 
 let root: string;
@@ -37,11 +35,22 @@ function steps(overrides: Partial<SetupSteps> = {}): SetupSteps {
       return true;
     },
     claimSlot: () => slotEnv(4),
+    lockOwnerGone: () => false,
+    lockWaitMs: 300,
     log: (line) => {
       lines.push(line);
     },
     ...overrides,
   };
+}
+
+/** Leaves the setup lock as a process `pid` would have, taken at `takenAt`. */
+function holdLock(pid: number, takenAt: number): void {
+  mkdirSync(setupLockPath(root), { recursive: true });
+  writeFileSync(
+    join(setupLockPath(root), "owner.json"),
+    JSON.stringify({ pid, takenAt, token: "someone-else" }),
+  );
 }
 
 beforeEach(() => {
@@ -68,7 +77,7 @@ describe("runSetup", () => {
     expect(installs).toBe(1);
     expect(readFileSync(join(root, ".env"), "utf8")).toBe("KEEP=1\n");
     expect(lines.join("\n")).toMatch(/skipped/u);
-    expect(existsSync(join(root, ".dev", "setup.lock"))).toBe(false);
+    expect(existsSync(setupLockPath(root))).toBe(false);
   });
 
   it("installs again when the lockfile changed or node_modules is gone", () => {
@@ -88,7 +97,7 @@ describe("runSetup", () => {
       /step "install" failed: npm ci failed/u,
     );
     expect(existsSync(installMarkerPath(root))).toBe(false);
-    expect(existsSync(join(root, ".dev", "setup.lock"))).toBe(false);
+    expect(existsSync(setupLockPath(root))).toBe(false);
   });
 
   it("refuses while a recorded process may be running, before installing", () => {
@@ -117,12 +126,59 @@ describe("runSetup", () => {
   });
 });
 
+describe("the setup lock", () => {
+  it("waits for a live holder, naming the lock and the advice, then fails", () => {
+    holdLock(process.pid, Date.now());
+    expect(() => runSetup(root, steps())).toThrow(
+      /step "lock" failed: The lock .*setup\.lock is held by process [0-9]+.*may be removed by hand/u,
+    );
+    expect(lines[0]).toMatch(
+      /^The lock .*setup\.lock is held by process [0-9]+, taken [0-9]+ s ago .*; waiting\. .*may be removed by hand/u,
+    );
+    expect(installs).toBe(0);
+  });
+
+  it("fails at once when the holder no longer runs, and removes nothing", () => {
+    holdLock(4_000_000_000, Date.now());
+    const started = Date.now();
+    expect(() =>
+      runSetup(
+        root,
+        steps({
+          lockOwnerGone: REAL_SETUP_STEPS.lockOwnerGone,
+          lockWaitMs: 60_000,
+        }),
+      ),
+    ).toThrow(/which is no longer running, so the folder is left over/u);
+    expect(Date.now() - started).toBeLessThan(30_000);
+    expect(readdirSync(setupLockPath(root))).toEqual(["owner.json"]);
+    expect(installs).toBe(0);
+  }, 60_000);
+
+  it("leaves a lock alone that is not its own when it releases", () => {
+    runSetup(
+      root,
+      steps({
+        claimSlot: () => {
+          rmSync(setupLockPath(root), { recursive: true });
+          holdLock(4242, Date.now());
+          return slotEnv(4);
+        },
+      }),
+    );
+    expect(readdirSync(setupLockPath(root))).toEqual(["owner.json"]);
+    expect(
+      readFileSync(join(setupLockPath(root), "owner.json"), "utf8"),
+    ).toMatch(/someone-else/u);
+  });
+});
+
 describe("liveRecords", () => {
   it("finds a recorded process that is running, here this test's own", () => {
     const times = queryCreationTimes([process.pid]);
-    const created = times === "unknown" ? null : times.get(process.pid);
-    expect(typeof created).toBe("number");
-    const ms = Number(created);
+    const createdUs = times === "unknown" ? null : times.get(process.pid);
+    expect(Number.isSafeInteger(createdUs)).toBe(true);
+    const ms = Number(createdUs) / 1000;
     writeRecords(root, [
       { service: "self", pid: process.pid, spawnStartMs: ms, spawnEndMs: ms },
     ]);

@@ -16,7 +16,7 @@ import { realSystem, startServices } from "./lib/dev.ts";
 import { requireWindows } from "./lib/processes.ts";
 import { claimWorktreeSlot } from "./lib/slots.ts";
 
-runTool("dev:start", async () => {
+void runTool("dev:start", async () => {
   requireWindows("npm run dev:start");
   const { env } = claimWorktreeSlot(WORKTREE_ROOT);
   console.log(`slot ${String(env.SLOT)}`);

@@ -5,10 +5,11 @@
  *
  * A start refuses a port anything already accepts on, spawns the service
  * detached with its output in `.dev/logs/<service>.log`, records it in the same
- * tick, and waits for the row's proof. A stop acts on each record by the state
- * the system reports for it: alive is stopped and confirmed gone, gone is
+ * tick, and waits for the row's proof. A service already recorded as alive is
+ * left running only if its proof holds. A stop acts on each record by the
+ * verdict of the stop call: alive is stopped and confirmed gone, gone is
  * dropped, an id reused by another program is left running and dropped, and
- * unknown stops nothing.
+ * unknown keeps the record and says that what was stopped is not known.
  *
  * Owns: the start and stop decisions and the order of their steps.
  * Delegates: records, the alive decision and the stop call, to
@@ -24,30 +25,33 @@ import {
 } from "node:fs";
 import { createConnection } from "node:net";
 import { networkInterfaces } from "node:os";
-import { join } from "node:path";
+import { dirname } from "node:path";
 import type { DevService, Proof } from "../dev-services.ts";
 import { cleanChildEnv, ToolError } from "./git.ts";
+import { serviceLogPath } from "./paths.ts";
 import {
-  dropRecords,
+  dropRecord,
   processState,
   queryCreationTimes,
   readRecords,
   spawnRecorded,
   stopRecorded,
+  US_PER_MS,
   waitUntilGone,
   type CreationTimes,
   type ProcessRecord,
-  type ProcessState,
   type StopReport,
 } from "./processes.ts";
 import type { SlotEnv } from "./slots.ts";
 
-const POLL_MS = 250;
+const PROOF_POLL_MS = 250;
+const CONNECT_TIMEOUT_MS = 1000;
+const REQUEST_TIMEOUT_MS = 2000;
 const GONE_TIMEOUT_MS = 10_000;
 const LOG_TAIL_LINES = 40;
 
 /** Says whether something accepts a TCP connection at `host`:`port`. */
-export type PortProber = (host: string, port: number) => Promise<boolean>;
+type PortProber = (host: string, port: number) => Promise<boolean>;
 
 /** What the start and stop steps reach the system through, so a test can replace it. */
 export interface DevSystem {
@@ -79,14 +83,14 @@ export function probeHosts(
 }
 
 /** The real prober: a TCP connection attempt that gives up after a second. */
-export function tcpAccepts(host: string, port: number): Promise<boolean> {
+function tcpAccepts(host: string, port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = createConnection({ host, port });
     const finish = (accepted: boolean) => {
       socket.destroy();
       resolve(accepted);
     };
-    socket.setTimeout(1000, () => {
+    socket.setTimeout(CONNECT_TIMEOUT_MS, () => {
       finish(false);
     });
     socket.once("connect", () => {
@@ -123,40 +127,16 @@ export async function portHolders(
   return system.hosts.filter((_, index) => accepted[index] === true);
 }
 
-/** A record with the state the system reported for it. */
-export interface ReviewedRecord {
-  readonly record: ProcessRecord;
-  readonly state: ProcessState;
-}
-
-/** Pairs each record with its state, from one answer of the system. */
-export function reviewRecords(
-  records: readonly ProcessRecord[],
-  times: CreationTimes,
-): ReviewedRecord[] {
-  return records.map((record) => ({
-    record,
-    state: processState(record, times),
-  }));
-}
-
 /**
- * The services a run acts on: those named, or with no names those that start
- * by default.
+ * The services named, once each, in the order first named.
  *
  * @throws ToolError naming the services there are, when a name is unknown.
  */
-export function selectServices(
+function servicesByName(
   services: readonly DevService[],
   names: readonly string[],
-  byDefault: boolean,
 ): DevService[] {
-  if (names.length === 0) {
-    return byDefault
-      ? services.filter((s) => s.startsByDefault)
-      : [...services];
-  }
-  return names.map((name) => {
+  return [...new Set(names)].map((name) => {
     const service = services.find((s) => s.name === name);
     if (service === undefined) {
       throw new ToolError(
@@ -165,6 +145,33 @@ export function selectServices(
     }
     return service;
   });
+}
+
+/**
+ * The services a start acts on: those named, or with no names those marked as
+ * started by default.
+ *
+ * @throws ToolError when a name is unknown.
+ */
+export function servicesToStart(
+  services: readonly DevService[],
+  names: readonly string[],
+): DevService[] {
+  return names.length === 0
+    ? services.filter((s) => s.startsByDefault)
+    : servicesByName(services, names);
+}
+
+/**
+ * The services a stop acts on: those named, or with no names all of them.
+ *
+ * @throws ToolError when a name is unknown.
+ */
+export function servicesToStop(
+  services: readonly DevService[],
+  names: readonly string[],
+): DevService[] {
+  return names.length === 0 ? [...services] : servicesByName(services, names);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -183,6 +190,28 @@ function logTail(path: string): string {
   }
 }
 
+/** A GET on `127.0.0.1`; null when nothing answered in time. */
+async function request(port: number, path: string): Promise<Response | null> {
+  try {
+    return await fetch(`http://127.0.0.1:${String(port)}${path}`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    // Refused, reset or timed out: the service is not answering yet.
+    return null;
+  }
+}
+
+/** A header value percent-decoded, or as it is when it is not valid encoding. */
+function decoded(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    // Not percent-encoding: compared as it stands.
+    return value;
+  }
+}
+
 /** Checks a proof once; true when it holds. */
 async function proofHolds(
   proof: Proof,
@@ -190,84 +219,103 @@ async function proofHolds(
   port: number,
   system: DevSystem,
 ): Promise<boolean> {
-  const url = (path: string) => `http://127.0.0.1:${String(port)}${path}`;
-  try {
-    if (proof.kind === "whoami") {
-      const response = await fetch(url("/whoami"), {
-        signal: AbortSignal.timeout(2000),
-      });
-      const body: unknown = await response.json();
-      return (
-        typeof body === "object" &&
-        body !== null &&
-        "pid" in body &&
-        body.pid === record.pid
-      );
+  if (proof.kind === "whoami") {
+    const response = await request(port, "/whoami");
+    if (response === null) {
+      return false;
     }
-    if (proof.kind === "header") {
-      const response = await fetch(url(proof.path), {
-        signal: AbortSignal.timeout(2000),
-      });
-      await response.body?.cancel();
-      return response.headers.get(proof.header) === proof.value;
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      // An answer that is not JSON is not this service's /whoami.
+      return false;
     }
     return (
-      (await system.probe("127.0.0.1", port)) &&
-      processState(record, system.queryTimes([record.pid])) === "alive"
+      typeof body === "object" &&
+      body !== null &&
+      "pid" in body &&
+      body.pid === record.pid
     );
-  } catch {
-    return false;
   }
+  if (proof.kind === "header") {
+    const response = await request(port, proof.path);
+    if (response === null) {
+      return false;
+    }
+    await response.body?.cancel();
+    const value = response.headers.get(proof.header);
+    return value !== null && decoded(value) === decoded(proof.value);
+  }
+  return (
+    (await system.probe("127.0.0.1", port)) &&
+    processState(record, system.queryTimes([record.pid])) === "alive"
+  );
+}
+
+/** One line naming a record. */
+function label(record: ProcessRecord): string {
+  return `${record.service} (pid ${String(record.pid)})`;
 }
 
 /**
- * Stops a recorded process as `processes.ts` says, confirms it and its accepted
- * descendants are gone, and drops its record. Says whether that all held.
+ * Stops a recorded process as `processes.ts` says and settles its record:
+ * stopped and confirmed gone, or gone, or reused, drops it; anything less
+ * keeps it. Says whether the record was settled.
  */
 async function stopAndConfirm(
   root: string,
   record: ProcessRecord,
   system: DevSystem,
 ): Promise<boolean> {
-  const label = `${record.service} (pid ${String(record.pid)})`;
   const report = system.stop(record);
   if (report.verdict === "gone") {
-    dropRecords(root, [record.pid]);
-    system.log(`${label}: had already ended; record dropped`);
+    dropRecord(root, record);
+    system.log(`${label(record)}: had already ended; record dropped`);
     return true;
   }
   if (report.verdict === "reused") {
-    dropRecords(root, [record.pid]);
+    dropRecord(root, record);
     system.log(
-      `${label}: its id now belongs to another program, which was left running; record dropped`,
+      `${label(record)}: its id now belongs to another program, which was left running; record dropped`,
     );
     return true;
   }
   if (report.verdict === "unknown") {
+    const arrived = [
+      ...report.processes.map(
+        ({ pid, outcome }) => `${outcome} ${String(pid)}`,
+      ),
+      ...report.unreadLines,
+    ];
     system.log(
-      `${label}: the system could not be asked about it, so nothing was stopped; record kept`,
+      `${label(record)}: the stop call could not say whether it is running, or did not finish, so it is not known what was stopped${arrived.length === 0 ? "" : ` (it reported: ${arrived.join("; ")})`}; record kept`,
     );
     return false;
   }
   const failed = report.processes.filter(({ outcome }) => outcome === "failed");
   for (const { pid, failure } of failed) {
-    system.log(`${label}: could not stop pid ${String(pid)}: ${failure ?? ""}`);
+    system.log(
+      `${label(record)}: could not stop pid ${String(pid)}: ${failure ?? ""}`,
+    );
   }
   const remaining = await system.waitGone(report.processes, GONE_TIMEOUT_MS);
   if (remaining === "unknown" || remaining.length > 0 || failed.length > 0) {
-    system.log(
-      `${label}: not confirmed gone (${remaining === "unknown" ? "the system could not be asked" : `still running: ${remaining.join(", ")}`}); record kept`,
-    );
+    const what =
+      remaining === "unknown"
+        ? "the system could not be asked"
+        : `still running: ${remaining.length === 0 ? failed.map(({ pid }) => pid).join(", ") : remaining.join(", ")}`;
+    system.log(`${label(record)}: not confirmed gone (${what}); record kept`);
     return false;
   }
-  dropRecords(root, [record.pid]);
+  dropRecord(root, record);
   const ids = report.processes.map(({ pid }) => pid).join(", ");
-  system.log(`${label}: stopped, with its descendants; gone: ${ids}`);
+  system.log(`${label(record)}: stopped, with its descendants; gone: ${ids}`);
   return true;
 }
 
 /** What a start needs besides the system. */
-export interface StartInput {
+interface StartInput {
   /** The worktree whose `.dev/` holds the records and logs. */
   readonly root: string;
   readonly services: readonly DevService[];
@@ -286,7 +334,7 @@ export async function startServices(
   input: StartInput,
   system: DevSystem,
 ): Promise<boolean> {
-  const wanted = selectServices(input.services, input.names, true);
+  const wanted = servicesToStart(input.services, input.names);
   if (wanted.length === 0) {
     system.log(
       `No service starts by default. Name one: npm run dev:start -- <${input.services.map((s) => s.name).join("|")}>`,
@@ -295,18 +343,21 @@ export async function startServices(
   }
   const records = readRecords(input.root);
   const times = system.queryTimes(records.map(({ pid }) => pid));
-  const reviewed = reviewRecords(records, times);
+  const reviewed = records.map((record) => ({
+    record,
+    state: processState(record, times),
+  }));
   const unknown = reviewed.filter(({ state }) => state === "unknown");
   if (unknown.length > 0) {
     throw new ToolError(
-      `The system could not say whether these recorded processes are running: ${unknown.map(({ record }) => `${record.service} (pid ${String(record.pid)})`).join(", ")}. Nothing was started. Try again, or run npm run dev:stop.`,
+      `The system could not say whether these recorded processes are running: ${unknown.map(({ record }) => label(record)).join(", ")}. Nothing was started. Try again, or run npm run dev:stop.`,
     );
   }
   for (const { record, state } of reviewed) {
     if (state !== "alive") {
-      dropRecords(input.root, [record.pid]);
+      dropRecord(input.root, record);
       system.log(
-        `${record.service} (pid ${String(record.pid)}): ${state === "gone" ? "had ended" : "its id now belongs to another program, left running"}; record dropped`,
+        `${label(record)}: ${state === "gone" ? "had ended" : "its id now belongs to another program, left running"}; record dropped`,
       );
     }
   }
@@ -316,17 +367,39 @@ export async function startServices(
       ({ record, state }) =>
         state === "alive" && record.service === service.name,
     );
-    if (running !== undefined) {
-      const created =
-        times === "unknown" ? null : times.get(running.record.pid);
-      system.log(
-        `${service.name}: already running, pid ${String(running.record.pid)}, started ${created === null || created === undefined ? "at an unknown time" : new Date(created).toISOString()}; left running`,
-      );
-      continue;
-    }
-    succeeded = (await startOne(input, service, system)) && succeeded;
+    const started =
+      running === undefined
+        ? await startOne(input, service, system)
+        : await confirmRunning(input, service, running.record, times, system);
+    succeeded = started && succeeded;
   }
   return succeeded;
+}
+
+/** Checks the proof of a service already recorded as alive, once. */
+async function confirmRunning(
+  input: StartInput,
+  service: DevService,
+  record: ProcessRecord,
+  times: CreationTimes,
+  system: DevSystem,
+): Promise<boolean> {
+  const createdUs = times === "unknown" ? null : times.get(record.pid);
+  const started =
+    createdUs === null || createdUs === undefined
+      ? "at an unknown time"
+      : new Date(createdUs / US_PER_MS).toISOString();
+  const port = input.slot[service.portKey];
+  if (!(await proofHolds(service.proof, record, port, system))) {
+    system.log(
+      `${service.name}: recorded as running, pid ${String(record.pid)}, started ${started}, but its proof (${service.proof.kind}) does not hold on port ${String(port)}. Stop it with npm run dev:stop -- ${service.name}, then start it again.`,
+    );
+    return false;
+  }
+  system.log(
+    `${service.name}: already running, pid ${String(record.pid)}, started ${started}, proven by ${service.proof.kind}; left running`,
+  );
+  return true;
 }
 
 async function startOne(
@@ -342,9 +415,8 @@ async function startOne(
     );
     return false;
   }
-  const logDir = join(input.root, ".dev", "logs");
-  mkdirSync(logDir, { recursive: true });
-  const logPath = join(logDir, `${service.name}.log`);
+  const logPath = serviceLogPath(input.root, service.name);
+  mkdirSync(dirname(logPath), { recursive: true });
   const logFd = openSync(logPath, "a");
   let spawned;
   try {
@@ -356,7 +428,7 @@ async function startOne(
       input.root,
       service.name,
       process.execPath,
-      [service.entry, ...service.args],
+      [service.entry, ...service.args(input.slot)],
       {
         cwd: service.cwd,
         env: { ...cleanChildEnv(), ...service.env(input.slot) },
@@ -387,14 +459,19 @@ async function startOne(
       );
       return true;
     }
-    await sleep(POLL_MS);
+    await sleep(PROOF_POLL_MS);
   }
-  system.log(
-    exitCode === undefined
-      ? `${service.name}: no proof within ${String(service.proofTimeoutMs)} ms; stopping it`
-      : `${service.name}: exited with code ${String(exitCode)} before it was proven`,
-  );
-  await stopAndConfirm(input.root, record, system);
+  if (exitCode === undefined) {
+    system.log(
+      `${service.name}: no proof within ${String(service.proofTimeoutMs)} ms; stopping it`,
+    );
+    await stopAndConfirm(input.root, record, system);
+  } else {
+    dropRecord(input.root, record);
+    system.log(
+      `${service.name}: exited with code ${String(exitCode)} before it was proven; record dropped, nothing stopped`,
+    );
+  }
   system.log(`--- the end of ${logPath}:\n${logTail(logPath)}`);
   return false;
 }
@@ -412,7 +489,7 @@ export async function stopServices(
   system: DevSystem,
 ): Promise<boolean> {
   const wanted = new Set(
-    selectServices(services, names, false).map(({ name }) => name),
+    servicesToStop(services, names).map(({ name }) => name),
   );
   const records = readRecords(root).filter(
     (record) => names.length === 0 || wanted.has(record.service),
@@ -421,26 +498,9 @@ export async function stopServices(
     system.log("Nothing recorded to stop.");
     return true;
   }
-  const times = system.queryTimes(records.map(({ pid }) => pid));
   let succeeded = true;
-  for (const { record, state } of reviewRecords(records, times)) {
-    const label = `${record.service} (pid ${String(record.pid)})`;
-    if (state === "alive") {
-      succeeded = (await stopAndConfirm(root, record, system)) && succeeded;
-    } else if (state === "gone") {
-      dropRecords(root, [record.pid]);
-      system.log(`${label}: had already ended; record dropped`);
-    } else if (state === "reused") {
-      dropRecords(root, [record.pid]);
-      system.log(
-        `${label}: its id now belongs to another program, which was left running; record dropped`,
-      );
-    } else {
-      system.log(
-        `${label}: the system could not say whether it is running, so nothing was stopped; record kept`,
-      );
-      succeeded = false;
-    }
+  for (const record of records) {
+    succeeded = (await stopAndConfirm(root, record, system)) && succeeded;
   }
   return succeeded;
 }
@@ -459,13 +519,10 @@ export function forgetService(
     log(`Nothing is recorded for ${name}.`);
     return;
   }
-  dropRecords(
-    root,
-    records.map(({ pid }) => pid),
-  );
-  for (const { pid } of records) {
+  for (const record of records) {
+    dropRecord(root, record);
     log(
-      `${name} (pid ${String(pid)}): record dropped. Nothing was stopped: if it is running, it is still running.`,
+      `${label(record)}: record dropped. Nothing was stopped: if it is running, it is still running.`,
     );
   }
 }

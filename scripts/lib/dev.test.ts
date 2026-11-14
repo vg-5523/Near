@@ -1,7 +1,8 @@
 /**
  * Tests of `dev:start` and `dev:stop`: their decisions against a made-up
- * process table and prober, and one real run of a stand-in service, in this
- * test's own temporary folder, beside a bystander process that must survive.
+ * process table and prober, and real runs of stand-in services, in this test's
+ * own temporary folder, beside a bystander process that must survive. Every
+ * real process is ended in a `finally` by the record or handle the test holds.
  */
 
 import { spawn } from "node:child_process";
@@ -10,13 +11,14 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { DevService } from "../dev-services.ts";
+import type { DevService, Proof } from "../dev-services.ts";
 import {
   forgetService,
   portHolders,
   probeHosts,
   realSystem,
-  selectServices,
+  servicesToStart,
+  servicesToStop,
   startServices,
   stopServices,
   type DevSystem,
@@ -25,6 +27,7 @@ import { ToolError } from "./git.ts";
 import {
   queryCreationTimes,
   readRecords,
+  stopRecorded,
   writeRecords,
   type CreationTimes,
   type ProcessRecord,
@@ -51,7 +54,7 @@ function service(
   return {
     name,
     entry: join(root, "missing-entry.mjs"),
-    args: [],
+    args: () => [],
     cwd: root,
     env: () => ({}),
     portKey: "SERVER_PORT",
@@ -63,12 +66,35 @@ function service(
 }
 
 function record(name: string, pid: number): ProcessRecord {
-  return { service: name, pid, spawnStartMs: 1_000_000, spawnEndMs: 1_000_010 };
+  return {
+    service: name,
+    pid,
+    spawnStartMs: 1_000_000,
+    spawnEndMs: 1_000_010,
+  };
 }
+
+/** A creation time inside `record`'s window, in µs. */
+const INSIDE_US = 1_000_005_000;
 
 interface FakeCalls {
   stopped: number[];
   probed: string[];
+}
+
+function stoppedReport(target: ProcessRecord): StopReport {
+  return {
+    verdict: "stopped",
+    processes: [
+      {
+        pid: target.pid,
+        createdUs: INSIDE_US,
+        outcome: "stopped",
+        failure: null,
+      },
+    ],
+    unreadLines: [],
+  };
 }
 
 function fakeSystem(
@@ -88,19 +114,7 @@ function fakeSystem(
     hosts: ["127.0.0.1", "::1", "192.168.1.5"],
     stop: (target) => {
       calls.stopped.push(target.pid);
-      return (
-        options.stopReport?.(target) ?? {
-          verdict: "stopped",
-          processes: [
-            {
-              pid: target.pid,
-              createdUs: 1_000_005_000,
-              outcome: "stopped",
-              failure: null,
-            },
-          ],
-        }
-      );
+      return (options.stopReport ?? stoppedReport)(target);
     },
     waitGone: () => Promise.resolve([]),
     log: (line) => {
@@ -145,23 +159,69 @@ describe("the port probe", () => {
   });
 });
 
+describe("choosing services", () => {
+  const services = () => [
+    service("a"),
+    service("b", { startsByDefault: false }),
+  ];
+
+  it("starts those marked by default, or those named once each", () => {
+    expect(servicesToStart(services(), []).map(({ name }) => name)).toEqual([
+      "a",
+    ]);
+    expect(
+      servicesToStart(services(), ["b", "a", "b"]).map(({ name }) => name),
+    ).toEqual(["b", "a"]);
+  });
+
+  it("stops all, or those named, and refuses an unknown name", () => {
+    expect(servicesToStop(services(), []).map(({ name }) => name)).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(() => servicesToStop(services(), ["zz"])).toThrow(
+      /no service named zz\. The services are: a, b\./u,
+    );
+    expect(() => servicesToStart(services(), ["zz"])).toThrow(ToolError);
+  });
+});
+
 describe("dev:start decisions", () => {
   const slot = slotEnv(1);
 
-  it("leaves an alive service running and starts nothing", async () => {
+  it("fails for a service recorded as alive whose proof does not hold", async () => {
     writeRecords(root, [record("a", 50)]);
-    const { system, calls } = fakeSystem(new Map([[50, 1_000_005]]));
+    const { system, calls } = fakeSystem(new Map([[50, INSIDE_US]]));
     expect(
       await startServices(
         { root, services: [service("a")], slot, names: [] },
         system,
       ),
-    ).toBe(true);
-    expect(calls.probed).toEqual([]);
+    ).toBe(false);
+    expect(calls.probed).toEqual(["127.0.0.1:3101"]);
     expect(lines.join("\n")).toMatch(
-      /a: already running, pid 50, started 1970/u,
+      /a: recorded as running, pid 50, started 1970-01-01T00:16:40\.005Z, but its proof \(answers\) does not hold on port 3101/u,
     );
     expect(readRecords(root)).toEqual([record("a", 50)]);
+  });
+
+  it("leaves an alive service running when its proof holds", async () => {
+    writeRecords(root, [record("a", 50)]);
+    const { system } = fakeSystem(new Map([[50, INSIDE_US]]), {
+      accepting: ["127.0.0.1"],
+    });
+    expect(
+      await startServices(
+        { root, services: [service("a")], slot, names: ["a", "a"] },
+        system,
+      ),
+    ).toBe(true);
+    expect(lines.join("\n")).toMatch(
+      /a: already running, pid 50, .*proven by answers; left running/u,
+    );
+    expect(
+      lines.filter((line) => line.includes("already running")),
+    ).toHaveLength(1);
   });
 
   it("stops the run on a record whose state is unknown", async () => {
@@ -201,19 +261,6 @@ describe("dev:start decisions", () => {
     );
   });
 
-  it("refuses an unknown name, naming the services there are", async () => {
-    const { system } = fakeSystem(new Map());
-    await expect(
-      startServices(
-        { root, services: [service("a")], slot, names: ["zz"] },
-        system,
-      ),
-    ).rejects.toThrow(/no service named zz\. The services are: a\./u);
-    expect(() => selectServices([service("a")], ["zz"], false)).toThrow(
-      ToolError,
-    );
-  });
-
   it("starts nothing by default when no row is marked so", async () => {
     const { system, calls } = fakeSystem(new Map());
     expect(
@@ -240,22 +287,23 @@ describe("dev:stop decisions", () => {
     service("d"),
   ];
 
-  it("stops alive, drops gone and reused, keeps unknown", async () => {
+  it("settles each record by the stop call's verdict", async () => {
     writeRecords(root, [
       record("a", 10),
       record("b", 20),
       record("c", 30),
       record("d", 40),
     ]);
-    const { system, calls } = fakeSystem(
-      new Map([
-        [10, 1_000_005],
-        [30, 5],
-        [40, null],
-      ]),
-    );
+    const verdicts = new Map<number, StopReport>([
+      [20, { verdict: "gone", processes: [], unreadLines: [] }],
+      [30, { verdict: "reused", processes: [], unreadLines: [] }],
+      [40, { verdict: "unknown", processes: [], unreadLines: [] }],
+    ]);
+    const { system, calls } = fakeSystem(new Map(), {
+      stopReport: (target) => verdicts.get(target.pid) ?? stoppedReport(target),
+    });
     expect(await stopServices(root, services(), [], system)).toBe(false);
-    expect(calls.stopped).toEqual([10]);
+    expect(calls.stopped).toEqual([10, 20, 30, 40]);
     expect(readRecords(root)).toEqual([record("d", 40)]);
     const text = lines.join("\n");
     expect(text).toMatch(/a \(pid 10\): stopped/u);
@@ -263,43 +311,67 @@ describe("dev:stop decisions", () => {
     expect(text).toMatch(
       /c \(pid 30\): its id now belongs to another program, which was left running/u,
     );
-    expect(text).toMatch(/d \(pid 40\): .*nothing was stopped; record kept/u);
+    expect(text).toMatch(
+      /d \(pid 40\): .*it is not known what was stopped; record kept/u,
+    );
   });
 
-  it("stops nothing when the system cannot be asked", async () => {
+  it("keeps the record and reports what arrived when the stop did not finish", async () => {
     writeRecords(root, [record("a", 10)]);
-    const { system, calls } = fakeSystem("unknown");
+    const { system } = fakeSystem(new Map(), {
+      stopReport: () => ({
+        verdict: "unknown",
+        processes: [
+          { pid: 10, createdUs: INSIDE_US, outcome: "stopped", failure: null },
+        ],
+        unreadLines: ["STOPPED 11"],
+      }),
+    });
     expect(await stopServices(root, services(), [], system)).toBe(false);
-    expect(calls.stopped).toEqual([]);
     expect(readRecords(root)).toEqual([record("a", 10)]);
+    expect(lines.join("\n")).toMatch(
+      /not known what was stopped \(it reported: stopped 10; STOPPED 11\); record kept/u,
+    );
+    expect(lines.join("\n")).not.toMatch(/nothing was stopped/u);
+  });
+
+  it("keeps the record when a process of the tree could not be stopped", async () => {
+    writeRecords(root, [record("a", 10)]);
+    const { system } = fakeSystem(new Map(), {
+      stopReport: () => ({
+        verdict: "stopped",
+        processes: [
+          { pid: 10, createdUs: INSIDE_US, outcome: "stopped", failure: null },
+          {
+            pid: 11,
+            createdUs: INSIDE_US + 5,
+            outcome: "failed",
+            failure: "Access is denied.",
+          },
+        ],
+        unreadLines: [],
+      }),
+    });
+    expect(await stopServices(root, services(), [], system)).toBe(false);
+    expect(readRecords(root)).toEqual([record("a", 10)]);
+    const text = lines.join("\n");
+    expect(text).toMatch(/could not stop pid 11: Access is denied\./u);
+    expect(text).toMatch(
+      /not confirmed gone \(still running: 11\); record kept/u,
+    );
   });
 
   it("stops only the named service", async () => {
     writeRecords(root, [record("a", 10), record("b", 20)]);
-    const { system, calls } = fakeSystem(
-      new Map([
-        [10, 1_000_005],
-        [20, 1_000_005],
-      ]),
-    );
+    const { system, calls } = fakeSystem(new Map());
     expect(await stopServices(root, services(), ["b"], system)).toBe(true);
     expect(calls.stopped).toEqual([20]);
     expect(readRecords(root)).toEqual([record("a", 10)]);
   });
 
-  it("drops the record when the id was reused by the time of the stop", async () => {
-    writeRecords(root, [record("a", 10)]);
-    const { system } = fakeSystem(new Map([[10, 1_000_005]]), {
-      stopReport: () => ({ verdict: "reused", processes: [] }),
-    });
-    expect(await stopServices(root, services(), [], system)).toBe(true);
-    expect(readRecords(root)).toEqual([]);
-    expect(lines.join("\n")).toMatch(/left running; record dropped/u);
-  });
-
   it("keeps the record when the stopped process is not confirmed gone", async () => {
     writeRecords(root, [record("a", 10)]);
-    const { system } = fakeSystem(new Map([[10, 1_000_005]]));
+    const { system } = fakeSystem(new Map());
     const stubborn: DevSystem = {
       ...system,
       waitGone: () => Promise.resolve([10]),
@@ -335,39 +407,90 @@ async function systemPickedPort(): Promise<number> {
   return address.port;
 }
 
+/**
+ * A stand-in service. `STAND_IN_MODE` says how it behaves: `serve` answers
+ * `/whoami` with its own id and a percent-encoded header; `other-pid` answers
+ * with another id; `silent` never listens; `exit` ends at once.
+ */
 const STAND_IN = [
   'import { createServer } from "node:http";',
   'console.log("stand-in starting");',
-  "if (process.env.STAND_IN_SILENT !== '1') {",
+  "const mode = process.env.STAND_IN_MODE;",
+  'if (mode === "exit") { process.exit(3); }',
+  'if (mode === "silent") { setInterval(() => {}, 1000); } else {',
   "  createServer((request, response) => {",
   '    response.setHeader("content-type", "application/json");',
-  "    response.end(JSON.stringify({ pid: process.pid }));",
+  '    response.setHeader("x-project-root", "C:%5Cwork%5Ctree");',
+  '    response.end(JSON.stringify({ pid: mode === "other-pid" ? process.pid + 1 : process.pid }));',
   '  }).listen(Number(process.env.SERVER_PORT), "127.0.0.1");',
-  "} else {",
-  "  setInterval(() => {}, 1000);",
   "}",
 ].join("\n");
 
-describe("a real start and stop of a stand-in service", () => {
+/** Ends every process still recorded in `root`, through the stop call. */
+function stopLeftovers(): void {
+  for (const leftover of readRecords(root)) {
+    stopRecorded(leftover);
+  }
+}
+
+async function standIn(
+  name: string,
+  mode: string,
+  proof: Proof,
+  proofTimeoutMs: number,
+) {
+  const entry = join(root, "stand-in.mjs");
+  writeFileSync(entry, STAND_IN);
+  const port = await systemPickedPort();
+  return {
+    root,
+    services: [
+      service(name, {
+        entry,
+        env: (s) => ({
+          SERVER_PORT: String(s.SERVER_PORT),
+          STAND_IN_MODE: mode,
+        }),
+        proof,
+        proofTimeoutMs,
+      }),
+    ],
+    slot: { ...slotEnv(1), SERVER_PORT: port },
+    names: [],
+  };
+}
+
+function loggingRealSystem(): DevSystem & { readonly stops: number[] } {
+  const real = realSystem();
+  const stops: number[] = [];
+  return {
+    ...real,
+    stop: (target) => {
+      stops.push(target.pid);
+      return real.stop(target);
+    },
+    log: (line) => {
+      lines.push(line);
+    },
+    stops,
+  };
+}
+
+describe("real starts and stops of a stand-in service", () => {
   it("starts, proves, leaves running, and stops only what it started", async () => {
-    const entry = join(root, "stand-in.mjs");
-    writeFileSync(entry, STAND_IN);
-    const port = await systemPickedPort();
-    const slot = { ...slotEnv(1), SERVER_PORT: port };
-    const standIn = service("stand-in", {
-      entry,
-      env: (s) => ({ SERVER_PORT: String(s.SERVER_PORT) }),
-      proof: { kind: "whoami" },
-      proofTimeoutMs: 15_000,
-    });
-    const system = { ...realSystem(), log: (line: string) => lines.push(line) };
+    const input = await standIn(
+      "stand-in",
+      "serve",
+      { kind: "whoami" },
+      15_000,
+    );
+    const system = loggingRealSystem();
     const bystander = spawn(
       process.execPath,
       ["-e", "setInterval(() => {}, 1000)"],
       { stdio: "ignore" },
     );
     try {
-      const input = { root, services: [standIn], slot, names: [] };
       expect(await startServices(input, system)).toBe(true);
       const [started] = readRecords(root);
       expect(started?.service).toBe("stand-in");
@@ -375,9 +498,9 @@ describe("a real start and stop of a stand-in service", () => {
 
       expect(await startServices(input, system)).toBe(true);
       expect(readRecords(root)).toEqual([started]);
-      expect(lines.join("\n")).toMatch(/already running/u);
+      expect(lines.join("\n")).toMatch(/already running.*proven by whoami/u);
 
-      expect(await stopServices(root, [standIn], [], system)).toBe(true);
+      expect(await stopServices(root, input.services, [], system)).toBe(true);
       expect(readRecords(root)).toEqual([]);
       const pid = started?.pid ?? -1;
       const bystanderPid = bystander.pid ?? -1;
@@ -386,31 +509,105 @@ describe("a real start and stop of a stand-in service", () => {
       expect(times !== "unknown" && times.has(bystanderPid)).toBe(true);
     } finally {
       bystander.kill();
+      stopLeftovers();
+    }
+  }, 60_000);
+
+  it("refuses a /whoami that answers with another process's id", async () => {
+    const input = await standIn("liar", "other-pid", { kind: "whoami" }, 1500);
+    const system = loggingRealSystem();
+    try {
+      expect(await startServices(input, system)).toBe(false);
+      expect(readRecords(root)).toEqual([]);
+      expect(lines.join("\n")).toMatch(/no proof within 1500 ms; stopping it/u);
+    } finally {
+      stopLeftovers();
+    }
+  }, 60_000);
+
+  it("proves by a header compared after percent-decoding, and refuses another value", async () => {
+    const good = await standIn(
+      "headed",
+      "serve",
+      {
+        kind: "header",
+        path: "/status",
+        header: "x-project-root",
+        value: "C:\\work\\tree",
+      },
+      15_000,
+    );
+    const system = loggingRealSystem();
+    try {
+      expect(await startServices(good, system)).toBe(true);
+      expect(lines.join("\n")).toMatch(/proven by header/u);
+    } finally {
+      stopLeftovers();
+    }
+    const bad = await standIn(
+      "misheaded",
+      "serve",
+      {
+        kind: "header",
+        path: "/status",
+        header: "x-project-root",
+        value: "C:\\other\\tree",
+      },
+      1500,
+    );
+    try {
+      expect(await startServices(bad, system)).toBe(false);
+      expect(readRecords(root)).toEqual([]);
+    } finally {
+      stopLeftovers();
+    }
+  }, 60_000);
+
+  it("proves by answers, naming it the weaker proof", async () => {
+    const input = await standIn(
+      "answering",
+      "serve",
+      { kind: "answers" },
+      15_000,
+    );
+    const system = loggingRealSystem();
+    try {
+      expect(await startServices(input, system)).toBe(true);
+      expect(lines.join("\n")).toMatch(/weaker proof/u);
+    } finally {
+      stopLeftovers();
+    }
+  }, 60_000);
+
+  it("drops the record of a service that exits before proof, and stops nothing", async () => {
+    const input = await standIn("quitter", "exit", { kind: "whoami" }, 15_000);
+    const system = loggingRealSystem();
+    try {
+      expect(await startServices(input, system)).toBe(false);
+      expect(readRecords(root)).toEqual([]);
+      expect(system.stops).toEqual([]);
+      const text = lines.join("\n");
+      expect(text).toMatch(
+        /exited with code 3 before it was proven; record dropped, nothing stopped/u,
+      );
+      expect(text).toMatch(/stand-in starting/u);
+    } finally {
+      stopLeftovers();
     }
   }, 60_000);
 
   it("stops a service that gives no proof in time, and shows its log", async () => {
-    const entry = join(root, "stand-in.mjs");
-    writeFileSync(entry, STAND_IN);
-    const port = await systemPickedPort();
-    const silent = service("silent", {
-      entry,
-      env: () => ({ STAND_IN_SILENT: "1" }),
-      proof: { kind: "whoami" },
-      proofTimeoutMs: 1500,
-    });
-    const system = { ...realSystem(), log: (line: string) => lines.push(line) };
-    const input = {
-      root,
-      services: [silent],
-      slot: { ...slotEnv(1), SERVER_PORT: port },
-      names: [],
-    };
-    expect(await startServices(input, system)).toBe(false);
-    expect(readRecords(root)).toEqual([]);
-    const text = lines.join("\n");
-    expect(text).toMatch(/no proof within 1500 ms; stopping it/u);
-    expect(text).toMatch(/silent \(pid [0-9]+\): stopped/u);
-    expect(text).toMatch(/stand-in starting/u);
+    const input = await standIn("silent", "silent", { kind: "whoami" }, 1500);
+    const system = loggingRealSystem();
+    try {
+      expect(await startServices(input, system)).toBe(false);
+      expect(readRecords(root)).toEqual([]);
+      const text = lines.join("\n");
+      expect(text).toMatch(/no proof within 1500 ms; stopping it/u);
+      expect(text).toMatch(/silent \(pid [0-9]+\): stopped/u);
+      expect(text).toMatch(/stand-in starting/u);
+    } finally {
+      stopLeftovers();
+    }
   }, 60_000);
 });

@@ -20,11 +20,12 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { takeLock } from "./dir-lock.ts";
+import { withLock } from "./dir-lock.ts";
 import {
   comparablePath,
   displayPath,
@@ -38,9 +39,13 @@ import {
 export const MAX_SLOT = 40;
 
 /** How long a claim waits for another claim to finish. */
-export const CLAIM_LOCK_WAIT_MS = 10_000;
+const CLAIM_LOCK_WAIT_MS = 10_000;
 
-const ENTRY_FILE = /^slot-([0-9]+)\.json$/u;
+/** Any file the store holds as a slot entry. */
+const ENTRY_FILE = /^slot-(.*)\.json$/u;
+
+/** A slot number as an entry's name must spell it: 1 or more, no leading zero. */
+const SLOT_NUMBER = /^[1-9][0-9]*$/u;
 
 /** The `.env` keys the slot tool writes, and the ports a slot gives. */
 export interface SlotEnv {
@@ -64,7 +69,7 @@ export function slotEnv(slot: number): SlotEnv {
 }
 
 /** What a claim needs to know, so a test can hand it a made-up repository. */
-export interface ClaimInput {
+interface ClaimInput {
   /** The store folder, `<git common dir>/proximity-slots`. */
   readonly storeDir: string;
   /** The worktree claiming a slot. */
@@ -97,6 +102,12 @@ function readEntries(storeDir: string): Entry[] {
       continue;
     }
     const file = join(storeDir, name);
+    const slot = Number(match[1]);
+    if (!SLOT_NUMBER.test(match[1]) || slot > MAX_SLOT) {
+      throw new ToolError(
+        `The slot entry ${file} is not named slot-<n>.json with n from 1 to ${String(MAX_SLOT)} and no leading zero, so its slot cannot be known. Fix or remove it by hand.`,
+      );
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(readFileSync(file, "utf8"));
@@ -117,7 +128,7 @@ function readEntries(storeDir: string): Entry[] {
         `The slot entry ${file} does not hold { "worktree": "<path>" }, so its slot may be in use. Fix or remove it by hand.`,
       );
     }
-    entries.push({ slot: Number(match[1]), file, worktree: parsed.worktree });
+    entries.push({ slot, file, worktree: parsed.worktree });
   }
   return entries;
 }
@@ -137,16 +148,15 @@ export function claimSlot(input: ClaimInput): number {
     return 0;
   }
   mkdirSync(input.storeDir, { recursive: true });
-  const lock = takeLock(join(input.storeDir, "lock"), {
-    waitMs: input.lockWaitMs ?? CLAIM_LOCK_WAIT_MS,
-    advice:
-      "A claim takes under a second, so if that process is gone the folder is left over and may be removed by hand.",
-  });
-  try {
-    return claimUnderLock(input);
-  } finally {
-    lock.release();
-  }
+  return withLock(
+    join(input.storeDir, "lock"),
+    {
+      waitMs: input.lockWaitMs ?? CLAIM_LOCK_WAIT_MS,
+      advice:
+        "A claim takes under a second, so if that process is gone the folder is left over and may be removed by hand.",
+    },
+    () => claimUnderLock(input),
+  );
 }
 
 function claimUnderLock(input: ClaimInput): number {
@@ -220,7 +230,10 @@ export function updateEnvText(
     const key = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/u.exec(
       line,
     )?.[1];
-    const value = key === undefined ? undefined : values[key];
+    const value =
+      key === undefined || !Object.hasOwn(values, key)
+        ? undefined
+        : values[key];
     if (key === undefined || value === undefined) {
       out.push(line);
     } else if (!written.has(key)) {
@@ -238,7 +251,9 @@ export function updateEnvText(
 
 /**
  * Sets the slot keys in the `.env` file at `path`, creating it if absent, and
- * says whether the file changed. An unchanged file is not rewritten.
+ * says whether the file changed. An unchanged file is not rewritten; a changed
+ * one is written to a temporary file renamed into place, so an interrupted
+ * write never leaves it empty.
  */
 export function writeSlotEnv(path: string, env: SlotEnv): boolean {
   const before = existsSync(path) ? readFileSync(path, "utf8") : "";
@@ -246,12 +261,14 @@ export function writeSlotEnv(path: string, env: SlotEnv): boolean {
   if (after === before) {
     return false;
   }
-  writeFileSync(path, after);
+  const temporary = `${path}.${String(process.pid)}.tmp`;
+  writeFileSync(temporary, after);
+  renameSync(temporary, path);
   return true;
 }
 
 /** The result of claiming the slot of a real worktree. */
-export interface WorktreeSlot {
+interface WorktreeSlot {
   readonly env: SlotEnv;
   /** Whether `.env` was changed. */
   readonly envChanged: boolean;

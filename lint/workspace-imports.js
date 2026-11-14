@@ -16,9 +16,11 @@
  *   drive's root, and a Vite public path is not an import.
  *
  * It sees static imports, re-exports, `import()` with a string or a template
- * literal that has no expressions, `import("…")` in a type, and
- * `import x = require("…")`. A file under the repository but outside every
- * workspace (the root's configs and `scripts/`) has only the extension rule. A
+ * literal that has no expressions, `import("…")` in a type,
+ * `import x = require("…")`, and a plain `require("…")` call, the form a
+ * Metro config is written in. A file under the repository but outside every
+ * workspace (the root's configs and `scripts/`) has only the extension and
+ * absolute-specifier rules. A
  * file that is not under the repository root as a real path, such as one
  * reached through a junction, is reported, since none of its imports can be
  * judged.
@@ -225,6 +227,15 @@ export const workspaceImports = {
       /** @param {import("estree").Node & { expression?: unknown }} node */
       TSExternalModuleReference(node) {
         check(node, specifierText(node.expression));
+      },
+      CallExpression(node) {
+        if (
+          node.callee.type === "Identifier" &&
+          node.callee.name === "require" &&
+          node.arguments.length === 1
+        ) {
+          check(node, specifierText(node.arguments[0]));
+        }
       },
     };
   },
