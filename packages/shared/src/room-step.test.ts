@@ -233,9 +233,24 @@ describe("advanceRooms: the hold", () => {
 
     state = step(state, reports, leaveMs + 19_999, settings);
     expect(roomIdOf(state, "c")).toBe(room);
+    // a and b are still live and keep the room; only c is held.
+    expect([...state.holds.keys()]).toEqual(["c"]);
     state = step(state, reports, leaveMs + 20_000, settings);
     expect(roomIdOf(state, "c")).toBeNull();
     expect(roomIdOf(state, "a")).toBe(room);
+  });
+
+  it("counts a user live for a LIVE_WINDOW of 20 seconds, read from the settings, not ROOM_HOLD", () => {
+    const settings: RoomSettings = {
+      ...STARTING_ROOM_SETTINGS,
+      liveWindowMs: 20_000,
+    };
+    const reports = newReports();
+    let state = formRoom(reports, ["a", "b"], ORIGIN, START_MS, settings);
+    state = step(state, reports, START_MS + 20_000, settings);
+    expect([...state.liveIds].sort()).toEqual(["a", "b"]);
+    state = step(state, reports, START_MS + 20_001, settings);
+    expect([...state.liveIds]).toEqual([]);
   });
 
   it("begins a marked group's room only once MIN_ROOM_SIZE of its users are ready", () => {

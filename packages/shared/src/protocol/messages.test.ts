@@ -91,6 +91,12 @@ describe("message:delivered", () => {
     ).toBe(false);
   });
 
+  it("takes a time of exactly 0 as the time it was sent", () => {
+    expect(
+      messageDelivered.payload.safeParse({ ...delivered, sentAtMs: 0 }).success,
+    ).toBe(true);
+  });
+
   it.each([
     ["a latitude", 48.8566],
     ["a negative time", -1],

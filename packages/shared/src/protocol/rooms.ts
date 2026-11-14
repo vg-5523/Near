@@ -23,7 +23,8 @@ export const MAX_NICKNAME_LENGTH = 40;
  * (embeddings, overrides, isolates and marks).
  */
 const NOT_IN_A_NICKNAME =
-  /[\p{Cc}\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
+  // eslint-disable-next-line no-control-regex -- the control characters are refused on purpose, written as ranges because a phone's engine may not take a property escape
+  /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
 
 /**
  * A nickname: 1 to `MAX_NICKNAME_LENGTH` Unicode code points, not only

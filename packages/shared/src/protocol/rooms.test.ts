@@ -33,21 +33,36 @@ describe("nicknameSchema", () => {
   });
 
   it.each([
+    ["a space", "Quiet\u0020Otter"],
+    ["a no-break space", "Quiet\u00A0Otter"],
+  ])("takes %s between two words", (_label, nickname) => {
+    expect(nicknameSchema.safeParse(nickname).success).toBe(true);
+  });
+
+  it.each([
     ["only spaces", "   "],
     ["only a tab and a space", "\t "],
+    ["only a no-break space", "\u00A0"],
+    ["only an ideographic space", "\u3000\u3000"],
     ["a line break", "Quiet\nOtter"],
     ["a carriage return", "Quiet\rOtter"],
     ["a tab", "Quiet\tOtter"],
     ["a NUL", "Quiet\u0000Otter"],
-    ["a C1 control", "Quiet\u0085Otter"],
-    ["a line separator", "Quiet Otter"],
-    ["a paragraph separator", "Quiet Otter"],
-    ["a right-to-left override", "‮Quiet Otter"],
-    ["a left-to-right embedding", "‪Quiet Otter"],
-    ["a pop directional formatting", "Quiet Otter‬"],
-    ["a right-to-left isolate", "⁧Quiet Otter"],
-    ["a pop directional isolate", "Quiet Otter⁩"],
-    ["a right-to-left mark", "‏Quiet Otter"],
+    ["the last C0 control, U+001F", "Quiet\u001FOtter"],
+    ["DEL, U+007F", "Quiet\u007FOtter"],
+    ["a C1 control, U+0085", "Quiet\u0085Otter"],
+    ["the last C1 control, U+009F", "Quiet\u009FOtter"],
+    ["a line separator, U+2028", "Quiet\u2028Otter"],
+    ["a paragraph separator, U+2029", "Quiet\u2029Otter"],
+    ["an Arabic letter mark, U+061C", "\u061CQuiet Otter"],
+    ["a left-to-right mark, U+200E", "\u200EQuiet Otter"],
+    ["a right-to-left mark, U+200F", "\u200FQuiet Otter"],
+    ["a left-to-right embedding, U+202A", "\u202AQuiet Otter"],
+    ["a pop directional formatting, U+202C", "Quiet Otter\u202C"],
+    ["a right-to-left override, U+202E", "\u202EQuiet Otter"],
+    ["a left-to-right isolate, U+2066", "\u2066Quiet Otter"],
+    ["a right-to-left isolate, U+2067", "\u2067Quiet Otter"],
+    ["a pop directional isolate, U+2069", "Quiet Otter\u2069"],
   ])("refuses %s", (_label, nickname) => {
     expect(nicknameSchema.safeParse(nickname).success).toBe(false);
   });
@@ -93,6 +108,15 @@ describe("room:state", () => {
       roomStateSchema.safeParse({ ...state, arrived: ["user-alpha-secret"] })
         .success,
     ).toBe(false);
+  });
+
+  it("takes a time of exactly 0 as the time a room began", () => {
+    expect(
+      roomStateSchema.safeParse({
+        ...state,
+        room: { ...state.room, beganAtMs: 0 },
+      }).success,
+    ).toBe(true);
   });
 
   it.each([

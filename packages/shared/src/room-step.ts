@@ -21,6 +21,7 @@
  * user who is in a room. No error thrown here carries a user id in its message.
  */
 
+import { BrokenInvariantError } from "./broken-invariant.ts";
 import {
   eligibleUsers,
   type EligibleUser,
@@ -243,14 +244,6 @@ function sameDestination(a: Destination, b: Destination): boolean {
     return a.roomId === b.roomId;
   }
   return a.kind === b.kind;
-}
-
-/** A state this module keeps by construction turned out not to hold. Never expected. */
-class BrokenInvariantError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "BrokenInvariantError";
-  }
 }
 
 /** A room while a calculation changes it. */
@@ -595,10 +588,14 @@ function changesBetween(
   // For each room, the ended rooms that at least one of its new members came from.
   const endedInto = new Map<string, Set<string>>();
   for (const [userId, room] of roomAfter) {
-    const came = roomBefore.get(userId);
-    if (came !== undefined && came.id !== room.id && ended.has(came.id)) {
+    const formerRoom = roomBefore.get(userId);
+    if (
+      formerRoom !== undefined &&
+      formerRoom.id !== room.id &&
+      ended.has(formerRoom.id)
+    ) {
       const set = endedInto.get(room.id) ?? new Set<string>();
-      set.add(came.id);
+      set.add(formerRoom.id);
       endedInto.set(room.id, set);
     }
   }
