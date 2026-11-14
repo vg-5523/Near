@@ -21,6 +21,13 @@ import { TSCONFIGS } from "./workspaces.js";
 const EXTENSIONS = "{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
 const CODE_FILES = [`**/*.${EXTENSIONS}`];
 const TEST_FILES = ["**/*.test.ts", "**/*.test.tsx"];
+/** CommonJS config files, such as the app's Metro config, which Expo documents in CommonJS. */
+const COMMONJS_FILES = ["**/*.cjs"];
+/** A colour written as a string: a hex colour, or an rgb(), rgba(), hsl() or hsla() value. */
+const COLOR_PATTERN =
+  "/^\\s*(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\\s*$|(rgba?|hsla?)\\s*\\()/i";
+const COLOR_MESSAGE =
+  "A colour is written only in apps/mobile/src/theme/tokens.ts; use a token from there.";
 /** The one logging module of each app, the only app code that writes to the console. */
 const LOGGING_MODULES = [
   "apps/server/src/log.ts",
@@ -28,7 +35,17 @@ const LOGGING_MODULES = [
 ];
 
 export default defineConfig(
-  { ignores: ["**/dist/", "**/coverage/"] },
+  {
+    // What tools generate: build output, coverage, and Expo's and Metro's own
+    // folders and type file.
+    ignores: [
+      "**/dist/",
+      "**/coverage/",
+      "**/.expo/",
+      "**/.metro-cache/",
+      "**/expo-env.d.ts",
+    ],
+  },
   {
     linterOptions: {
       reportUnusedDisableDirectives: "error",
@@ -92,6 +109,34 @@ export default defineConfig(
         },
       ],
     },
+  },
+  {
+    files: [`apps/mobile/**/*.${EXTENSIONS}`],
+    ignores: ["apps/mobile/src/theme/tokens.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        { selector: `Literal[value=${COLOR_PATTERN}]`, message: COLOR_MESSAGE },
+        {
+          selector: `TemplateElement[value.raw=${COLOR_PATTERN}]`,
+          message: COLOR_MESSAGE,
+        },
+      ],
+    },
+  },
+  {
+    // Node's CommonJS globals, declared as ESLint's documentation gives
+    // ("Specifying Globals"), and `require`, which is how such a file imports.
+    files: COMMONJS_FILES,
+    languageOptions: {
+      sourceType: "commonjs",
+      globals: {
+        __dirname: "readonly",
+        module: "writable",
+        require: "readonly",
+      },
+    },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
   },
   {
     files: TEST_FILES,

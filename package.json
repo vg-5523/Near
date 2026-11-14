@@ -11,10 +11,13 @@
   "scripts": {
     "check": "node scripts/check.ts",
     "check:types": "node scripts/typecheck.ts",
-    "check:lint": "eslint --max-warnings 0 .",
+    "check:lint": "eslint --max-warnings 0 --config eslint.config.js .",
     "check:format": "prettier --check .",
     "check:test": "vitest run",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "check:sandbox-bundle": "npm run --silent --workspace @proximity/sandbox build",
+    "check:web-bundle": "npm run --silent --workspace @proximity/mobile bundle:web",
+    "check:expo-deps": "npm run --silent --workspace @proximity/mobile check:deps"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
