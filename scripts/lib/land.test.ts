@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -115,7 +116,7 @@ beforeEach(() => {
   );
   writeFileSync(join(main, "setup.mjs"), "process.exit(0);\n");
   writeFileSync(join(main, "check.mjs"), checkScript(PASSING_REPORT));
-  writeFileSync(join(main, ".gitignore"), ".dev/\n");
+  writeFileSync(join(main, ".gitignore"), ".dev/\nnode_modules/\n");
   writeFileSync(join(main, "readme.txt"), "main\n");
   commitAll(main, "Start");
 });
@@ -315,6 +316,60 @@ describe("land lands", () => {
       ).toBe(false);
       expect(existsSync(join(main, ".git", LAND_LOCK))).toBe(false);
       expect(lines.join("\n")).toMatch(/check passed, 2 tests passed/u);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "a worktree whose workspace links point inside it, removing the links first",
+    () => {
+      makeBranch(checkScript(PASSING_REPORT));
+      mkdirSync(join(worktree, "apps", "a"), { recursive: true });
+      writeFileSync(join(worktree, "apps", "a", "f.txt"), "a\n");
+      commitAll(worktree, "Add an app");
+      mkdirSync(join(worktree, "node_modules", "@x"), { recursive: true });
+      symlinkSync(
+        join(worktree, "apps", "a"),
+        join(worktree, "node_modules", "@x", "a"),
+        "junction",
+      );
+
+      const result = land(input());
+
+      expect(result.worktreeRemoved).toBe(true);
+      expect(result.leftoverFolder).toBeNull();
+      expect(result.branchDeleted).toBe(true);
+      expect(existsSync(worktree)).toBe(false);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("land merges but leaves the worktree", () => {
+  it(
+    "when a link inside it points outside it, and deletes nothing there",
+    () => {
+      makeBranch(checkScript(PASSING_REPORT));
+      const outside = join(base, "outside");
+      mkdirSync(outside);
+      writeFileSync(join(outside, "keep.txt"), "keep\n");
+      mkdirSync(join(worktree, "node_modules"));
+      symlinkSync(outside, join(worktree, "node_modules", "out"), "junction");
+      const mainBefore = head(main, "refs/heads/main");
+
+      const result = land(input());
+
+      expect(head(main, "HEAD^1")).toBe(mainBefore);
+      expect(result.worktreeRemoved).toBe(false);
+      expect(result.branchDeleted).toBe(false);
+      expect(existsSync(join(outside, "keep.txt"))).toBe(true);
+      expect(existsSync(join(worktree, "node_modules", "out"))).toBe(true);
+      expect(listWorktrees(main).some((w) => samePath(w.path, worktree))).toBe(
+        true,
+      );
+      expect(lines.join("\n")).toMatch(
+        /was not removed: it holds links to folders outside it.*The landing itself succeeded/u,
+      );
     },
     TIMEOUT_MS,
   );

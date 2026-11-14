@@ -18,11 +18,20 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  unlinkSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { takeLock, type HeldLock } from "./dir-lock.ts";
 import {
   cleanChildEnv,
+  comparablePath,
   git,
   gitCommonDir,
   gitSucceeds,
@@ -114,6 +123,66 @@ export function acceptTestReport(path: string): {
     );
   }
   return { passed: report.numPassedTests, skipped };
+}
+
+/** A link (a symbolic link or a junction) inside a folder, and where it points. */
+export interface FolderLink {
+  readonly path: string;
+  /** The absolute path it points to, which may not exist. */
+  readonly target: string;
+}
+
+/**
+ * Every link inside `root`, found without following any link.
+ *
+ * Git for Windows follows a junction when it removes a worktree and deletes
+ * what the junction points to, so the land script looks before it removes.
+ */
+export function findLinks(root: string): FolderLink[] {
+  const links: FolderLink[] = [];
+  const pending = [root];
+  for (
+    let folder = pending.pop();
+    folder !== undefined;
+    folder = pending.pop()
+  ) {
+    for (const name of readdirSync(folder)) {
+      const path = join(folder, name);
+      const stats = lstatSync(path);
+      if (stats.isSymbolicLink()) {
+        const raw = readlinkSync(path).replace(/^\\\\\?\\/u, "");
+        links.push({ path, target: resolve(dirname(path), raw) });
+      } else if (stats.isDirectory()) {
+        pending.push(path);
+      }
+    }
+  }
+  return links;
+}
+
+/** Whether `path` is inside `folder`, compared as `comparablePath` spells them. */
+function isWithin(folder: string, path: string): boolean {
+  return comparablePath(path).startsWith(`${comparablePath(folder)}/`);
+}
+
+/**
+ * Prepares a worktree for `git worktree remove`: refuses, with the reason,
+ * when a link inside it points outside it, and otherwise removes every link
+ * (the link alone, never what it points to), so git neither follows one nor
+ * fails on one left dangling.
+ *
+ * @returns null when the worktree is ready, or why it must be left.
+ */
+export function unlinkForRemoval(worktree: string): string | null {
+  const links = findLinks(worktree);
+  const outside = links.filter(({ target }) => !isWithin(worktree, target));
+  if (outside.length > 0) {
+    return `it holds links to folders outside it, which git worktree remove would empty: ${outside.map(({ path, target }) => `${path} -> ${target}`).join(", ")}`;
+  }
+  for (const { path } of links) {
+    unlinkSync(path);
+  }
+  return null;
 }
 
 function revParse(cwd: string, ref: string): string {
@@ -334,6 +403,19 @@ function landUnderLock(
       : "land: npm run setup in the main checkout FAILED; the landing itself has happened. Run it again there.",
   );
 
+  const unsafe = unlinkForRemoval(worktree);
+  if (unsafe !== null) {
+    log(
+      `land: the worktree ${worktree} was not removed: ${unsafe}. The landing itself succeeded. Left: the worktree and the branch ${branch}. Remove the links, then the worktree, by hand.`,
+    );
+    return {
+      mergeCommit,
+      setupClean,
+      worktreeRemoved: false,
+      leftoverFolder: null,
+      branchDeleted: false,
+    };
+  }
   const removal = spawnSync("git", ["worktree", "remove", worktree], {
     cwd: mainRoot,
     encoding: "utf8",
