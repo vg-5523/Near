@@ -8,5 +8,6 @@
 - `003-room-welcome.md` tells each member how far their room reaches from them, as the room's rough size. It is Vrishin's, cut to its welcome half by the owner.
 - `004-room-names.md` is the nicknames the server gives each member of a room. It is a teammate's (Vrishin), built in part: its first section says what is built.
 - `006-cuss-filter.md` hides listed words in what one person reads, on their own phone, while their filter is on. It is a teammate's (Ethan). Its list is generated into the app from the file it names, by `scripts/cuss-list.ts`.
+- `007-send-limit.md` refuses a member's message as too fast once they have had so many delivered in a short time. It is the lead's, for the owner, built to its cut line: the refusal does not yet say how long to wait.
 
 A spec is numbered when it lands. Two branches that meet on a number: the later one takes the next free number.
