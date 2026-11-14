@@ -39,27 +39,18 @@ import {
 } from "./git.ts";
 import { deleteInstallMarker, installMarkerMatches } from "./install-marker.ts";
 import { testReportPath } from "./paths.ts";
+import {
+  interrupted,
+  PROCESS_SIGNALS,
+  type InterruptFlag,
+  type InterruptSource,
+} from "./interrupts.ts";
 import { findLinks, linksLeaving, removeLinks } from "./worktree-links.ts";
 
 /** The lock directory's name in the git common dir. */
 export const LAND_LOCK = "proximity-land.lock";
 
 const MAIN = "refs/heads/main";
-
-/**
- * Subscribes to an interrupt and returns the unsubscribe; by default Ctrl+C and
- * a termination request.
- */
-export type InterruptSource = (onInterrupt: () => void) => () => void;
-
-const PROCESS_SIGNALS: InterruptSource = (onInterrupt) => {
-  process.on("SIGINT", onInterrupt);
-  process.on("SIGTERM", onInterrupt);
-  return () => {
-    process.off("SIGINT", onInterrupt);
-    process.off("SIGTERM", onInterrupt);
-  };
-};
 
 /** What a landing reaches outside git through, so a test can watch it. */
 export interface LandInput {
@@ -77,7 +68,13 @@ export interface LandInput {
 
 /** How a landing that merged ended. */
 interface LandResult {
-  readonly mergeCommit: string;
+  /** The commit `main` is at after the merge, or null when it was not read. */
+  readonly mergeCommit: string | null;
+  /**
+   * Whether that commit was verified to be the noted `main` merged with the
+   * noted branch commit, with the branch commit's tree.
+   */
+  readonly verified: boolean;
   readonly setup: "ran cleanly" | "failed" | "not run";
   readonly worktree: "removed" | "unregistered, folder left" | "left";
   /** The worktree's folder, when it is still there. */
@@ -235,6 +232,34 @@ interface Noted {
   readonly mainCommit: string;
 }
 
+/** Whether `commit` is on the first-parent chain of `tip`: main's own history. */
+function onFirstParentChain(cwd: string, commit: string, tip: string): boolean {
+  return git(cwd, ["rev-list", "--first-parent", tip])
+    .split(/\r?\n/u)
+    .includes(commit);
+}
+
+/** Refuses unless the worktree has `branch` checked out at `commit`. */
+function checkWorktreeHead(
+  worktree: string,
+  branch: string,
+  commit: string,
+): void {
+  const head = gitResult(worktree, [
+    "symbolic-ref",
+    "--quiet",
+    "--short",
+    "HEAD",
+  ]);
+  const on = head.status === 0 ? head.stdout.trim() : "a detached HEAD";
+  const at = revParse(worktree, "HEAD");
+  if (on !== branch || at !== commit) {
+    refuse(
+      `the worktree ${worktree} is on ${on} at ${at}, not on ${branch} at the noted ${commit}, so its check would not be of what lands.`,
+    );
+  }
+}
+
 /** Refuses unless every precondition of a landing holds, and notes the commits. */
 function checkPreconditions(input: LandInput): Noted {
   const { mainRoot, branch } = input;
@@ -250,18 +275,22 @@ function checkPreconditions(input: LandInput): Noted {
   ) {
     refuse(`there is no branch named ${branch}.`);
   }
-  const worktree = branchWorktree(mainRoot, branch);
   const commit = revParse(mainRoot, `refs/heads/${branch}`);
   const mainCommit = revParse(mainRoot, MAIN);
-  if (commit === mainCommit) {
-    refuse(`${branch} has nothing beyond main: it is at main's own commit.`);
-  }
-  if (isAncestor(mainRoot, commit, mainCommit)) {
+  const inMain = isAncestor(mainRoot, commit, mainCommit);
+  if (inMain && !onFirstParentChain(mainRoot, commit, mainCommit)) {
     refuse(
-      `${branch} is already in main: its commit ${commit} is an ancestor of main. If it was landed by an earlier run that stopped, remove its worktree and branch by hand.`,
+      `${branch} has already landed: its commit ${commit} was merged into main. If an earlier run stopped after its merge, finish by hand: run npm run setup in the main checkout, since the merge may have changed the lockfile; remove the links inside the branch's worktree before git worktree remove <path> (findLinks in scripts/lib/worktree-links.ts lists them without following any); then git branch -d ${branch}.`,
     );
   }
+  const worktree = branchWorktree(mainRoot, branch);
   checkWorktreeClean(worktree);
+  checkWorktreeHead(worktree, branch, commit);
+  if (inMain) {
+    refuse(
+      `${branch} has no commits of its own: its commit ${commit} is ${commit === mainCommit ? "main's own commit" : "on main's own history"}.`,
+    );
+  }
   if (!isAncestor(mainRoot, mainCommit, commit)) {
     refuse(
       `main has moved past ${branch}. Merge main into the branch, check it again, then land.`,
@@ -295,16 +324,6 @@ function checkPreconditions(input: LandInput): Noted {
   return { worktree, commit, mainCommit };
 }
 
-/** An interrupt noted by the handler, acted on between steps. */
-interface InterruptFlag {
-  requested: boolean;
-}
-
-/** Lets the event loop run, so a signal handler can note an interrupt. */
-function yieldToSignals(): Promise<void> {
-  return new Promise((resolve) => setImmediate(resolve));
-}
-
 /**
  * Lands `branch` on `main` as the module header says, and returns how it ended.
  *
@@ -326,17 +345,28 @@ export async function land(input: LandInput): Promise<LandResult> {
   const unsubscribe = (input.interrupts ?? PROCESS_SIGNALS)(() => {
     flag.requested = true;
   });
+  let result: LandResult;
   try {
-    return await landUnderLock(input, flag);
-  } finally {
+    result = await landUnderLock(input, flag);
+  } catch (error) {
     unsubscribe();
     lock.release();
+    throw error;
   }
-}
-
-async function interrupted(flag: InterruptFlag): Promise<boolean> {
-  await yieldToSignals();
-  return flag.requested;
+  unsubscribe();
+  try {
+    lock.release();
+  } catch (error) {
+    const why = `the land lock could not be released: ${error instanceof Error ? error.message : String(error)}`;
+    result = {
+      ...result,
+      stoppedBecause:
+        result.stoppedBecause === null
+          ? why
+          : `${result.stoppedBecause}; ${why}`,
+    };
+  }
+  return result;
 }
 
 async function landUnderLock(
@@ -379,9 +409,25 @@ async function landUnderLock(
     refuse(`main is no longer an ancestor of ${branch}. Land again.`);
   }
   checkWorktreeClean(worktree);
+  checkWorktreeHead(worktree, branch, commit);
   checkMainCheckout(mainRoot);
   await notInterrupted("before the merge");
-  git(mainRoot, [
+  mergeOrRefuse(input, noted);
+  return cleanUp(input, flag, noted);
+}
+
+/**
+ * Merges the noted commit into `main`. When git fails, it reads what was left:
+ * nothing moved and no merge going refuses; this run's own merge left in
+ * progress is aborted and refuses; another merge in progress is left alone and
+ * refuses; `main` moved goes on to the verification.
+ *
+ * @throws ToolError when nothing was merged.
+ */
+function mergeOrRefuse(input: LandInput, noted: Noted): void {
+  const { mainRoot, branch, log } = input;
+  const { commit, mainCommit } = noted;
+  const merge = gitResult(mainRoot, [
     "merge",
     "--no-ff",
     "--no-edit",
@@ -389,9 +435,38 @@ async function landUnderLock(
     `Land ${branch}`,
     commit,
   ]);
-  const mergeCommit = revParse(mainRoot, "HEAD");
-  log(`land: merged ${commit} into main as ${mergeCommit}`);
-  return cleanUp(input, flag, noted, mergeCommit);
+  if (merge.status === 0) {
+    return;
+  }
+  const said = merge.stderr.trim() || merge.stdout.trim();
+  const head = revParse(mainRoot, "HEAD");
+  const mergeHead = gitResult(mainRoot, [
+    "rev-parse",
+    "--quiet",
+    "--verify",
+    "MERGE_HEAD",
+  ]);
+  const inProgress = mergeHead.status === 0 ? mergeHead.stdout.trim() : null;
+  if (head !== mainCommit) {
+    log(
+      `land: git merge exited ${String(merge.status)} (${said}), but main moved to ${head}; verifying what it made`,
+    );
+    return;
+  }
+  if (inProgress === null) {
+    refuse(`git merge failed and nothing was merged: ${said}`);
+  }
+  if (inProgress !== commit) {
+    refuse(
+      `git merge failed (${said}), and the merge in progress in the main checkout is not this run's (it merges ${inProgress}), so nothing was touched. Look at the main checkout.`,
+    );
+  }
+  const abort = gitResult(mainRoot, ["merge", "--abort"]);
+  refuse(
+    abort.status === 0
+      ? `git merge failed (${said}) and left this run's merge in progress; it was aborted, so nothing was merged.`
+      : `git merge failed (${said}) and left this run's merge in progress, and git merge --abort failed too (${abort.stderr.trim()}). Nothing was committed; the main checkout still has the merge in progress.`,
+  );
 }
 
 /** The clean-up after the merge: it records how far it got and never throws. */
@@ -399,12 +474,12 @@ async function cleanUp(
   input: LandInput,
   flag: InterruptFlag,
   noted: Noted,
-  mergeCommit: string,
 ): Promise<LandResult> {
   const { mainRoot, branch, log } = input;
   const { worktree, commit, mainCommit } = noted;
   let result: LandResult = {
-    mergeCommit,
+    mergeCommit: null,
+    verified: false,
     setup: "not run",
     worktree: "left",
     worktreePath: worktree,
@@ -417,6 +492,9 @@ async function cleanUp(
     return result;
   };
   try {
+    const mergeCommit = revParse(mainRoot, "HEAD");
+    result = { ...result, mergeCommit };
+    log(`land: merged ${commit} into main; main is at ${mergeCommit}`);
     const parents = git(mainRoot, ["rev-list", "--parents", "-n", "1", "HEAD"])
       .trim()
       .split(" ");
@@ -432,6 +510,7 @@ async function cleanUp(
         `the merge commit ${mergeCommit} is not the noted main ${mainCommit} merged with the noted ${commit} and its tree, so nothing more was done. Look at main before anything else.`,
       );
     }
+    result = { ...result, verified: true };
     if (await interrupted(flag)) {
       return stop("interrupted before setup");
     }
@@ -525,8 +604,10 @@ function removeWorktree(
 export function landSummary(result: LandResult): string[] {
   return [
     "",
-    "land: summary. The landing itself succeeded: main holds the branch.",
-    `  merge commit:  ${result.mergeCommit}`,
+    result.verified
+      ? "land: summary. The landing itself succeeded: main holds the checked branch, merged onto the noted main."
+      : "land: summary. The merge ran, but main was NOT verified to hold the checked branch merged onto the noted main: it may hold a tree no check ran on. Look at main before anything else.",
+    `  main is at:    ${result.mergeCommit ?? "not read"}`,
     `  setup:         ${result.setup}`,
     `  worktree:      ${result.worktree}${result.worktree === "removed" ? "" : ` (${result.worktreePath})`}`,
     `  branch:        ${result.branch}`,
@@ -539,6 +620,7 @@ export function landSummary(result: LandResult): string[] {
 /** Whether a landing that merged also finished every clean-up step. */
 export function landFinished(result: LandResult): boolean {
   return (
+    result.verified &&
     result.stoppedBecause === null &&
     result.setup === "ran cleanly" &&
     result.worktree === "removed" &&

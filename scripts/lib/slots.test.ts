@@ -4,6 +4,7 @@
  */
 
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -261,12 +262,20 @@ describe("the .env keys", () => {
     );
   });
 
-  it("writes through a temporary file and leaves none behind", () => {
+  it("leaves the old .env whole and no temporary copy when the rename fails", () => {
     const path = join(base, ".env");
-    writeSlotEnv(path, slotEnv(1));
-    expect(readdirSync(base).filter((name) => name.startsWith(".env"))).toEqual(
-      [".env"],
-    );
+    writeFileSync(path, "SECRET=keep\n");
+    // A read-only target makes Windows refuse a rename onto it.
+    chmodSync(path, 0o444);
+    try {
+      expect(() => writeSlotEnv(path, slotEnv(1))).toThrow(/EPERM/u);
+      expect(readFileSync(path, "utf8")).toBe("SECRET=keep\n");
+      expect(
+        readdirSync(base).filter((name) => name.startsWith(".env")),
+      ).toEqual([".env"]);
+    } finally {
+      chmodSync(path, 0o666);
+    }
   });
 
   it("changes nothing when written again", () => {

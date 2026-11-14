@@ -18,6 +18,7 @@
 
 import {
   closeSync,
+  existsSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -28,7 +29,7 @@ import { networkInterfaces } from "node:os";
 import { dirname } from "node:path";
 import type { DevService, Proof } from "../dev-services.ts";
 import { cleanChildEnv, ToolError } from "./git.ts";
-import { serviceLogPath } from "./paths.ts";
+import { serviceLogPath, setupLockPath } from "./paths.ts";
 import {
   dropRecord,
   processState,
@@ -48,6 +49,8 @@ const PROOF_POLL_MS = 250;
 const CONNECT_TIMEOUT_MS = 1000;
 const REQUEST_TIMEOUT_MS = 2000;
 const GONE_TIMEOUT_MS = 10_000;
+/** How long the proof of a service already running is tried before it fails. */
+const CONFIRM_TIMEOUT_MS = 5000;
 const LOG_TAIL_LINES = 40;
 
 /** Says whether something accepts a TCP connection at `host`:`port`. */
@@ -212,45 +215,60 @@ function decoded(value: string): string {
   }
 }
 
-/** Checks a proof once; true when it holds. */
-async function proofHolds(
+/**
+ * What one check of a proof found: it holds, it does not, or the system could
+ * not be asked whether the process is alive.
+ */
+type ProofResult = "holds" | "fails" | "unknown";
+
+/** Checks a proof once. */
+async function checkProof(
   proof: Proof,
   record: ProcessRecord,
   port: number,
   system: DevSystem,
-): Promise<boolean> {
+): Promise<ProofResult> {
   if (proof.kind === "whoami") {
     const response = await request(port, "/whoami");
     if (response === null) {
-      return false;
+      return "fails";
     }
     let body: unknown;
     try {
       body = await response.json();
     } catch {
       // An answer that is not JSON is not this service's /whoami.
-      return false;
+      return "fails";
     }
-    return (
-      typeof body === "object" &&
+    return typeof body === "object" &&
       body !== null &&
       "pid" in body &&
       body.pid === record.pid
-    );
+      ? "holds"
+      : "fails";
   }
   if (proof.kind === "header") {
     const response = await request(port, proof.path);
     if (response === null) {
-      return false;
+      return "fails";
     }
-    await response.body?.cancel();
+    try {
+      await response.body?.cancel();
+    } catch {
+      // A body that already failed needs no cancelling; the headers stand.
+    }
     const value = response.headers.get(proof.header);
-    return value !== null && decoded(value) === decoded(proof.value);
+    return value !== null && decoded(value) === proof.value ? "holds" : "fails";
   }
-  return (
-    (await system.probe("127.0.0.1", port)) &&
-    processState(record, system.queryTimes([record.pid])) === "alive"
-  );
+  if (!(await system.probe("127.0.0.1", port))) {
+    return "fails";
+  }
+  const state = processState(record, system.queryTimes([record.pid]));
+  return state === "alive"
+    ? "holds"
+    : state === "unknown"
+      ? "unknown"
+      : "fails";
 }
 
 /** One line naming a record. */
@@ -259,9 +277,32 @@ function label(record: ProcessRecord): string {
 }
 
 /**
+ * Drops a record and says what happened to its process; when the record
+ * cannot be dropped, says both that and why. Says whether it was dropped.
+ */
+function dropAndSay(
+  root: string,
+  record: ProcessRecord,
+  system: DevSystem,
+  happened: string,
+): boolean {
+  try {
+    dropRecord(root, record);
+  } catch (error) {
+    system.log(
+      `${label(record)}: ${happened}; but its record could not be dropped: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return false;
+  }
+  system.log(`${label(record)}: ${happened}; record dropped`);
+  return true;
+}
+
+/**
  * Stops a recorded process as `processes.ts` says and settles its record:
  * stopped and confirmed gone, or gone, or reused, drops it; anything less
- * keeps it. Says whether the record was settled.
+ * keeps it. Whether it is gone is decided from what remains after the wait
+ * alone. Says whether the record was settled.
  */
 async function stopAndConfirm(
   root: string,
@@ -270,16 +311,15 @@ async function stopAndConfirm(
 ): Promise<boolean> {
   const report = system.stop(record);
   if (report.verdict === "gone") {
-    dropRecord(root, record);
-    system.log(`${label(record)}: had already ended; record dropped`);
-    return true;
+    return dropAndSay(root, record, system, "had already ended");
   }
   if (report.verdict === "reused") {
-    dropRecord(root, record);
-    system.log(
-      `${label(record)}: its id now belongs to another program, which was left running; record dropped`,
+    return dropAndSay(
+      root,
+      record,
+      system,
+      "its id now belongs to another program, which was left running",
     );
-    return true;
   }
   if (report.verdict === "unknown") {
     const arrived = [
@@ -293,25 +333,39 @@ async function stopAndConfirm(
     );
     return false;
   }
-  const failed = report.processes.filter(({ outcome }) => outcome === "failed");
-  for (const { pid, failure } of failed) {
-    system.log(
-      `${label(record)}: could not stop pid ${String(pid)}: ${failure ?? ""}`,
-    );
-  }
   const remaining = await system.waitGone(report.processes, GONE_TIMEOUT_MS);
-  if (remaining === "unknown" || remaining.length > 0 || failed.length > 0) {
-    const what =
-      remaining === "unknown"
-        ? "the system could not be asked"
-        : `still running: ${remaining.length === 0 ? failed.map(({ pid }) => pid).join(", ") : remaining.join(", ")}`;
-    system.log(`${label(record)}: not confirmed gone (${what}); record kept`);
+  const failed = report.processes.filter(({ outcome }) => outcome === "failed");
+  if (remaining === "unknown") {
+    system.log(
+      `${label(record)}: not confirmed gone (the system could not be asked); record kept`,
+    );
     return false;
   }
-  dropRecord(root, record);
+  if (remaining.length > 0) {
+    const why = failed
+      .filter(({ pid }) => remaining.includes(pid))
+      .map(
+        ({ pid, failure }) =>
+          `; pid ${String(pid)} could not be stopped: ${failure ?? "no message"}`,
+      )
+      .join("");
+    system.log(
+      `${label(record)}: not confirmed gone (still running: ${remaining.join(", ")}${why}); record kept`,
+    );
+    return false;
+  }
+  for (const { pid, failure } of failed) {
+    system.log(
+      `${label(record)}: pid ${String(pid)} could not be stopped (${failure ?? "no message"}), but it has since ended`,
+    );
+  }
   const ids = report.processes.map(({ pid }) => pid).join(", ");
-  system.log(`${label(record)}: stopped, with its descendants; gone: ${ids}`);
-  return true;
+  return dropAndSay(
+    root,
+    record,
+    system,
+    `stopped, with its descendants; gone: ${ids}`,
+  );
 }
 
 /** What a start needs besides the system. */
@@ -340,6 +394,12 @@ export async function startServices(
       `No service starts by default. Name one: npm run dev:start -- <${input.services.map((s) => s.name).join("|")}>`,
     );
     return true;
+  }
+  const setupLock = setupLockPath(input.root);
+  if (existsSync(setupLock)) {
+    throw new ToolError(
+      `npm run setup is running in this worktree (it holds ${setupLock}), and a service started now could find node_modules half installed. Nothing was started. Start it once setup has finished.`,
+    );
   }
   const records = readRecords(input.root);
   const times = system.queryTimes(records.map(({ pid }) => pid));
@@ -376,7 +436,10 @@ export async function startServices(
   return succeeded;
 }
 
-/** Checks the proof of a service already recorded as alive, once. */
+/**
+ * Checks the proof of a service already recorded as alive, retrying for a few
+ * seconds, since a healthy service may be slow to answer.
+ */
 async function confirmRunning(
   input: StartInput,
   service: DevService,
@@ -390,7 +453,19 @@ async function confirmRunning(
       ? "at an unknown time"
       : new Date(createdUs / US_PER_MS).toISOString();
   const port = input.slot[service.portKey];
-  if (!(await proofHolds(service.proof, record, port, system))) {
+  const deadline = Date.now() + CONFIRM_TIMEOUT_MS;
+  let result = await checkProof(service.proof, record, port, system);
+  while (result !== "holds" && Date.now() < deadline) {
+    await sleep(PROOF_POLL_MS);
+    result = await checkProof(service.proof, record, port, system);
+  }
+  if (result === "unknown") {
+    system.log(
+      `${service.name}: recorded as running, pid ${String(record.pid)}, started ${started}, but the system could not be asked whether that process is alive, so its proof (${service.proof.kind}) could not be checked. Try again.`,
+    );
+    return false;
+  }
+  if (result === "fails") {
     system.log(
       `${service.name}: recorded as running, pid ${String(record.pid)}, started ${started}, but its proof (${service.proof.kind}) does not hold on port ${String(port)}. Stop it with npm run dev:stop -- ${service.name}, then start it again.`,
     );
@@ -424,7 +499,7 @@ async function startOne(
       logFd,
       `\n--- dev:start ${service.name} on port ${String(port)}, ${new Date().toISOString()}\n`,
     );
-    spawned = spawnRecorded(
+    spawned = await spawnRecorded(
       input.root,
       service.name,
       process.execPath,
@@ -451,7 +526,7 @@ async function startOne(
   );
   const deadline = Date.now() + service.proofTimeoutMs;
   while (Date.now() < deadline && exitCode === undefined) {
-    if (await proofHolds(service.proof, record, port, system)) {
+    if ((await checkProof(service.proof, record, port, system)) === "holds") {
       system.log(
         service.proof.kind === "answers"
           ? `${service.name}: up at http://127.0.0.1:${String(port)} (weaker proof: the process is alive and the port answers, which does not show the answer came from it)`
@@ -467,9 +542,11 @@ async function startOne(
     );
     await stopAndConfirm(input.root, record, system);
   } else {
-    dropRecord(input.root, record);
-    system.log(
-      `${service.name}: exited with code ${String(exitCode)} before it was proven; record dropped, nothing stopped`,
+    dropAndSay(
+      input.root,
+      record,
+      system,
+      `exited with code ${String(exitCode)} before it was proven; nothing stopped`,
     );
   }
   system.log(`--- the end of ${logPath}:\n${logTail(logPath)}`);

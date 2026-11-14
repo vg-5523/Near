@@ -5,8 +5,8 @@
  * A record is written in the same tick as the spawn, with two times from this
  * process's clock: just before the spawn call and just after it returned. A
  * recorded process is alive only if a process with its id exists and the
- * system's creation time for it lies inside that window, with `SLACK_MS` either
- * side. Anything else with that id is another program that reused it. The
+ * system's creation time for it lies inside that window, with a little slack
+ * either side. Anything else with that id is another program that reused it. The
  * system is asked through PowerShell; when that answer cannot be had, the
  * state is "unknown", which is never taken for alive or for gone.
  *
@@ -43,8 +43,21 @@ import { withLock } from "./dir-lock.ts";
 import { ToolError } from "./git.ts";
 import { devDir, recordsLockPath, recordsPath } from "./paths.ts";
 
-/** How far a creation time may lie outside the spawn window and still match. */
-const SLACK_MS = 1000;
+/** How far before the spawn call a creation time may lie and still match. */
+const SPAWN_START_SLACK_MS = 1000;
+
+/**
+ * How far after the spawn call returned a creation time may lie and still
+ * match. The system creates the process before the call returns, and both
+ * times come from the same system clock, so a matching creation time is never
+ * later than the stamp: the slack covers only rounding to milliseconds and the
+ * clock's update step. A wider one would let an id the system gave to another
+ * process just after ours ended read as ours.
+ */
+const SPAWN_END_SLACK_MS = 50;
+
+/** How long to wait for the reason a spawn gave no process id. */
+const SPAWN_ERROR_WAIT_MS = 1000;
 
 /** Microseconds in a millisecond: creation times are µs, this process's clock ms. */
 export const US_PER_MS = 1000;
@@ -219,32 +232,31 @@ function recordOrEnd(
 /**
  * Starts a process and records it in the worktree's `.dev/processes.json`
  * before anything is awaited, so an interrupted caller still leaves the record.
- * The whole read, spawn and write runs under the records lock.
+ * The whole read, spawn and write runs under the records lock, synchronously.
  *
- * @throws ToolError when the system gave the process no id, or when the record
- * could not be written, in which case the process is ended through its own
- * handle first.
+ * @throws ToolError when the system gave the process no id, with the reason the
+ * spawn reported, or when the record could not be written, in which case the
+ * process is ended through its own handle first.
  */
-export function spawnRecorded(
+export async function spawnRecorded(
   root: string,
   service: string,
   command: string,
   args: readonly string[],
   options: SpawnOptions,
-): RecordedSpawn {
-  return withLock(recordsLockPath(root), RECORDS_LOCK, () => {
+): Promise<RecordedSpawn> {
+  const started = withLock(recordsLockPath(root), RECORDS_LOCK, () => {
     const existing = readRecords(root);
     const spawnStartMs = Date.now();
     const child = spawn(command, args, options);
     const spawnEndMs = Date.now();
-    child.on("error", () => {
-      // A start that failed shows as a missing id below; a later error of a
-      // running child is the service's own and reaches its log.
+    const startError = new Promise<Error>((resolve) => {
+      // The first error of a start that failed is its reason; a later error of
+      // a running child is the service's own and reaches its log.
+      child.on("error", resolve);
     });
     if (child.pid === undefined) {
-      throw new ToolError(
-        `${service} could not be started: it was given no id.`,
-      );
+      return { startError };
     }
     const record = { service, pid: child.pid, spawnStartMs, spawnEndMs };
     recordOrEnd(
@@ -254,15 +266,30 @@ export function spawnRecorded(
       child,
       service,
     );
-    return { child, record };
+    return { spawned: { child, record } };
   });
+  if (started.spawned !== undefined) {
+    return started.spawned;
+  }
+  const cause = await Promise.race([
+    started.startError,
+    new Promise<null>((resolve) =>
+      setTimeout(() => {
+        resolve(null);
+      }, SPAWN_ERROR_WAIT_MS),
+    ),
+  ]);
+  throw new ToolError(
+    `${service} could not be started: it was given no id (${cause === null ? "the system gave no reason" : cause.message}).`,
+    { cause },
+  );
 }
 
 /** The window a recorded process's creation time must lie in, in epoch µs. */
 function windowUs(record: ProcessRecord): [number, number] {
   return [
-    Math.floor((record.spawnStartMs - SLACK_MS) * US_PER_MS),
-    Math.ceil((record.spawnEndMs + SLACK_MS) * US_PER_MS),
+    Math.floor((record.spawnStartMs - SPAWN_START_SLACK_MS) * US_PER_MS),
+    Math.ceil((record.spawnEndMs + SPAWN_END_SLACK_MS) * US_PER_MS),
   ];
 }
 
@@ -565,6 +592,35 @@ function readStopLines(lines: readonly string[]): {
 }
 
 /**
+ * Reads what the stop script printed into a report: its verdict line, then one
+ * line per process it acted on, then `END` when it finished. Anything short of
+ * a known verdict, a finished run and lines it can read is "unknown", and every
+ * line that did arrive is kept.
+ */
+export function readStopOutput(
+  lines: readonly string[],
+  complete: boolean,
+): StopReport {
+  const verdict = verdictOf(lines[0]);
+  const { processes, unreadLines } = readStopLines(lines.slice(1));
+  if (verdict === null) {
+    return {
+      verdict: "unknown",
+      processes,
+      unreadLines:
+        lines[0] === undefined ? unreadLines : [lines[0], ...unreadLines],
+    };
+  }
+  if (!complete || unreadLines.length > 0 || verdict === "unknown") {
+    return { verdict: "unknown", processes, unreadLines };
+  }
+  if (verdict === "alive") {
+    return { verdict: "stopped", processes, unreadLines };
+  }
+  return { verdict, processes, unreadLines };
+}
+
+/**
  * Checks a recorded process again and, if it is still the one recorded, stops
  * it and every descendant it accepts, by id, in one PowerShell call.
  */
@@ -583,23 +639,7 @@ export function stopRecorded(record: ProcessRecord): StopReport {
       '"END"',
     ].join("\n"),
   );
-  const verdict = verdictOf(lines[0]);
-  const { processes, unreadLines } = readStopLines(lines.slice(1));
-  if (verdict === null) {
-    return {
-      verdict: "unknown",
-      processes,
-      unreadLines:
-        lines[0] === undefined ? unreadLines : [lines[0], ...unreadLines],
-    };
-  }
-  if (!complete || unreadLines.length > 0 || verdict === "unknown") {
-    return { verdict: "unknown", processes, unreadLines };
-  }
-  if (verdict === "alive") {
-    return { verdict: "stopped", processes, unreadLines };
-  }
-  return { verdict, processes, unreadLines };
+  return readStopOutput(lines, complete);
 }
 
 /**

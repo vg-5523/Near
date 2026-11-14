@@ -1,6 +1,6 @@
 /**
  * Tests of the setup steps, in a temporary folder, with npm and the slot claim
- * replaced, and of its lock.
+ * replaced, and of its lock and its interrupts.
  */
 
 import {
@@ -40,6 +40,7 @@ function steps(overrides: Partial<SetupSteps> = {}): SetupSteps {
     log: (line) => {
       lines.push(line);
     },
+    interrupts: () => () => undefined,
     ...overrides,
   };
 }
@@ -66,49 +67,49 @@ afterEach(() => {
 });
 
 describe("runSetup", () => {
-  it("installs, makes .env and claims a slot, then does nothing again", () => {
-    expect(runSetup(root, steps())).toEqual(slotEnv(4));
+  it("installs, makes .env and claims a slot, then does nothing again", async () => {
+    expect(await runSetup(root, steps())).toEqual(slotEnv(4));
     expect(installs).toBe(1);
     expect(readFileSync(join(root, ".env"), "utf8")).toBe("# comments only\n");
     expect(existsSync(installMarkerPath(root))).toBe(true);
 
     writeFileSync(join(root, ".env"), "KEEP=1\n");
-    runSetup(root, steps());
+    await runSetup(root, steps());
     expect(installs).toBe(1);
     expect(readFileSync(join(root, ".env"), "utf8")).toBe("KEEP=1\n");
     expect(lines.join("\n")).toMatch(/skipped/u);
     expect(existsSync(setupLockPath(root))).toBe(false);
   });
 
-  it("installs again when the lockfile changed or node_modules is gone", () => {
-    runSetup(root, steps());
+  it("installs again when the lockfile changed or node_modules is gone", async () => {
+    await runSetup(root, steps());
     writeFileSync(join(root, "package-lock.json"), '{ "v": 2 }\n');
-    runSetup(root, steps());
+    await runSetup(root, steps());
     expect(installs).toBe(2);
     rmSync(join(root, "node_modules"), { recursive: true });
-    runSetup(root, steps());
+    await runSetup(root, steps());
     expect(installs).toBe(3);
   });
 
-  it("names the failing step and leaves no install marker after a failed npm ci", () => {
-    runSetup(root, steps());
+  it("names the failing step and leaves no install marker after a failed npm ci", async () => {
+    await runSetup(root, steps());
     writeFileSync(join(root, "package-lock.json"), '{ "v": 2 }\n');
-    expect(() => runSetup(root, steps({ npmCi: () => false }))).toThrow(
+    await expect(runSetup(root, steps({ npmCi: () => false }))).rejects.toThrow(
       /step "install" failed: npm ci failed/u,
     );
     expect(existsSync(installMarkerPath(root))).toBe(false);
     expect(existsSync(setupLockPath(root))).toBe(false);
   });
 
-  it("refuses while a recorded process may be running, before installing", () => {
-    expect(() =>
+  it("refuses while a recorded process may be running, before installing", async () => {
+    await expect(
       runSetup(root, steps({ liveRecords: () => ["sandbox (pid 1, alive)"] })),
-    ).toThrow(/step "processes" failed: .*sandbox \(pid 1, alive\)/u);
+    ).rejects.toThrow(/step "processes" failed: .*sandbox \(pid 1, alive\)/u);
     expect(installs).toBe(0);
   });
 
-  it("names the slot step when the claim fails", () => {
-    expect(() =>
+  it("names the slot step when the claim fails", async () => {
+    await expect(
       runSetup(
         root,
         steps({
@@ -117,19 +118,47 @@ describe("runSetup", () => {
           },
         }),
       ),
-    ).toThrow(/step "slot" failed: no slot/u);
+    ).rejects.toThrow(/step "slot" failed: no slot/u);
   });
 
-  it("names the env step when there is no .env.example", () => {
+  it("names the env step when there is no .env.example", async () => {
     rmSync(join(root, ".env.example"));
-    expect(() => runSetup(root, steps())).toThrow(/step "env" failed/u);
+    await expect(runSetup(root, steps())).rejects.toThrow(/step "env" failed/u);
+  });
+
+  it("stops at the next step when interrupted, and releases its lock", async () => {
+    let interrupt = (): void => undefined;
+    let unsubscribed = false;
+    await expect(
+      runSetup(
+        root,
+        steps({
+          interrupts: (handler) => {
+            interrupt = handler;
+            return () => {
+              unsubscribed = true;
+            };
+          },
+          npmCi: (cwd) => {
+            installs++;
+            mkdirSync(join(cwd, "node_modules"), { recursive: true });
+            interrupt();
+            return true;
+          },
+        }),
+      ),
+    ).rejects.toThrow(/interrupted before step "env"; it was not run/u);
+    expect(installs).toBe(1);
+    expect(existsSync(join(root, ".env"))).toBe(false);
+    expect(existsSync(setupLockPath(root))).toBe(false);
+    expect(unsubscribed).toBe(true);
   });
 });
 
 describe("the setup lock", () => {
-  it("waits for a live holder, naming the lock and the advice, then fails", () => {
+  it("waits for a live holder, naming the lock and the advice, then fails", async () => {
     holdLock(process.pid, Date.now());
-    expect(() => runSetup(root, steps())).toThrow(
+    await expect(runSetup(root, steps())).rejects.toThrow(
       /step "lock" failed: The lock .*setup\.lock is held by process [0-9]+.*may be removed by hand/u,
     );
     expect(lines[0]).toMatch(
@@ -138,10 +167,10 @@ describe("the setup lock", () => {
     expect(installs).toBe(0);
   });
 
-  it("fails at once when the holder no longer runs, and removes nothing", () => {
+  it("fails at once when the holder no longer runs, and removes nothing", async () => {
     holdLock(4_000_000_000, Date.now());
     const started = Date.now();
-    expect(() =>
+    await expect(
       runSetup(
         root,
         steps({
@@ -149,14 +178,16 @@ describe("the setup lock", () => {
           lockWaitMs: 60_000,
         }),
       ),
-    ).toThrow(/which is no longer running, so the folder is left over/u);
+    ).rejects.toThrow(
+      /which is no longer running, so the folder is left over/u,
+    );
     expect(Date.now() - started).toBeLessThan(30_000);
     expect(readdirSync(setupLockPath(root))).toEqual(["owner.json"]);
     expect(installs).toBe(0);
   }, 60_000);
 
-  it("leaves a lock alone that is not its own when it releases", () => {
-    runSetup(
+  it("leaves a lock alone that is not its own when it releases", async () => {
+    await runSetup(
       root,
       steps({
         claimSlot: () => {
@@ -174,6 +205,13 @@ describe("the setup lock", () => {
 });
 
 describe("liveRecords", () => {
+  const record = (pid: number) => ({
+    service: "s",
+    pid,
+    spawnStartMs: 1_000_000,
+    spawnEndMs: 1_000_010,
+  });
+
   it("finds a recorded process that is running, here this test's own", () => {
     const times = queryCreationTimes([process.pid]);
     const createdUs = times === "unknown" ? null : times.get(process.pid);
@@ -184,6 +222,21 @@ describe("liveRecords", () => {
     ]);
     expect(liveRecords(root)).toEqual([
       `self (pid ${String(process.pid)}, alive)`,
+    ]);
+  });
+
+  it("reports every record when the system could not be asked", () => {
+    writeRecords(root, [record(10), record(20)]);
+    expect(liveRecords(root, () => "unknown")).toEqual([
+      "s (pid 10, unknown)",
+      "s (pid 20, unknown)",
+    ]);
+  });
+
+  it("reports a record whose creation time the system did not give, and not one that is gone", () => {
+    writeRecords(root, [record(10), record(20)]);
+    expect(liveRecords(root, () => new Map([[10, null]]))).toEqual([
+      "s (pid 10, unknown)",
     ]);
   });
 

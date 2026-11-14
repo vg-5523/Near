@@ -21,6 +21,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -249,11 +250,44 @@ export function updateEnvText(
   return `${out.join("\n")}\n`;
 }
 
+/** How long a rename onto a busy `.env` is retried. */
+const RENAME_RETRY_MS = 1000;
+const RENAME_STEP_MS = 50;
+
+/** The error codes Windows gives a rename onto a file another process has open. */
+const BUSY_CODES = new Set(["EBUSY", "EPERM", "EACCES"]);
+
+/** Renames `from` onto `to`, retrying briefly while `to` is busy. */
+function renameRetrying(from: string, to: string): void {
+  const deadline = Date.now() + RENAME_RETRY_MS;
+  for (;;) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (error) {
+      const code =
+        error instanceof Error && "code" in error ? String(error.code) : "";
+      if (!BUSY_CODES.has(code) || Date.now() >= deadline) {
+        throw error;
+      }
+    }
+    Atomics.wait(
+      new Int32Array(new SharedArrayBuffer(4)),
+      0,
+      0,
+      RENAME_STEP_MS,
+    );
+  }
+}
+
 /**
  * Sets the slot keys in the `.env` file at `path`, creating it if absent, and
  * says whether the file changed. An unchanged file is not rewritten; a changed
  * one is written to a temporary file renamed into place, so an interrupted
- * write never leaves it empty.
+ * write never leaves it empty. When the rename fails, the old `.env` stands
+ * whole and the temporary file, a full copy of it, is removed.
+ *
+ * @throws Error when the rename still fails after brief retries.
  */
 export function writeSlotEnv(path: string, env: SlotEnv): boolean {
   const before = existsSync(path) ? readFileSync(path, "utf8") : "";
@@ -262,8 +296,12 @@ export function writeSlotEnv(path: string, env: SlotEnv): boolean {
     return false;
   }
   const temporary = `${path}.${String(process.pid)}.tmp`;
-  writeFileSync(temporary, after);
-  renameSync(temporary, path);
+  try {
+    writeFileSync(temporary, after);
+    renameRetrying(temporary, path);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
   return true;
 }
 

@@ -25,6 +25,7 @@ import {
   processState,
   queryCreationTimes,
   readRecords,
+  readStopOutput,
   selectTreeFromTable,
   spawnRecorded,
   stopRecorded,
@@ -66,6 +67,43 @@ function exited(child: ChildProcess): Promise<void> {
   });
 }
 
+/**
+ * Ends `pid` only while it is still the process created between the two
+ * times, so a clean-up never reaches a process that reused the id, and never
+ * lets its own failure hide the test's.
+ */
+function endIfStillOurs(
+  pid: number | null,
+  spawnStartMs: number,
+  spawnEndMs: number,
+): void {
+  if (pid === null || !Number.isSafeInteger(pid) || pid <= 0) {
+    return;
+  }
+  try {
+    const record = { service: "test", pid, spawnStartMs, spawnEndMs };
+    if (processState(record, queryCreationTimes([pid])) === "alive") {
+      process.kill(pid);
+    }
+  } catch {
+    // A clean-up that fails must not hide the failure the test reports.
+  }
+}
+
+/** Waits for a file a child writes to hold a process id above zero. */
+async function readPidFile(path: string): Promise<number> {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const text = existsSync(path) ? readFileSync(path, "utf8").trim() : "";
+    const pid = Number(text);
+    if (text !== "" && Number.isSafeInteger(pid) && pid > 0) {
+      return pid;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(`${path} never held a process id.`);
+}
+
 describe("queryCreationTimes", () => {
   it("reads this process's creation time the same twice, near its start", () => {
     const startedUs = us(Date.now() - process.uptime() * 1000);
@@ -104,7 +142,7 @@ describe("processState", () => {
   it("is alive when the id exists and was created in the window", () => {
     expect(processState(RECORD, new Map([[100, us(1_000_020)]]))).toBe("alive");
     expect(processState(RECORD, new Map([[100, us(999_000)]]))).toBe("alive");
-    expect(processState(RECORD, new Map([[100, us(1_001_050)]]))).toBe("alive");
+    expect(processState(RECORD, new Map([[100, us(1_000_100)]]))).toBe("alive");
   });
 
   it("is gone when no process has the id", () => {
@@ -115,7 +153,7 @@ describe("processState", () => {
     expect(processState(RECORD, new Map([[100, us(999_000) - 1]]))).toBe(
       "reused",
     );
-    expect(processState(RECORD, new Map([[100, us(1_001_050) + 1]]))).toBe(
+    expect(processState(RECORD, new Map([[100, us(1_000_100) + 1]]))).toBe(
       "reused",
     );
   });
@@ -234,8 +272,9 @@ describe("the records file", () => {
       recursive: true,
     });
     let error: unknown;
+    const spawnStartMs = Date.now();
     try {
-      spawnRecorded(
+      await spawnRecorded(
         base,
         "unrecordable",
         process.execPath,
@@ -245,27 +284,102 @@ describe("the records file", () => {
     } catch (thrown) {
       error = thrown;
     }
+    const spawnEndMs = Date.now();
     expect(error).toBeInstanceOf(ToolError);
     const message = error instanceof Error ? error.message : "";
     expect(message).toMatch(
       /unrecordable \(pid ([0-9]+)\) was started but its record could not be written, so it was ended/u,
     );
     const pid = Number(/pid ([0-9]+)/u.exec(message)?.[1]);
-    const deadline = Date.now() + 5000;
-    let times = queryCreationTimes([pid]);
+    const record = { service: "test", pid, spawnStartMs, spawnEndMs };
     try {
-      while (times !== "unknown" && times.has(pid) && Date.now() < deadline) {
+      const deadline = Date.now() + 5000;
+      let state = processState(record, queryCreationTimes([pid]));
+      while (state === "alive" && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 100));
-        times = queryCreationTimes([pid]);
+        state = processState(record, queryCreationTimes([pid]));
       }
-      expect(times !== "unknown" && times.has(pid)).toBe(false);
+      expect(state).not.toBe("unknown");
+      expect(state).not.toBe("alive");
     } finally {
-      // The id the tool reported for the child this test made it start.
-      if (times !== "unknown" && times.has(pid)) {
-        process.kill(pid);
-      }
+      endIfStillOurs(pid, spawnStartMs, spawnEndMs);
     }
   }, 30_000);
+
+  it("names the reason a spawn gave no process id", async () => {
+    await expect(
+      spawnRecorded(base, "missing", join(base, "no-such-program.exe"), [], {
+        stdio: "ignore",
+        windowsHide: true,
+      }),
+    ).rejects.toThrow(
+      /missing could not be started: it was given no id \(spawn .*no-such-program\.exe ENOENT\)/u,
+    );
+    expect(readRecords(base)).toEqual([]);
+  });
+});
+
+describe("readStopOutput", () => {
+  it("reads a finished stop", () => {
+    expect(
+      readStopOutput(["ALIVE", "STOPPED 10 5", "EXITED 11 6"], true),
+    ).toEqual({
+      verdict: "stopped",
+      processes: [
+        { pid: 10, createdUs: 5, outcome: "stopped", failure: null },
+        { pid: 11, createdUs: 6, outcome: "exited", failure: null },
+      ],
+      unreadLines: [],
+    });
+  });
+
+  it("is unknown, keeping what arrived, when the stop did not reach END", () => {
+    expect(readStopOutput(["ALIVE", "STOPPED 10 5"], false)).toEqual({
+      verdict: "unknown",
+      processes: [{ pid: 10, createdUs: 5, outcome: "stopped", failure: null }],
+      unreadLines: [],
+    });
+  });
+
+  it("is unknown, keeping the line, when the first line is not a verdict", () => {
+    expect(readStopOutput(["garbage", "STOPPED 10 5"], true)).toEqual({
+      verdict: "unknown",
+      processes: [{ pid: 10, createdUs: 5, outcome: "stopped", failure: null }],
+      unreadLines: ["garbage"],
+    });
+  });
+
+  it("is unknown when the root's state could not be read", () => {
+    expect(readStopOutput(["UNKNOWN"], true)).toEqual({
+      verdict: "unknown",
+      processes: [],
+      unreadLines: [],
+    });
+  });
+
+  it("is unknown, keeping it, when a line cannot be read", () => {
+    expect(readStopOutput(["ALIVE", "STOPPED 10"], true)).toEqual({
+      verdict: "unknown",
+      processes: [],
+      unreadLines: ["STOPPED 10"],
+    });
+  });
+
+  it("reads gone and reused, and a failure with its message", () => {
+    expect(readStopOutput(["GONE"], true).verdict).toBe("gone");
+    expect(readStopOutput(["REUSED"], true).verdict).toBe("reused");
+    expect(
+      readStopOutput(["ALIVE", "FAILED 10 5 Access is denied."], true)
+        .processes,
+    ).toEqual([
+      {
+        pid: 10,
+        createdUs: 5,
+        outcome: "failed",
+        failure: "Access is denied.",
+      },
+    ]);
+  });
 });
 
 describe("spawnRecorded and stopRecorded, on processes this test starts", () => {
@@ -289,9 +403,11 @@ describe("spawnRecorded and stopRecorded, on processes this test starts", () => 
     );
     let parent: ChildProcess | null = null;
     let childPid: number | null = null;
+    let childReadMs = Date.now();
     let stopped = false;
+    const spawnStartMs = Date.now();
     try {
-      const spawned = spawnRecorded(
+      const spawned = await spawnRecorded(
         base,
         "tree",
         process.execPath,
@@ -301,11 +417,8 @@ describe("spawnRecorded and stopRecorded, on processes this test starts", () => 
       parent = spawned.child;
       const { record } = spawned;
       expect(readRecords(base)).toEqual([record]);
-      const deadline = Date.now() + 10_000;
-      while (!existsSync(childPidFile) && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      childPid = Number(readFileSync(childPidFile, "utf8"));
+      childPid = await readPidFile(childPidFile);
+      childReadMs = Date.now();
       expect(processState(record, queryCreationTimes([record.pid]))).toBe(
         "alive",
       );
@@ -326,15 +439,14 @@ describe("spawnRecorded and stopRecorded, on processes this test starts", () => 
 
       const bystanderPid = bystander.pid ?? -1;
       const times = queryCreationTimes([bystanderPid]);
+      expect(times).not.toBe("unknown");
       expect(times !== "unknown" && times.has(bystanderPid)).toBe(true);
       expect(stopRecorded(record).verdict).toBe("gone");
     } finally {
       bystander.kill();
       if (!stopped) {
         parent?.kill();
-        if (childPid !== null && Number.isSafeInteger(childPid)) {
-          process.kill(childPid);
-        }
+        endIfStillOurs(childPid, spawnStartMs, childReadMs);
       }
     }
   }, 30_000);

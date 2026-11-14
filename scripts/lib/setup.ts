@@ -10,6 +10,10 @@
  * leaves `node_modules` half deleted. It installs only when the lockfile differs
  * from the one its last successful install recorded.
  *
+ * An interrupt (Ctrl+C) is noted and acted on between steps, so the lock is
+ * released even when the run is stopped: the land script runs setup in the
+ * main checkout, where a lock left behind would stop every later setup.
+ *
  * Owns: the order of the setup steps.
  * Delegates: the slot, to `slots.ts`; the install marker, to
  * `install-marker.ts`; the recorded processes, to `live-records.ts`.
@@ -24,6 +28,12 @@ import {
   installMarkerMatches,
   writeInstallMarker,
 } from "./install-marker.ts";
+import {
+  interrupted,
+  PROCESS_SIGNALS,
+  type InterruptFlag,
+  type InterruptSource,
+} from "./interrupts.ts";
 import { liveRecords } from "./live-records.ts";
 import { runNpm } from "./npm.ts";
 import { setupLockPath } from "./paths.ts";
@@ -76,6 +86,8 @@ export interface SetupSteps {
   readonly lockOwnerGone: (owner: LockOwner) => boolean | null;
   readonly lockWaitMs: number;
   readonly log: (line: string) => void;
+  /** Where interrupts come from. */
+  readonly interrupts: InterruptSource;
 }
 
 /** The real steps. */
@@ -88,6 +100,7 @@ export const REAL_SETUP_STEPS: SetupSteps = {
   log: (line) => {
     console.log(line);
   },
+  interrupts: PROCESS_SIGNALS,
 };
 
 /** Runs one step, turning its failure into one that names the step. */
@@ -100,42 +113,68 @@ function step<T>(name: string, run: () => T): T {
   }
 }
 
+/** Refuses to go on when an interrupt was noted, naming the step not taken. */
+async function notInterrupted(
+  flag: InterruptFlag,
+  next: string,
+): Promise<void> {
+  if (await interrupted(flag)) {
+    throw new ToolError(`interrupted before step "${next}"; it was not run.`);
+  }
+}
+
 /**
  * Sets up the worktree at `root`, and returns the slot it claimed.
  *
- * @throws ToolError naming the step that failed.
+ * @throws ToolError naming the step that failed, or the step an interrupt
+ * stopped it before.
  */
-export function runSetup(root: string, steps: SetupSteps): SlotEnv {
-  const lock = step("lock", () =>
-    takeLock(setupLockPath(root), {
-      waitMs: steps.lockWaitMs,
-      advice:
-        "A setup holds it while it runs; if the process named is gone, the folder is left over and may be removed by hand.",
-      onWait: steps.log,
-      ownerGone: steps.lockOwnerGone,
-    }),
-  );
+export async function runSetup(
+  root: string,
+  steps: SetupSteps,
+): Promise<SlotEnv> {
+  const flag: InterruptFlag = { requested: false };
+  const unsubscribe = steps.interrupts(() => {
+    flag.requested = true;
+  });
   try {
-    step("processes", () => {
-      const live = steps.liveRecords(root);
-      if (live.length > 0) {
-        throw new ToolError(
-          `these recorded processes may be running: ${live.join(", ")}. Stop them with npm run dev:stop first: reinstalling under a running server leaves node_modules half deleted.`,
-        );
-      }
-    });
-    step("install", () => {
-      installIfNeeded(root, () => steps.npmCi(root), steps.log);
-    });
-    step("env", () => {
-      ensureEnvFile(root, steps.log);
-    });
-    const slot = step("slot", () => steps.claimSlot(root));
-    steps.log(
-      `slot: ${String(slot.SLOT)} (app ${String(slot.APP_PORT)}, server ${String(slot.SERVER_PORT)}, sandbox ${String(slot.SANDBOX_PORT)})`,
+    const lock = step("lock", () =>
+      takeLock(setupLockPath(root), {
+        waitMs: steps.lockWaitMs,
+        advice:
+          "A setup holds it while it runs; if the process named is gone, the folder is left over and may be removed by hand.",
+        onWait: steps.log,
+        ownerGone: steps.lockOwnerGone,
+      }),
     );
-    return slot;
+    try {
+      await notInterrupted(flag, "processes");
+      step("processes", () => {
+        const live = steps.liveRecords(root);
+        if (live.length > 0) {
+          throw new ToolError(
+            `these recorded processes may be running: ${live.join(", ")}. Stop them with npm run dev:stop first: reinstalling under a running server leaves node_modules half deleted.`,
+          );
+        }
+      });
+      await notInterrupted(flag, "install");
+      step("install", () => {
+        installIfNeeded(root, () => steps.npmCi(root), steps.log);
+      });
+      await notInterrupted(flag, "env");
+      step("env", () => {
+        ensureEnvFile(root, steps.log);
+      });
+      await notInterrupted(flag, "slot");
+      const slot = step("slot", () => steps.claimSlot(root));
+      steps.log(
+        `slot: ${String(slot.SLOT)} (app ${String(slot.APP_PORT)}, server ${String(slot.SERVER_PORT)}, sandbox ${String(slot.SANDBOX_PORT)})`,
+      );
+      return slot;
+    } finally {
+      lock.release();
+    }
   } finally {
-    lock.release();
+    unsubscribe();
   }
 }

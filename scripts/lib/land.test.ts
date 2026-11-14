@@ -19,12 +19,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { git, gitSucceeds, listWorktrees, samePath } from "./git.ts";
 import { deleteInstallMarker, writeInstallMarker } from "./install-marker.ts";
+import type { InterruptSource } from "./interrupts.ts";
 import {
   land,
   LAND_LOCK,
   landFinished,
   landSummary,
-  type InterruptSource,
   type LandInput,
 } from "./land.ts";
 import { runNpm } from "./npm.ts";
@@ -194,22 +194,66 @@ describe("land refuses, before the check", () => {
   );
 
   it(
-    "a branch with nothing beyond main",
+    "a branch with no commits of its own, at main's own commit",
     async () => {
       git(main, ["worktree", "add", "-q", "-b", "feature", worktree]);
       writeInstallMarker(worktree);
-      await expectRefusal(/feature has nothing beyond main/u);
+      await expectRefusal(
+        /feature has no commits of its own: its commit [0-9a-f]+ is main's own commit/u,
+      );
       expect(existsSync(worktree)).toBe(true);
     },
     TIMEOUT_MS,
   );
 
   it(
-    "a branch already in main, saying so",
+    "a branch cut at an older main commit, as having no commits of its own, not as landed",
+    async () => {
+      writeFileSync(join(main, "later.txt"), "later\n");
+      commitAll(main, "Move main");
+      git(main, ["worktree", "add", "-q", "-b", "feature", worktree, "HEAD~1"]);
+      writeInstallMarker(worktree);
+      await expectRefusal(
+        /feature has no commits of its own: its commit [0-9a-f]+ is on main's own history/u,
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "uncommitted work in a branch cut at an older main commit, for that work",
+    async () => {
+      writeFileSync(join(main, "later.txt"), "later\n");
+      commitAll(main, "Move main");
+      git(main, ["worktree", "add", "-q", "-b", "feature", worktree, "HEAD~1"]);
+      writeInstallMarker(worktree);
+      writeFileSync(join(worktree, "work.txt"), "not committed yet\n");
+      await expectRefusal(
+        /has uncommitted or untracked files:\n\?\? work\.txt/u,
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "a branch already landed, saying how to finish by hand",
     async () => {
       makeBranch(checkScript(PASSING_REPORT));
       git(main, ["merge", "-q", "--no-ff", "--no-edit", "feature"]);
-      await expectRefusal(/feature is already in main/u);
+      await expectRefusal(
+        /feature has already landed: .*run npm run setup in the main checkout.*remove the links inside the branch's worktree before git worktree remove/u,
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "a branch already landed whose worktree is gone, as landed",
+    async () => {
+      makeBranch(checkScript(PASSING_REPORT));
+      git(main, ["merge", "-q", "--no-ff", "--no-edit", "feature"]);
+      git(main, ["worktree", "remove", worktree]);
+      await expectRefusal(/feature has already landed/u);
     },
     TIMEOUT_MS,
   );
@@ -465,6 +509,57 @@ describe("land refuses, from the check", () => {
   );
 
   it(
+    "a run during which the worktree switched branch and stayed clean",
+    async () => {
+      makeBranch(
+        checkScript(
+          PASSING_REPORT,
+          0,
+          'execFileSync("git", ["switch", "-q", "-c", "elsewhere"]);',
+        ),
+      );
+      await expectRefusal(
+        /the worktree .* is on elsewhere at [0-9a-f]+, not on feature at the noted [0-9a-f]+/u,
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "a merge git refuses before it starts, saying nothing was merged",
+    async () => {
+      makeBranch(checkScript(PASSING_REPORT), (path) => {
+        writeFileSync(join(path, "clash.txt"), "the branch's\n");
+      });
+      writeFileSync(join(main, "clash.txt"), "untracked in main\n");
+      await expectRefusal(/git merge failed and nothing was merged: /u);
+      expect(
+        gitSucceeds(main, ["rev-parse", "--quiet", "--verify", "MERGE_HEAD"]),
+      ).toBe(false);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "a merge that stops part-way, aborting its own merge",
+    async () => {
+      makeBranch(checkScript(PASSING_REPORT));
+      writeFileSync(
+        join(main, ".git", "hooks", "pre-merge-commit"),
+        "#!/bin/sh\nexit 1\n",
+      );
+      await expectRefusal(
+        /left this run's merge in progress; it was aborted, so nothing was merged/u,
+      );
+      expect(
+        gitSucceeds(main, ["rev-parse", "--quiet", "--verify", "MERGE_HEAD"]),
+      ).toBe(false);
+      expect(git(main, ["status", "--porcelain"]).trim()).toBe("");
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "a run that left the worktree dirty",
     async () => {
       makeBranch(
@@ -511,6 +606,7 @@ describe("land lands", () => {
 
       expect(result).toEqual({
         mergeCommit: head(main, "refs/heads/main"),
+        verified: true,
         setup: "ran cleanly",
         worktree: "removed",
         worktreePath: result.worktreePath,
@@ -709,6 +805,13 @@ describe("land merges, then stops and says what is left", () => {
       );
       expect(result.setup).toBe("not run");
       expect(result.worktree).toBe("left");
+      expect(result.verified).toBe(false);
+      expect(landFinished(result)).toBe(false);
+      const summary = landSummary(result).join("\n");
+      expect(summary).toMatch(
+        /The merge ran, but main was NOT verified to hold the checked branch/u,
+      );
+      expect(summary).not.toMatch(/The landing itself succeeded/u);
       expect(readFileSync(join(main, ".git", "HEAD"), "utf8").trim()).toBe(
         "ref: refs/heads/main",
       );
