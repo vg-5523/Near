@@ -26,13 +26,13 @@ import { byId, compareUserIds } from "./user-order.ts";
 
 /** The four server settings calculation 2 runs with, as spec 001's "Parameters" table defines them. */
 export interface GroupParameters {
-  /** `MIN_ROOM_SIZE`: the fewest users that make a group. A whole number, 2 or more. */
+  /** `MIN_ROOM_SIZE`: the fewest users that make a group. Valid values: spec 001's Parameters table. */
   readonly minRoomSize: number;
-  /** `LINK_DISTANCE`: how close two users must be to count as together. At least 1. */
+  /** `LINK_DISTANCE`: how close two users must be to count as together. Valid values: spec 001's Parameters table. */
   readonly linkDistanceM: number;
-  /** `REACH_LIMIT`: the farthest a user without a group searches. At least `linkDistanceM`. */
+  /** `REACH_LIMIT`: the farthest a user without a group searches. Valid values: spec 001's Parameters table. */
   readonly reachLimitM: number;
-  /** `WIDEN_FACTOR`: how much the search distance grows each pass. At least 1.1. */
+  /** `WIDEN_FACTOR`: how much the search distance grows each pass. Valid values: spec 001's Parameters table. */
   readonly widenFactor: number;
 }
 
@@ -70,6 +70,14 @@ export interface GroupsResult {
   readonly groups: readonly Group[];
   /** The ids of the eligible users in no group, listed by id. */
   readonly unplacedUserIds: readonly string[];
+}
+
+/** A rule the calculation keeps by construction turned out not to hold. Never expected. */
+class BrokenInvariantError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BrokenInvariantError";
+  }
 }
 
 /** A group while the calculation is still building it. */
@@ -260,21 +268,22 @@ function joinNearestGroup(
 ): EligibleUser[] {
   const stillUnplaced: EligibleUser[] = [];
   for (const user of unplaced) {
-    let nearest: { draft: GroupDraft; userId: string; m: number } | null = null;
+    let nearest: { draft: GroupDraft; userId: string; awayM: number } | null =
+      null;
     for (const draft of drafts) {
-      for (const founder of draft.foundingMembers) {
-        const m = distanceM(user.position, founder.position);
+      for (const foundingMember of draft.foundingMembers) {
+        const awayM = distanceM(user.position, foundingMember.position);
         if (
           nearest === null ||
-          m < nearest.m ||
-          (m === nearest.m &&
-            compareUserIds(founder.userId, nearest.userId) < 0)
+          awayM < nearest.awayM ||
+          (awayM === nearest.awayM &&
+            compareUserIds(foundingMember.userId, nearest.userId) < 0)
         ) {
-          nearest = { draft, userId: founder.userId, m };
+          nearest = { draft, userId: foundingMember.userId, awayM };
         }
       }
     }
-    if (nearest !== null && nearest.m <= searchM) {
+    if (nearest !== null && nearest.awayM <= searchM) {
       nearest.draft.joiners.push({
         userId: user.userId,
         joinDistanceM: searchM,
@@ -309,23 +318,31 @@ function finish(
       ),
     ];
     members.sort(byId);
-    const lowestFounderId = draft.foundingMembers
+    const lowestFoundingMemberId = draft.foundingMembers
       .map((user) => user.userId)
       .sort(compareUserIds)[0];
+    if (lowestFoundingMemberId === undefined) {
+      throw new BrokenInvariantError(
+        "A group has no founding member, so it has no place in the order of groups.",
+      );
+    }
     return {
-      lowestFounderId: lowestFounderId ?? "",
+      lowestFoundingMemberId,
       group: Object.freeze({
         formationDistanceM: draft.formationDistanceM,
         members: Object.freeze(members),
       }),
     };
   });
-  groups.sort((a, b) => compareUserIds(a.lowestFounderId, b.lowestFounderId));
+  groups.sort((a, b) =>
+    compareUserIds(a.lowestFoundingMemberId, b.lowestFoundingMemberId),
+  );
 
   return Object.freeze({
     groups: Object.freeze(groups.map((entry) => entry.group)),
     unplacedUserIds: Object.freeze(
-      unplaced.map((user) => user.userId).sort(compareUserIds),
+      // Already in id order: every step keeps the order of the sorted input.
+      unplaced.map((user) => user.userId),
     ),
   });
 }

@@ -355,8 +355,15 @@ describe("calculation 2: the groups", () => {
 
   it("spec 001 case 14: tie", () => {
     const users = case14Users();
-    const toWestM = distanceM(ORIGIN, positionAt(ORIGIN, 220, WEST));
-    const toEastM = distanceM(ORIGIN, positionAt(ORIGIN, 220, EAST));
+    const at = (userId: string): Position => {
+      const found = users.find((u) => u.userId === userId);
+      if (found === undefined) {
+        throw new Error(`broken fixture: case 14 has no user ${userId}`);
+      }
+      return found.position;
+    };
+    const toWestM = distanceM(at("0"), at("9"));
+    const toEastM = distanceM(at("0"), at("2"));
     expect(
       toWestM,
       "broken fixture: the two 220 m distances must be the identical number",
@@ -395,7 +402,12 @@ describe("calculation 2: the groups", () => {
 describe("calculation 2: parameters", () => {
   const twoUsers = [user("a", onLine(0)), user("b", onLine(600))];
 
-  /** Asserts a refusal on an empty input first, so a calculation that never checks fails here rather than looping. */
+  /**
+   * Asserts a refusal on an empty input, which shows the check comes before the
+   * users are read, and then on two users. A calculation that skipped the check
+   * would not fail here: for a refused `WIDEN_FACTOR` or `LINK_DISTANCE` it would
+   * loop while building its search distances, and the test would hang.
+   */
   function expectRefused(parameters: GroupParameters): void {
     expect(() => formGroups([], parameters)).toThrow(InvalidParameterError);
     expect(() => formGroups(twoUsers, parameters)).toThrow(
@@ -482,13 +494,66 @@ describe("calculation 2: parameters", () => {
     expect(result.unplacedUserIds).toStrictEqual([]);
   });
 
+  // Not a numbered case: "within d" counts equal when a user joins a group, too.
+  // The reach limit is set to the measured distance, so the first search distance
+  // is exactly that number: min(50 × 2, it).
+  it("counts a founding member exactly at the search distance as within it", () => {
+    const foundingMember = user("F", ORIGIN);
+    const other = user("F2", positionAt(ORIGIN, 40, SOUTH));
+    const joiner = user("J", positionAt(ORIGIN, 80, 30));
+    const exactM = distanceM(joiner.position, foundingMember.position);
+    const result = formGroups([foundingMember, other, joiner], {
+      ...SPEC_PARAMETERS,
+      reachLimitM: exactM,
+    });
+    expect(result).toStrictEqual({
+      groups: [
+        {
+          formationDistanceM: 50,
+          members: [founding("F"), founding("F2"), joined("J", exactM)],
+        },
+      ],
+      unplacedUserIds: [],
+    });
+  });
+
   // Not a numbered case: the starting values the server and the sandbox use are the spec's.
   it("starts from spec 001's values", () => {
-    expect(STARTING_GROUP_PARAMETERS).toStrictEqual({
-      minRoomSize: 2,
-      linkDistanceM: 50,
-      reachLimitM: 1000,
-      widenFactor: 2,
+    expect(STARTING_GROUP_PARAMETERS).toStrictEqual(SPEC_PARAMETERS);
+  });
+
+  // Not a numbered case: every case runs MIN_ROOM_SIZE 2, so this one shows the
+  // parameter is read. By hand: no pair of 0, 40 and 190 m is a group of 3 at 50
+  // (only 0 and 40 link) or at 100; at 200 all three link.
+  it("forms a group only when it reaches MIN_ROOM_SIZE", () => {
+    const result = formGroups(
+      [user("a", onLine(0)), user("b", onLine(40)), user("c", onLine(190))],
+      { ...SPEC_PARAMETERS, minRoomSize: 3 },
+    );
+    expect(result).toStrictEqual({
+      groups: [
+        {
+          formationDistanceM: 200,
+          members: [founding("a"), founding("b"), founding("c")],
+        },
+      ],
+      unplacedUserIds: [],
+    });
+  });
+
+  // Not a numbered case: every case runs WIDEN_FACTOR 2, so this one shows the
+  // parameter is read. By hand: the search distances are 150, 450 and 1000, and
+  // two users 300 m apart first link at 450.
+  it("widens the search by WIDEN_FACTOR", () => {
+    const result = formGroups([user("a", onLine(0)), user("b", onLine(300))], {
+      ...SPEC_PARAMETERS,
+      widenFactor: 3,
+    });
+    expect(result).toStrictEqual({
+      groups: [
+        { formationDistanceM: 450, members: [founding("a"), founding("b")] },
+      ],
+      unplacedUserIds: [],
     });
   });
 

@@ -20,13 +20,11 @@ export class InvalidParameterError extends Error {
 
 /** The same user id appears more than once in the eligible users given to calculation 2. */
 export class RepeatedUserError extends Error {
-  /** The id that appears more than once. */
+  /** The id that appears more than once. Never written into the message: a user id is kept out of messages and logs. */
   readonly userId: string;
 
   constructor(userId: string) {
-    super(
-      `The user id ${JSON.stringify(userId)} appears more than once. Each user may appear only once.`,
-    );
+    super("A user id appears more than once. Each user may appear only once.");
     this.name = "RepeatedUserError";
     this.userId = userId;
   }
