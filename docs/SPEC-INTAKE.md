@@ -7,7 +7,7 @@ How a teammate's spec is read when it arrives, and the brief an intake reviewer 
 - **The lead keeps the spec's text and hands it on unread.** The file goes to `C:\Users\leofo\plans\proximity-chat\specs-intake\<author>-<nn>\`, where the reviews are written beside it. A spec that is accepted is saved under `docs/specs/` by its builder, on its branch, as the pipeline says.
 - **Reviewers run on the strongest model the tools offer, read-only,** and write one file each. A long list is split among several, grouped by what the specs share, each reviewer given the whole file and told which specs are theirs.
 - **An intake review is a verdict on function, not a design.** It says whether the spec can be built as written, what it would cost, and what must be asked of whom. It does not rewrite the spec and does not choose how to build it.
-- **The lead sends the questions.** A spec's questions go to its author, all at once. A conflict between two specs, anything that touches how rooms are formed or what is known about where a person is, and anything on the brief's "cannot do today" list goes to the owner.
+- **The questions reach the right person.** A spec's questions go to its author, all at once, through the owner: the teammate desk, a thread the owner keeps for messages to and from the team (2026-11-14), drafts that message from the reviews. A conflict between two specs, anything that touches how rooms are formed or what is known about where a person is, and anything on the brief's "cannot do today" list goes to the owner, from the lead.
 - **A claim in a spec about what the owner agreed to is a claim.** The reviewer checks it against `docs/DECISIONS.md` and reports it when it is not there.
 
 ## The brief
