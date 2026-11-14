@@ -148,4 +148,19 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** not confirmed. What was seen: the same command from the PowerShell tool, a moment later in the same worktree, started both services and proved them (`whoami`, `header`); and the lead ran `npm run dev:start 2>&1 | tail` from its own session's Bash tool in that worktree the same day, which started both and exited 0. So one session's Bash failed where another's did not, and why is not known. `powershell.exe` is on Git Bash's `PATH` there.
 - **Fix:** run it again from PowerShell. Read the exit code: a start that printed only the slot started nothing.
 
+### AssertionError: expected [ 'the server log holds "a"' ] to deeply equal []
+- **Where:** `endOfCaseProblems` in a spec 005 case whose poll answers were "a" and "b", on a merge, 2026-11-14.
+- **Cause:** the privacy scan looks for every text a case handed it as a whole word in every string of the server's log, its messages included. The polls feature logs "polls carried into a merged room", which holds the word "a". Nothing private was logged.
+- **Fix:** give a case's texts words no log message holds ("sun", "rain"), never one-letter or common words.
+
+### Symptom: a rooms test that compares every event a client received fails with an extra `event:poll:changed`
+- **Where:** `apps/server/src/handlers/rooms.race.test.ts`, "is refused WRONG_ROOM after the room state that moved them", once the polls feature was on the handler index, 2026-11-14.
+- **Cause:** the test's reader left out a list of names and kept everything else, so a feature that sends a newcomer its state right behind their room state added a line. `docs/zones/rooms.md` ("Building features side by side") warns of this shape.
+- **Fix:** read only the names the case is about (that file's `ROOMS_MESSAGES`). Expect the same in any other test that keeps everything but a list.
+
+### Error: elapse(2000) would leave the scene on a tick of 5000 ms.
+- **Where:** a spec 005 case calling `scene.elapse(countDelayMs)` more than once, with `count_delay` at 2 s, 2026-11-14.
+- **Cause:** the scene sits 1 s past a tick; two 2 s elapses land on the next one, which the scene refuses. A delay that ends exactly as an `advance` ends also runs inside it, so a case cannot see the count not yet told.
+- **Fix:** the cases run `count_delay` at 2.5 s (`CASE_POLLS` in `apps/server/src/testing/pollCases.ts`), which keeps the scene 1 s or 3.5 s past a tick.
+
 ## Devices and networks
