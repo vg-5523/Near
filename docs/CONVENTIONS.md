@@ -81,6 +81,7 @@ The table is in `CLAUDE.md`. For each kind of addition there is one place it goe
 - Lines about one connection or one room carry its id. [convention]
 - Nothing outside the logging modules, `scripts/` and tests writes to the console. [checked: `no-console`]
 - A log line, an error message and an agent's report never carry a secret, a user's precise position, or the text of a message. Log ids, counts and sizes. Never log a whole payload. The logger also drops a named list of fields as a second guard, which is not a check. **(lead, for positions and message text)** [convention]
+- A user id is a secret: `docs/specs/002-core-loop.md` defines it so. It is never sent to another user, never printed in a log line and never put in an error's message. An error that concerns one user carries the id as a field, not in its text, and a log line names a connection by the server's own connection id. "Log ids" above means the ids of connections and rooms. (Recorded by the lead, 2026-11-13, from the owner's spec.) [convention]
 - Screenshots and fixtures use made-up users and made-up positions, never a teammate's real ones. [convention]
 
 ## 7. Concurrency
