@@ -44,8 +44,11 @@ export interface TestServer {
   readonly clock: TestClock;
   /** Every log line written so far, in order. */
   readonly logLines: readonly string[];
-  /** Opens a scripted connection as `userId`. Rejects if the server refuses it. */
-  connect(userId: string): Promise<TestClient>;
+  /** Opens a scripted connection as `userId`, handing it first to `queueBeforeConnect` when given (`connectTestClient`). Rejects if the server refuses it. */
+  connect(
+    userId: string,
+    queueBeforeConnect?: (client: TestClient) => void,
+  ): Promise<TestClient>;
   /** Disconnects every client this harness opened and closes the server. */
   close(): Promise<void>;
 }
@@ -94,9 +97,12 @@ export async function startTestServer(
     url,
     clock,
     logLines,
-    async connect(userId) {
-      const client = await connectTestClient(url, userId, () =>
-        harness.nextDisconnect(userId),
+    async connect(userId, queueBeforeConnect) {
+      const client = await connectTestClient(
+        url,
+        userId,
+        () => harness.nextDisconnect(userId),
+        queueBeforeConnect,
       );
       clients.push(client);
       return client;

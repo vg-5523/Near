@@ -7,6 +7,14 @@
  * comes right after its room state is not dropped while the screen catches up.
  * Both go through `roomAction`, so the room id and the reader's member key
  * reach the log together.
+ *
+ * The pushes are followed by `followRoomPushes`, whose tests hold that a
+ * pushed room state reaches the log before what follows it. That this hook
+ * calls it is held by no test. The screen's state reaches the log a render
+ * later, so a `send` can name the room the log has just left; the log keeps
+ * that line as carried. The screen's room is dispatched only when its id or
+ * reader changes, which the log's handling of a refusal relies on
+ * (`messageLog.ts`).
  * The rules of the log are `messageLog.ts`'s; whether a text goes, and as
  * what, is `sendChoice.ts`'s.
  *
@@ -24,6 +32,7 @@ import {
 } from "../lib/messageLog";
 import { log as rootLog } from "../lib/log";
 import { makeToken } from "../lib/random";
+import { followRoomPushes } from "../lib/roomPushes";
 import { chooseSend } from "../lib/sendChoice";
 import { useAppServices } from "./appServices";
 
@@ -59,16 +68,7 @@ export function useRoomMessages(roomState: RoomState | null): {
     if (client === null) {
       return undefined;
     }
-    const stopRooms = client.on("room:state", (state) => {
-      dispatch(roomAction(state));
-    });
-    const stopMessages = client.on("message:delivered", (message) => {
-      dispatch({ type: "delivered", message });
-    });
-    return () => {
-      stopRooms();
-      stopMessages();
-    };
+    return followRoomPushes(client, dispatch);
   }, [client]);
 
   const send = useCallback(

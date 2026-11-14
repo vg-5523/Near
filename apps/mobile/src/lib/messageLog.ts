@@ -6,8 +6,39 @@
  * The log follows the room through one action, made from a room state by
  * `roomAction`, which carries the room id and the reader's member key
  * together. A room id other than the one held is a different room: the log is
- * emptied. A delivered message whose room id is not the current one is
- * dropped.
+ * emptied, except for the app's own lines of the room left that are still
+ * waiting for their answer or were refused because the room had changed
+ * (`WRONG_ROOM`, `NO_ROOM`). Those are carried to the head of the new log. A
+ * waiting one is marked by its answer as in any room, except that acceptance
+ * removes it, since the message went to a conversation the app no longer
+ * shows. Leaving a room drops every carried line, whatever its state;
+ * leaving the page with no room drops none. So a line lives at most from the
+ * room it was sent in, through no room, to the end of the next room, and
+ * nothing is sent again. A delivered message whose room id is not the current
+ * one is dropped, a carried line's own copy included.
+ *
+ * A room action that keeps the room id marks every line refused as
+ * `WRONG_ROOM` or `NO_ROOM` as carried, so that one whose change of room never
+ * came goes at the next change instead of heading a later conversation. That
+ * is safe only while no room action for the room left comes between such a
+ * refusal and its change. The screen dispatches only when its room id or
+ * reader changes, so a reply naming the room it already shows marks nothing.
+ * The server can push a room state for that room after the refusal when it
+ * puts the user back into it (spec 002 case 11, or a bounce). Alone that is
+ * harmless: the line is marked and stays for the rest of that stay. In one
+ * window it loses the line: a reply's room has been rendered but the
+ * screen's effect has not yet dispatched it, the push marks the line, and the
+ * waiting effect then moves the log away and back, dropping it. The root is
+ * that effect, which dispatches a room learnt from a reply a render late
+ * (`docs/zones/rooms.md`).
+ *
+ * Both kinds come from orders the log cannot choose. A refusal for the room
+ * left can arrive after the room state that left it (the server's order when
+ * it moves a user it can reach) or before it (after a reconnection, when the
+ * message written offline goes before the report that tells the app its room).
+ * A send can also name a room other than the log's: the log follows a pushed
+ * room state before the screen that calls `send` does. Such a send is added as
+ * a carried line, so its answer has a line to mark.
  *
  * A delivered message is the user's own exactly when its member key is the
  * reader's, which the server says; while no room state has named the reader,
@@ -18,8 +49,8 @@
  * token it carries, since any member can read a token and send it again. Only
  * the newest `MAX_LOG_ENTRIES` are kept.
  *
- * Owns: the room's lines, the reader's member key and the tokens waiting for
- * their delivery.
+ * Owns: the room's lines, the reader's member key, the tokens waiting for
+ * their delivery and the tokens of the lines carried from the room left.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
@@ -63,6 +94,8 @@ export type LogEntry =
       readonly text: string;
     };
 
+type OwnEntry = Exclude<LogEntry, { kind: "delivered" }>;
+
 /** The log of one room. */
 export interface MessageLog {
   /** The room the log belongs to; `null` when the app has no room. */
@@ -72,6 +105,8 @@ export interface MessageLog {
   readonly entries: readonly LogEntry[];
   /** The tokens of the messages this app sent in this room whose own delivery has not arrived. */
   readonly ownTokens: ReadonlySet<string>;
+  /** The tokens of the app's own lines carried from the room left, which go at the next change of room. */
+  readonly carriedTokens: ReadonlySet<string>;
 }
 
 /** What changes the log. */
@@ -105,6 +140,7 @@ export const EMPTY_MESSAGE_LOG: MessageLog = {
   you: null,
   entries: [],
   ownTokens: new Set(),
+  carriedTokens: new Set(),
 };
 
 /**
@@ -145,6 +181,83 @@ function replacePending(
   };
 }
 
+/** Whether `entry` is a line refused because the room had changed. */
+function isRoomRefusal(entry: LogEntry): boolean {
+  return (
+    entry.kind === "refused" &&
+    (entry.code === "WRONG_ROOM" || entry.code === "NO_ROOM")
+  );
+}
+
+/**
+ * Whether `entry` is carried at a change of room: the app's own, waiting or
+ * refused because the room had changed, and not carried already; or carried
+ * already, when the change leaves the page with no room.
+ */
+function isCarried(log: MessageLog, entry: LogEntry): entry is OwnEntry {
+  if (entry.kind === "delivered") {
+    return false;
+  }
+  if (log.carriedTokens.has(entry.token)) {
+    return log.roomId === null;
+  }
+  return entry.kind === "pending" || isRoomRefusal(entry);
+}
+
+/** The log of the room `roomId`, read by `you`, holding only the lines of the room left that `isCarried` keeps. */
+function changedRoom(
+  log: MessageLog,
+  roomId: string | null,
+  you: string | null,
+): MessageLog {
+  const carried = log.entries.filter((entry) => isCarried(log, entry));
+  return {
+    roomId,
+    you,
+    entries: carried,
+    ownTokens: new Set(),
+    carriedTokens: new Set(carried.map((entry) => entry.token)),
+  };
+}
+
+/** The log after a room action that keeps the room id: `you` stored, and every line refused because the room had changed marked as carried. */
+function sameRoom(log: MessageLog, you: string | null): MessageLog {
+  const stale = log.entries.filter(
+    (entry): entry is OwnEntry =>
+      isRoomRefusal(entry) &&
+      entry.kind !== "delivered" &&
+      !log.carriedTokens.has(entry.token),
+  );
+  if (stale.length === 0) {
+    return you === log.you ? log : { ...log, you };
+  }
+  return {
+    ...log,
+    you,
+    carriedTokens: new Set([
+      ...log.carriedTokens,
+      ...stale.map((entry) => entry.token),
+    ]),
+  };
+}
+
+/** Accepts the app's own pending message with this token: removed when it was carried from the room left, shown as sent otherwise. */
+function accepted(log: MessageLog, token: string): MessageLog {
+  if (!log.carriedTokens.has(token)) {
+    return replacePending(log, token, (text) => ({
+      kind: "sent",
+      token,
+      text,
+    }));
+  }
+  return {
+    ...log,
+    entries: log.entries.filter(
+      (entry) => entry.kind !== "pending" || entry.token !== token,
+    ),
+  };
+}
+
 function delivered(log: MessageLog, message: DeliveredMessage): MessageLog {
   if (message.roomId !== log.roomId) {
     return log;
@@ -176,19 +289,23 @@ export function messageLogReducer(
   switch (action.type) {
     case "room":
       if (action.roomId !== log.roomId) {
-        return {
-          roomId: action.roomId,
-          you: action.you,
-          entries: [],
-          ownTokens: new Set(),
-        };
+        return changedRoom(log, action.roomId, action.you);
       }
-      return action.you === log.you ? log : { ...log, you: action.you };
+      return sameRoom(log, action.you);
     case "delivered":
       return delivered(log, action.message);
     case "sent": {
       if (action.roomId !== log.roomId) {
-        return log;
+        const carriedTokens = new Set(log.carriedTokens);
+        carriedTokens.add(action.token);
+        return {
+          ...log,
+          carriedTokens,
+          entries: newest([
+            ...log.entries,
+            { kind: "pending", token: action.token, text: action.text },
+          ]),
+        };
       }
       const ownTokens = new Set(log.ownTokens);
       ownTokens.add(action.token);
@@ -202,11 +319,7 @@ export function messageLogReducer(
       };
     }
     case "accepted":
-      return replacePending(log, action.token, (text) => ({
-        kind: "sent",
-        token: action.token,
-        text,
-      }));
+      return accepted(log, action.token);
     case "refused":
       return replacePending(log, action.token, (text) => ({
         kind: "refused",
