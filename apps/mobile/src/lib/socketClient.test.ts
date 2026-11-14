@@ -170,6 +170,7 @@ describe("subscribers", () => {
 /** A reply's room state for a user with no room. */
 const NO_ROOM = {
   reason: "reply",
+  you: "m1",
   room: null,
   arrived: [],
   left: [],

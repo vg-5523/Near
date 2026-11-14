@@ -11,6 +11,7 @@ import {
   noRoomReply,
   readerProblems,
   startScene,
+  withoutReader,
   type ReaderScan,
 } from "./roomScene.ts";
 
@@ -120,7 +121,7 @@ describe("readerProblems", () => {
   });
 
   it("finds a state with no reader", () => {
-    const { you: _you, ...noReader } = noRoomReply("m1");
+    const noReader = withoutReader(noRoomReply("m1"));
     expect(
       readerProblems({
         ...cleanScan(),

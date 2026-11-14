@@ -20,6 +20,7 @@ const HERE: Position = { lat: 48.8566, lng: 2.3522 };
 
 const NO_ROOM: RoomState = {
   reason: "reply",
+  you: "m1",
   room: null,
   arrived: [],
   left: [],

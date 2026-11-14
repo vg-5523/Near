@@ -418,7 +418,9 @@ describe("spec 002: rooms that change", () => {
       for (const name of stayers) {
         expect
           .soft(
-            withoutReader(single(await scene.statesSince(name, since), "state")),
+            withoutReader(
+              single(await scene.statesSince(name, since), "state"),
+            ),
           )
           .toEqual(withoutReader(behind));
       }

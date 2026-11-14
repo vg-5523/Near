@@ -315,32 +315,49 @@ export async function startScene(
     settle,
     async endOfCaseProblems() {
       await settle();
-      const keys = new Map<string, string>();
-      for (const each of actors.values()) {
-        if (each.memberKey !== null) {
-          keys.set(each.name, each.memberKey);
-        }
-      }
-      return [
-        ...scanForPrivateData({
-          transcripts: clients.map((c) => c.transcript()),
-          logLines: server.logLines,
-          userIds: [...actors.values()].map((each) => each.userId),
-          positions: reported,
-          nicknames: [...actors.values()].map((each) => each.nickname),
-          texts,
-        }),
-        ...readerProblems({
-          received: clients.map((c) => ({
-            owner: owners.get(c) ?? "",
-            transcript: c.transcript(),
-          })),
-          keys,
-        }),
-      ];
+      return endOfCase({ server, actors, clients, owners, reported, texts });
     },
     stop: () => server.close(),
   };
+}
+
+/** Everything a scene keeps for the checks that end a case. */
+interface SceneRecord {
+  readonly server: TestServer;
+  readonly actors: ReadonlyMap<string, Actor>;
+  readonly clients: readonly TestClient[];
+  /** The name of the user each client was opened for. */
+  readonly owners: ReadonlyMap<TestClient, string>;
+  readonly reported: readonly Position[];
+  readonly texts: readonly string[];
+}
+
+/** What cases 24 and 26 find wrong in a scene's record. */
+function endOfCase(record: SceneRecord): string[] {
+  const { server, actors, clients, owners } = record;
+  const keys = new Map<string, string>();
+  for (const each of actors.values()) {
+    if (each.memberKey !== null) {
+      keys.set(each.name, each.memberKey);
+    }
+  }
+  return [
+    ...scanForPrivateData({
+      transcripts: clients.map((c) => c.transcript()),
+      logLines: server.logLines,
+      userIds: [...actors.values()].map((each) => each.userId),
+      positions: record.reported,
+      nicknames: [...actors.values()].map((each) => each.nickname),
+      texts: record.texts,
+    }),
+    ...readerProblems({
+      received: clients.map((c) => ({
+        owner: owners.get(c) ?? "",
+        transcript: c.transcript(),
+      })),
+      keys,
+    }),
+  ];
 }
 
 /** Field names that carry a secret or a position, which nothing sent to a phone may hold. */
@@ -599,7 +616,9 @@ export function readerProblems(seen: ReaderScan): string[] {
       if (!parsed.success) {
         problems.push(`${owner} received a room state that is not one`);
       } else if (expected === undefined) {
-        problems.push(`${owner} received a room state with no member key known`);
+        problems.push(
+          `${owner} received a room state with no member key known`,
+        );
       } else if (parsed.data.you !== expected) {
         problems.push(
           `${owner} was told they are ${parsed.data.you}, not ${expected}`,
@@ -666,6 +685,7 @@ export function noRoomReply(you: string): RoomState {
 
 /** A room state without `you`, to compare two users' states, which differ only there when both are told the same. */
 export function withoutReader(state: RoomState): Omit<RoomState, "you"> {
-  const { you: _you, ...rest } = state;
+  const rest: Omit<RoomState, "you"> & { you?: string } = { ...state };
+  delete rest.you;
   return rest;
 }
