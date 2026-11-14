@@ -187,6 +187,19 @@ describe("readerProblems", () => {
   });
 });
 
+describe("withoutReader", () => {
+  it("leaves out the reader's own key and reach, and keeps the rest", () => {
+    const ada = { ...noRoomReply("m1"), reachM: 100 };
+    const ben = { ...noRoomReply("m2"), reachM: 150 };
+    expect(withoutReader(ada)).toEqual(withoutReader(ben));
+    expect(withoutReader(ada)).not.toHaveProperty("reachM");
+    expect(withoutReader(ada)).not.toHaveProperty("you");
+    expect(withoutReader({ ...ada, reason: "left" })).not.toEqual(
+      withoutReader(ben),
+    );
+  });
+});
+
 describe("reachProblems", () => {
   /** A room state for m1 in a room of `size`, told `reachM`. */
   function inRoom(size: number, reachM: number | null) {

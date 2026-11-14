@@ -59,20 +59,21 @@ describe("the room view's reach", () => {
   });
 
   it("throws for a room member with no calculated position, never skips them", () => {
-    const store = new RoomStore(1);
+    /** A store that has kept every nickname but no position for u-beta. */
+    class StoreWithoutBetaPosition extends RoomStore {
+      override calculatedPositionOf(userId: string): Position | null {
+        return userId === "u-beta" ? null : super.calculatedPositionOf(userId);
+      }
+    }
+    const store = new StoreWithoutBetaPosition(1);
     store.setReport("u-alpha", HERE, "Kind Owl", 10);
     store.setReport("u-beta", positionAt(HERE, 500, 0), "Bold Lynx", 10);
-    // Only u-alpha was eligible, so u-beta's position is not kept.
-    const state = {
-      ...oneRoom(["u-alpha", "u-beta"]),
-      eligibleIds: new Set(["u-alpha"]),
-    };
+    const state = oneRoom(["u-alpha", "u-beta"]);
     store.setStepState(state);
-    store.setReport("u-beta", positionAt(HERE, 500, 0), "Bold Lynx", 20);
     const view = createRoomView(store, state, STARTING_ROOM_CONFIG);
     expect(() =>
       view.plainRoomState("u-alpha", state.rooms[0] ?? null, "reply"),
-    ).toThrow(RoomViewError);
+    ).toThrow(new RoomViewError("A room member has no calculated position."));
   });
 
   it("tells no reach with no room", () => {
