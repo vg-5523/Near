@@ -176,3 +176,8 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** the app in Expo Go on two emulators (Android 37, Google Play image), 2026-11-14, after location was allowed and `adb emu geo fix` was sent, repeatedly. `adb shell dumpsys location` showed `last location=Location[gps 45.500998,-73.566998 ...]`; the app's log said `position chosen {"kind": "unavailable"}` each time.
 - **Cause:** not confirmed. What was seen: the app's first read raised Google's "Location Accuracy" consent dialog, which was answered No thanks, as it agrees to Google processing data. The app asks for `Accuracy.Balanced`, which Google's fused location serves from that network location service rather than GPS, so the read may never finish inside the app's 10 s wait. Confirming it needs the read's error and timing logged in `apps/mobile/src/lib/position.ts`.
 - **Fix:** set a made-up position on the app's Debug screen. Not a fix of the cause.
+
+### app: asked for this machine only, but pid <id> also answers at http://<address>:<port>, an address other machines can reach (it may have been started for phones)
+- **Where:** the first `npm run dev:start` in a checkout whose services were started by the dev tools from before phone mode, which listened on every interface; seen in tests, and expected in the main checkout after phone mode lands.
+- **Cause:** confirmed by reading: the running services are kept only if they serve this machine only, and the old tools started the app's dev server without `--localhost` and the server on `0.0.0.0`.
+- **Fix:** `npm run dev:stop` in that checkout, then `npm run dev:start`.

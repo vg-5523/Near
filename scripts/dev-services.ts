@@ -16,10 +16,10 @@
  * interface. Served to the network, it is given `--lan`, and
  * `REACT_NATIVE_PACKAGER_HOSTNAME` names the chosen address. The manifest's
  * `hostUri`, where the app on a phone finds its server, is taken from a
- * request's `Forwarded` or `X-Forwarded-Host` header first, then from that
- * variable, then from the host the request came in on; `EXPO_PACKAGER_PROXY_URL`
- * replaces all of them. Both variables are always set, empty when unused, so
- * a value in the shell cannot change what the manifest announces. The server
+ * request's `Forwarded` or `X-Forwarded-Host` header first, then from
+ * `EXPO_PACKAGER_PROXY_URL`, then from that variable, then from the host the
+ * request came in on. Both variables are always set, empty when unused, so a
+ * value in the shell cannot change what the manifest announces. The server
  * is given `SERVER_HOST` the same way.
  *
  * Expo stays off the network (`EXPO_OFFLINE`) unless phone mode is asked to
