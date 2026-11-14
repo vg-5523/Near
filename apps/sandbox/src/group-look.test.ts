@@ -85,13 +85,16 @@ describe("groupColour", () => {
   });
 
   it("keeps the colours of the groups alive apart after many ids have come and gone", () => {
-    // Forty rounds of a window of twelve leading ids that slides by five each
-    // round: 207 ids in all, never more than twelve leading a group at once.
+    // Forty rounds: one id that leads a group throughout, beside a window of
+    // eleven that slides by five each round, 206 ids in all and never more than
+    // twelve leading a group at once. The long-lived id holds number 0, so a
+    // sequence that never reuses numbers soon gives a sliding id number 34, the
+    // same lightness as 0 and under 5 degrees of hue from it.
     for (let round = 0; round < 40; round++) {
-      const alive = Array.from(
-        { length: 12 },
-        (_, k) => `u${String(round * 5 + k)}`,
-      );
+      const alive = [
+        "keeper",
+        ...Array.from({ length: 11 }, (_, k) => `u${String(round * 5 + k)}`),
+      ];
       keepGroupColours(alive);
       expectPairwiseApart(alive);
     }
