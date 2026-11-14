@@ -29,6 +29,7 @@ const EMULATOR: PreparedEmulator = {
   serial: "emulator-5554",
   hasExpoGo: true,
   adb: () => ({ status: 0, stdout: "", stderr: "" }),
+  adbPath: "C:\\Sdk\\platform-tools\\adb.exe",
 };
 
 function deps(

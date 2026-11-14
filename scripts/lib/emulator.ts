@@ -63,7 +63,10 @@ export const EXPO_GO_PACKAGE = "host.exp.exponent";
 export const NO_DEV_MENU_QUERY =
   "__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1";
 
-const ADB_TIMEOUT_MS = 120_000;
+/** How long an `adb` command may take before the tool gives up on it. */
+const ADB_LIMIT_MS = 30_000;
+/** How long an install may take: Expo Go's APK is over 200 MB. */
+const ADB_INSTALL_LIMIT_MS = 300_000;
 const DEFAULT_ADB_PORT = 5037;
 /** How long the adb server may take to say its version. */
 const ADB_SERVER_TIMEOUT_MS = 5000;
@@ -128,14 +131,30 @@ export function findAdb(
   return adb;
 }
 
+/**
+ * The time limit on one `adb` command: five minutes for an install, thirty
+ * seconds for anything else, so a hung `adb` server cannot hang the tool.
+ */
+export function adbLimitMs(args: readonly string[]): number {
+  return args.includes("install") ? ADB_INSTALL_LIMIT_MS : ADB_LIMIT_MS;
+}
+
 /** The real runner: `adb` at `adbPath`, with its output read as text. */
 export function realAdb(adbPath: string): AdbRunner {
   return (args) => {
+    const limitMs = adbLimitMs(args);
     const result = spawnSync(adbPath, args, {
       encoding: "utf8",
-      timeout: ADB_TIMEOUT_MS,
+      timeout: limitMs,
       windowsHide: true,
     });
+    if (result.error !== undefined && result.status === null) {
+      return {
+        status: null,
+        stdout: result.stdout,
+        stderr: `${result.stderr}adb gave no answer within ${String(limitMs / 1000)} s (${result.error.message})`,
+      };
+    }
     return {
       status: result.status,
       stdout: result.stdout,
@@ -320,6 +339,32 @@ function requireMatchingServer(
   }
 }
 
+/**
+ * Why the `adb` server cannot be used safely now, or null when it answers
+ * with this `adb`'s version; asked over TCP, without running `adb` against it.
+ */
+export async function adbServerProblem(
+  adb: AdbRunner,
+  env: Readonly<Record<string, string | undefined>>,
+  askServer: (endpoint: AdbEndpoint) => Promise<AdbServerAnswer>,
+): Promise<string | null> {
+  try {
+    const endpoint = adbEndpoint(env);
+    requireMatchingServer(
+      await askServer(endpoint),
+      adbClientVersion(adb),
+      endpoint,
+    );
+    return null;
+  } catch (error) {
+    if (error instanceof ToolError) {
+      const message = error.message.replace(/ Nothing was started\.$/u, "");
+      return `${message.charAt(0).toLowerCase()}${message.slice(1)}`;
+    }
+    throw error;
+  }
+}
+
 /** The devices `adb devices` lists. */
 export function parseDevices(stdout: string): AdbDevice[] {
   return stdout
@@ -454,6 +499,8 @@ export interface PrepareInput {
 /** An emulator ready to have the app opened on it, and the `adb` to do it with. */
 export interface PreparedEmulator extends EmulatorTarget {
   readonly adb: AdbRunner;
+  /** The path of that `adb`, kept with what is opened, for the stop. */
+  readonly adbPath: string;
 }
 
 /**
@@ -466,7 +513,8 @@ export interface PreparedEmulator extends EmulatorTarget {
 export async function prepareEmulator(
   input: PrepareInput,
 ): Promise<PreparedEmulator> {
-  const adb = input.adbAt(findAdb(input.env, input.exists));
+  const adbPath = findAdb(input.env, input.exists);
+  const adb = input.adbAt(adbPath);
   const endpoint = adbEndpoint(input.env);
   const clientVersion = adbClientVersion(adb);
   requireMatchingServer(
@@ -477,6 +525,7 @@ export async function prepareEmulator(
   return {
     ...checkEmulator(input.serial, input.expoGoApk, adb, input.exists),
     adb,
+    adbPath,
   };
 }
 

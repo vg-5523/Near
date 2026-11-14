@@ -27,13 +27,9 @@ import { dirname, join } from "node:path";
 import { devServices } from "./dev-services.ts";
 import { runTool, WORKTREE_ROOT } from "./lib/cli.ts";
 import { manifestAccount, realSystem, startServices } from "./lib/dev.ts";
-import {
-  askAdbServer,
-  openOnEmulator,
-  prepareEmulator,
-  realAdb,
-} from "./lib/emulator.ts";
+import { askAdbServer, prepareEmulator, realAdb } from "./lib/emulator.ts";
 import { currentBranch, displayPath } from "./lib/git.ts";
+import { openRecorded, realSessionDeps } from "./lib/emulatorSession.ts";
 import { phoneGuidePath } from "./lib/paths.ts";
 import { expoGoUrl, phoneGuide, qrLines } from "./lib/phoneGuide.ts";
 import { requireWindows } from "./lib/processes.ts";
@@ -98,16 +94,22 @@ void runTool("dev:start", async () => {
   }
   const { emulator } = plan;
   if (emulator !== null) {
-    const url = openOnEmulator({
-      target: emulator,
-      appPort: env.APP_PORT,
-      serverPort: env.SERVER_PORT,
-      expoGoApk: plan.expoGoApk,
-      adb: emulator.adb,
-      log: (line) => {
-        console.log(line);
+    const log = (line: string) => {
+      console.log(line);
+    };
+    const url = await openRecorded(
+      WORKTREE_ROOT,
+      {
+        target: emulator,
+        appPort: env.APP_PORT,
+        serverPort: env.SERVER_PORT,
+        expoGoApk: plan.expoGoApk,
+        adb: emulator.adb,
+        log,
       },
-    });
+      emulator.adbPath,
+      realSessionDeps(process.env, log),
+    );
     console.log(
       `${emulator.serial}: asked Expo Go to open ${url}. The app's Debug button opens a screen that should name this worktree and slot ${String(env.SLOT)}.`,
     );

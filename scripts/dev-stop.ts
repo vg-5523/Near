@@ -8,12 +8,22 @@
  * own setting leaves only the name, which would read as "stop this service",
  * so a run that shows npm took it is refused.
  *
- * Delegates: the stop, to `lib/dev.ts`.
+ * Before the app or the server stops, it closes what `dev:start -- --emulator`
+ * opened on an emulator for this slot (`lib/emulatorSession.ts`), since Expo
+ * Go retrying through reverse rules to closed ports keeps the `adb` server
+ * busy. The services stop whether or not that close succeeds.
+ *
+ * Delegates: the close, to `lib/emulatorSession.ts`; the stop, to `lib/dev.ts`.
  */
 
 import { devServices } from "./dev-services.ts";
 import { runTool, WORKTREE_ROOT } from "./lib/cli.ts";
 import { forgetService, realSystem, stopServices } from "./lib/dev.ts";
+import {
+  closeEmulatorSessions,
+  realSessionDeps,
+  stopWithEmulators,
+} from "./lib/emulatorSession.ts";
 import { ToolError } from "./lib/git.ts";
 import { requireWindows } from "./lib/processes.ts";
 
@@ -35,10 +45,19 @@ void runTool("dev:stop", async () => {
     return true;
   }
   requireWindows("npm run dev:stop");
-  return stopServices(
-    WORKTREE_ROOT,
-    devServices(WORKTREE_ROOT),
+  const log = (line: string) => {
+    console.log(line);
+  };
+  return stopWithEmulators(
     args,
-    realSystem(),
+    () =>
+      closeEmulatorSessions(WORKTREE_ROOT, realSessionDeps(process.env, log)),
+    () =>
+      stopServices(
+        WORKTREE_ROOT,
+        devServices(WORKTREE_ROOT),
+        args,
+        realSystem(),
+      ),
   );
 });

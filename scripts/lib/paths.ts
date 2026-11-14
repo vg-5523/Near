@@ -48,6 +48,11 @@ export function serviceLogPath(root: string, service: string): string {
   return join(devDir(root), "logs", `${service}.log`);
 }
 
+/** The emulators `dev:start -- --emulator` opened the app on, and what it reversed there. */
+export function emulatorSessionsPath(root: string): string {
+  return join(devDir(root), "emulators.json");
+}
+
 /** The guide phone mode writes: what a person does next on a phone. */
 export function phoneGuidePath(root: string): string {
   return join(devDir(root), "logs", "phone.log");
