@@ -78,8 +78,8 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** the compiler narrows a `let` across an `await` and does not see that another call (here `close`) can change it meanwhile; the rule trusts the narrowing. The check is needed.
 - **Fix:** read the variable through a function (`const hasClosed = () => isClosed`), which is not narrowed, and say why beside it. Do not delete the check or disable the rule.
 
-### Symptom: a `\u` escape written with the Write tool lands in the file as the character itself
-- **Where:** the Write tool, writing a TypeScript test whose strings held `"\u2028"`, `"\u202E"`, `"\u200F"` and others, and a Python script holding the same escapes inside raw strings. A NUL, a tab and a C0 control written the same way stayed escaped.
+### Symptom: a `\u` escape written with the Write or Edit tool lands in the file as the character itself
+- **Where:** the Write tool, writing a TypeScript test whose strings held `"\u2028"`, `"\u202E"`, `"\u200F"` and others, and a Python script holding the same escapes inside raw strings. A NUL, a tab and a C0 control written the same way stayed escaped. The Edit tool did the same to this entry when it was first written.
 - **Cause:** confirmed by reading the written bytes with `od -c`: the tool turned some `\uXXXX` sequences into their characters (U+2028 arrived as the bytes `342 200 250`). A test row then held the invisible character itself, and a script's search string no longer matched the source it was meant to find.
 - **Fix:** after writing anything that holds a `\u` escape, read the file's bytes back. To write one, have a script build the backslash with `chr(92)` and write the file itself; or search the file for characters above U+007E that should not be there.
 
