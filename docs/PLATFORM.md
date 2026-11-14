@@ -95,12 +95,26 @@ None of this is project code: it is installs, accounts and rehearsal.
 
 A small Node server holding its state in memory, speaking WebSockets, is the simplest fit: the clustering is custom logic, agents can run it locally, and tests can drive it with scripted clients. Hosted databases with realtime features add setup without helping the custom logic. Which socket library to use is a build decision for the foundation, checked on a phone.
 
+## Found while building the foundation (2026-11-13 and 14)
+
+Each says how it is known. None of it has run on a phone.
+
+- Expo resolves npm workspaces with no Metro workspace setting. Seen: the web bundle builds from `packages/shared` as source.
+- Metro keeps its cache in one folder in the system temp directory, shared by every worktree. The app's Metro config moves it to a folder of its own. Seen in use.
+- With `--port` and no terminal attached, the dev server fails when its port is taken instead of asking. Read in the installed command line's source; not run.
+- `CI=1` turns the dev server's reloading off. It is set only for the dependency check.
+- The dev server answers `/status` with the header `X-React-Native-Project-Root`, holding the app's folder percent-encoded. Seen.
+- `expo start` writes nothing into the worktree as the app is configured (typed routes off, the TypeScript set-up switched off). Seen: `git status` stays empty.
+- `expo install --check` runs with no network, against the list inside the installed `expo` package. That list says what the SDK supports, not what Expo Go contains.
+- A random id from `crypto.randomUUID` fails on a page served over plain `http` at a LAN address, which is how a phone's browser opens the web build. The app uses `getRandomValues`.
+- In a phone's browser the web build's keyboard handling does nothing, so a field pinned to the bottom may sit under the keyboard. Read in the installed web library's source.
+
 ## Not confirmed
 
 - Whether the newest Expo Go on Google Play supports the pinned SDK.
 - Which tunnel `expo start --tunnel` uses on this SDK, and how well it holds on a restrictive network.
-- How Expo's tooling behaves in a repository with several workspaces on this SDK.
-- Whether the dev server prompts when its port is busy, which would hang an agent, and whether its cache is shared between worktrees.
+- Which of Expo's constants holds the dev server's host inside Expo Go. The installed source says `expoConfig.hostUri`, as `<host>:<port>`; it has run on no phone. The app's debug screen shows the raw value and the property it came from.
+- Whether socket.io connects from inside Expo Go. Only the web build has been seen to.
 - Whether the dev server, asked to open Android, picks the emulator itself. `docs/PARALLEL.md` assumes it may.
 - Faking an iPhone's position from Windows over USB. Tools exist (reported), but the in-app override makes them unnecessary.
 - Prices and minimum terms for rented Macs, which matter only if the recommendation above is rejected.

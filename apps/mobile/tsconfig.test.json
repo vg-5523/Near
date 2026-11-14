@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom"],
+    "types": ["node"],
+    "jsx": "react-jsx",
+    "customConditions": ["react-native"]
+  },
+  "include": [
+    "src/lib/serverAddress.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx"
+  ]
+}
