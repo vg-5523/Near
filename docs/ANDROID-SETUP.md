@@ -11,12 +11,22 @@ Steps 1 to 4 below are done (2026-11-14, by another session of the owner's, repo
 | Windows Hypervisor Platform | on and usable: `emulator -accel-check` answers "WHPX(10.0.26200) is installed and usable" |
 | Android Studio | 2026.2.2.9 |
 | The SDK | `C:\Users\leofo\AppData\Local\Android\Sdk`: platform-tools 37.0.1 (`adb` 1.0.41), emulator 37.2.13, cmdline-tools 23.0, platforms/android-37.0, build-tools/37.0.0, system-images/android-37.0/google_apis_playstore/x86_64 |
-| Emulators | none. A throwaway one booted in 37 seconds and was deleted. `emu geo fix` answered OK on it, but the position change was not confirmed, since nothing had asked for location yet |
+| Emulators | two, `proximity-a` and `proximity-b`, created 2026-11-14 on the owner's word ("yes, create the emulators"). See "The emulators" below |
 | `ANDROID_HOME` | set for the user. A session started before that does not see it, so a tool is handed the SDK's path |
-| An `adb` server | running, started by the other session's probe. It is not this project's to stop |
+| An `adb` server | process 28524, started at 16:10 on 2026-11-14 by the other session's probe. It is not this project's to stop. It stopped answering `adb devices` at about 16:54 that day, after the first run on the emulators; restarting it is put to the owner on the review queue |
 | Agent device access in T3 Code (step 5) | not reported |
 
 **`sdkmanager` 23.0 is deprecated, and `sdkmanager.bat` splits a package name at its `;` and still exits 0.** Use `android --no-metrics sdk …` with `/` in the names. (From the same report; not run by the lead.)
+
+## The emulators (2026-11-14)
+
+Made and first run by the builder of the phone and emulator tools, reported to the lead; the lead read the screenshots and the two processes, and ran none of the commands itself.
+
+- **Created** with `avdmanager.bat`, which took the image's name with its `;` from Git Bash unsplit: `echo no | avdmanager.bat create avd -n proximity-a -k 'system-images;android-37.0;google_apis_playstore;x86_64' -d pixel_9`, and the same for `proximity-b`. `android emulator create` takes only a profile, with no name and no image, so it could not make them. The Play Store is switched off in both.
+- **Started** with `emulator.exe -avd proximity-a -port 5554 -no-window -no-audio -no-boot-anim`, and `proximity-b` on port 5556, so the serials are `emulator-5554` and `emulator-5556`. They booted in 43 and 53 seconds.
+- **The app ran on both** inside Expo Go 58.0.5: connected to the server, one room of 2, a name each, a message sent and received. The screenshots are in `C:\Users\leofo\plans\proximity-chat\phones\`.
+- **Expo Go does not reach this machine at `10.0.2.2`,** though `adb shell` does. The tool uses `adb reverse` on the slot's two ports and opens `exp://127.0.0.1:<port>`.
+- **`adb emu geo fix <longitude> <latitude>` sets a position that Android reports** (`dumpsys location`), once an app has asked for location. **The app did not receive it** on either emulator and said the device could not find its position. The cause is not confirmed. Suspected: the app asks for a rough position, which Android serves from Google's Location Accuracy service, and that service's consent dialog was answered "No thanks".
 
 ## Before you start
 
@@ -43,6 +53,8 @@ Steps 1 to 4 below are done (2026-11-14, by another session of the owner's, repo
 7. **After the restart,** say "back" in the lead's thread.
 
 ## What the lead does next, with your word
+
+Done on 2026-11-14, except that the app has not yet received a position set with `geo fix`: see "The emulators" above. The text below is what was asked.
 
 Say "yes, create the emulators" in the same message, or create them yourself (in Android Studio: **More Actions**, **Virtual Device Manager**, **Create virtual device**, twice, a recent Pixel with the system image already downloaded).
 
