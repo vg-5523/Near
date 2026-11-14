@@ -1,7 +1,8 @@
 /**
  * The chat screen: the connection, how the position report went, the user's
- * room with when it began and its members, live or away and the reader's own marked, the room's messages
- * with how each of the user's own is going, and a box to write one.
+ * room with when it began and its members, live or away and the reader's own
+ * marked, the room's messages with how each of the user's own is going, and a
+ * box to write one.
  *
  * It is function only, the plainest screen that shows those.
  */

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { STARTING_ROOM_CONFIG } from "../config.ts";
 import {
   OFF_TICK_MS,
+  ORIGIN,
   noRoomReply,
   readerProblems,
   startScene,
@@ -30,6 +31,27 @@ describe("startScene", () => {
     });
     expect(scene.tickMs).toBe(3_000);
     await scene.stop();
+  });
+
+  it("ends a case with a reader problem when the server names users other than the scene expects", async () => {
+    const scene = await startScene();
+    try {
+      await scene.open("Ada");
+      await scene.open("Ben");
+      // Ben's first report goes around the scene, so the server gives him m1
+      // while the scene, counting only its own reports, expects Ada to be m1.
+      await scene.client("Ben").request("position:report", {
+        position: ORIGIN,
+        nickname: "Ben",
+      });
+      await scene.report("Ada", ORIGIN);
+      await scene.report("Ben", ORIGIN);
+      const problems = await scene.endOfCaseProblems();
+      expect(problems).toContain("Ada was told they are m2, not m1");
+      expect(problems).toContain("Ben was told they are m1, not m2");
+    } finally {
+      await scene.stop();
+    }
   });
 });
 

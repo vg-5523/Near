@@ -96,6 +96,9 @@ export type MessageLogAction =
     }
   | { readonly type: "notDelivered"; readonly token: string };
 
+/** The action that tells the log its room and its reader. */
+export type RoomAction = Extract<MessageLogAction, { type: "room" }>;
+
 /** The log before any room. */
 export const EMPTY_MESSAGE_LOG: MessageLog = {
   roomId: null,
@@ -111,7 +114,7 @@ export const EMPTY_MESSAGE_LOG: MessageLog = {
  * Every place the log follows the room from dispatches this, so the room id
  * and the reader's key always arrive together.
  */
-export function roomAction(state: RoomState | null): MessageLogAction {
+export function roomAction(state: RoomState | null): RoomAction {
   return {
     type: "room",
     roomId: state?.room?.id ?? null,
@@ -152,7 +155,7 @@ function delivered(log: MessageLog, message: DeliveredMessage): MessageLog {
   if (isDuplicate) {
     return log;
   }
-  const isOwn = log.you !== null && message.memberKey === log.you;
+  const isOwn = message.memberKey === log.you;
   const entry: LogEntry = { kind: "delivered", message, isOwn };
   if (!isOwn || !log.ownTokens.has(message.token)) {
     return { ...log, entries: newest([...log.entries, entry]) };

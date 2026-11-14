@@ -41,7 +41,7 @@ export function useRoomMessages(roomState: RoomState | null): {
     EMPTY_MESSAGE_LOG,
   );
   const isMounted = useRef(true);
-  const roomId = roomState?.room?.id ?? null;
+  const { roomId, you } = roomAction(roomState);
 
   useEffect(() => {
     isMounted.current = true;
@@ -50,9 +50,10 @@ export function useRoomMessages(roomState: RoomState | null): {
     };
   }, []);
 
+  // Told again only when the room id or the reader's key changes, not on every reply.
   useEffect(() => {
-    dispatch(roomAction(roomState));
-  }, [roomState]);
+    dispatch({ type: "room", roomId, you });
+  }, [roomId, you]);
 
   useEffect(() => {
     if (client === null) {

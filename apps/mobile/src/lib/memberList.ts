@@ -23,7 +23,7 @@ export interface MemberChip {
 }
 
 /** The chips of `room`'s members, in the room's own order, read by the member whose key is `you`. */
-export function memberChips(room: Room, you: string): MemberChip[] {
+export function memberChips(room: Room, you: string): readonly MemberChip[] {
   return room.members.map((member) => {
     const isReader = member.memberKey === you;
     return {
