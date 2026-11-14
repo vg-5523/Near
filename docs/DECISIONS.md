@@ -140,12 +140,13 @@ From the owner's NoDriver and Chromium rules, these were not carried over, becau
 **For the owner.** This is the lead's queue. It asks from the top, a few at a time, and removes a line when it is answered.
 
 1. Updating Node on this machine from 24.15.0 to the newest 24 release. 24.15.0 crashes now and then on Windows when a program connects to itself, which failed the gate a few runs in a hundred with the foundation's tests and about one run in three with spec 002's (`docs/PLATFORM.md`, `docs/KNOWN-ERRORS.md`). Each failure costs a rerun of several minutes, in every worktree and at every landing. It is system software, so it needs the owner. Asked 2026-11-14.
-2. Spec 002's open question: should the room that survives a merge be the one with more live members, as now, or the older one?
-3. Installing Android Studio and the emulator on this machine, and turning on agent device access in T3 Code. The owner said on 2026-11-13 that they could do it later that night; the steps are in `docs/ANDROID-SETUP.md`. It needs a restart, which the owner announces to the lead first. Whether the lead may then create the two emulators is asked there.
-4. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
-5. Does anyone on the team already have a paid Apple Developer membership? Only that makes push notifications on an iPhone possible.
-6. What to tell Vrishin about his first spec, which asks for what spec 002 already does. Asked 2026-11-14, with the lead's recommendation: that it is built, and to try it.
-7. The two word lists for generated names, for a person of the app's own age range to strike words from. The lead writes them to a file when the names are built.
+2. Where people are can be worked out from who is in a room. Rooms are formed from exact positions, so who shares a room changes at exact distances (50 m, then each wider pass up to 1 km), and a person with a modified app could report made-up positions, watch the room change, and place another member to within metres. Found 2026-11-14 by the reviews of the room's rough size, which is itself protected: it measures only to the centre of a 100 m square. The same cure would cover the rooms: the server snaps every reported position to that grid before anything is worked out from it, and keeps a person in their square until they are well inside the next one, so that a position wobbling on an edge gives nothing away. That changes how rooms are formed, so it is the owner's. Not confirmed by a run: two reviewers read it from the grouping code.
+3. Spec 002's open question: should the room that survives a merge be the one with more live members, as now, or the older one?
+4. Installing Android Studio and the emulator on this machine, and turning on agent device access in T3 Code. The owner said on 2026-11-13 that they could do it later that night; the steps are in `docs/ANDROID-SETUP.md`. It needs a restart, which the owner announces to the lead first. Whether the lead may then create the two emulators is asked there.
+5. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
+6. Does anyone on the team already have a paid Apple Developer membership? Only that makes push notifications on an iPhone possible.
+7. What to tell Vrishin about his first spec, which asks for what spec 002 already does. Asked 2026-11-14, with the lead's recommendation: that it is built, and to try it.
+8. The two word lists for generated names, for a person of the app's own age range to strike words from. The lead writes them to a file when the names are built.
 
 **For whoever specifies them**
 
