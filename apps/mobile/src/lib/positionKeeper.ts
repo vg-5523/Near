@@ -20,13 +20,19 @@
  */
 
 import type { Position } from "@proximity/shared";
-import type { RoomState } from "@proximity/shared/protocol";
+import type { RequestReply, RoomState } from "@proximity/shared/protocol";
 import type { PositionChoice } from "./positionSource";
 import {
   isConnectionStopped,
   type ConnectionState,
   type RequestOutcome,
 } from "./socketClient";
+
+/** A refusal code of `position:report`, the common ones included. */
+export type ReportRefusalCode = Extract<
+  RequestReply<"position:report">,
+  { ok: false }
+>["code"];
 
 /** How the last report went, or why none could go. */
 export type ReportStatus =
@@ -35,7 +41,7 @@ export type ReportStatus =
   | { readonly kind: "permissionRefused" }
   | { readonly kind: "unavailable" }
   | { readonly kind: "notDelivered" }
-  | { readonly kind: "refused"; readonly code: string }
+  | { readonly kind: "refused"; readonly code: ReportRefusalCode }
   | { readonly kind: "notConfigured" }
   | { readonly kind: "stopped" };
 

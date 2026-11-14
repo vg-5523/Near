@@ -4,12 +4,13 @@
  * none while the connection is stopped or replaced, and none with no position.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import type { Position } from "@proximity/shared";
 import type { RoomState } from "@proximity/shared/protocol";
 import {
   createPositionKeeper,
   type PositionKeeper,
+  type ReportRefusalCode,
   type ReportStatus,
 } from "./positionKeeper";
 import type { PositionChoice } from "./positionSource";
@@ -248,6 +249,40 @@ describe("createPositionKeeper", () => {
     await settle();
     expect(sends).toEqual([]);
     expect(statuses).toEqual(["stopped"]);
+  });
+
+  it("ends as stopped when the connection is replaced while the device fails to find its position", async () => {
+    let finishChoosing: (choice: PositionChoice) => void = () => undefined;
+    let state: ConnectionState = "connected";
+    const statuses: ReportStatus["kind"][] = [];
+    const keeper = createPositionKeeper({
+      chooseAsking: () =>
+        new Promise((resolve) => {
+          finishChoosing = resolve;
+        }),
+      chooseWithoutAsking: () => Promise.resolve({ kind: "unavailable" }),
+      send: () => Promise.resolve({ isDelivered: false }),
+      connectionState: () => state,
+      requestSent: () => 0,
+      replied: () => undefined,
+      every: () => () => undefined,
+      intervalMs: 30_000,
+      onStatus: (status) => {
+        statuses.push(status.kind);
+      },
+      onFailure: () => undefined,
+    });
+    keeper.open();
+    state = "replaced";
+    finishChoosing({ kind: "unavailable" });
+    await settle();
+    expect(statuses).toEqual(["stopped"]);
+  });
+
+  it("types a refused report's code as the protocol's codes, not any string", () => {
+    expectTypeOf<ReportRefusalCode>().toEqualTypeOf<
+      "INVALID_PAYLOAD" | "INTERNAL" | "UNKNOWN_REQUEST"
+    >();
   });
 
   it("carries the code of a refused report", async () => {

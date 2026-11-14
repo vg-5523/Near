@@ -2,7 +2,11 @@
  * Loading a value the app makes the first time and keeps on the device, such
  * as the user id and the nickname, with its storage handed in.
  *
- * It imports nothing from React Native or Expo, so it is tested on its own.
+ * It imports nothing from React Native or Expo. It is tested through its two
+ * users: `createStoredUserIdLoader` in `pureLogic.test.ts` and
+ * `createStoredNicknameLoader` in `nickname.test.ts`.
+ *
+ * Owns: each loader's load in flight.
  */
 
 /** A stored value, as a loader finds it. */

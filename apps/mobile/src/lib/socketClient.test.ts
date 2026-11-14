@@ -8,6 +8,7 @@ import {
   OFFLINE_AFTER_MS,
   REPLY_WAIT_MS,
   createSocketClient,
+  isConnectionStopped,
   type ClientSocket,
   type SocketClient,
 } from "./socketClient";
@@ -254,5 +255,15 @@ describe("close", () => {
     socket.fire("connect");
     current().close();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("isConnectionStopped", () => {
+  it("is true for replaced and stopped only", () => {
+    expect(isConnectionStopped("replaced")).toBe(true);
+    expect(isConnectionStopped("stopped")).toBe(true);
+    expect(isConnectionStopped("connected")).toBe(false);
+    expect(isConnectionStopped("reconnecting")).toBe(false);
+    expect(isConnectionStopped("offline")).toBe(false);
   });
 });

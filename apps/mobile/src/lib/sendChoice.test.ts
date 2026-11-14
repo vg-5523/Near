@@ -5,7 +5,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_TEXT_TRANSPORT_LENGTH } from "@proximity/shared/protocol";
 import { canPressSend, chooseSend } from "./sendChoice";
-import { isConnectionStopped } from "./socketClient";
 
 const EMOJI = String.fromCodePoint(0x1f600);
 
@@ -51,15 +50,5 @@ describe("chooseSend", () => {
     ).toBe("tooLong");
     expect(canPressSend("tooLong")).toBe(true);
     expect(canPressSend("send")).toBe(true);
-  });
-});
-
-describe("isConnectionStopped", () => {
-  it("is true for replaced and stopped only", () => {
-    expect(isConnectionStopped("replaced")).toBe(true);
-    expect(isConnectionStopped("stopped")).toBe(true);
-    expect(isConnectionStopped("connected")).toBe(false);
-    expect(isConnectionStopped("reconnecting")).toBe(false);
-    expect(isConnectionStopped("offline")).toBe(false);
   });
 });
