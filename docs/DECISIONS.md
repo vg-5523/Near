@@ -96,6 +96,9 @@ Add a line when something is decided. Say who, the date, and whether it holds fo
 - Markdown is outside the format check, so that a doc edit by a person, or by a session that does not run the gate, can never fail it.
 - The 150-line limit on a function does not apply in test files.
 - Where a relative import carries `.ts` and where it does not: `docs/CONVENTIONS.md`, section 1.
+- `npm run setup` is registered with T3 Code as this project's script that runs when a worktree is created (the lead, 2026-11-14, as the foundation's spec asks). How T3 Code runs it, and what it does when it fails, has not been seen yet: the first worktree made after that date shows it. A builder still runs `npm run setup` on arrival, which does nothing when it has already run.
+- The foundation's emulator parts are not built: handing out emulator serials, and starting the app on a chosen emulator. Nothing on this machine could run them. They are built once the Android SDK is installed.
+- A run of the gate that dies with the Node 24.15.0 fault is run again, by hand, and nothing in the gate or the land script retries or tolerates it (2026-11-14, until the owner updates Node).
 
 **Left out of the translation, on purpose**
 

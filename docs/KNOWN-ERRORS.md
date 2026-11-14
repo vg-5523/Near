@@ -37,6 +37,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** both are typed `any`. A JSDoc `@type` naming a specific type on the assignment does not stop the rule: it sees an `any` assigned to a typed variable.
 - **Fix:** annotate the variable `/** @type {unknown} */`, then narrow it with a check, or cast it with `/** @type {T} */ (value)` only where it has just been validated (a lint rule's options are validated against its `meta.schema`).
 
+### Cannot find a process with the process identifier <id>.
+- **Where:** `stopRecorded` in `scripts/lib/processes.ts` (used by `npm run dev:stop`), when `Stop-Process` was called on each process of a tree in turn. Its test also found one more descendant than the processes it had started.
+- **Cause:** Windows gives a Node process started without a console of its own a `conhost.exe` child. It is a real descendant, so the walk accepts it, and it ends by itself as soon as its owner is stopped, before its own turn comes.
+- **Fix:** a process that has already ended is reported as `exited`, not as a failure. A test of the stop counts on the processes it started being in the tree, never on the tree holding only those.
+
 ### Symptom: two copies of React after adding Expo: `node_modules/react` 19.3.1 and `apps/mobile/node_modules/react` 19.3.0
 - **Where:** `npm install expo@~58.0.25 -w @proximity/mobile`, then `npx expo install react react-dom react-native ...` in `apps/mobile`. Seen with `npm ls react` and by reading each copy's `package.json`.
 - **Cause:** installing `expo` alone made npm hoist a `react` to satisfy `expo`'s peer range `*`, at the newest version. `expo install` then pinned the app to the SDK's exact `19.3.0`, which npm placed inside the app's own `node_modules`. Two Reacts break the app at run time.
@@ -79,9 +84,25 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Fix:** keep the spread and switch the rule off on that one line, with the reason.
 
 ### error: failed to delete '<the worktree's path>': Directory not empty
-- **Where:** `git worktree remove <path>`, while landing a branch on Windows.
-- **Cause:** the builder's own agent session was still alive with the worktree as its working directory, and Windows does not delete a folder a process stands in. Git had already unregistered the worktree by then: `git worktree list` no longer showed it, and the folder was left partly deleted. Confirmed: once the remaining files were removed, the empty folder alone still refused with `Device or resource busy`, and the only process naming that folder was that session.
-- **Fix:** read `git worktree list`. If the path is gone from it, the landing is complete: delete the branch with `git branch -d`, and remove what is left of the folder. The empty folder itself goes when the session standing in it ends. Never add `--force`.
+- **Where:** `git worktree remove <path>` on Windows, by hand and while landing a branch. Git has already unregistered the worktree: `git worktree list` no longer shows it, and its folder is left partly deleted.
+- **Cause, one:** a process still stands in the folder. The builder's own agent session was alive with the worktree as its working directory, and Windows does not delete a folder a process stands in. Confirmed: once the remaining files were removed, the empty folder alone still refused with `Device or resource busy`, and the only process naming that folder was that session.
+- **Cause, two:** junctions left dangling. npm links each workspace into `node_modules/@proximity/` with a junction on Windows. Git deletes a folder's entries in name order, so `apps/` is gone before it reaches `node_modules/`, and the junctions to `apps/*` are left pointing at nothing, which Git for Windows cannot delete. Confirmed in a throwaway repository: a junction whose target sorts before `node_modules` fails the removal, one whose target sorts after it does not.
+- **Fix:** read `git worktree list`. If the path is gone from it, the landing is complete: delete the branch with `git branch -d`, and remove what is left of the folder. A folder held by a session goes when that session ends. The land script removes the worktree's links itself (the links, never their targets) before `git worktree remove`. Delete a leftover folder with Node's `fs.rmSync`, which removes a junction without following it; never with PowerShell's `Remove-Item -Recurse`, which follows it. Never add `--force`.
+
+### Symptom: `git worktree remove` deletes the files a junction inside the worktree points to, even outside the worktree.
+- **Where:** Git for Windows, `git worktree remove` without `--force`, exit 0.
+- **Cause:** it follows a junction as if it were a folder and deletes what is inside it. Confirmed in a throwaway repository: a file in a folder outside the worktree, reached through a junction in its `node_modules`, was deleted.
+- **Fix:** the land script refuses to remove a worktree that holds a link to anything outside it, says the landing itself succeeded, and names the link. Before removing any worktree by hand, look for links in it with `findLinks` in `scripts/lib/worktree-links.ts`, which lists them without following any.
+
+### Debug Failure. Expected <path> === <path>.
+- **Where:** `hasOwnInputs` in `workspaces.js`, which the type check and the linter load, on a `tsconfig*.json` whose text is badly broken (`{ nope`).
+- **Cause:** TypeScript's `parseConfigFileTextToJson` throws an internal assertion on some broken text instead of returning the error it returns for most.
+- **Fix:** `hasOwnInputs` catches it and fails with "<path> cannot be parsed", keeping TypeScript's error as the cause. Read the cause, then fix the tsconfig's text.
+
+### npm error code EUNKNOWNCONFIG / npm error Unknown cli flag: --forget
+- **Where:** `npm run dev:stop --forget <name>`, written without the `--`.
+- **Cause:** npm 12 reads a flag before `--` as its own setting and refuses one it does not know, before the script runs. Measured with a stand-in script: the script never started, and npm exited 1.
+- **Fix:** write `npm run dev:stop -- --forget <name>`. `dev:stop` also refuses when npm's environment shows it took `--forget` as its own setting, for an npm that accepts unknown flags.
 
 ### Error: [vitest-pool]: Worker forks emitted error. Caused by: Error: Worker exited unexpectedly with exit code 3221226505 during started state while running test file …/apps/server/src/testing/harness.test.ts
 - **Where:** `npm run check` and `vitest run`, on this machine (Windows 11, Node v24.15.0, libuv 1.51.0). The run then reports `Test Files 12 passed (13)` and fewer tests than it has (`Tests 140 passed (188)`, or 159). No assertion text appears: the worker prints nothing, Node's `--report-on-fatalerror` and `--report-uncaught-exception` write no report, and Windows Error Reporting records no event.
@@ -89,5 +110,15 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** confirmed, and not in this project's code. `3221226505` is `0xC0000409`. Run under the Windows Kits debugger, a crashed worker showed `Subcode: 0x2 FAST_FAIL_STACK_COOKIE_CHECK_FAILURE` on its main thread, in a function called by `uv_tcp_connect`, called from Node's TCP `connect` binding, called from JavaScript in a TCP read callback. That is libuv bug #5106, also reported as libuv #5274 and #5394: on Windows its loopback fast-fail helper passes an `OSVERSIONINFOW` to `RtlGetVersion` without setting `dwOSVersionInfoSize`, and in Node 24.15.0's build the overflow lands on the frame's stack cookie. A loopback connect, which every test-client and `fetch` connection is, can end the process. The same exit code came from a script with none of this project's code (an HTTP server on 127.0.0.1 and one `fetch` with `AbortSignal.timeout`, 84 times per process): 1 of 40 processes.
 - **Fix:** run on a Node whose bundled libuv has libuv PR #5107: Node 24.16.0 or later on the 24 line. Installing Node is system software and needs the owner's word. No change to the project's code fixes it, and the gate must not retry, skip or tolerate it. Until Node is moved, any `npm run check` here can fail this way a few times in a hundred; run it again and read that the failure is this one.
 - **How to see it again:** run the tests under `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe -o -G -cf <commands>` with the commands `sxe -c2 ".exr -1; kn 60; .kill; q" c0000409`, `sxn ibp`, `sxn epr`, `sxn cpr`, `sxn ld`, `sxn ud`, `sxn ct`, `sxn et` and `g`, looping until one run is caught (it took 21 runs). `-o` follows the forked workers; without `-g` the commands run at the initial breakpoint. Point `.sympath` at `C:\Program Files\nodejs` so nothing is downloaded: `node.exe`'s exported names are enough to read the stack, though a name past the export table is only the nearest export.
+
+### Error: apps/mobile/tsconfig.web.json has no include or files of its own, so the type check would not know what it checks.
+- **Where:** `npm run check`, on loading `workspaces.js`, before any step ran, after `main` brought in the app's web variant of its tsconfig.
+- **Cause:** `workspaces.js` asked every workspace tsconfig to name its inputs itself. `apps/mobile/tsconfig.web.json` is a project variant: it extends `./tsconfig.json` and inherits its `include`, which TypeScript honours, so the rule was narrower than TypeScript.
+- **Fix:** a tsconfig now passes when it names an `include` or `files` itself or inherits one through a relative `extends` chain; one whose whole chain names none (a shared base, or TypeScript's default of every file) is still refused, with "names no include or files, of its own or through a tsconfig it extends".
+
+### npm error EPERM: operation not permitted, unlink '...\node_modules\@rolldown\binding-win32-x64-msvc\rolldown-binding.win32-x64-msvc.node'
+- **Where:** `npm run setup` (its `npm ci` step) in a worktree, after merging a branch that changed the lockfile. It ends with `setup: step "install" failed`, and `npm run check` then fails with `Cannot find package 'typescript'`, because `node_modules` is left half-deleted.
+- **Cause:** a server was still running from that worktree's `node_modules` and held a native file open, which Windows will not delete. Confirmed: the process was a Vite server the lead had started by hand, which the tools' records did not know, so setup could not refuse.
+- **Fix:** stop that server by the id it was started under, then run `npm run setup` again; it reinstalls cleanly. Start every dev server through `npm run dev:start`, never by hand: setup refuses while a recorded process is alive, which is what prevents the half-deleted install.
 
 ## Devices and networks

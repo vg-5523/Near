@@ -4,13 +4,13 @@ Several agents build at once, beside the owner's other projects and programs. Th
 
 A mobile project in git worktrees shares almost no files between agents. What stays scarce is outside the repository: ports, emulators, phones, cloud builds, the deployed server, and the few hub files.
 
-Parts of this file describe tools the foundation builds (`docs/specs/000-foundation.md`). Each says what to do before that tool exists.
+The tools this file names are in the root `scripts/` folder, run as npm scripts: `npm run setup`, `npm run slot`, `npm run dev:start`, `npm run dev:stop` and `npm run land`. `docs/zones/tools.md` says what a person changing them would get wrong. Two things the foundation's spec asked for are not built, because nothing here could run them: handing out emulator serials, and starting the app on a chosen emulator. They wait for the Android SDK (`docs/ANDROID-SETUP.md`).
 
 ## Worktrees
 
 - Every builder works on its own branch in its own worktree, made by `delegate_task` with `isolation: "worktree"`.
 - The main checkout is for people: it is where a teammate runs what has landed. No agent edits, builds or commits there. The one exception is the lead, which commits docs-only changes there, straight to `main` (the owner, 2026-11-13).
-- `node_modules`, the `.env` and local data are per worktree. A new worktree gets them from the setup script. Install with `npm ci`, never `npm install`, which can rewrite the lockfile.
+- `node_modules`, the `.env` and local data are per worktree. A new worktree gets them from `npm run setup`, which installs, makes `.env` and claims a slot, and does nothing when run again. Run it on arrival, and again after merging a branch that changed the lockfile. Never `npm install`, which can rewrite the lockfile.
 - Commit on the branch as work finishes. Other sessions find overlap by reading committed work, so an uncommitted edit is invisible to them.
 - After an agent fails, its worktree may hold half-written files: read `git status` there before reusing it.
 
@@ -24,7 +24,7 @@ Each worktree has a **slot**, a number, for as long as the worktree exists. The 
 | The Node server | 3100 + slot |
 | The sandbox page | 5100 + slot |
 
-- A builder claims its slot with the slot tool when it arrives. The tool keeps slots by worktree path in git's common directory, which every worktree shares, and a slot is free again only when its worktree is gone. Before the tool exists, the lead gives each builder a number in its brief and keeps the list in a file in that same directory.
+- A builder claims its slot when it arrives, through `npm run setup` (or `npm run slot` alone). The tool keeps slots by worktree path in git's common directory, which every worktree shares, writes the slot's ports into the worktree's `.env`, and frees a slot only when its worktree is gone. Nobody chooses a slot by hand.
 - Use your slot's ports and no others. Never look for a free port and take it: on Windows two servers can bind the same port, and requests then reach the wrong one. The owner's other projects have hit this.
 - The one exception is a test, which starts its own server on a port the system picks and talks to nothing else.
 - Never use 8780, which another of the owner's projects needs.
@@ -55,7 +55,7 @@ If a server is left running by an agent that died, report it. A person decides.
 
 ## Emulators and phones
 
-- An emulator runs one app at a time, so it belongs to one agent at a time. At most two run on this machine (the lead's limit, 2026-11-13, from its 32 GB of memory; change it when measured). The slot tool hands out emulator serials; before it exists, the lead does. Every `adb` command names its serial with `-s`.
+- An emulator runs one app at a time, so it belongs to one agent at a time. At most two run on this machine (the lead's limit, 2026-11-13, from its 32 GB of memory; change it when measured). The lead hands out emulator serials, one agent at a time; the slot tool does not do it yet. Every `adb` command names its serial with `-s`.
 - Start the app's dev server on its own and open the app on your emulator by serial. Do not let the dev server choose a device: it may pick another agent's. (Not yet tried here.)
 - A person's phone is theirs. It attaches to one dev server at a time. An agent never installs, uninstalls or clears anything on a phone.
 - One native build at a time on a machine. A native build is rare here, since the app runs in Expo Go (`docs/PLATFORM.md`).
@@ -97,7 +97,7 @@ Secrets live in a git-ignored `.env`. They never reach a commit, a log line or a
 - Anything numbered in sequence, such as a spec, takes the next free number when two branches meet.
 - The script removes the worktree and deletes the branch, so the list of open branches stays true. It never forces a removal.
 
-Before the script exists, the lead lands by hand in the same order: merge `main` in, check, `git merge --no-ff` from the main checkout, remove the worktree.
+The lead runs it in the main checkout: `npm run land -- <branch>`. It refuses a worktree with recorded dev processes still alive, so run `npm run dev:stop` there first. A check that dies with the Node fault of `docs/KNOWN-ERRORS.md` is refused like any other failure: run the landing again. Never remove a worktree by hand with `git worktree remove` before unlinking its `node_modules` links: git follows a junction and deletes what it points to.
 
 ## Before a demo
 
