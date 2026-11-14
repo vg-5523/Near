@@ -67,7 +67,7 @@ export function placeFreeAtMs(
  * the polls of theirs open there, since a merge can carry in a second one;
  * `null` when they have none open there.
  */
-export function ownPollsCloseAtMs(
+function ownPollsCloseAtMs(
   polls: readonly OpenPoll[],
   you: string,
 ): number | null {
@@ -242,7 +242,7 @@ export function canAsk(state: {
 }
 
 /** How many final counts are kept: no room holds more open polls than this would ever show. */
-export const KEPT_CLOSINGS = 20;
+const KEPT_CLOSINGS = 20;
 
 /** The final counts kept, with one more, the newest last. */
 export function keepClosing(

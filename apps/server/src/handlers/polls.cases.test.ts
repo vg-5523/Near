@@ -234,6 +234,8 @@ describe("spec 005: room polls", () => {
       const movie = pollIdOf(
         await openPoll(scene, "A1", roomA, "Movie tonight?", ["sure", "nah"]),
       );
+      // A poll id counts the polls opened in its own room only, not across the server.
+      expect.soft([burger, movie]).toEqual([`${roomB}.1`, `${roomA}.1`]);
       for (const name of b.slice(0, 4)) {
         await vote(scene, name, roomB, burger, 0);
       }

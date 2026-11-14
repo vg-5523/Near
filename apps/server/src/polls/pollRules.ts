@@ -13,6 +13,7 @@ import type {
   PollVoteRefusalCode,
 } from "@proximity/shared/protocol";
 import { MIN_POLL_ANSWERS } from "@proximity/shared/protocol";
+import type { MemberMove } from "../featureRooms.ts";
 import type { PollConfig } from "./pollConfig.ts";
 
 /**
@@ -113,23 +114,17 @@ export function draftRefusal(
   return null;
 }
 
-/** One member whose room is another after a calculation, as the rooms offer tells it. */
-export interface Move {
-  readonly from: string | null;
-  readonly to: string | null;
-}
-
 /**
- * The room an ended room's activity carries on in (the owner's rule of
- * 2026-11-14: an activity follows its players when they all land in one room,
- * and never spans two): the one room every member who left it at this
+ * The room an ended room's activity carries on in (spec 005 rule 7: an
+ * activity follows its players when they all land in one room, and never
+ * spans two): the one room every member who left it at this
  * calculation entered. `null` when any of them entered another room or none,
  * or none left it at this calculation. A member who left earlier was an
  * ordinary leaver and does not count (default h).
  */
 export function carriedInto(
   roomId: string,
-  moves: readonly Move[],
+  moves: readonly Pick<MemberMove, "from" | "to">[],
 ): string | null {
   const leaving = moves.filter((move) => move.from === roomId);
   const into = leaving[0]?.to ?? null;

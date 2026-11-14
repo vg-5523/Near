@@ -122,7 +122,7 @@ describe("characters a person cannot see (default a, the lead's correction)", ()
   // Soft hyphen, zero-width space, non-joiner and joiner, word joiner, and the byte-order mark.
   const unseen = "\u00AD\u200B\u200C\u200D\u2060\uFEFF";
 
-  it("item 7: a question or an answer made only of them is blank", () => {
+  it("counts a question or an answer made only of them as blank", () => {
     expect(draftRefusal(tidyDraft(` ${unseen} `, ["a1", "b1"]), config)).toBe(
       "QUESTION_EMPTY",
     );
@@ -131,7 +131,7 @@ describe("characters a person cannot see (default a, the lead's correction)", ()
     );
   });
 
-  it("item 7: two answers that differ only by them are the same", () => {
+  it("counts two answers that differ only by them as the same", () => {
     expect(draftRefusal(tidyDraft("Where?", ["a1", "a\u200B1"]), config)).toBe(
       "ANSWERS_REPEATED",
     );
@@ -158,5 +158,13 @@ describe("carriedInto (rule 7, default h)", () => {
 
   it("is null when nobody left the room at this calculation", () => {
     expect(carriedInto("B", [move("C", "A")])).toBeNull();
+  });
+});
+
+describe("a byte-order mark inside a text", () => {
+  it("counts two answers that differ only by one in the middle as the same", () => {
+    expect(
+      draftRefusal(tidyDraft("Where?", ["ab1", "a\uFEFFb1"]), config),
+    ).toBe("ANSWERS_REPEATED");
   });
 });

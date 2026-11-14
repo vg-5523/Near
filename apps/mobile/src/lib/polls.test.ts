@@ -147,14 +147,14 @@ describe("what a member is told when a poll is refused (rule 11)", () => {
     expect(told(noticeFor("ANSWER_EMPTY", stateOf([])))).toContain("blank");
   });
 
-  it("item 5: a member with two polls of their own is told the latest close", () => {
+  it("tells a member with two polls of their own the latest close", () => {
     const polls = [poll("m1", MINUTE), poll("m1", 4 * MINUTE)];
     expect(told(noticeFor("ALREADY_OPEN", stateOf(polls), "m1"))).toContain(
       "It closes in 4 minutes.",
     );
   });
 
-  it("item 4: with no state held, a limit is left out, and too few answers still has its limit", () => {
+  it("leaves a limit out when no state is held, but too few answers keeps its limit", () => {
     expect(told(noticeFor("QUESTION_TOO_LONG", null))).toBe(
       "Not asked: the question is too long.",
     );
@@ -169,7 +169,7 @@ describe("what a member is told when a poll is refused (rule 11)", () => {
     );
   });
 
-  it("item 3: the wait is worded from the present, and the notice goes once it has lifted", () => {
+  it("words the wait from the present, and drops the notice once it has lifted", () => {
     const polls = [poll("m1", 2 * MINUTE), poll("m2", 5 * MINUTE)];
     const notice = noticeFor("ALREADY_OPEN", stateOf(polls), "m1");
     const book = fileAnswer(NO_NOTICE, {
@@ -228,7 +228,7 @@ describe("fileAnswer and shownNotice", () => {
   const lost: PollNotice = { kind: "vote", code: "notDelivered" };
   const closed: PollNotice = { kind: "vote", code: "CLOSED" };
 
-  it("item 1: a refusal for the room left is shown in the room held when it arrives", () => {
+  it("shows a refusal for the room left in the room held when it arrives", () => {
     const book = fileAnswer(NO_NOTICE, {
       request: 1,
       sentRoomId: "1-1",
@@ -239,7 +239,7 @@ describe("fileAnswer and shownNotice", () => {
     expect(shownNotice(book, "1-1", NOW)).toBeNull();
   });
 
-  it("item 1: so is a request with no answer; any other answer stays with the room it named", () => {
+  it("shows a request with no answer there too, and keeps any other answer with the room it named", () => {
     const noAnswer = fileAnswer(NO_NOTICE, {
       request: 1,
       sentRoomId: "1-1",
@@ -257,7 +257,7 @@ describe("fileAnswer and shownNotice", () => {
     expect(shownNotice(other, "1-2", NOW)).toBeNull();
   });
 
-  it("item 17: a late answer to an older request never replaces a newer one", () => {
+  it("never lets a late answer to an older request replace a newer one", () => {
     const newer = fileAnswer(NO_NOTICE, {
       request: 2,
       sentRoomId: "1-1",
@@ -275,14 +275,14 @@ describe("fileAnswer and shownNotice", () => {
 });
 
 describe("canAsk", () => {
-  it("item 2: is off while the reader's own request is out", () => {
+  it("is off while the reader's own request is out", () => {
     expect(canAsk({ canSend: true, isAsking: false })).toBe(true);
     expect(canAsk({ canSend: true, isAsking: true })).toBe(false);
     expect(canAsk({ canSend: false, isAsking: false })).toBe(false);
   });
 });
 
-describe("the wording at the edges (item 17)", () => {
+describe("the wording at the edges", () => {
   it("names no count before the state is known, and says a time already passed is closing now", () => {
     expect(say("polls.toggle", { count: null, isShown: false })).toBe(
       "Show polls",

@@ -103,6 +103,10 @@ Added with the revision:
 
 - Should members see live counts before they vote? Lean yes. *[Taken as his answer: yes.]*
 - With the owner, on the review queue: nothing can take a poll down before its time is up, so a poll about a named person stays in front of the room for `poll_length`. The build does not wait for it.
+- For Ethan, the reviewer's observations of 2026-11-14, with no change made:
+  - Closing has no guard while its request is out, as asking has: a double press on "Close this poll" closes it and then says "The poll had already closed."
+  - A poll's question and answers take control and text-direction characters, which nicknames refuse. Should they be refused, or dropped?
+  - A "room full" wait counts to when a place would free if nobody closed a poll early. If someone closes one early, the wait shown keeps counting down though a place is already free.
 
 Defaults the lead set so that nothing blocks. Each is open to Ethan.
 
@@ -127,7 +131,13 @@ Accepted for now: the lead's notes, 2026-11-14, from the review of the build. Ea
 - A closed poll's final count is shown inside the polls panel, which starts hidden. A member who never opens the panel does not see it.
 - Having no room is refused with the same code as naming the wrong room, so a reply never says whether a room exists (the rooms zone's rule). The phone says "your room changed before the request arrived" for both.
 - A member can open and close polls in a loop with no pause between. Each round costs every member of the room three sends (the new poll, the final count, the poll gone). The spec sets no limit on this.
-- A poll's id is its room's id and that room's own count of polls (`<room id>.<n>`), so a phone learns nothing of how many polls were opened in other rooms. A poll keeps its id when a merge carries it.
+- A poll's id is its room's id and that room's own count of polls (`<room id>.<n>`), so it says nothing of polls opened in other rooms. A poll keeps its id when a merge carries it, so the merged room's members learn the ended room's id and how many polls had been opened in it by then.
+
+
+Changed for whoever tries it: the lead's notes, 2026-11-14, from the second round of the build.
+
+- A poll's id changed shape in this round. An app bundle from before it cannot read the new ids, so a phone must reload the app after the server is updated.
+- The longest answer the phone may send is 200 characters on the wire. An answer over `answer_max` (40) and up to 200 characters is refused as too long, with its limit; one of 201 to 500, or more, is refused as an invalid request, with no limit named.
 
 ## Depends on
 
