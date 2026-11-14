@@ -15,7 +15,7 @@
  * Owns: wiring the store, the room step and the transport together, and
  * replacing the view whenever what it shows changes.
  * Delegates: every rule about rooms, to `advanceRooms` and `needsCalculation`
- * in `@proximity/shared`; refusals of a member's message, to `messageRefusal`;
+ * in `@proximity/shared`; a member's message, to `deliverMessage`;
  * a request for another nickname, to `changeNickname`; nicknames, to the
  * store; what a phone sees, to `roomView.ts`.
  * Invariants: this feature logs room ids and counts only. The step's state and
@@ -36,10 +36,10 @@ import {
 } from "@proximity/shared/protocol";
 import { checkRoomConfig } from "../config.ts";
 import { handle, type FeatureFactory } from "../feature.ts";
-import { messageRefusal } from "../rooms/messageRefusal.ts";
+import { deliverMessage } from "../rooms/messageDelivery.ts";
 import { changeNickname } from "../rooms/nicknameChange.ts";
 import { RoomStore } from "../rooms/roomStore.ts";
-import { RoomViewError, createRoomView } from "../rooms/roomView.ts";
+import { createRoomView } from "../rooms/roomView.ts";
 
 /** Answers `position:report`, `message:send` and `nickname:another`, and recalculates the rooms every `RECALC_INTERVAL`. */
 export const roomsFeature: FeatureFactory = (start) => {
@@ -114,57 +114,14 @@ export const roomsFeature: FeatureFactory = (start) => {
           ),
         };
       }),
-      handle(messageSend, (context, payload) => {
-        const room = roomOfUser(store.stepState(), context.userId);
-        if (room === null) {
-          context.log.debug("message refused", { code: "NO_ROOM" });
-          return { ok: false, code: "NO_ROOM" };
-        }
-        const code = messageRefusal({
-          senderRoomId: room.id,
-          roomId: payload.roomId,
-          text: payload.text,
+      handle(messageSend, (context, payload) =>
+        deliverMessage({
+          context,
+          store,
           maxLength: settings.maxMessageLength,
-        });
-        if (code !== null) {
-          context.log.debug("message refused", { code });
-          return { ok: false, code };
-        }
-        const memberKey = store.memberKeyOf(context.userId);
-        const nickname = store.nicknameOf(context.userId);
-        if (memberKey === null || nickname === null) {
-          throw new RoomViewError(
-            "A room member has no member key or nickname.",
-          );
-        }
-        const delivered = {
-          id: store.takeMessageId(),
-          sentAtMs: context.clock.now(),
-          roomId: room.id,
-          memberKey: memberKey.key,
-          nickname,
-          text: payload.text,
-          token: payload.token,
-        };
-        let failed = 0;
-        for (const memberId of room.memberIds) {
-          try {
-            context.sendToUser(memberId, "message:delivered", delivered);
-          } catch (error: unknown) {
-            failed += 1;
-            context.log.error("message could not be sent", {
-              roomId: room.id,
-              error,
-            });
-          }
-        }
-        context.log.debug("message delivered", {
-          roomId: room.id,
-          members: room.memberIds.length,
-          failed,
-        });
-        return { ok: true, data: {} };
-      }),
+          payload,
+        }),
+      ),
       handle(nicknameAnother, (context, payload) =>
         changeNickname({
           context,

@@ -292,6 +292,34 @@ async function startSceneServer(options: SceneOptions) {
   return { server, rooms, tickMs };
 }
 
+/** Moves a scene's time on by `ms`, a whole number of ticks, one tick at a time, reporting for each open user whose app would report by then. */
+async function advanceTicks(
+  scene: {
+    readonly server: TestServer;
+    readonly actors: ReadonlyMap<string, Actor>;
+    readonly tickMs: number;
+    readonly report: (name: string) => Promise<RoomState>;
+  },
+  ms: number,
+): Promise<void> {
+  const { server, actors, tickMs } = scene;
+  if (ms % tickMs !== 0) {
+    throw new Error(`advance takes whole ticks of ${String(tickMs)} ms.`);
+  }
+  for (let done = 0; done < ms; done += tickMs) {
+    await server.clock.advance(tickMs);
+    for (const each of actors.values()) {
+      if (
+        each.client !== null &&
+        each.lastReportMs !== null &&
+        server.clock.now() - each.lastReportMs >= REPORT_INTERVAL_MS
+      ) {
+        await scene.report(each.name);
+      }
+    }
+  }
+}
+
 /** Starts a server for a scene, and moves one second past its start. */
 export async function startScene(
   options: SceneOptions = {},
@@ -363,23 +391,8 @@ export async function startScene(
     return opened;
   }
 
-  async function advance(ms: number): Promise<void> {
-    if (ms % tickMs !== 0) {
-      throw new Error(`advance takes whole ticks of ${String(tickMs)} ms.`);
-    }
-    for (let done = 0; done < ms; done += tickMs) {
-      await server.clock.advance(tickMs);
-      for (const each of actors.values()) {
-        if (
-          each.client !== null &&
-          each.lastReportMs !== null &&
-          now() - each.lastReportMs >= REPORT_INTERVAL_MS
-        ) {
-          await report(each.name);
-        }
-      }
-    }
-  }
+  const advance = (ms: number) =>
+    advanceTicks({ server, actors, tickMs, report }, ms);
 
   const scene: Omit<RoomScene, "roomAt"> = {
     server,
