@@ -132,8 +132,9 @@ export class NicknameStore {
    * A user who moves directly from one room to another at this calculation is
    * never given the nickname they held in the room they left. Nothing else
    * keeps it from them: one who asks for another after a move, or who enters
-   * a room at a later calculation than the one at which they left, can draw it
-   * again.
+   * another room at a later calculation than the one at which they left, can
+   * draw it again. On a return to the same room, that room's record of every
+   * nickname given in it keeps it away.
    *
    * Nothing changes if it throws.
    */

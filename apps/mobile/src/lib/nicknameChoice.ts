@@ -9,8 +9,8 @@
  * reader did not ask for.
  *
  * An answer is filed under the room id the request was sent with, not the room
- * the reader is in when it comes. `NO_MORE` holds for that room for as long as
- * the app runs, as the server's count lasts as long as the room. Any other
+ * the reader is in when it comes. `NO_MORE` holds for that room while the chat
+ * screen stays mounted, as the server's count lasts as long as the room. Any other
  * result is shown only during the stay it was made in: a stay is one run of
  * room states with the same room id, so leaving a room and coming back is a
  * new stay, and an old sentence does not come back beside a new nickname.

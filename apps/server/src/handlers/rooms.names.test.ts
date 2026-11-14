@@ -121,10 +121,11 @@ describe("spec 004", () => {
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
-  it("spec 004 case 4: asking for another gives a nickname never given in that room, every connected member is told at once, each as themselves with their own reach from the last calculation, and a report's reply then shows it", async () => {
+  it("spec 004 case 4: asking for another gives a nickname never given in that room, every connected member is told at once, each as themselves with the reach the last calculation gave them, and a report's reply then shows it", async () => {
     const scene = await start();
     const names = ["Ada", "Ben", "Cy"];
-    // A chain 45 m apart, so each member is told a reach of their own.
+    // A chain 45 m apart spans two privacy squares, so it gives two different
+    // numbers among three readers: Ada and Ben are told 100 m, Cy 150 m.
     const beforeRoom = await scene.mark();
     await scene.arrive({
       Ada: spot(0, 90),
@@ -140,7 +141,7 @@ describe("spec 004", () => {
     const reachBefore = new Map(
       names.map((name) => [name, scene.expectedReachM(name, othersOf(name))]),
     );
-    expect.soft(new Set(reachBefore.values()).size).toBeGreaterThan(1);
+    expect.soft([...reachBefore.values()]).toEqual([100, 100, 150]);
     // Cy moves to another square with no calculation after: a push read from
     // the newest reports would tell some member another number.
     await scene.move({ Cy: spot(300, 90) });
