@@ -57,10 +57,10 @@ function setUp() {
 describe("createFeatureStateKeeper", () => {
   it("shows a state pushed for a room before the screen holds it, once it does", () => {
     const { keeper, push } = setUp();
-    keeper.roomHeld(null, true);
+    keeper.roomHeld(null);
     push({ roomId: "r2", by: "m1" });
     expect(keeper.stateFor(null)).toBeNull();
-    keeper.roomHeld("r2", false);
+    keeper.roomHeld("r2");
     expect(keeper.stateFor("r2")).toEqual({ roomId: "r2", by: "m1" });
   });
 
@@ -75,7 +75,8 @@ describe("createFeatureStateKeeper", () => {
 
   it("ignores a reply whose request went out before a push for its room", async () => {
     const { keeper, push, answer } = setUp();
-    keeper.roomHeld("r1", true);
+    keeper.connectionChanged("connected");
+    keeper.roomHeld("r1");
     push({ roomId: "r1", by: "m2" });
     await answer({ roomId: "r1", by: null });
     expect(keeper.stateFor("r1")).toEqual({ roomId: "r1", by: "m2" });
@@ -83,7 +84,8 @@ describe("createFeatureStateKeeper", () => {
 
   it("keeps a reply that crossed a push for another room", async () => {
     const { keeper, push, answer } = setUp();
-    keeper.roomHeld("r1", true);
+    keeper.connectionChanged("connected");
+    keeper.roomHeld("r1");
     push({ roomId: "r2", by: "m2" });
     await answer({ roomId: "r1", by: "m1" });
     expect(keeper.stateFor("r1")).toEqual({ roomId: "r1", by: "m1" });
@@ -92,36 +94,44 @@ describe("createFeatureStateKeeper", () => {
 
   it("ignores a refused or undelivered reply, and one for another room than asked", async () => {
     const { keeper, answer } = setUp();
-    keeper.roomHeld("r1", true);
+    keeper.connectionChanged("connected");
+    keeper.roomHeld("r1");
     await answer(null);
+    keeper.connectionChanged("reconnecting");
     keeper.connectionChanged("connected");
     await answer({ roomId: "r9", by: "m1" });
     expect(keeper.stateFor("r1")).toBeNull();
     expect(keeper.stateFor("r9")).toBeNull();
   });
 
-  it("asks at the first room noted and at a room learnt from a reply, not at one learnt from a push or the same room again", () => {
+  it("asks at the first room noted after each connection, and not at later rooms or the same room again", () => {
     const { keeper, asked } = setUp();
-    keeper.roomHeld("r1", false);
-    keeper.roomHeld("r2", false);
-    keeper.roomHeld("r3", true);
-    keeper.roomHeld("r3", true);
-    keeper.roomHeld(null, true);
-    keeper.roomHeld("r4", false);
-    expect(asked).toEqual(["r1", "r3"]);
+    keeper.connectionChanged("connected");
+    keeper.roomHeld("r1");
+    keeper.roomHeld("r1");
+    keeper.roomHeld("r2");
+    keeper.roomHeld(null);
+    keeper.roomHeld("r3");
+    expect(asked).toEqual(["r1"]);
+    keeper.connectionChanged("reconnecting");
+    keeper.connectionChanged("connected");
+    keeper.roomHeld("r4");
+    keeper.roomHeld("r5");
+    expect(asked).toEqual(["r1", "r3", "r4"]);
   });
 
-  it("does not ask at a first room noted as none", () => {
+  it("asks nothing before the connection has become connected", () => {
     const { keeper, asked } = setUp();
-    keeper.roomHeld(null, true);
-    keeper.roomHeld("r1", false);
+    keeper.roomHeld("r1");
+    keeper.roomHeld("r2");
+    keeper.connectionChanged("reconnecting");
     expect(asked).toEqual([]);
   });
 
   it("asks for the held room each time the connection becomes connected, and not while it stays so", () => {
     const { keeper, asked } = setUp();
     keeper.connectionChanged("connected");
-    keeper.roomHeld("r1", false);
+    keeper.roomHeld("r1");
     keeper.connectionChanged("connected");
     keeper.connectionChanged("reconnecting");
     keeper.connectionChanged("connected");
@@ -136,7 +146,8 @@ describe("createFeatureStateKeeper", () => {
     keeper.subscribe(() => {
       calls += 1;
     });
-    keeper.roomHeld("r1", true);
+    keeper.connectionChanged("connected");
+    keeper.roomHeld("r1");
     push({ roomId: "r2", by: "m1" });
     keeper.stop();
     expect(isFollowing()).toBe(false);
@@ -158,6 +169,34 @@ describe("createFeatureStateKeeper", () => {
     expect(keeper.stateFor("r2")).toBeNull();
     expect(keeper.stateFor("r1")).toEqual({ roomId: "r1", by: "m1" });
     expect(keeper.stateFor("r9")).toEqual({ roomId: "r9", by: null });
+  });
+
+  it("forgets the state of a room left, so a return to it shows none until told again", () => {
+    const { keeper, push } = setUp();
+    keeper.connectionChanged("connected");
+    push({ roomId: "r1", by: "m2" });
+    keeper.roomHeld("r1");
+    keeper.roomHeld(null);
+    keeper.roomHeld("r1");
+    expect(keeper.stateFor("r1")).toBeNull();
+  });
+
+  it("drops a reply whose room is no longer the one held", async () => {
+    const { keeper, answer } = setUp();
+    keeper.connectionChanged("connected");
+    keeper.roomHeld("r1");
+    keeper.roomHeld(null);
+    await answer({ roomId: "r1", by: "m2" });
+    keeper.roomHeld("r1");
+    expect(keeper.stateFor("r1")).toBeNull();
+  });
+
+  it("asks at the first room noted after a connection, though it was learnt from a push", () => {
+    const { keeper, asked } = setUp();
+    keeper.connectionChanged("connected");
+    keeper.roomHeld(null);
+    keeper.roomHeld("r1");
+    expect(asked).toEqual(["r1"]);
   });
 
   it("tells every listener though one throws", () => {

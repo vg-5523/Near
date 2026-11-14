@@ -6,9 +6,11 @@
  * state the screen holds. The keeper follows the feature's event from this
  * hook's effect, so the chat screen calls this hook before the one that sends
  * the first report, or a state pushed right behind the first room state is
- * dropped (events pushed before `on` is called are). The rules are the
- * keeper's and are tested there; that this hook calls it correctly is held by
- * no test.
+ * dropped (events pushed before `on` is called are). The room it notes is the
+ * screen's, a render late; the keeper's rules allow for that. `source` must
+ * be the same object on every render, a module-level constant, or the keeper
+ * is rebuilt at every render. The rules are the keeper's and are tested
+ * there; that this hook calls it correctly is held by no test.
  *
  * Lifecycle: the keeper and its subscriptions end when the screen unmounts or
  * the client changes.
@@ -31,7 +33,6 @@ export function useFeatureState<S extends { readonly roomId: string }>(
   const { client } = useAppServices();
   const [keeper, setKeeper] = useState<FeatureStateKeeper<S> | null>(null);
   const roomId = roomState?.room?.id ?? null;
-  const isFromReply = roomState?.reason === "reply";
 
   useEffect(() => {
     if (client === null) {
@@ -54,8 +55,8 @@ export function useFeatureState<S extends { readonly roomId: string }>(
   }, [client, source]);
 
   useEffect(() => {
-    keeper?.roomHeld(roomId, isFromReply);
-  }, [keeper, roomId, isFromReply]);
+    keeper?.roomHeld(roomId);
+  }, [keeper, roomId]);
 
   const subscribe = useCallback(
     (listener: () => void) =>

@@ -10,17 +10,27 @@
  *
  * The server pushes nothing when an app reopens or a second tab connects, so
  * the keeper asks for the held room's state each time the connection becomes
- * connected, and whenever a room is learnt from a reply. A reply whose request
- * went out before a push for the same room arrived is older than that push and
- * is ignored; a push for another room does not touch it. That is right only
- * because a feature pushes every change, whole, to every connected member.
+ * connected, and again at the first room noted after that, however it was
+ * learnt: the screen notes a room a render after it arrived, by when a push
+ * may have followed the reply that named it, so how it was learnt cannot be
+ * told there. A reply whose request went out before a push for the same room
+ * arrived is older than that push and is ignored; a push for another room does
+ * not touch it. That is right only because a feature pushes every change,
+ * whole, to every connected member.
+ *
+ * A member who is not in a room is sent nothing for it, so a room's state is
+ * forgotten as soon as the screen leaves that room, and a reply for a room the
+ * screen no longer holds is dropped. A return to the room shows no state until
+ * the feature next tells one, which a feature with state there sends to a
+ * newcomer. A leave and a return that the screen notes in one render are not
+ * seen, and the state is kept through them.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own;
  * its event and its request are handed in.
  *
  * Owns: the states kept, the order of each room's pushes against its replies,
- * the room last noted, and whether the connection was connected when last
- * told.
+ * the room last noted, whether the connection was connected when last told,
+ * and whether a room has been noted since.
  */
 
 import { log as rootLog } from "./log";
@@ -52,9 +62,9 @@ export interface FeatureStateKeeper<S> {
   stateFor(roomId: string | null): S | null;
   /** Calls `listener` whenever a state is kept. Returns the way to stop. */
   subscribe(listener: () => void): () => void;
-  /** Notes the room the screen holds. Asks the server when it is another room than the last one noted and was learnt from a reply, or is the first noted. */
-  roomHeld(roomId: string | null, isFromReply: boolean): void;
-  /** Notes the connection's state. Asks the server for the room held each time it becomes `connected`. */
+  /** Notes the room the screen holds. Forgets the state of the room it held before, and asks the server when this is the first room noted since the connection became `connected`. */
+  roomHeld(roomId: string | null): void;
+  /** Notes the connection's state. Asks the server for the room held each time it becomes `connected`, and arms the ask at the next room noted. */
   connectionChanged(state: ConnectionState): void;
   /** Stops following. Nothing is kept after it. */
   stop(): void;
@@ -71,7 +81,7 @@ export function createFeatureStateKeeper<
   const orders = new Map<string, ReplyOrder>();
   const listeners = new Set<() => void>();
   let held: string | null = null;
-  let hasNoted = false;
+  let isAskArmed = false;
   let wasConnected = false;
   let isStopped = false;
 
@@ -110,6 +120,7 @@ export function createFeatureStateKeeper<
         isStopped ||
         state === null ||
         state.roomId !== roomId ||
+        state.roomId !== held ||
         !order.isReplyCurrent(ticket)
       ) {
         return;
@@ -135,19 +146,26 @@ export function createFeatureStateKeeper<
         listeners.delete(listener);
       };
     },
-    roomHeld(roomId, isFromReply) {
-      const isFirst = !hasNoted;
-      const isAnother = roomId !== held;
-      hasNoted = true;
+    roomHeld(roomId) {
+      if (roomId === held) {
+        return;
+      }
+      if (held !== null) {
+        states.delete(held);
+      }
       held = roomId;
-      if (roomId !== null && isAnother && (isFromReply || isFirst)) {
+      if (roomId !== null && isAskArmed) {
+        isAskArmed = false;
         ask(roomId);
       }
     },
     connectionChanged(state) {
       const isConnected = state === "connected";
-      if (isConnected && !wasConnected && held !== null) {
-        ask(held);
+      if (isConnected && !wasConnected) {
+        isAskArmed = true;
+        if (held !== null) {
+          ask(held);
+        }
       }
       wasConnected = isConnected;
     },
