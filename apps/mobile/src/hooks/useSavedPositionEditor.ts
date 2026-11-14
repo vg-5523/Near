@@ -9,7 +9,7 @@ import { parsePositionInput } from "../lib/addressParams";
 import { useAppServices } from "./appServices";
 
 /** What the last save or clear did. */
-export type EditorNotice = "none" | "invalid" | "saveFailed";
+export type EditorNotice = "none" | "invalid" | "saveFailed" | "clearFailed";
 
 /** The fields, the saved position and the actions on it. */
 export interface SavedPositionEditor {
@@ -51,7 +51,11 @@ export function useSavedPositionEditor(): SavedPositionEditor {
     setNotice("none");
     setLat("");
     setLng("");
-    void positions.clearSaved();
+    void positions.clearSaved().then((isRemoved) => {
+      if (!isRemoved) {
+        setNotice("clearFailed");
+      }
+    });
   }, [positions]);
 
   return { lat, lng, setLat, setLng, saved, notice, save, clear };

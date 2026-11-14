@@ -7,35 +7,15 @@
  */
 
 import { AppButton } from "../components/AppButton";
-import { AppText, type TextVariant } from "../components/AppText";
+import { AppText } from "../components/AppText";
 import { ScreenFrame } from "../components/ScreenFrame";
-import { useConnection, type Connection } from "../hooks/useConnection";
-import { useScreenLinks } from "../hooks/useScreenLinks";
+import { connectionWords, useConnection } from "../hooks/useConnection";
+import { useOpenDebug } from "../hooks/useOpenDebug";
 import {
   usePositionReport,
   type ReportOutcome,
 } from "../hooks/usePositionReport";
 import { say } from "../wording";
-
-/** What the connection line says, and in which variant. */
-export function connectionWords(connection: Connection): {
-  readonly text: string;
-  readonly variant: TextVariant;
-} {
-  if (connection === null) {
-    return { text: say("connection.notConfigured"), variant: "danger" };
-  }
-  switch (connection.state) {
-    case "connected":
-      return { text: say("connection.connected"), variant: "body" };
-    case "reconnecting":
-      return { text: say("connection.reconnecting"), variant: "caption" };
-    case "offline":
-      return { text: say("connection.offline"), variant: "warning" };
-    case "replaced":
-      return { text: say("connection.replaced"), variant: "danger" };
-  }
-}
 
 function outcomeWords(outcome: ReportOutcome): string {
   switch (outcome.kind) {
@@ -45,7 +25,7 @@ function outcomeWords(outcome: ReportOutcome): string {
       return say("reference.reporting");
     case "notDelivered":
       return say("report.notDelivered");
-    case "refused":
+    case "permissionRefused":
       return say("report.permissionRefused");
     case "unavailable":
       return say("report.unavailable");
@@ -61,6 +41,8 @@ function outcomeWords(outcome: ReportOutcome): string {
           return say("report.refused.INVALID_PAYLOAD");
         case "INTERNAL":
           return say("report.refused.INTERNAL");
+        case "UNKNOWN_REQUEST":
+          return say("report.refused.UNKNOWN_REQUEST");
       }
     }
   }
@@ -70,9 +52,10 @@ function outcomeWords(outcome: ReportOutcome): string {
 export function ReferenceScreen() {
   const connection = useConnection();
   const { outcome, report } = usePositionReport();
+  const openDebug = useOpenDebug();
   const status = connectionWords(connection);
-  const isReplaced = connection?.state === "replaced";
-  const links = useScreenLinks();
+  const isStopped =
+    connection?.state === "replaced" || connection?.state === "stopped";
 
   return (
     <ScreenFrame title={say("reference.title")}>
@@ -82,13 +65,13 @@ export function ReferenceScreen() {
       <AppButton
         label={say("reference.report")}
         onPress={report}
-        isDisabled={outcome.kind === "reporting" || isReplaced}
+        isDisabled={outcome.kind === "reporting" || isStopped}
         testID="report-button"
       />
       <AppText testID="report-outcome">{outcomeWords(outcome)}</AppText>
       <AppButton
         label={say("reference.debug")}
-        onPress={links.openDebug}
+        onPress={openDebug}
         testID="debug-link"
       />
     </ScreenFrame>

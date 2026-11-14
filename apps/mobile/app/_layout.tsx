@@ -1,14 +1,17 @@
 /**
- * The root layout: builds the app's services once and hands them down, shows
- * the override bar above every screen, and catches a screen's failure in the
- * error boundary.
+ * The root layout: builds the app's services once and hands them down, keeps
+ * every screen above the keyboard, shows the override bar above every screen,
+ * and catches a failure in the error boundary.
  *
- * Wiring only. The services are built by `useAppWiring`.
+ * Wiring only. The services are built by `useAppWiring`; a start that fails is
+ * thrown here so the error boundary shows it. Expo Router's root already
+ * provides the safe-area context, so this layout adds none.
  */
 
 import { Stack, type ErrorBoundaryProps } from "expo-router";
-import { StyleSheet, View } from "react-native";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import type { ReactNode } from "react";
+import { KeyboardAvoidingView, StyleSheet, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { AppButton } from "../src/components/AppButton";
 import { AppText } from "../src/components/AppText";
 import { OverrideBar } from "../src/components/OverrideBar";
@@ -19,37 +22,49 @@ import { useLogFailure } from "../src/hooks/useLogFailure";
 import { colors } from "../src/theme/tokens";
 import { say } from "../src/wording";
 
-/** The root layout. */
-export default function RootLayout() {
-  const services = useAppWiring();
-  if (services === null) {
-    return (
-      <SafeAreaProvider>
-        <ScreenFrame>
-          <AppText>{say("app.loading")}</AppText>
-        </ScreenFrame>
-      </SafeAreaProvider>
-    );
-  }
+/** The area every screen sits in: under the status bar, above the keyboard. */
+function RootFrame({ children }: { readonly children: ReactNode }) {
   return (
-    <SafeAreaProvider>
-      <AppServicesContext value={services}>
-        <SafeAreaView style={styles.root} edges={["top"]}>
-          <OverrideBar />
-          <View style={styles.screens}>
-            <Stack screenOptions={{ headerShown: false }} />
-          </View>
-        </SafeAreaView>
-      </AppServicesContext>
-    </SafeAreaProvider>
+    <KeyboardAvoidingView behavior="padding" style={styles.root}>
+      <SafeAreaView style={styles.root} edges={["top"]}>
+        {children}
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 }
 
-/** Shown in place of a screen that failed while rendering, with a way to try again. */
+/** The root layout. */
+export default function RootLayout() {
+  const wiring = useAppWiring();
+  if (wiring.kind === "failed") {
+    throw wiring.error;
+  }
+  if (wiring.kind === "building") {
+    return (
+      <RootFrame>
+        <ScreenFrame>
+          <AppText>{say("app.loading")}</AppText>
+        </ScreenFrame>
+      </RootFrame>
+    );
+  }
+  return (
+    <AppServicesContext value={wiring.services}>
+      <RootFrame>
+        <OverrideBar />
+        <View style={styles.screens}>
+          <Stack screenOptions={{ headerShown: false }} />
+        </View>
+      </RootFrame>
+    </AppServicesContext>
+  );
+}
+
+/** Shown in place of a screen, or of the whole app, that failed, with a way to try again. */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useLogFailure(error);
   return (
-    <SafeAreaProvider>
+    <RootFrame>
       <ScreenFrame title={say("app.crashed")}>
         <AppText variant="danger" isSelectable>
           {error.message}
@@ -61,7 +76,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
           }}
         />
       </ScreenFrame>
-    </SafeAreaProvider>
+    </RootFrame>
   );
 }
 

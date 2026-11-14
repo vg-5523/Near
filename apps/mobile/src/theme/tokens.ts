@@ -50,3 +50,16 @@ export const maxContentWidth = 640;
 
 /** The smallest touch target, in density-independent pixels. */
 export const minTouchSize = 44;
+
+/** Text weights. */
+export const fontWeight = {
+  strong: "600",
+} as const;
+
+/** Border widths, in density-independent pixels. */
+export const borderWidth = {
+  thin: 1,
+} as const;
+
+/** How opaque a control is while it is pressed. */
+export const pressedOpacity = 0.8;

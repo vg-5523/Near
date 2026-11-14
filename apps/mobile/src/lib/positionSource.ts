@@ -3,9 +3,9 @@
  *
  * In order: the made-up position from the tab's address; the made-up position
  * saved from the debug screen; the device's real position. The device is asked
- * only when neither made-up position is set. Its permission is asked first, with
- * no time limit, since the user may take a while to answer; the fix itself is
- * given `DEVICE_WAIT_MS`.
+ * only when neither made-up position is set. Its permission question and its fix
+ * together are given `DEVICE_WAIT_MS`: on the web a permission prompt left
+ * unanswered never settles.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own;
  * `position.ts` hands in the real sources.
@@ -13,7 +13,7 @@
 
 import type { Position } from "@proximity/shared";
 
-/** How long the device is given to find its position. */
+/** How long the device is given to answer, permission question and fix together. */
 export const DEVICE_WAIT_MS = 10_000;
 
 /** Where a position came from. Every source but `device` is made up. */
@@ -21,6 +21,8 @@ export type PositionSourceName = "address" | "saved" | "device";
 
 /** How the device is asked for its real position. */
 export interface DeviceSource {
+  /** Whether the "while using" location permission is already given, without asking. */
+  hasPermission(): Promise<boolean>;
   /** Asks for the "while using" location permission; resolves to whether it was granted. */
   requestPermission(): Promise<boolean>;
   /** Reads one fix. Resolves to `null` when the fix is not a valid position. */
@@ -35,7 +37,7 @@ export type PositionChoice =
       readonly source: PositionSourceName;
       readonly isMadeUp: boolean;
     }
-  | { readonly kind: "refused" }
+  | { readonly kind: "permissionRefused" }
   | { readonly kind: "unavailable" };
 
 /** A made-up position in use, and where it came from. */
@@ -87,32 +89,61 @@ export function withDeadline<T>(
   });
 }
 
-/** Chooses the position to report. The device is asked only when no made-up position is set. */
-export async function choosePosition(sources: {
-  readonly address: Position | null;
-  readonly saved: Position | null;
-  readonly device: DeviceSource;
-}): Promise<PositionChoice> {
+/** How the device is asked whether it may be read. */
+type PermissionQuestion = (device: DeviceSource) => Promise<boolean>;
+
+function chooseWith(
+  sources: PositionSources,
+  isAllowed: PermissionQuestion,
+): Promise<PositionChoice> {
   const madeUp = madeUpPosition(sources.address, sources.saved);
   if (madeUp !== null) {
-    return { kind: "position", ...madeUp, isMadeUp: true };
+    return Promise.resolve({ kind: "position", ...madeUp, isMadeUp: true });
   }
-  let isGranted: boolean;
-  try {
-    isGranted = await sources.device.requestPermission();
-  } catch {
-    return { kind: "unavailable" };
+  return withDeadline(readDevice(sources.device, isAllowed), DEVICE_WAIT_MS, {
+    kind: "unavailable",
+  });
+}
+
+async function readDevice(
+  device: DeviceSource,
+  isAllowed: PermissionQuestion,
+): Promise<PositionChoice> {
+  if (!(await isAllowed(device))) {
+    return { kind: "permissionRefused" };
   }
-  if (!isGranted) {
-    return { kind: "refused" };
-  }
-  const position = await withDeadline(
-    sources.device.readFix(),
-    DEVICE_WAIT_MS,
-    null,
-  );
+  const position = await device.readFix();
   if (position === null) {
     return { kind: "unavailable" };
   }
   return { kind: "position", position, source: "device", isMadeUp: false };
+}
+
+/** Where a position may come from. */
+export interface PositionSources {
+  readonly address: Position | null;
+  readonly saved: Position | null;
+  readonly device: DeviceSource;
+}
+
+/**
+ * Chooses the position to report, asking for the location permission if the
+ * device is needed and it was not given yet. The device is asked only when no
+ * made-up position is set.
+ */
+export function choosePosition(
+  sources: PositionSources,
+): Promise<PositionChoice> {
+  return chooseWith(sources, (device) => device.requestPermission());
+}
+
+/**
+ * Chooses the position to report without asking for the location permission:
+ * "permission refused" when it was not already given. For reports the user did
+ * not start, which must never put a permission prompt in front of them.
+ */
+export function choosePositionWithoutAsking(
+  sources: PositionSources,
+): Promise<PositionChoice> {
+  return chooseWith(sources, (device) => device.hasPermission());
 }

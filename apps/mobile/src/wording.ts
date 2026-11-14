@@ -5,9 +5,10 @@
  * into words. A screen writes `say("connection.offline")`, never a sentence of
  * its own, so all wording can be read and changed here.
  *
- * Owns: the app's wording.
  * Times and positions are written here too, by `format.ts`, since how a number
  * reads is wording.
+ *
+ * Owns: the app's wording.
  *
  * Extend: add a code and its sentence to `SENTENCES`. A sentence that takes
  * values is a function of them.
@@ -30,6 +31,8 @@ const SENTENCES = {
     "No connection to the server. The app keeps trying.",
   "connection.replaced": () =>
     "This user is open somewhere else, in another tab or on another device. Reload the app to use it here.",
+  "connection.stopped": () =>
+    "The server closed the connection. Reload the app to connect again.",
   "connection.notConfigured": () =>
     "The app does not know where its server is.",
 
@@ -59,6 +62,8 @@ const SENTENCES = {
     "The server refused the position as malformed.",
   "report.refused.INTERNAL": () =>
     "The server failed while handling the position.",
+  "report.refused.UNKNOWN_REQUEST": () =>
+    "The server does not know this request: the app and the server are different versions.",
   "report.notDelivered": () =>
     "The server did not answer in time. It may or may not have received the position.",
   "report.permissionRefused": () =>
@@ -99,6 +104,8 @@ const SENTENCES = {
     "Latitude must be from -90 to 90 and longitude from -180 to 180.",
   "debug.saveFailed": () =>
     "The position is in use but could not be stored on this device.",
+  "debug.clearFailed": () =>
+    "The saved position is no longer used but could not be removed from this device.",
   "debug.back": () => "Back",
   "debug.whoamiAnswer": (whoami: Whoami) =>
     `worktree ${whoami.worktree ?? "unknown"}, slot ${whoami.slot === null ? "none" : String(whoami.slot)}, branch ${whoami.branch ?? "unknown"}, commit ${whoami.commit?.slice(0, 12) ?? "unknown"}${whoami.isDirty === true ? " with uncommitted changes" : ""}, process ${String(whoami.pid)}, started ${formatTime(whoami.startedAtMs)}`,
@@ -129,11 +136,8 @@ const SENTENCES = {
   "debug.positionValue": (values: { position: Position }) =>
     formatPosition(values.position),
   "debug.none": () => "none",
-  "debug.unknown": () => "unknown",
 
   "source.address": () => "the page address",
-  "source.saved": () => "saved on this device",
-  "source.device": () => "the device",
   "source.stored": () => "stored on this device",
   "source.new": () => "made on this launch",
   "source.EXPO_PUBLIC_SERVER_URL": () => "EXPO_PUBLIC_SERVER_URL",

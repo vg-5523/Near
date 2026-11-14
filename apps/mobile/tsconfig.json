@@ -4,7 +4,8 @@
     "lib": ["es2023", "dom"],
     "jsx": "react-jsx",
     "types": ["expo/types"],
-    "customConditions": ["react-native"]
+    "customConditions": ["react-native"],
+    "moduleSuffixes": [".native", ""]
   },
   "include": ["app", "src"],
   "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]

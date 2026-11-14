@@ -4,7 +4,7 @@
  *
  * The root layout builds one client and hands it down. Screens and hooks see
  * the protocol's names and payloads, a connection state and outcomes, never a
- * socket. If socket.io is replaced by plain WebSockets, this module and the
+ * socket. If socket.io is replaced by plain WebSockets, `socketIoFactory` and the
  * server's transport change, and no screen does.
  *
  * Owns: the connection state, the last welcome, and how a request's reply is
@@ -12,22 +12,25 @@
  * Lifecycle: it connects when built and keeps trying while `reconnecting` or
  * `offline`. After `connection:replaced` it stops for good, until the app is
  * reloaded: two tabs holding the same user id would otherwise take the
- * connection from each other for ever. `close` stops it.
+ * connection from each other for ever. It also stops when the server closes the
+ * connection or refuses the handshake, since the socket then tries no more.
+ * `close` stops it and leaves no timer.
  * Invariants: a lost connection is a state, never a thrown error. Every
- * subscription returns its own way to stop.
+ * subscription returns its own way to stop. A listener that throws is logged
+ * and the next event still arrives.
  */
 
-import { io, type Socket } from "socket.io-client";
-import * as protocol from "@proximity/shared/protocol";
+import { io } from "socket.io-client";
 import {
   checkPayload,
+  checkReply,
   connectionReplaced,
   connectionWelcome,
-  replyEnvelopeSchema,
-  type EventDefinition,
+  findEvent,
+  findRequest,
   type EventName,
   type EventPayload,
-  type RequestDefinition,
+  type HandshakeAuth,
   type RequestName,
   type RequestPayload,
   type RequestReply,
@@ -47,10 +50,11 @@ export const OFFLINE_AFTER_MS = 10_000;
  *
  * `connected`: open. `reconnecting`: not open, trying, for less than
  * `OFFLINE_AFTER_MS`. `offline`: not open for longer, still trying. `replaced`:
- * this user id connected from somewhere else; not trying again.
+ * this user id connected from somewhere else; not trying again. `stopped`: the
+ * server closed the connection or refused it; not trying again.
  */
 export type ConnectionState =
-  "connected" | "reconnecting" | "offline" | "replaced";
+  "connected" | "reconnecting" | "offline" | "replaced" | "stopped";
 
 /** What the client knows about its connection, as one value that changes as a whole. */
 export interface ConnectionSnapshot {
@@ -75,10 +79,11 @@ export interface SocketClient {
   subscribe(listener: () => void): () => void;
   /**
    * Sends a request and resolves to the server's reply, or to "not delivered"
-   * when no reply came within `REPLY_WAIT_MS`. "Not delivered" does not mean the
-   * server did not handle it: a request sent while the connection is down is
-   * sent when it returns, and the server may handle it after the app has
-   * stopped waiting. Never rejects.
+   * when no reply came within `REPLY_WAIT_MS` or the reply failed the request's
+   * schemas, as a refusal code this app does not know does. "Not delivered"
+   * does not say the server did not handle it: a request sent before the
+   * connection dropped may have been handled. One still waiting to be sent when
+   * the time runs out is dropped and never sent later. Never rejects.
    */
   request<N extends RequestName>(
     name: N,
@@ -93,64 +98,73 @@ export interface SocketClient {
   close(): void;
 }
 
-const definitions: readonly unknown[] = Object.values(protocol);
-
-function isRequestDefinition(value: unknown): value is RequestDefinition {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "kind" in value &&
-    value.kind === "request"
-  );
+/** The little of a socket the client uses, so that a test can stand in for socket.io. */
+export interface ClientSocket {
+  on(event: string, listener: (...args: unknown[]) => void): void;
+  off(event: string, listener: (...args: unknown[]) => void): void;
+  /** Sends a message and resolves to its acknowledgement; rejects when none comes within `waitMs`. */
+  emitWithAck(waitMs: number, name: string, payload: unknown): Promise<unknown>;
+  /** Whether the socket will try to connect again by itself. */
+  isActive(): boolean;
+  disconnect(): void;
 }
 
-function isEventDefinition(value: unknown): value is EventDefinition {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "kind" in value &&
-    value.kind === "event"
-  );
-}
+/** Makes the socket for a client: connecting to `url` with `auth`, at once. */
+export type SocketFactory = (url: string, auth: HandshakeAuth) => ClientSocket;
 
-const REQUESTS = new Map(
-  definitions.filter(isRequestDefinition).map((item) => [item.name, item]),
-);
-const EVENTS = new Map(
-  definitions.filter(isEventDefinition).map((item) => [item.name, item]),
-);
-
-/** Checks a raw reply against the request's envelope and data schema. Returns `null` when it fails. */
-function checkReply(name: string, raw: unknown): unknown {
-  const envelope = replyEnvelopeSchema.safeParse(raw);
-  const definition = REQUESTS.get(name);
-  if (!envelope.success || definition === undefined) {
-    return null;
-  }
-  if (!envelope.data.ok) {
-    return envelope.data;
-  }
-  const data = checkPayload(definition.data, envelope.data.data);
-  return data.ok ? { ok: true, data: data.payload } : null;
-}
+/** The real socket, over socket.io. */
+export const socketIoFactory: SocketFactory = (url, auth) => {
+  const socket = io(url, { auth });
+  return {
+    on(event, listener) {
+      socket.on(event, listener);
+    },
+    off(event, listener) {
+      socket.off(event, listener);
+    },
+    emitWithAck: (waitMs, name, payload) =>
+      socket.timeout(waitMs).emitWithAck(name, payload),
+    isActive: () => socket.active,
+    disconnect() {
+      socket.disconnect();
+    },
+  };
+};
 
 /** Builds the client and starts connecting to `url` as `userId`. */
 export function createSocketClient(options: {
   readonly url: string;
   readonly userId: string;
   readonly now: () => number;
+  readonly makeSocket?: SocketFactory;
 }): SocketClient {
-  const socket: Socket = io(options.url, { auth: { userId: options.userId } });
+  const makeSocket = options.makeSocket ?? socketIoFactory;
+  const socket = makeSocket(options.url, { userId: options.userId });
   const listeners = new Set<() => void>();
   let snapshot: ConnectionSnapshot = {
     state: "reconnecting",
     lastWelcome: null,
   };
   let offlineTimer: ReturnType<typeof setTimeout> | null = null;
+  let isClosed = false;
+
+  function isStopped(): boolean {
+    return (
+      isClosed || snapshot.state === "replaced" || snapshot.state === "stopped"
+    );
+  }
 
   function update(change: Partial<ConnectionSnapshot>): void {
-    if (snapshot.state === "replaced" && change.state !== undefined) {
-      return;
+    if (change.state !== undefined) {
+      if (isStopped()) {
+        return;
+      }
+      if (change.state !== snapshot.state) {
+        log.info("connection state changed", {
+          from: snapshot.state,
+          to: change.state,
+        });
+      }
     }
     snapshot = { ...snapshot, ...change };
     for (const listener of listeners) {
@@ -166,7 +180,7 @@ export function createSocketClient(options: {
   }
 
   function startOfflineTimer(): void {
-    if (offlineTimer === null) {
+    if (offlineTimer === null && !isStopped()) {
       offlineTimer = setTimeout(() => {
         offlineTimer = null;
         if (snapshot.state === "reconnecting") {
@@ -176,23 +190,42 @@ export function createSocketClient(options: {
     }
   }
 
+  function stop(state: "replaced" | "stopped"): void {
+    stopOfflineTimer();
+    update({ state });
+    socket.disconnect();
+  }
+
   socket.on("connect", () => {
     stopOfflineTimer();
-    log.info("connected");
     update({ state: "connected" });
   });
   socket.on("disconnect", (reason) => {
-    log.info("disconnected", { reason });
+    if (isStopped()) {
+      return;
+    }
+    if (!socket.isActive()) {
+      log.warn("server closed the connection", { reason });
+      stop("stopped");
+      return;
+    }
     if (snapshot.state === "connected") {
       update({ state: "reconnecting" });
     }
     startOfflineTimer();
   });
-  socket.on("connect_error", (error) => {
-    log.warn("connection failed", { reason: error.message });
+  socket.on("connect_error", () => {
+    if (isStopped()) {
+      return;
+    }
+    if (!socket.isActive()) {
+      log.warn("server refused the connection");
+      stop("stopped");
+      return;
+    }
     startOfflineTimer();
   });
-  socket.on(connectionWelcome.name, (raw: unknown) => {
+  socket.on(connectionWelcome.name, (raw) => {
     const payload = checkPayload(connectionWelcome.payload, raw);
     if (payload.ok) {
       update({
@@ -205,9 +238,7 @@ export function createSocketClient(options: {
   });
   socket.on(connectionReplaced.name, () => {
     log.warn("connection replaced by another for this user");
-    stopOfflineTimer();
-    update({ state: "replaced" });
-    socket.disconnect();
+    stop("replaced");
   });
   startOfflineTimer();
 
@@ -220,49 +251,52 @@ export function createSocketClient(options: {
       };
     },
     async request(name, payload) {
-      if (snapshot.state === "replaced") {
+      const definition = findRequest(name);
+      if (isStopped() || definition === null) {
         return { isDelivered: false };
       }
+      let raw: unknown;
       try {
-        const raw: unknown = await socket
-          .timeout(REPLY_WAIT_MS)
-          .emitWithAck(name, payload);
-        const reply = checkReply(name, raw);
-        if (reply === null) {
-          log.error("reply failed its schema", { request: name });
-          return { isDelivered: false };
-        }
-        // `checkReply` has just validated the reply against this request's schemas.
-        return { isDelivered: true, reply: reply as RequestReply<typeof name> };
-      } catch (error: unknown) {
-        log.warn("no reply in time", { request: name, error });
+        raw = await socket.emitWithAck(REPLY_WAIT_MS, name, payload);
+      } catch {
+        log.warn("no reply in time", { request: name });
         return { isDelivered: false };
       }
+      const reply = checkReply(definition, raw);
+      if (reply === null) {
+        log.error("reply fails its schema", { request: name });
+        return { isDelivered: false };
+      }
+      // `definition` is the request declared with this name, so its reply is this name's reply.
+      return { isDelivered: true, reply: reply as RequestReply<typeof name> };
     },
     on(name, listener) {
-      const definition = EVENTS.get(name);
+      const definition = findEvent(name);
       const handler = (raw: unknown): void => {
         const payload =
-          definition === undefined
-            ? null
-            : checkPayload(definition.payload, raw);
+          definition === null ? null : checkPayload(definition.payload, raw);
         if (payload === null || !payload.ok) {
-          log.error("event failed its schema", { event: name });
+          log.error("event fails its schema", { event: name });
           return;
         }
-        // The payload has just passed this event's own schema.
-        listener(payload.payload as EventPayload<typeof name>);
+        try {
+          // The payload has just passed the schema of the event of this name.
+          listener(payload.payload as EventPayload<typeof name>);
+        } catch (error: unknown) {
+          log.error("event listener failed", { event: name, error });
+        }
       };
-      const eventName: string = name;
-      socket.on(eventName, handler);
+      socket.on(name, handler);
       return () => {
-        socket.off(eventName, handler);
+        socket.off(name, handler);
       };
     },
     close() {
+      isClosed = true;
       stopOfflineTimer();
       listeners.clear();
       socket.disconnect();
+      stopOfflineTimer();
     },
   };
 }

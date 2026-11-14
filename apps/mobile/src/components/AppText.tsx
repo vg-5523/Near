@@ -5,7 +5,7 @@
 
 import type { ReactNode } from "react";
 import { StyleSheet, Text } from "react-native";
-import { colors, fontSize } from "../theme/tokens";
+import { colors, fontSize, fontWeight } from "../theme/tokens";
 
 /** The kinds of text the app shows. */
 export type TextVariant = "title" | "body" | "caption" | "warning" | "danger";
@@ -34,7 +34,11 @@ export function AppText({
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: fontSize.title, fontWeight: "600", color: colors.text },
+  title: {
+    fontSize: fontSize.title,
+    fontWeight: fontWeight.strong,
+    color: colors.text,
+  },
   body: { fontSize: fontSize.body, color: colors.text },
   caption: { fontSize: fontSize.caption, color: colors.textMuted },
   warning: { fontSize: fontSize.body, color: colors.warning },

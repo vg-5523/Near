@@ -2,6 +2,9 @@
  * Builds the app's services once, for the root layout: reads the page address,
  * the identity and the saved position, and opens the socket client.
  *
+ * A start that fails is thrown from the root layout's render, so the error
+ * boundary shows it, rather than leaving the loading frame on screen for ever.
+ *
  * Lifecycle: the client is closed when the root layout unmounts. A build that
  * finishes after unmounting closes its own client.
  */
@@ -17,39 +20,55 @@ import type { AppServices } from "./appServices";
 
 const log = rootLog.child({ module: "wiring" });
 
-/** The services, or `null` while they are being built. */
-export function useAppWiring(): AppServices | null {
-  const [services, setServices] = useState<AppServices | null>(null);
+/** The app's start: building, built, or failed with its error. */
+export type Wiring =
+  | { readonly kind: "building" }
+  | { readonly kind: "built"; readonly services: AppServices }
+  | { readonly kind: "failed"; readonly error: Error };
+
+async function build(): Promise<AppServices> {
+  const addressParams = readAddressParams();
+  const [identity, positions] = await Promise.all([
+    loadIdentity(addressParams.userId),
+    loadPositionStore(addressParams),
+  ]);
+  const server = appConfig.server;
+  const client = server.isConfigured
+    ? createSocketClient({
+        url: server.url,
+        userId: identity.userId,
+        now: () => Date.now(),
+      })
+    : null;
+  return { config: appConfig, identity, addressParams, positions, client };
+}
+
+/** The app's start, as it stands. */
+export function useAppWiring(): Wiring {
+  const [wiring, setWiring] = useState<Wiring>({ kind: "building" });
 
   useEffect(() => {
     let isCurrent = true;
     let built: AppServices | null = null;
 
-    async function build(): Promise<void> {
-      const addressParams = readAddressParams();
-      const [identity, positions] = await Promise.all([
-        loadIdentity(addressParams.userId),
-        loadPositionStore(addressParams),
-      ]);
-      const server = appConfig.server;
-      const client = server.isConfigured
-        ? createSocketClient({
-            url: server.url,
-            userId: identity.userId,
-            now: () => Date.now(),
-          })
-        : null;
-      built = { config: appConfig, identity, addressParams, positions, client };
-      if (isCurrent) {
-        setServices(built);
-      } else {
-        client?.close();
-      }
-    }
-
-    build().catch((error: unknown) => {
-      log.error("app wiring failed", { error });
-    });
+    build()
+      .then((services) => {
+        built = services;
+        if (isCurrent) {
+          setWiring({ kind: "built", services });
+        } else {
+          services.client?.close();
+        }
+      })
+      .catch((error: unknown) => {
+        log.error("app start failed", { error });
+        if (isCurrent) {
+          setWiring({
+            kind: "failed",
+            error: error instanceof Error ? error : new Error(String(error)),
+          });
+        }
+      });
 
     return () => {
       isCurrent = false;
@@ -57,5 +76,5 @@ export function useAppWiring(): AppServices | null {
     };
   }, []);
 
-  return services;
+  return wiring;
 }

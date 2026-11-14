@@ -4,7 +4,7 @@
  * This is the only module on the server that reads `process.env`, so every
  * environment name the server knows is spelled here once.
  *
- * - `SERVER_PORT`: the port to listen on, digits only, 0 to 65535. It is
+ * - `SERVER_PORT`: the port to listen on, as `parseConfig` checks it. It is
  *   required: a default could answer for another worktree's server
  *   (`docs/PARALLEL.md`). `0` means a port the system picks, which only tests use.
  *   8780 is refused: another of the owner's projects needs it.

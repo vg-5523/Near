@@ -18,6 +18,7 @@ import type { AddressParams } from "./addressParams";
 import { log as rootLog } from "./log";
 import {
   choosePosition,
+  choosePositionWithoutAsking,
   madeUpPosition,
   type DeviceSource,
   type MadeUpPosition,
@@ -39,11 +40,17 @@ export interface PositionStore {
   save(position: Position): Promise<boolean>;
   /** Clears the saved made-up position, and reports whether it was removed from storage. */
   clearSaved(): Promise<boolean>;
-  /** The position to report now, or why there is none. */
+  /** The position to report now, or why there is none, asking for the location permission if it is needed. */
   choose(): Promise<PositionChoice>;
+  /** The position to report now, or why there is none, without asking for the location permission. */
+  chooseWithoutAsking(): Promise<PositionChoice>;
 }
 
 const deviceSource: DeviceSource = {
+  async hasPermission() {
+    const permission = await Location.getForegroundPermissionsAsync();
+    return permission.granted;
+  },
   async requestPermission() {
     const permission = await Location.requestForegroundPermissionsAsync();
     return permission.granted;
@@ -59,6 +66,17 @@ const deviceSource: DeviceSource = {
     return parsed.success ? parsed.data : null;
   },
 };
+
+async function logged(
+  choosing: Promise<PositionChoice>,
+): Promise<PositionChoice> {
+  const choice = await choosing;
+  log.debug("position chosen", {
+    kind: choice.kind,
+    source: choice.kind === "position" ? choice.source : null,
+  });
+  return choice;
+}
 
 function parseSaved(raw: string | null): Position | null {
   if (raw === null) {
@@ -107,17 +125,11 @@ export async function loadPositionStore(
       changed();
       return removeStored(STORAGE_KEYS.savedPosition);
     },
-    async choose() {
-      const choice = await choosePosition({
-        address,
-        saved,
-        device: deviceSource,
-      });
-      log.debug("position chosen", {
-        kind: choice.kind,
-        source: choice.kind === "position" ? choice.source : null,
-      });
-      return choice;
-    },
+    choose: () =>
+      logged(choosePosition({ address, saved, device: deviceSource })),
+    chooseWithoutAsking: () =>
+      logged(
+        choosePositionWithoutAsking({ address, saved, device: deviceSource }),
+      ),
   };
 }

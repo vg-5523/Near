@@ -13,14 +13,13 @@ import { AppText } from "../components/AppText";
 import { AppTextField } from "../components/AppTextField";
 import { ScreenFrame } from "../components/ScreenFrame";
 import { useAppServices } from "../hooks/appServices";
-import { useConnection } from "../hooks/useConnection";
+import { connectionWords, useConnection } from "../hooks/useConnection";
 import { useMadeUpPosition } from "../hooks/useMadeUpPosition";
 import { useSavedPositionEditor } from "../hooks/useSavedPositionEditor";
-import { useScreenLinks } from "../hooks/useScreenLinks";
+import { useGoBack } from "../hooks/useGoBack";
 import { useWhoami, type WhoamiState } from "../hooks/useWhoami";
 import { space } from "../theme/tokens";
 import { say } from "../wording";
-import { connectionWords } from "./ReferenceScreen";
 
 function Row({ label, value }: { label: string; value: string | null }) {
   return (
@@ -55,12 +54,12 @@ export function DebugScreen() {
   const whoami = useWhoami();
   const madeUp = useMadeUpPosition();
   const editor = useSavedPositionEditor();
-  const links = useScreenLinks();
+  const goBack = useGoBack();
   const server = config.server;
 
   return (
     <ScreenFrame title={say("debug.title")}>
-      <AppButton label={say("debug.back")} onPress={links.goBack} />
+      <AppButton label={say("debug.back")} onPress={goBack} />
 
       <Section title={say("debug.section.bundle")} />
       <Row label={say("debug.worktree")} value={config.dev.worktree} />
@@ -158,6 +157,9 @@ export function DebugScreen() {
       />
       {editor.notice === "invalid" ? (
         <AppText variant="danger">{say("debug.invalidPosition")}</AppText>
+      ) : null}
+      {editor.notice === "clearFailed" ? (
+        <AppText variant="warning">{say("debug.clearFailed")}</AppText>
       ) : null}
       {editor.notice === "saveFailed" ? (
         <AppText variant="warning">{say("debug.saveFailed")}</AppText>

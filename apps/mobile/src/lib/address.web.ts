@@ -46,13 +46,16 @@ export function readAddressParams(): AddressParams {
   }
   const current = new URLSearchParams(window.location.search);
   const kept = new URLSearchParams();
+  // Counted by hand: `URLSearchParams.size` is missing on Safari before 17.
+  let keptCount = 0;
   for (const name of PARAM_NAMES) {
     const value = current.get(name);
     if (value !== null) {
       kept.set(name, value);
+      keptCount += 1;
     }
   }
-  if (kept.size > 0) {
+  if (keptCount > 0) {
     writeSession(kept.toString());
     return parseAddressParams(kept.toString());
   }

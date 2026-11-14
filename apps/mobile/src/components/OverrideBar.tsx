@@ -6,7 +6,7 @@
 
 import { StyleSheet, View } from "react-native";
 import { useMadeUpPosition } from "../hooks/useMadeUpPosition";
-import { colors, space } from "../theme/tokens";
+import { borderWidth, colors, space } from "../theme/tokens";
 import { say } from "../wording";
 import { AppText } from "./AppText";
 
@@ -27,7 +27,7 @@ const styles = StyleSheet.create({
   bar: {
     backgroundColor: colors.warningSurface,
     borderBottomColor: colors.warning,
-    borderBottomWidth: 1,
+    borderBottomWidth: borderWidth.thin,
     paddingHorizontal: space.lg,
     paddingVertical: space.sm,
   },

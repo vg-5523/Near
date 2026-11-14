@@ -4,7 +4,15 @@
  */
 
 import { Pressable, StyleSheet, Text } from "react-native";
-import { colors, fontSize, minTouchSize, radius, space } from "../theme/tokens";
+import {
+  colors,
+  fontSize,
+  fontWeight,
+  minTouchSize,
+  pressedOpacity,
+  radius,
+  space,
+} from "../theme/tokens";
 
 /** Props of `AppButton`. */
 export interface AppButtonProps {
@@ -50,11 +58,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   disabled: { backgroundColor: colors.disabled },
-  pressed: { opacity: 0.8 },
+  pressed: { opacity: pressedOpacity },
   label: {
     color: colors.primaryText,
     fontSize: fontSize.body,
-    fontWeight: "600",
+    fontWeight: fontWeight.strong,
     textAlign: "center",
   },
 });

@@ -6,10 +6,10 @@
  * Expo's constants. Each `EXPO_PUBLIC_*` value is read with a plain
  * `process.env.NAME`, the only form Expo writes into the bundle.
  *
- * Where the dev server's host is read on a phone is a known risk, measured on no
- * phone yet: it is `Constants.expoConfig.hostUri`, then
- * `Constants.expoGoConfig.debuggerHost`. If both turn out wrong in Expo Go, the
- * one place to change is `nativeBundleHost` below.
+ * On a phone the dev server's host is read from `Constants.expoConfig.hostUri`,
+ * then `Constants.expoGoConfig.debuggerHost`; `nativeBundleHost` below is the
+ * one place that reads it. Reading Expo's constants can throw when the app has
+ * no manifest, so a failed read counts as no host rather than a crash at load.
  *
  * Owns: the environment names the app reads, and where the bundle's host comes from.
  * Delegates: working out the address, to `serverAddress.ts`.
@@ -67,7 +67,11 @@ function bundleHost(): BundleHost | null {
       raw: typeof window === "undefined" ? null : window.location.hostname,
     };
   }
-  return nativeBundleHost();
+  try {
+    return nativeBundleHost();
+  } catch {
+    return null;
+  }
 }
 
 /** The app's settings, read once when the app loads. */

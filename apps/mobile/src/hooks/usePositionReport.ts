@@ -9,7 +9,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RequestReply } from "@proximity/shared/protocol";
+import { log as rootLog } from "../lib/log";
 import { useAppServices } from "./appServices";
+
+const log = rootLog.child({ module: "positionReport" });
 
 /** The outcome of the last report. */
 export type ReportOutcome =
@@ -20,7 +23,7 @@ export type ReportOutcome =
       readonly reply: RequestReply<"position:report">;
     }
   | { readonly kind: "notDelivered" }
-  | { readonly kind: "refused" }
+  | { readonly kind: "permissionRefused" }
   | { readonly kind: "unavailable" }
   | { readonly kind: "notConfigured" };
 
@@ -67,7 +70,10 @@ export function usePositionReport(): {
     }
 
     void run()
-      .catch((): ReportOutcome => ({ kind: "unavailable" }))
+      .catch((error: unknown): ReportOutcome => {
+        log.error("position report failed", { error });
+        return { kind: "unavailable" };
+      })
       .then((next) => {
         isReporting.current = false;
         if (isMounted.current) {

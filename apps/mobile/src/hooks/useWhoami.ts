@@ -3,7 +3,8 @@
  *
  * It is fetched when the screen opens and again whenever the connection comes
  * back, so it describes the server answering now. An answer that arrives after a
- * newer fetch began is dropped.
+ * newer fetch began is dropped, and a fetch that takes longer than
+ * `WHOAMI_WAIT_MS` is abandoned as failed.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -25,8 +26,14 @@ export type WhoamiState =
   | { readonly kind: "failed" }
   | { readonly kind: "notConfigured" };
 
-async function fetchWhoami(url: string): Promise<WhoamiState> {
-  const response = await fetch(`${url}${WHOAMI_PATH}`);
+/** How long the server is given to answer. */
+const WHOAMI_WAIT_MS = 10_000;
+
+async function fetchWhoami(
+  url: string,
+  signal: AbortSignal,
+): Promise<WhoamiState> {
+  const response = await fetch(`${url}${WHOAMI_PATH}`, { signal });
   const body: unknown = await response.json();
   const parsed = whoamiSchema.safeParse(body);
   return parsed.success
@@ -50,19 +57,26 @@ export function useWhoami(): WhoamiState {
       return;
     }
     const mine = ++generation.current;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort();
+    }, WHOAMI_WAIT_MS);
     setState({ kind: "loading" });
-    void fetchWhoami(server.url)
+    void fetchWhoami(server.url, controller.signal)
       .catch((error: unknown): WhoamiState => {
         log.warn("whoami fetch failed", { error });
         return { kind: "failed" };
       })
       .then((next) => {
+        clearTimeout(timer);
         if (generation.current === mine) {
           setState(next);
         }
       });
     return () => {
       generation.current += 1;
+      clearTimeout(timer);
+      controller.abort();
     };
   }, [server, isConnected]);
 

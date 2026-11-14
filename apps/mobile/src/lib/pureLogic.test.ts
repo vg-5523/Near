@@ -10,11 +10,18 @@ import { parseAddressParams, parsePositionInput } from "./addressParams";
 import {
   DEVICE_WAIT_MS,
   choosePosition,
+  choosePositionWithoutAsking,
   madeUpPosition,
   type DeviceSource,
 } from "./positionSource";
 import { hostFrom, resolveServerAddress } from "./serverAddress";
-import { USER_ID_LENGTH, makeUserId, storedOrNewUserId } from "./userId";
+import { randomString } from "./randomString";
+import {
+  USER_ID_LENGTH,
+  createStoredUserIdLoader,
+  makeUserId,
+  storedOrNewUserId,
+} from "./userId";
 
 const WEB = { property: "window.location.hostname", raw: "192.168.1.5" };
 
@@ -210,7 +217,7 @@ describe("storedOrNewUserId", () => {
   );
 });
 
-describe("choosePosition", () => {
+describe("choosePosition and choosePositionWithoutAsking", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -219,6 +226,11 @@ describe("choosePosition", () => {
   const saved = { lat: 30, lng: 40 };
   const real = { lat: 50, lng: 60 };
   const neverAsked: DeviceSource = {
+    hasPermission: () => {
+      throw new Error(
+        "The device was asked although a made-up position was set.",
+      );
+    },
     requestPermission: () => {
       throw new Error(
         "The device was asked although a made-up position was set.",
@@ -230,33 +242,43 @@ describe("choosePosition", () => {
       );
     },
   };
+
+  /** A device whose permission is `isGranted` and whose fix is `fix`, counting prompts. */
   function device(
     isGranted: boolean,
     fix: () => Promise<Position | null>,
-  ): DeviceSource {
+  ): DeviceSource & { prompts: () => number } {
+    let prompts = 0;
     return {
-      requestPermission: () => Promise.resolve(isGranted),
+      hasPermission: () => Promise.resolve(isGranted),
+      requestPermission: () => {
+        prompts += 1;
+        return Promise.resolve(isGranted);
+      },
       readFix: fix,
+      prompts: () => prompts,
     };
   }
 
   it("prefers the address's position, then the saved one, without asking the device", async () => {
-    await expect(
-      choosePosition({ address: here, saved, device: neverAsked }),
-    ).resolves.toEqual({
-      kind: "position",
-      position: here,
-      source: "address",
-      isMadeUp: true,
-    });
-    await expect(
-      choosePosition({ address: null, saved, device: neverAsked }),
-    ).resolves.toEqual({
-      kind: "position",
-      position: saved,
-      source: "saved",
-      isMadeUp: true,
-    });
+    for (const choose of [choosePosition, choosePositionWithoutAsking]) {
+      await expect(
+        choose({ address: here, saved, device: neverAsked }),
+      ).resolves.toEqual({
+        kind: "position",
+        position: here,
+        source: "address",
+        isMadeUp: true,
+      });
+      await expect(
+        choose({ address: null, saved, device: neverAsked }),
+      ).resolves.toEqual({
+        kind: "position",
+        position: saved,
+        source: "saved",
+        isMadeUp: true,
+      });
+    }
   });
 
   it("uses the device's position when nothing is made up", async () => {
@@ -274,7 +296,7 @@ describe("choosePosition", () => {
     });
   });
 
-  it("gives refused when the permission is refused, without reading a fix", async () => {
+  it("gives permissionRefused when the permission is refused, without reading a fix", async () => {
     await expect(
       choosePosition({
         address: null,
@@ -283,7 +305,27 @@ describe("choosePosition", () => {
           throw new Error("A fix was read without permission.");
         }),
       }),
-    ).resolves.toEqual({ kind: "refused" });
+    ).resolves.toEqual({ kind: "permissionRefused" });
+  });
+
+  it("never asks for the permission when told not to, and gives permissionRefused without it", async () => {
+    const refused = device(false, () => Promise.resolve(real));
+    await expect(
+      choosePositionWithoutAsking({
+        address: null,
+        saved: null,
+        device: refused,
+      }),
+    ).resolves.toEqual({ kind: "permissionRefused" });
+    const granted = device(true, () => Promise.resolve(real));
+    await expect(
+      choosePositionWithoutAsking({
+        address: null,
+        saved: null,
+        device: granted,
+      }),
+    ).resolves.toMatchObject({ kind: "position", position: real });
+    expect(refused.prompts() + granted.prompts()).toBe(0);
   });
 
   it("gives unavailable when the fix fails, is invalid, or the permission request fails", async () => {
@@ -291,6 +333,7 @@ describe("choosePosition", () => {
       device(true, () => Promise.reject(new Error("no fix"))),
       device(true, () => Promise.resolve(null)),
       {
+        hasPermission: () => Promise.resolve(true),
         requestPermission: () => Promise.reject(new Error("no module")),
         readFix: () => Promise.resolve(real),
       },
@@ -301,22 +344,38 @@ describe("choosePosition", () => {
     }
   });
 
-  it("gives unavailable when no fix has come within the wait, and not before", async () => {
-    vi.useFakeTimers();
-    let settled = false;
-    const choice = choosePosition({
-      address: null,
-      saved: null,
-      device: device(true, () => new Promise<Position | null>(() => undefined)),
-    }).then((value) => {
-      settled = true;
-      return value;
-    });
-    await vi.advanceTimersByTimeAsync(DEVICE_WAIT_MS - 1);
-    expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    await expect(choice).resolves.toEqual({ kind: "unavailable" });
-  });
+  it.each([
+    [
+      "no fix comes",
+      () => device(true, () => new Promise<Position | null>(() => undefined)),
+    ],
+    [
+      "the permission prompt is never answered",
+      (): DeviceSource => ({
+        hasPermission: () => Promise.resolve(false),
+        requestPermission: () => new Promise<boolean>(() => undefined),
+        readFix: () => Promise.resolve(real),
+      }),
+    ],
+  ])(
+    "gives unavailable when %s within the wait, and not before",
+    async (_label, make) => {
+      vi.useFakeTimers();
+      let settled = false;
+      const choice = choosePosition({
+        address: null,
+        saved: null,
+        device: make(),
+      }).then((value) => {
+        settled = true;
+        return value;
+      });
+      await vi.advanceTimersByTimeAsync(DEVICE_WAIT_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(choice).resolves.toEqual({ kind: "unavailable" });
+    },
+  );
 
   it("names the made-up position in use for the override bar", () => {
     expect(madeUpPosition(null, null)).toBeNull();
@@ -348,5 +407,44 @@ describe("parsePositionInput", () => {
     ["1,5", "2"],
   ])("refuses %j, %j", (lat, lng) => {
     expect(parsePositionInput(lat, lng)).toBeNull();
+  });
+});
+
+describe("createStoredUserIdLoader", () => {
+  it("gives two callers on first open one id, stored once", async () => {
+    let stored: string | null = null;
+    let writes = 0;
+    let draws = 0;
+    const load = createStoredUserIdLoader({
+      read: async () => {
+        await Promise.resolve();
+        return stored;
+      },
+      write: async (userId) => {
+        await Promise.resolve();
+        writes += 1;
+        stored = userId;
+        return true;
+      },
+      fillRandom: (bytes) => {
+        draws += 1;
+        bytes.fill(draws);
+      },
+    });
+    const [first, second] = await Promise.all([load(), load()]);
+    expect(first.userId).toBe(second.userId);
+    expect(writes).toBe(1);
+    expect(await load()).toEqual({
+      userId: first.userId,
+      isNew: false,
+      isStored: true,
+    });
+  });
+});
+
+describe("randomString", () => {
+  it("makes a string of the length asked, from the bytes given", () => {
+    expect(randomString((bytes) => bytes.fill(0), 5)).toBe("AAAAA");
+    expect(randomString((bytes) => bytes.fill(255), 3)).toBe("---");
   });
 });
