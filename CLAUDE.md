@@ -20,6 +20,7 @@ A mobile chat app that puts each user in a room with the people physically aroun
 - `docs/PARALLEL.md`: the rules that keep several agents on one machine from damaging each other's work. Read it before starting a server, an emulator or a build, and before stopping any process.
 - `docs/CONVENTIONS.md`: the code rules, each marked with what holds it.
 - `docs/REVIEW.md`: how a change is reviewed, and the brief a reviewer is given.
+- `docs/SPEC-INTAKE.md`: how a teammate's spec is read when it arrives, by reviewers and not by the lead, and the brief they are given.
 - `docs/PLATFORM.md`: how a mobile app is built and checked from Windows machines with no Mac, and what that rules out.
 - `docs/KNOWN-ERRORS.md`: every failure already hit, by its exact text. When something fails, search it first.
 - `docs/specs/`: the specs. `docs/specs/SPEC-FORMAT.md` is the shape a teammate's spec takes.
@@ -90,6 +91,6 @@ Other sessions, other projects and the owner's own programs run here. The short 
 
 - Ask a person only a product question: what the feature should do when the spec leaves it open, a behaviour change or deletion you are unsure of, approval to land, and anything that needs the owner's word. Ask the fewest you can, all at once, each with your recommendation.
 - Never ask how to build it, which agents to use or in what order.
-- Keep every message to the owner short: the answer or the result in a few lines, and at most a few questions at a time. What else you need to ask waits in the queue under "Open" in `docs/DECISIONS.md`. (The owner, 2026-11-13: long reports were going unread.)
+- Keep every message to the owner short: the answer or the result in a few lines, and no question in it. Every question to the owner goes on their review queue, the one page for everything that needs them, decisions and pictures alike, and each item there carries what they need to decide it without opening anything else: what it is, why it matters, the choices and what each leads to, and your recommendation. `docs/DECISIONS.md`, under "Open", says where the page is and how it is built. The thread gets one line when the queue changes. (The owner, 2026-11-13: long reports were going unread; 2026-11-14: "I will no longer address any questions written here. Only in the index website.")
 - A spec's questions go to its author. A conflict between two specs, and anything about how rooms are formed, goes to the owner.
 - When you write down a rule or a decision, say who made it and when. A default you chose is marked as yours. An approval given once is written as once.

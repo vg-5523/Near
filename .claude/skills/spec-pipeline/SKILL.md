@@ -32,7 +32,7 @@ Check these in order, and stop at the first that fails.
 
 ## Step 0. Take the spec in
 
-A teammate's spec follows `docs/specs/SPEC-FORMAT.md` and is function only: it says what the app does, not how it looks. Read it against that format and against `docs/TEAM-BRIEF.md`, and collect what it leaves open. If it would change who ends up in which room, it goes to the owner before anything else.
+A teammate's spec follows `docs/specs/SPEC-FORMAT.md` and is function only: it says what the app does, not how it looks. You do not read it through yourself (the owner, 2026-11-14): start intake reviewers as `docs/SPEC-INTAKE.md` says, with the brief written there, and work from their verdicts. They read it against the format and against `docs/TEAM-BRIEF.md`, and collect what it leaves open. If it would change who ends up in which room, it goes to the owner before anything else.
 
 Build the plainest interface that lets a person use and see the function, from the foundation's components and nothing new. How it looks is a later round and is not asked about now.
 
