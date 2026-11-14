@@ -60,6 +60,20 @@ export class FeatureWiringError extends Error {
 
 const MAX_LOGGED_NAME_LENGTH = 64;
 
+/** How many of a user id's characters the line recording a connection carries. */
+const LOGGED_PREFIX_LENGTH = 4;
+
+/**
+ * The first characters of a user id, to tell connections apart in the log.
+ * Returns `null` for an id too short for its prefix to leave most of it unsaid,
+ * since the id is a secret.
+ */
+function loggedPrefix(userId: UserId): string | null {
+  return userId.length > LOGGED_PREFIX_LENGTH * 2
+    ? userId.slice(0, LOGGED_PREFIX_LENGTH)
+    : null;
+}
+
 /** Attaches socket.io to `http` and wires every feature's handlers, hooks and tasks to it. */
 export function attachTransport(options: {
   readonly http: HttpServer;
@@ -122,7 +136,7 @@ export function attachTransport(options: {
       log: log.child({ connectionId: id }),
     };
     connection.log.info("connection opened", {
-      userPrefix: userId.slice(0, 4),
+      userPrefix: loggedPrefix(userId),
     });
 
     const previous = connections.get(userId);

@@ -360,6 +360,13 @@ describe("recurring tasks", () => {
 });
 
 describe("the log", () => {
+  it("never contains a short user id whole, even as the logged prefix", async () => {
+    const harness = await start();
+    const client = await harness.connect("qzx");
+    await client.next("connection:welcome");
+    expect(harness.logLines.join("\n")).not.toContain("qzx");
+  });
+
   it("never contains a user id or a coordinate", async () => {
     const userIds = ["secret-alpha-7f3a", "secret-bravo-91c2"];
     const coordinates = [12.3456789, 98.7654321, -45.6781234, 123.4567891];
