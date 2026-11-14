@@ -159,6 +159,27 @@ function takeEvent(
   });
 }
 
+/** Sends a request and resolves to its reply, which is recorded in `received` inside the acknowledgement, so in the order it arrived among events. */
+function emitForReply(
+  socket: Socket,
+  received: TranscriptEntry[],
+  name: string,
+  payload: unknown,
+): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    socket
+      .timeout(TEST_WAIT_MS)
+      .emit(name, payload, (error: Error | null, reply: unknown) => {
+        if (error !== null) {
+          reject(error);
+          return;
+        }
+        received.push({ kind: "reply", name, reply });
+        resolve(reply);
+      });
+  });
+}
+
 /** Resolves as `promise` does, or rejects naming `waitingFor` after `TEST_WAIT_MS`. */
 function withinTestWait(
   promise: Promise<void>,
@@ -227,21 +248,8 @@ export function connectTestClient(
     });
   });
 
-  function requestRaw(name: string, payload: unknown): Promise<unknown> {
-    return new Promise((resolve, reject) => {
-      socket
-        .timeout(TEST_WAIT_MS)
-        .emit(name, payload, (error: Error | null, reply: unknown) => {
-          if (error !== null) {
-            reject(error);
-            return;
-          }
-          // Recorded inside the acknowledgement, so in the order it arrived among events.
-          received.push({ kind: "reply", name, reply });
-          resolve(reply);
-        });
-    });
-  }
+  const requestRaw = (name: string, payload: unknown): Promise<unknown> =>
+    emitForReply(socket, received, name, payload);
 
   /** Whether the server has dropped this connection, or is about to: closed, or told it was replaced. */
   function isDropped(): boolean {

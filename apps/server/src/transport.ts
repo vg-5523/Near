@@ -117,6 +117,34 @@ async function guard(
   }
 }
 
+/**
+ * A scheduler over `base` whose tasks are guarded and logged with `taskLog()`,
+ * whose cancels are kept in `cancels` for the close, and which schedules
+ * nothing once closing has begun.
+ */
+function guardedScheduler(
+  base: Scheduler,
+  cancels: Set<Cancel>,
+  isClosing: () => boolean,
+  taskLog: () => Logger,
+): Scheduler {
+  return {
+    every(intervalMs, task) {
+      if (isClosing()) {
+        return () => undefined;
+      }
+      const cancel = base.every(intervalMs, () =>
+        guard(taskLog(), "scheduled task failed", task),
+      );
+      cancels.add(cancel);
+      return () => {
+        cancel();
+        cancels.delete(cancel);
+      };
+    },
+  };
+}
+
 /** Builds the features, attaches socket.io to `http`, and wires every handler and hook to it. */
 export function attachTransport(options: {
   readonly http: HttpServer;
@@ -150,31 +178,17 @@ export function attachTransport(options: {
     isConnected: (userId) => connections.has(userId),
   });
 
-  /** A scheduler whose tasks are guarded and logged with `taskLog()`, and which schedules nothing once closing has begun. */
-  function schedulerFor(taskLog: () => Logger): Scheduler {
-    return {
-      every(intervalMs, task) {
-        if (isClosing) {
-          return () => undefined;
-        }
-        const cancel = options.scheduler.every(intervalMs, () =>
-          guard(taskLog(), "scheduled task failed", task),
-        );
-        cancels.add(cancel);
-        return () => {
-          cancel();
-          cancels.delete(cancel);
-        };
-      },
-    };
-  }
-
   const features = options.features.map((factory) => {
     // The feature's name is known once its factory returns; tasks run later and log with it.
     let featureLog = options.logger.child({ module: "feature" });
     const feature = factory({
       ...contextFor(featureLog),
-      scheduler: schedulerFor(() => featureLog),
+      scheduler: guardedScheduler(
+        options.scheduler,
+        cancels,
+        () => isClosing,
+        () => featureLog,
+      ),
     });
     featureLog = options.logger.child({ feature: feature.name });
     return feature;
