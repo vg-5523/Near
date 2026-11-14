@@ -24,9 +24,7 @@ const STORED_OFF = "off";
 export interface FilterChoice {
   /** Whether the filter is on; `null` until the stored choice has been read. */
   readonly isOn: boolean | null;
-  /** Whether the reader has changed the choice since the app opened. */
-  readonly isChanged: boolean;
-  /** How many changes the reader has made, so that only the last one's save is heard. */
+  /** How many changes the reader has made since the app opened, so that only the last one's save is heard. */
   readonly changeCount: number;
   /** Whether the last change could not be stored, so it lasts only until the app closes. */
   readonly isSaveFailed: boolean;
@@ -35,7 +33,6 @@ export interface FilterChoice {
 /** The choice before the stored one has been read. */
 export const UNREAD_CHOICE: FilterChoice = {
   isOn: null,
-  isChanged: false,
   changeCount: 0,
   isSaveFailed: false,
 };
@@ -54,7 +51,7 @@ export function afterStoredRead(
   choice: FilterChoice,
   stored: string | null,
 ): FilterChoice {
-  if (choice.isChanged) {
+  if (choice.changeCount > 0) {
     return choice;
   }
   const isOn =
@@ -73,7 +70,6 @@ export function afterToggle(choice: FilterChoice): FilterChoice {
   }
   return {
     isOn: !choice.isOn,
-    isChanged: true,
     changeCount: choice.changeCount + 1,
     isSaveFailed: false,
   };

@@ -58,7 +58,7 @@ export function useCussFilter(): CussFilter {
 
   const toggle = useCallback(() => {
     const next = afterToggle(choice);
-    if (next.isOn === null || next === choice) {
+    if (next.isOn === null) {
       return;
     }
     setChoice(next);

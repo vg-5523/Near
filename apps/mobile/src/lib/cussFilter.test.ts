@@ -145,6 +145,25 @@ describe("the whole-word rule", () => {
     }
   });
 
+  it("hides a listed word with an invisible character before, after or inside it, keeping that character where it was", () => {
+    for (const code of [0xad, 0x200b, 0x200c, 0x200d, 0x2060, 0xfeff]) {
+      const mark = chars(code);
+      expect(hide(`zorp${mark}`)).toBe(`****${mark}`);
+      expect(hide(`${mark}zorp`)).toBe(`${mark}****`);
+      expect(hide(`zo${mark}rp`)).toBe(`**${mark}**`);
+      expect(hide(`a ${mark}zo${mark}rp${mark}!`)).toBe(
+        `a ${mark}**${mark}**${mark}!`,
+      );
+    }
+  });
+
+  it("hides no part of a word with an IPA letter from U+0250 to U+02AF", () => {
+    for (const code of [0x250, 0x259, 0x2af]) {
+      const text = `blim${chars(code)}`;
+      expect(hide(text)).toBe(text);
+    }
+  });
+
   it("ends a word at the multiplication and division signs", () => {
     expect(hide(`zorp${chars(0xd7)}zorp${chars(0xf7)}blim`)).toBe(
       `****${chars(0xd7)}****${chars(0xf7)}****`,
@@ -182,7 +201,7 @@ describe("the whole-word rule", () => {
 
   it("keeps what an entry may hold narrower than what a word may hold", () => {
     expect(isUsableEntry(`zorp${E_ACUTE}`)).toBe(true);
-    for (const code of [0x300, 0x1ebf, 0xad, 0x200b, 0x2060, 0xfeff]) {
+    for (const code of [0x259, 0x300, 0x1ebf, 0xad, 0x200b, 0x2060, 0xfeff]) {
       expect(isUsableEntry(`zorp${chars(code)}`)).toBe(false);
     }
   });
@@ -190,12 +209,12 @@ describe("the whole-word rule", () => {
   it("counts letters, digits, Latin letters and the joining characters as word characters, and nothing else", () => {
     const word = [
       0x61, 0x7a, 0x41, 0x5a, 0x30, 0x39, 0xc0, 0xd6, 0xd8, 0xf6, 0xf8, 0x24f,
-      0x300, 0x36f, 0x1e00, 0x1eff, 0xad, 0x200b, 0x200c, 0x200d, 0x2060,
-      0xfeff,
+      0x250, 0x259, 0x2af, 0x300, 0x36f, 0x1e00, 0x1eff, 0xad, 0x200b, 0x200c,
+      0x200d, 0x2060, 0xfeff,
     ];
     const notWord = [
       0x20, 0x27, 0x2d, 0x5f, 0x40, 0x5b, 0x2f, 0x3a, 0x60, 0x7b, 0xac, 0xae,
-      0xbf, 0xd7, 0xf7, 0x250, 0x2ff, 0x370, 0x1dff, 0x1f00, 0x200a, 0x200e,
+      0xbf, 0xd7, 0xf7, 0x2b0, 0x2ff, 0x370, 0x1dff, 0x1f00, 0x200a, 0x200e,
       0x205f, 0x2061, 0xfefe, 0xff00, 0x2019, 0xd83d, 0xfe0f, 0x20e3,
     ];
     expect(word.filter((code) => !isWordCharacter(code))).toEqual([]);
