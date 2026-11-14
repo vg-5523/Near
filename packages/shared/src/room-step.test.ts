@@ -9,7 +9,9 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { evenSplitKeeper } from "./even-split.ts";
 import { positionAt, type Position } from "./position.ts";
+import { InvalidParameterError } from "./refusal.ts";
 import {
   STARTING_ROOM_SETTINGS,
   advanceRooms,
@@ -18,6 +20,7 @@ import {
   roomOfUser,
   type RoomReport,
   type RoomSettings,
+  type RoomStepResult,
   type RoomStepState,
 } from "./room-step.ts";
 
@@ -70,18 +73,33 @@ function allReports(reports: Reports): RoomReport[] {
   return [...reports.byUser.values()];
 }
 
+/** The seed of the even split every step here runs with, unless a test hands in another. */
+const SEED = 0;
+
+function stepResult(
+  state: RoomStepState,
+  reports: Reports,
+  nowMs: number,
+  settings: RoomSettings = STARTING_ROOM_SETTINGS,
+  evenSplitSeed: number = SEED,
+): RoomStepResult {
+  return advanceRooms(state, {
+    nowMs,
+    serverStartMs: START_MS,
+    evenSplitSeed,
+    reports: allReports(reports),
+    settings,
+  });
+}
+
 function step(
   state: RoomStepState,
   reports: Reports,
   nowMs: number,
   settings: RoomSettings = STARTING_ROOM_SETTINGS,
+  evenSplitSeed: number = SEED,
 ): RoomStepState {
-  return advanceRooms(state, {
-    nowMs,
-    serverStartMs: START_MS,
-    reports: allReports(reports),
-    settings,
-  }).state;
+  return stepResult(state, reports, nowMs, settings, evenSplitSeed).state;
 }
 
 function roomIdOf(state: RoomStepState, userId: string): string | null {
@@ -105,15 +123,19 @@ function formRoom(
 describe("advanceRooms: the hold", () => {
   it("frees a user at the first calculation ROOM_HOLD after the hold began, not before", () => {
     const reports = newReports();
-    let state = formRoom(reports, ["a", "b", "c", "d"], ORIGIN, START_MS);
+    const ids = ["a", "b", "c", "d", "e", "f"];
+    let state = formRoom(reports, ids, ORIGIN, START_MS);
     const room = roomIdOf(state, "a");
     expect(room).toBe(`${String(START_MS)}-1`);
 
+    // Three parts of two: none holds more than half, and none is an even half.
     const splitMs = START_MS + 10_000;
     report(reports, "a", NORTH, splitMs);
     report(reports, "b", positionAt(NORTH, 10, 90), splitMs);
     report(reports, "c", SOUTH, splitMs);
     report(reports, "d", positionAt(SOUTH, 10, 90), splitMs);
+    report(reports, "e", FAR_EAST, splitMs);
+    report(reports, "f", positionAt(FAR_EAST, 10, 90), splitMs);
     state = step(state, reports, splitMs);
     expect(state.holds.get("a")).toEqual({
       destination: { kind: "newRoom" },
@@ -121,15 +143,18 @@ describe("advanceRooms: the hold", () => {
     });
 
     state = step(state, reports, splitMs + HOLD_MS - 1);
-    for (const id of ["a", "b", "c", "d"]) {
+    for (const id of ids) {
       expect(roomIdOf(state, id)).toBe(room);
     }
 
     state = step(state, reports, splitMs + HOLD_MS);
-    expect(roomIdOf(state, "a")).toBe(`${String(START_MS)}-2`);
-    expect(roomIdOf(state, "b")).toBe(`${String(START_MS)}-2`);
-    expect(roomIdOf(state, "c")).toBe(`${String(START_MS)}-3`);
-    expect(roomIdOf(state, "d")).toBe(`${String(START_MS)}-3`);
+    const newRooms = new Set(
+      ids.map((id) => roomIdOf(state, id)).filter((id) => id !== null),
+    );
+    expect(newRooms.size).toBe(3);
+    expect(roomIdOf(state, "b")).toBe(roomIdOf(state, "a"));
+    expect(roomIdOf(state, "d")).toBe(roomIdOf(state, "c"));
+    expect(roomIdOf(state, "f")).toBe(roomIdOf(state, "e"));
     expect(state.rooms.map((r) => r.id)).not.toContain(room);
     expect(state.holds.size).toBe(0);
   });
@@ -404,7 +429,7 @@ describe("advanceRooms: which room survives a merge", () => {
     expect(survivorOf(next)).toBe(`${String(START_MS)}-1`);
   });
 
-  it("does not let an older room with no live member win against a younger one with a live member", () => {
+  it("lets an older room with no live member win against a younger one with a live member", () => {
     const nowMs = START_MS + 300_000;
     const state = stateWith([
       { counter: 1, beganAtMs: START_MS, memberIds: ["a", "b", "c", "d"] },
@@ -417,7 +442,10 @@ describe("advanceRooms: which room survives a merge", () => {
       "d",
     ]);
     const next = step(state, reports, nowMs);
-    expect(survivorOf(next)).toBe(`${String(START_MS)}-2`);
+    expect([...next.liveIds].sort()).toEqual(["e", "f"]);
+    expect(survivorOf(next)).toBe(`${String(START_MS)}-1`);
+    expect(next.holds.has("e")).toBe(true);
+    expect(next.holds.has("a")).toBe(false);
   });
 
   it("keeps the oldest room when none of the merging rooms has a live member", () => {
@@ -555,11 +583,165 @@ describe("advanceRooms: which room survives a merge", () => {
   });
 });
 
+/** The first seed under which the keeper of `roomId` among `countedIds` is one of `half`. */
+function seedKeeping(
+  roomId: string,
+  countedIds: readonly string[],
+  half: readonly string[],
+): number {
+  for (let seed = 0; seed < 1_000; seed += 1) {
+    if (half.includes(evenSplitKeeper(seed, roomId, countedIds) ?? "")) {
+      return seed;
+    }
+  }
+  throw new Error("No seed under 1,000 keeps the room with that half.");
+}
+
+describe("advanceRooms: an even split", () => {
+  const room = `${String(START_MS)}-1`;
+  const ids = ["a", "b", "c", "d"];
+
+  for (const keepers of [
+    ["a", "b"],
+    ["c", "d"],
+  ]) {
+    for (const northIds of [
+      ["a", "b"],
+      ["c", "d"],
+    ]) {
+      it(`keeps the room with ${keepers.join(" and ")}, the keeper's half, at every calculation of the hold, with ${northIds.join(" and ")} to the north`, () => {
+        const seed = seedKeeping(room, ids, keepers);
+        const others = ids.filter((id) => !keepers.includes(id));
+        const reports = newReports();
+        let state = formRoom(reports, ids, ORIGIN, START_MS);
+        const splitMs = START_MS + 10_000;
+        for (const id of ids) {
+          const north = northIds.includes(id);
+          const offset = id === "a" || id === "c" ? 0 : 10;
+          report(
+            reports,
+            id,
+            positionAt(north ? NORTH : SOUTH, offset, 90),
+            splitMs,
+          );
+        }
+        for (let atMs = splitMs; atMs < splitMs + HOLD_MS; atMs += 5_000) {
+          state = step(state, reports, atMs, STARTING_ROOM_SETTINGS, seed);
+          expect.soft([...state.holds.keys()].sort()).toEqual(others);
+          expect.soft(state.holds.get(others[0] ?? "")?.destination).toEqual({
+            kind: "newRoom",
+          });
+        }
+        state = step(
+          state,
+          reports,
+          splitMs + HOLD_MS,
+          STARTING_ROOM_SETTINGS,
+          seed,
+        );
+        const kept = roomOfUser(state, keepers[0] ?? "");
+        expect(kept?.id).toBe(room);
+        expect(kept?.beganAtMs).toBe(START_MS);
+        expect(kept?.memberIds).toEqual(keepers);
+        const other = roomOfUser(state, others[0] ?? "");
+        expect(other?.id).toBe(`${String(START_MS)}-2`);
+        expect(other?.memberIds).toEqual(others);
+      });
+    }
+  }
+
+  it("lets no part claim the room when it parts in three", () => {
+    const nowMs = START_MS + 60_000;
+    const six = ["a", "b", "c", "d", "e", "f"];
+    const state = stateWith([
+      { counter: 1, beganAtMs: START_MS, memberIds: six },
+    ]);
+    for (const pair of [
+      ["a", "b"],
+      ["c", "d"],
+      ["e", "f"],
+    ]) {
+      const seed = seedKeeping(room, six, pair);
+      const reports = newReports();
+      [NORTH, SOUTH, FAR_EAST].forEach((spot, i) => {
+        report(reports, six[2 * i] ?? "", spot, nowMs);
+        report(reports, six[2 * i + 1] ?? "", positionAt(spot, 10, 90), nowMs);
+      });
+      const next = step(state, reports, nowMs, STARTING_ROOM_SETTINGS, seed);
+      for (const id of six) {
+        expect.soft(next.holds.get(id)?.destination).toEqual({
+          kind: "newRoom",
+        });
+      }
+    }
+  });
+
+  it("lets a half whose other half is scattered claim nothing", () => {
+    const seed = seedKeeping(room, ids, ["a", "b"]);
+    const nowMs = START_MS + 60_000;
+    const state = stateWith([
+      { counter: 1, beganAtMs: START_MS, memberIds: ids },
+    ]);
+    const reports = newReports();
+    report(reports, "a", NORTH, nowMs);
+    report(reports, "b", positionAt(NORTH, 10, 90), nowMs);
+    report(reports, "c", FAR_EAST, nowMs);
+    report(reports, "d", FAR_WEST, nowMs);
+    const next = step(state, reports, nowMs, STARTING_ROOM_SETTINGS, seed);
+    expect(next.holds.get("a")?.destination).toEqual({ kind: "newRoom" });
+    expect(next.holds.get("b")?.destination).toEqual({ kind: "newRoom" });
+    expect(next.holds.get("c")?.destination).toEqual({ kind: "none" });
+  });
+
+  it("lets halves of one counted member claim nothing", () => {
+    // b and d have closed their apps, so a and c are the counted members.
+    const nowMs = START_MS + 300_000;
+    const state = stateWith([
+      { counter: 1, beganAtMs: START_MS, memberIds: ids },
+    ]);
+    for (const keeper of ["a", "c"]) {
+      const seed = seedKeeping(room, ["a", "c"], [keeper]);
+      const reports = newReports();
+      report(reports, "a", NORTH, nowMs);
+      report(reports, "b", positionAt(NORTH, 10, 90), nowMs - 120_000);
+      report(reports, "c", SOUTH, nowMs);
+      report(reports, "d", positionAt(SOUTH, 10, 90), nowMs - 120_000);
+      const next = step(state, reports, nowMs, STARTING_ROOM_SETTINGS, seed);
+      expect([...next.liveIds].sort()).toEqual(["a", "c"]);
+      for (const id of ids) {
+        expect.soft(next.holds.get(id)?.destination).toEqual({
+          kind: "newRoom",
+        });
+      }
+    }
+  });
+
+  it("refuses a seed that is not a whole number, 0 or more", () => {
+    const reports = newReports();
+    report(reports, "a", ORIGIN, START_MS);
+    for (const seed of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() =>
+        step(
+          initialRoomState(),
+          reports,
+          START_MS,
+          STARTING_ROOM_SETTINGS,
+          seed,
+        ),
+      ).toThrow(InvalidParameterError);
+    }
+    expect(() =>
+      step(initialRoomState(), reports, START_MS, STARTING_ROOM_SETTINGS, 7),
+    ).not.toThrow();
+  });
+});
+
 describe("needsCalculation (rule 5's skip)", () => {
   function input(reports: Reports, nowMs: number) {
     return {
       nowMs,
       serverStartMs: START_MS,
+      evenSplitSeed: SEED,
       reports: allReports(reports),
       settings: STARTING_ROOM_SETTINGS,
     };

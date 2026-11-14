@@ -22,6 +22,7 @@
  */
 
 import { BrokenInvariantError } from "./broken-invariant.ts";
+import { evenSplitKeeper } from "./even-split.ts";
 import {
   eligibleUsers,
   type EligibleUser,
@@ -109,6 +110,8 @@ export interface RoomStepState {
 export interface RoomStepInput {
   readonly nowMs: number;
   readonly serverStartMs: number;
+  /** A whole number, 0 or more, the same for the server's whole run and never sent to a phone. It decides which half keeps an evenly split room (`evenSplitKeeper`). */
+  readonly evenSplitSeed: number;
   /** The newest report of every user the server knows, one each. */
   readonly reports: readonly RoomReport[];
   readonly settings: RoomSettings;
@@ -300,60 +303,118 @@ function joinRoom(rooms: WorkingRooms, userId: string, roomId: string): void {
   rooms.roomIdOf.set(userId, roomId);
 }
 
-/** What a group shares with one room, for step 6c. */
-interface Share {
-  counted: number;
-}
-
 /**
- * Step 6c for one group: the room it claims, or `null` when it is marked for a
- * new room.
+ * Each group's counted share of every room it holds a member of, for step 6c:
+ * by group index, then by room id. Counted members are a room's live members,
+ * or all of them if none is live.
  */
-function claimFor(
-  groupIds: readonly string[],
+function sharesOf(
+  groups: readonly (readonly string[])[],
   rooms: WorkingRooms,
   liveIds: ReadonlySet<string>,
   liveCountOf: ReadonlyMap<string, number>,
-): WorkingRoom | null {
-  const shares = new Map<string, Share>();
-  for (const userId of groupIds) {
-    const roomId = rooms.roomIdOf.get(userId);
-    if (roomId === undefined) {
-      continue;
+): Map<string, number>[] {
+  return groups.map((groupIds) => {
+    const shares = new Map<string, number>();
+    for (const userId of groupIds) {
+      const roomId = rooms.roomIdOf.get(userId);
+      if (roomId === undefined) {
+        continue;
+      }
+      const hasLiveMember = (liveCountOf.get(roomId) ?? 0) > 0;
+      const isCounted = liveIds.has(userId) || !hasLiveMember;
+      shares.set(roomId, (shares.get(roomId) ?? 0) + (isCounted ? 1 : 0));
     }
-    const share = shares.get(roomId) ?? { counted: 0 };
-    const isLive = liveIds.has(userId);
-    const hasLiveMember = (liveCountOf.get(roomId) ?? 0) > 0;
-    // Counted members are the live ones, or all of them if none is live.
-    if (isLive || !hasLiveMember) {
-      share.counted += 1;
-    }
-    shares.set(roomId, share);
-  }
+    return shares;
+  });
+}
 
-  let best: { room: WorkingRoom; hasLiveMember: boolean } | null = null;
-  for (const [roomId, share] of shares) {
-    const room = roomById(rooms, roomId);
-    const liveCount = liveCountOf.get(roomId) ?? 0;
-    const countedSize = liveCount > 0 ? liveCount : room.memberIds.size;
-    // More than half of the counted members.
-    if (2 * share.counted <= countedSize) {
+/** How many counted members `room` has. */
+function countedSizeOf(
+  room: WorkingRoom,
+  liveCountOf: ReadonlyMap<string, number>,
+): number {
+  const liveCount = liveCountOf.get(room.id) ?? 0;
+  return liveCount > 0 ? liveCount : room.memberIds.size;
+}
+
+/**
+ * For each room parted into two exact halves of at least two counted members
+ * each, the index of the group holding its keeper (`evenSplitKeeper`). Worked
+ * out once per room, before any group's claim, so both halves agree.
+ */
+function evenSplitKeepers(
+  groups: readonly (readonly string[])[],
+  shares: readonly ReadonlyMap<string, number>[],
+  rooms: WorkingRooms,
+  liveIds: ReadonlySet<string>,
+  liveCountOf: ReadonlyMap<string, number>,
+  seed: number,
+): Map<string, number> {
+  const halvesOf = new Map<string, number[]>();
+  shares.forEach((groupShares, index) => {
+    for (const [roomId, counted] of groupShares) {
+      const countedSize = countedSizeOf(roomById(rooms, roomId), liveCountOf);
+      if (counted >= 2 && 2 * counted === countedSize) {
+        halvesOf.set(roomId, [...(halvesOf.get(roomId) ?? []), index]);
+      }
+    }
+  });
+  const keepers = new Map<string, number>();
+  for (const [roomId, halves] of halvesOf) {
+    if (halves.length !== 2) {
       continue;
     }
-    const hasLiveMember = liveCount > 0;
-    // A room with a live member before one with none; then the oldest; then the lower counter.
+    const room = roomById(rooms, roomId);
+    const hasLiveMember = (liveCountOf.get(roomId) ?? 0) > 0;
+    const countedIds = [...room.memberIds].filter(
+      (userId) => liveIds.has(userId) || !hasLiveMember,
+    );
+    const keeper = evenSplitKeeper(seed, roomId, countedIds);
+    const keeperGroup = halves.find(
+      (index) => keeper !== null && (groups[index] ?? []).includes(keeper),
+    );
+    if (keeperGroup !== undefined) {
+      keepers.set(roomId, keeperGroup);
+    }
+  }
+  return keepers;
+}
+
+/**
+ * Step 6c for one group: the rooms it may claim, and the one it claims, or
+ * `null` when it is marked for a new room.
+ *
+ * A group may claim a room when it holds more than half of the room's counted
+ * members, or when it is the keeper's half of an even split. Of those it claims
+ * the one that began earliest, then the lower counter; whether anyone in a
+ * room is live does not rank it.
+ */
+function claimFor(
+  index: number,
+  shares: ReadonlyMap<string, number>,
+  rooms: WorkingRooms,
+  liveCountOf: ReadonlyMap<string, number>,
+  keepers: ReadonlyMap<string, number>,
+): { claimed: WorkingRoom | null; claimable: ReadonlySet<string> } {
+  const claimable = new Set<string>();
+  let best: WorkingRoom | null = null;
+  for (const [roomId, counted] of shares) {
+    const room = roomById(rooms, roomId);
+    const isMajority = 2 * counted > countedSizeOf(room, liveCountOf);
+    if (!isMajority && keepers.get(roomId) !== index) {
+      continue;
+    }
+    claimable.add(roomId);
     if (
       best === null ||
-      (hasLiveMember && !best.hasLiveMember) ||
-      (hasLiveMember === best.hasLiveMember &&
-        (room.beganAtMs < best.room.beganAtMs ||
-          (room.beganAtMs === best.room.beganAtMs &&
-            room.counter < best.room.counter)))
+      room.beganAtMs < best.beganAtMs ||
+      (room.beganAtMs === best.beganAtMs && room.counter < best.counter)
     ) {
-      best = { room, hasLiveMember };
+      best = room;
     }
   }
-  return best === null ? null : best.room;
+  return { claimed: best, claimable };
 }
 
 function liveCounts(
@@ -382,17 +443,34 @@ interface PlacedGroup {
 /** Steps 6b to 6d: the groups, their claims, and each eligible user's destination. */
 function destinationsOf(
   eligible: readonly EligibleUser[],
-  settings: RoomSettings,
+  input: RoomStepInput,
   rooms: WorkingRooms,
   liveIds: ReadonlySet<string>,
 ): { groups: PlacedGroup[]; destinations: Map<string, Destination> } {
-  const result = formGroups(eligible, settings.groupParameters);
+  const result = formGroups(eligible, input.settings.groupParameters);
   const liveCountOf = liveCounts(rooms, liveIds);
+  const groupIds = result.groups.map((group) =>
+    group.members.map((member) => member.userId),
+  );
+  const shares = sharesOf(groupIds, rooms, liveIds, liveCountOf);
+  const keepers = evenSplitKeepers(
+    groupIds,
+    shares,
+    rooms,
+    liveIds,
+    liveCountOf,
+    input.evenSplitSeed,
+  );
   const destinations = new Map<string, Destination>();
   const groups: PlacedGroup[] = [];
-  for (const group of result.groups) {
-    const memberIds = group.members.map((member) => member.userId);
-    const claimed = claimFor(memberIds, rooms, liveIds, liveCountOf);
+  groupIds.forEach((memberIds, index) => {
+    const { claimed } = claimFor(
+      index,
+      shares[index] ?? new Map<string, number>(),
+      rooms,
+      liveCountOf,
+      keepers,
+    );
     const destination: Destination =
       claimed === null
         ? { kind: "newRoom" }
@@ -401,7 +479,7 @@ function destinationsOf(
       destinations.set(userId, destination);
     }
     groups.push({ memberIds, isMarked: claimed === null });
-  }
+  });
   for (const userId of result.unplacedUserIds) {
     destinations.set(userId, { kind: "none" });
   }
@@ -504,13 +582,20 @@ function applyDestinations(
 /**
  * One calculation (rule 6, steps 6a to 6f), and what step 6g must tell.
  *
- * @throws InvalidParameterError when a setting is outside its valid range.
+ * @throws InvalidParameterError when a setting is outside its valid range, or
+ *   the seed is not a whole number, 0 or more.
  */
 export function advanceRooms(
   state: RoomStepState,
   input: RoomStepInput,
 ): RoomStepResult {
   checkRoomSettings(input.settings);
+  if (!Number.isSafeInteger(input.evenSplitSeed) || input.evenSplitSeed < 0) {
+    throw new InvalidParameterError(
+      "evenSplitSeed",
+      `The even split's seed must be a whole number, 0 or more (got ${describeValue(input.evenSplitSeed)}).`,
+    );
+  }
   const eligible = eligibleAt(input);
   const eligibleIds = idsOf(eligible);
   const liveIds = liveIdsAt(input);
@@ -524,7 +609,7 @@ export function advanceRooms(
   }
 
   // 6b to 6d. Calculate, claim, and find each user's destination.
-  const placed = destinationsOf(eligible, input.settings, rooms, liveIds);
+  const placed = destinationsOf(eligible, input, rooms, liveIds);
 
   // 6e. Apply, with a hold.
   const applied = applyDestinations(input, state, rooms, placed);

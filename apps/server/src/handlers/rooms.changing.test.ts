@@ -10,10 +10,13 @@
  */
 
 import { afterEach, describe, expect, it } from "vitest";
+import { evenSplitKeeper } from "@proximity/shared";
 import type { RoomState } from "@proximity/shared/protocol";
+import { STARTING_ROOM_CONFIG } from "../config.ts";
 import {
   ORIGIN,
   placesInRow,
+  sceneUserIdOf,
   single,
   spot,
   startScene,
@@ -134,52 +137,107 @@ describe("spec 002: rooms that change", () => {
     CASE_MS,
   );
 
+  /** The first seed under which the room `roomId` of `names`, split evenly, is kept by the half `keepers`. */
+  function seedKeeping(
+    roomId: string,
+    names: readonly string[],
+    keepers: readonly string[],
+  ): number {
+    const ids = names.map((name) => sceneUserIdOf(name, names));
+    const keeperIds = keepers.map((name) => sceneUserIdOf(name, names));
+    for (let seed = 0; seed < 1_000; seed += 1) {
+      if (keeperIds.includes(evenSplitKeeper(seed, roomId, ids) ?? "")) {
+        return seed;
+      }
+    }
+    throw new Error("No seed under 1,000 keeps the room with that half.");
+  }
+
+  for (const keepers of [
+    ["Ada", "Ben"],
+    ["Cy", "Dee"],
+  ]) {
+    it(
+      `spec 002 case 14: an even split, kept by ${keepers.join(" and ")}`,
+      async () => {
+        const names = ["Ada", "Ben", "Cy", "Dee"];
+        const others = names.filter((name) => !keepers.includes(name));
+        const firstRoomId = `${String(TEST_START_MS)}-1`;
+        const scene = await start({
+          idsAgainstArrival: names,
+          rooms: {
+            ...STARTING_ROOM_CONFIG,
+            evenSplitSeed: seedKeeping(firstRoomId, names, keepers),
+          },
+        });
+        const formed = await scene.roomAt(names, P1);
+        expect.soft(formed.room?.id).toBe(firstRoomId);
+        const since = await scene.mark();
+        await scene.move({
+          ...placesInRow(["Ada", "Ben"], P1),
+          ...placesInRow(["Cy", "Dee"], P2),
+        });
+        await untilJustBeforeFree(scene);
+        for (const name of names) {
+          expect.soft(await scene.statesSince(name, since)).toEqual([]);
+        }
+
+        await scene.tick();
+        for (const name of keepers) {
+          const state = single(await scene.statesSince(name, since), "state");
+          expect.soft(state.reason).toBe("members");
+          expect.soft(state.room?.id).toBe(firstRoomId);
+          expect.soft(state.room?.beganAtMs).toBe(formed.room?.beganAtMs);
+          expect.soft(state.arrived).toEqual([]);
+          expect
+            .soft(state.left)
+            .toEqual(others.map((other) => scene.keyOf(other)));
+          expect.soft(scene.namesIn(state)).toEqual(keepers);
+        }
+        // Compared without `you` and `reachM`, which are each user's own; the scene's checks hold them.
+        const moved: ReturnType<typeof withoutReader>[] = [];
+        for (const name of others) {
+          const state = single(await scene.statesSince(name, since), "state");
+          expect.soft(state.reason).toBe("entered");
+          moved.push(withoutReader(state));
+        }
+        expect.soft(moved[0]).toEqual(moved[1]);
+        expect.soft(moved[0]?.room?.id).toBe(`${String(TEST_START_MS)}-2`);
+        expect.soft(scene.namesIn(moved[0] ?? { room: null })).toEqual(others);
+        expect
+          .soft(await roomIdOf(scene, others[0] ?? ""))
+          .not.toBe(firstRoomId);
+        expect.soft(await scene.endOfCaseProblems()).toEqual([]);
+      },
+      CASE_MS,
+    );
+  }
+
   it(
-    "spec 002 case 14: an even split",
+    "spec 002 case 14a: a room that parts in three ends",
     async () => {
-      const names = ["Ada", "Ben", "Cy", "Dee"];
-      const scene = await start({ idsAgainstArrival: names });
+      const names = ["Ada", "Ben", "Cy", "Dee", "Eve", "Fay"];
+      const scene = await start({});
       const formed = await scene.roomAt(names, P1);
       const since = await scene.mark();
       await scene.move({
         ...placesInRow(["Ada", "Ben"], P1),
         ...placesInRow(["Cy", "Dee"], P2),
+        ...placesInRow(["Eve", "Fay"], P3),
       });
       await untilJustBeforeFree(scene);
       for (const name of names) {
         expect.soft(await scene.statesSince(name, since)).toEqual([]);
       }
-
       await scene.tick();
-      // Compared without `you` and `reachM`, which are each user's own; the scene's checks hold them.
-      const states = new Map<string, ReturnType<typeof withoutReader>>();
+      const roomIds = new Set<string | undefined>();
       for (const name of names) {
         const state = single(await scene.statesSince(name, since), "state");
         expect.soft(state.reason).toBe("entered");
-        states.set(name, withoutReader(state));
+        expect.soft(state.room?.id).not.toBe(formed.room?.id);
+        roomIds.add(state.room?.id);
       }
-      expect.soft(states.get("Ada")).toEqual(states.get("Ben"));
-      expect.soft(states.get("Cy")).toEqual(states.get("Dee"));
-      // Spec 001's group order is by each group's lowest founding member's user id,
-      // compared as plain strings. Dee's id is the lowest of the four, so Cy and
-      // Dee's group comes first though Ada and Ben arrived first.
-      expect
-        .soft([...names].map((name) => scene.userIdOf(name)).sort()[0])
-        .toBe(scene.userIdOf("Dee"));
-      const first = states.get("Cy");
-      const second = states.get("Ada");
-      expect.soft(first?.room?.id).toBe(`${String(TEST_START_MS)}-2`);
-      expect.soft(second?.room?.id).toBe(`${String(TEST_START_MS)}-3`);
-      // The scene's keys are Ada m1, Ben m2, Cy m3 and Dee m4.
-      expect
-        .soft(first?.room?.members.map((m) => m.memberKey))
-        .toEqual(["m3", "m4"]);
-      expect
-        .soft(second?.room?.members.map((m) => m.memberKey))
-        .toEqual(["m1", "m2"]);
-      for (const name of names) {
-        expect.soft(await roomIdOf(scene, name)).not.toBe(formed.room?.id);
-      }
+      expect.soft(roomIds.size).toBe(3);
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
@@ -523,14 +581,14 @@ describe("spec 002: rooms that change", () => {
   );
 
   it(
-    "spec 002 case 20a: closed apps do not win a merge",
+    "spec 002 case 20a: an older room whose members all have the app closed still wins a merge",
     async () => {
       const scene = await start();
       const sleepers = ["Ada", "Ben", "Cy", "Dee"];
       const walkers = ["Eve", "Fay", "Gus"];
       const roomOfFour = await scene.roomAt(sleepers, P1);
       const roomOfThree = await scene.roomAt(walkers, P2);
-      // The room with no live member is the older, and still does not survive.
+      // The room with no live member is the older, and survives.
       expect
         .soft(roomOfFour.room?.beganAtMs)
         .toBeLessThan(roomOfThree.room?.beganAtMs ?? 0);
@@ -548,18 +606,15 @@ describe("spec 002: rooms that change", () => {
 
       for (const name of walkers) {
         const state = single(await scene.statesSince(name, since), "state");
-        expect.soft(state.reason).toBe("members");
-        expect.soft(state.room?.id).toBe(roomOfThree.room?.id);
-        expect
-          .soft(state.arrived)
-          .toEqual(sleepers.map((n) => scene.keyIn(roomOfFour, n)));
-        expect.soft(state.roomsEndedInto).toBe(1);
+        expect.soft(state.reason).toBe("entered");
+        expect.soft(state.room?.id).toBe(roomOfFour.room?.id);
+        expect.soft(state.room?.beganAtMs).toBe(roomOfFour.room?.beganAtMs);
       }
       for (const name of sleepers) {
         await scene.open(name);
         expect
           .soft((await scene.report(name)).room?.id)
-          .toBe(roomOfThree.room?.id);
+          .toBe(roomOfFour.room?.id);
       }
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
@@ -567,7 +622,7 @@ describe("spec 002: rooms that change", () => {
   );
 
   it(
-    "spec 002 case 20b: one live member is enough for the older room to survive",
+    "spec 002 case 20b: an older room with one live member survives",
     async () => {
       const scene = await start();
       const awake = ["Ada"];

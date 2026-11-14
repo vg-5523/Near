@@ -36,6 +36,7 @@ export {
   roomReachM,
   type ReachSettings,
 } from "./reach.ts";
+export { evenSplitKeeper } from "./even-split.ts";
 export {
   STARTING_ROOM_SETTINGS,
   advanceRooms,

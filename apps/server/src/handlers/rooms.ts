@@ -49,6 +49,9 @@ import { RoomStore } from "../rooms/roomStore.ts";
 import { createRoomView } from "../rooms/roomView.ts";
 import { createRoomsOffer } from "../rooms/roomsOffer.ts";
 
+/** How many seeds the feature draws its even split's seed from when none is given. */
+const EVEN_SPLIT_SEEDS = 2 ** 32;
+
 /** Answers `position:report`, `message:send` and `nickname:another`, recalculates the rooms every `RECALC_INTERVAL`, and offers the rooms to every later feature. */
 export const roomsFeature: FeatureFactory = (start) => {
   const settings = start.config.rooms;
@@ -58,6 +61,8 @@ export const roomsFeature: FeatureFactory = (start) => {
     tries: settings.nicknameTries,
   });
   const log = start.log.child({ feature: "rooms" });
+  const evenSplitSeed =
+    settings.evenSplitSeed ?? start.random.below(EVEN_SPLIT_SEEDS);
   let view = createRoomView(store, store.stepState(), settings);
   const offer = createRoomsOffer({
     store,
@@ -70,6 +75,7 @@ export const roomsFeature: FeatureFactory = (start) => {
     const input: RoomStepInput = {
       nowMs: start.clock.now(),
       serverStartMs: store.serverStartMs,
+      evenSplitSeed,
       reports: store.newestReports(),
       settings,
     };

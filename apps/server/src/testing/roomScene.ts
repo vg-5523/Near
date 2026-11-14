@@ -221,6 +221,18 @@ function makeUserId(name: string, prefix: string): string {
   return `usr_${prefix}${name}_q7Zx9Lm2Pw4Rt6Vb8Nc3`;
 }
 
+/**
+ * The user id a scene gives the user of this name, given the scene's
+ * `idsAgainstArrival`: known before the scene starts, so a case can work out
+ * what depends on it, such as the seed under which one half keeps a room.
+ */
+export function sceneUserIdOf(
+  name: string,
+  idsAgainstArrival: readonly string[] = [],
+): string {
+  return makeUserId(name, prefixesAgainst(idsAgainstArrival).get(name) ?? "");
+}
+
 /** A user of a scene, not yet connected. */
 function newActor(name: string, idPrefix: string): Actor {
   return {
