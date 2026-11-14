@@ -70,7 +70,8 @@ T3 Code has device tools that list and open Android emulators and iPhone simulat
 
 | Item | State |
 |---|---|
-| Node | 24.15, above the 22.13 the SDK needs |
+| Node | 24.15, above the 22.13 the SDK needs. The gate and the tooling scripts are TypeScript that Node runs directly, which needs a Node that strips types without a flag |
+| Windows Firewall | `node.exe` is allowed inbound on the Public profile only, and the Ethernet connection is on the Public profile (seen 2026-11-13). If that connection's profile changes, phones stop reaching the dev servers until a rule is added, which is a system setting and the owner's to change |
 | git, npm | present |
 | Android Studio, the Android SDK, `adb` | **not installed** |
 | Android emulators | none created |

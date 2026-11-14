@@ -9,18 +9,19 @@ Each rule ends in a mark that says what holds it:
 - `[checked: <check>]` means `npm run check` fails a violation, through the named compiler option, lint rule or test-runner setting.
 - `[convention]` means nothing enforces it: keep to it by hand, and a reviewer reads for it.
 
-The checked set is kept small on purpose: the build has one day, and each check has to be wired and seen to fail on a planted violation before it counts. **Until `docs/specs/000-foundation.md` lands, nothing is checked.** The rule names below were chosen before anything was installed: where one does not exist on the installed versions, the foundation finds the rule with the same intent and corrects the mark, or downgrades it to `[convention]` and says why.
+The checked set is kept small on purpose: the build has one day, and each check has to be wired and seen to fail on a planted violation before it counts. The marks below were proven that way when the first part of `docs/specs/000-foundation.md` landed (2026-11-13). Three wait for its second part, and until then nothing checks them: the colour rule in section 2, the wire spelling in section 3, and the web bundle in section 10.
 
 ## 1. Layers and imports
 
-- Imports point only downward: `packages/shared` at the bottom, the three apps above it, and no app imports another. [checked: each workspace's declared dependencies, and `no-restricted-imports`]
-- `packages/shared` is pure. It imports no platform and does no I/O: no Node, React, React Native, Expo or socket library. It reads no clock and uses no randomness: the time is handed to it. [checked: its `tsconfig` has no DOM or Node types; `no-restricted-imports`; a rule against `Date` and `Math.random` in that workspace]
+- Imports point only downward: `packages/shared` at the bottom, the three apps above it, and no app imports another. A relative import never leaves its own workspace. [checked: the repository's own lint rule, `proximity/workspace-imports`. A workspace's declared dependencies check nothing: npm links every workspace at the root, so each resolves from anywhere.]
+- `packages/shared` is pure. It imports no platform and does no I/O: no Node, React, React Native, Expo or socket library. It reads no clock and uses no randomness: the time is handed to it. [checked: its `tsconfig` has no DOM or Node types; `proximity/workspace-imports`, which fails every library that is not on that workspace's allow-list in `eslint.config.js`; `no-restricted-globals` for `Date` and `globalThis` and `no-restricted-properties` for `Math.random` in that workspace]
+- A relative import carries its `.ts` extension in `packages/shared`, `apps/server` and `scripts/`, because Node loads those as source and accepts nothing else. In `apps/mobile` a relative import carries no extension: Metro returns an exact path before it looks for a platform variant, so `./x.ts` would load the native file in the web build. **(lead)** [checked: the compiler's `nodenext` resolution in the first three; convention in `apps/mobile`]
 - Inside the mobile app the order is: route files in `app/`, then feature components, then hooks, then `src/lib` (the socket client, config, log, storage), then `packages/shared`. [convention]
 - A lower module never reaches up for a running instance. `apps/server/src/main.ts` and the app's root layout build the shared instances and hand them down. Nothing imports from `main.ts`. [convention]
 - When lower code must trigger something higher, it takes a callback or declares the type it needs, and the higher code supplies it. [convention]
 - `main.ts` and the root layout hold wiring only. [convention]
-- A rule is switched off only on one line, with the reason: `// eslint-disable-next-line <rule> -- <reason>`. A disable with no reason, or one that no longer silences anything, fails. [checked: `eslint-comments/require-description`, `reportUnusedDisableDirectives`]
-- The type system is not bypassed: no `any`, and no `@ts-ignore` or `@ts-expect-error`. A cast with `as` appears only where a value has just been validated. **(lead)** [checked: the linter's strict type-checked preset; convention for casts]
+- A rule is switched off only on one line, with the reason: `// eslint-disable-next-line <rule> -- <reason>`. A disable with no reason, or one that no longer silences anything, fails. [checked: `@eslint-community/eslint-comments/require-description`, `reportUnusedDisableDirectives`]
+- The type system is not bypassed: no `any`, and no `@ts-ignore` or `@ts-expect-error`. A cast with `as` appears only where a value has just been validated. **(lead)** [checked: the linter's strict type-checked preset, with `@typescript-eslint/ban-ts-comment` set to refuse `@ts-expect-error` as well; convention for casts]
 
 ## 2. Where new code goes
 
@@ -46,7 +47,7 @@ The table is in `CLAUDE.md`. For each kind of addition there is one place it goe
 - `set*` is for a React state setter or a store's mutator. Elsewhere name the action: `joinRoom`, `markRead`. [convention]
 - Different behaviour gets a different name, never a boolean parameter that switches it or an overload that changes it. [convention]
 - A wire spelling is a contract, so it is spelled once: message names, payload shapes and error codes in `packages/shared/src/protocol/`, and each app's environment names in its one config module. [checked: the type check, since both sides import the same types]
-- `*.test.ts` is a test file. A manual program is `scripts/*.probe.ts`, a name the test run never matches. [checked: the test runner's include pattern]
+- `*.test.ts` or `*.test.tsx` is a test file. A manual program is `scripts/*.probe.ts`, a name the test run never matches. [checked: the test runner's include pattern]
 
 ## 4. Modules and functions
 
@@ -55,7 +56,7 @@ The table is in `CLAUDE.md`. For each kind of addition there is one place it goe
 - A declaration stays private to its module unless something outside needs it. What is exported is a contract and carries a doc comment. [convention]
 - Exports are named. A default export appears only where the framework requires one: a route file, a config file. **(lead)** [convention]
 - A module-level instance is created only by a composition root. The named exceptions are the logger and the config module. [convention]
-- A function over 150 lines fails, a component included. [checked: `max-lines-per-function`]
+- A function over 150 lines fails, a component included. Test files are exempt: a `describe` callback is not what the rule is for (the lead's call, 2026-11-13). [checked: `max-lines-per-function`]
 - A file over 500 lines is a question for whoever reviews a change to it: split it if its parts change for different reasons, leave it if it is many small independent things that belong together. [convention]
 - Wire types and answers are immutable: `readonly` fields and `readonly` arrays. Mutable state lives only in a server store or in React state. No `export let`. [convention]
 - When a function can return nothing, its type says `| null` and the first sentence of its doc says when. Absent values on the wire are `null`, never `undefined`. **(lead, for the wire)** [checked: `strictNullChecks` for the type; convention for the rest]
@@ -122,7 +123,7 @@ This section replaces the owner's threading rules, which have no direct counterp
 ## 9. Tests
 
 - One test runner per workspace. [convention]
-- `npm test` needs no device and no network: pure tests, and the real server started inside the test process on a port the system picks. That is the one exception to the slot ports of `docs/PARALLEL.md`. [convention]
+- The test run needs no device and no network: pure tests, and the real server started inside the test process on a port the system picks. That is the one exception to the slot ports of `docs/PARALLEL.md`. [convention]
 - A test never reaches a deployed server, real credentials or a real position. [convention]
 - A spec's cases are its tests: one test per case, named by the spec and the case number. [convention]
 - A story across several clients (two report positions, one sends, both receive) is one test that checks as it goes and reports every failure, not only the first. [convention]
@@ -131,6 +132,6 @@ This section replaces the owner's threading rules, which have no direct counterp
 
 ## 10. Enforcement
 
-- `npm run check` is the one gate: the type check, the linter, the format check, the tests, and a web bundle of the app. It takes no arguments that narrow it. The land script runs it.
-- Line endings are LF, fixed by `.gitattributes`, and the formatter runs over the whole repository in the foundation's first change, so that no later change rewrites every line of a file. [checked: the format check]
+- `npm run check` is the one gate: the type check, the linter, the format check, the tests, and a web bundle of the app. It takes no arguments: given one, it refuses to run. The land script runs it.
+- Line endings are LF, fixed by `.gitattributes`. The formatter covers code and config from the foundation's first change on, so that no later change rewrites every line of a file. It does not cover Markdown: docs are edited by people and by sessions that do not run the gate, and a doc edit must never be able to fail it (the lead's call, 2026-11-13). [checked: the format check]
 - A new check is proven on a planted violation before its mark says `[checked]`: it fails on the violation, then passes without it.

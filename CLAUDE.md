@@ -2,7 +2,7 @@
 
 A mobile chat app that puts each user in a room with the people physically around them. It is built in one day at a hackathon, mostly by agents, from feature specs that human teammates submit. "proximity-chat" is a working name (the lead's, 2026-11-13); the product has no name yet.
 
-**No app code exists yet.** The repository holds the rules and the first specs. `docs/DECISIONS.md` lists what the owner still has to settle. The first build is `docs/specs/000-foundation.md`. Sections below marked "planned" become true when it lands.
+**The first part of the foundation has landed** (`docs/specs/000-foundation.md`, Part A): the four workspaces, the gate `npm run check`, and the position and distance code in `packages/shared`. `apps/server` and `apps/mobile` are empty shells until its second part lands, and the sections below marked "planned" become true then. `docs/DECISIONS.md` lists what the owner still has to settle.
 
 ## Who is who
 
@@ -21,7 +21,7 @@ A mobile chat app that puts each user in a room with the people physically aroun
 - `docs/PLATFORM.md`: how a mobile app is built and checked from Windows machines with no Mac, and what that rules out.
 - `docs/KNOWN-ERRORS.md`: every failure already hit, by its exact text. When something fails, search it first.
 - `docs/specs/`: the specs. `docs/specs/SPEC-FORMAT.md` is the shape a teammate's spec takes.
-- `docs/zones/`: what a fresh agent would get wrong in each part of the code. Empty until a review finds something worth keeping.
+- `docs/zones/`: what a fresh agent would get wrong in each part of the code. Read the one for the area you are about to change. One is written when a review finds something worth keeping.
 
 ## The stack (decided by the lead, 2026-11-13; the owner delegated the choice)
 

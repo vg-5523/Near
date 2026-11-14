@@ -2,7 +2,7 @@
 
 A zone doc is the long-term memory of one part of the code. It holds what a fresh agent would get wrong and the code cannot tell it. (The idea and the shape are from the owner's NoDriver project.)
 
-No zone doc exists yet, and none is written for its own sake. One is started when a review, or a failure, turns up something the next agent in that area needs to know (the lead's call, 2026-11-13: in a one-day build, a doc for code that is hours old would mostly restate it).
+None is written for its own sake. One is started when a review, or a failure, turns up something the next agent in that area needs to know (the lead's call, 2026-11-13: in a one-day build, a doc for code that is hours old would mostly restate it).
 
 ## Rules
 

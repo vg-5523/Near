@@ -73,6 +73,10 @@ Add a line when something is decided. Say who, the date, and whether it holds fo
 - Incoming messages are validated with one schema library, shared by both sides. Tests run on Vitest.
 - No rented Mac. The friend's Mac changes nothing on the first day; later it could put a build on an iPhone that uses libraries Expo Go lacks.
 - Reasons and limits are in `docs/PLATFORM.md`. Each choice is checked on a real phone before work is built on it.
+- The workspaces are named `@proximity/shared`, `@proximity/server`, `@proximity/mobile` and `@proximity/sandbox`. The scope follows the working name and changes with it.
+- `packages/shared` is consumed as TypeScript source, with no build step: Node, Vite, Vitest and Metro each load it through the workspace link.
+- TypeScript is pinned to the version Expo SDK 58's own project templates use.
+- The sandbox is plain TypeScript on Vite, with no interface framework.
 
 **Process**
 
@@ -85,6 +89,10 @@ Add a line when something is decided. Say who, the date, and whether it holds fo
 - Docs carry who decided a rule and when; code comments carry no dates or names. The owner's NoDriver repository bans dates in its docs, and the owner's global rule asks for dated attribution. This project follows the global rule in docs.
 - Slots and ports as in `docs/PARALLEL.md`; at most two emulators on one machine; hub files limited to manifests, the lockfile, configs and the tokens file.
 - The foundation is split so that the clustering can start after its first part.
+- The foundation's second part is built as two branches, the tools for parallel work and the server and app skeletons, so that the land script and the slot tool land first.
+- Markdown is outside the format check, so that a doc edit by a person, or by a session that does not run the gate, can never fail it.
+- The 150-line limit on a function does not apply in test files.
+- Where a relative import carries `.ts` and where it does not: `docs/CONVENTIONS.md`, section 1.
 
 **Left out of the translation, on purpose**
 
