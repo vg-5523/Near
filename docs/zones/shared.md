@@ -19,6 +19,10 @@ Not here: validation of anything that arrives from a phone. That belongs to the 
 - **A user id is a secret.** An error here carries it as a field, never in its message. Proof: the test of `RepeatedUserError`'s message.
 - **The calculations check their parameters and nothing else.** `now`, report times and positions are taken as given: a report stamped later than `now` is eligible, and an empty input is an answer. Proof: none.
 
+- **Nothing about another user's whereabouts is worked out from anything but the centre of their privacy square** (`cellCentre` in `reach.ts`). `distanceM` to another user's true position is for grouping, which never leaves the server; anything a phone is told goes through square centres, as `roomReachM` does. Proof: `reach.test.ts`, a layout where the two measures round differently; the server's welcome cases fail with the true position planted.
+- **The privacy grid is fixed to the earth and depends on the square size alone.** It is not centred on any user, so a user cannot shift it by where they stand, and the same position always gives the same square. Rows are exactly one square tall from the south pole; each row is cut into a whole number of squares, so they are wider than tall near the poles, and the rows nearest a pole are rings. Changing how squares are laid out changes every square at once, which is fine; making them depend on anything else is not. Proof: `reach.test.ts` (one centre for every position in a square, the antimeridian, the poles).
+- **A reach on a step's boundary stays there,** and a reach of zero is one step. `roundUpToStep` is tested on plain numbers at a boundary, one under and one over.
+
 ## What has gone wrong
 
 - Two parameters were tested at one value only, so replacing either by that literal passed every test. A parameter is tested at two values or it is not tested.
@@ -26,7 +30,7 @@ Not here: validation of anything that arrives from a phone. That belongs to the 
 
 ## Reuse
 
-`positionAt` places a position at a distance and bearing from another. Read back with `distanceM` it is off by less than a millionth of a metre, within a few kilometres and away from the poles.
+`positionAt` places a position at a distance and bearing from another. `cellCentre`, `roundUpToStep` and `roomReachM` for anything measured to another user. Read back with `distanceM` it is off by less than a millionth of a metre, within a few kilometres and away from the poles.
 
 ## How to verify
 
