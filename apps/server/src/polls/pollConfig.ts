@@ -9,6 +9,7 @@
 import {
   MAX_POLL_ANSWERS_TRANSPORT,
   MAX_POLL_TEXT_TRANSPORT_LENGTH,
+  MIN_POLL_ANSWERS,
   type PollLimits,
 } from "@proximity/shared/protocol";
 import { MAX_DELAY_MS } from "../clock.ts";
@@ -28,9 +29,6 @@ export const STARTING_POLL_CONFIG: PollConfig = Object.freeze({
   answerMax: 40,
   countDelayMs: 2_000,
 });
-
-/** The fewest answers a poll has (spec 005, rule 1), so the least `max_options` can be. */
-export const MIN_POLL_ANSWERS = 2;
 
 function wholeIn(name: string, value: number, low: number, high: number) {
   if (!Number.isInteger(value) || value < low || value > high) {

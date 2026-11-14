@@ -26,7 +26,10 @@ export const MAX_POLL_TEXT_TRANSPORT_LENGTH = 500;
 /** The most answers a poll may be sent with on the wire; the server's own limit is below it. */
 export const MAX_POLL_ANSWERS_TRANSPORT = 20;
 
-/** A poll's id: the server's start time and a rising counter, `<startMs>-<counter>`. */
+/** The fewest answers a poll has (spec 005, rule 1). It is not a setting, so the app and the server agree on it. */
+export const MIN_POLL_ANSWERS = 2;
+
+/** A poll's id:the server's start time and a rising counter, `<startMs>-<counter>`. */
 export const pollIdSchema = roomIdSchema;
 
 const pollTextSchema = z.string().max(MAX_POLL_TEXT_TRANSPORT_LENGTH);

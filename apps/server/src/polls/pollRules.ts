@@ -12,8 +12,8 @@ import type {
   PollCreateRefusalCode,
   PollVoteRefusalCode,
 } from "@proximity/shared/protocol";
+import { MIN_POLL_ANSWERS } from "@proximity/shared/protocol";
 import type { PollConfig } from "./pollConfig.ts";
-import { MIN_POLL_ANSWERS } from "./pollConfig.ts";
 
 /** A poll's question and answers as the server keeps them: with the spaces at either end dropped (default a). */
 export interface PollDraft {
