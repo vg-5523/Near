@@ -1,0 +1,47 @@
+# The Android position trial (partial)
+
+The trial of `DIAG(android-position)` on `emulator-5556`, run on 2026-11-14 from 17:53 to 18:01 by this branch's builder, at the lead's order. It was cut short when the session had to stop, so it is partial. Expo Go was 58.0.5, opened at `exp://127.0.0.1:8102` through `adb reverse`. The debug screen named this worktree, slot 2 and server process 42904, the one this run started. The made-up position saved there from the earlier run was cleared on the debug screen at 17:55:10. After that the screen said "Position in use: the device's own position", and the app went on to read the device.
+
+The position was set with `adb -s emulator-5556 emu geo fix 2.2945 48.8584`, a made-up place. At 17:55:04 `dumpsys location` showed `network provider: last location=null enabled=false allowed=false`. The gps and fused providers showed an older `39.237255,-123.150032`, not the new fix: no app had asked for gps yet.
+
+## What the diagnostics section showed, word for word
+
+The same in every attempt: "Permission: granted, granted: yes, can ask again: yes; Android precise or approximate: fine", "Providers: location services on: yes; gps: yes; network: no; passive: yes; background mode: yes" and "Location services enabled: yes".
+
+### Balanced, fresh fix (`geo fix` every 2 s from 17:56:30 to 17:57:20): attempts 3, 4 and 5
+
+- "Asked: getCurrentPositionAsync, accuracy Balanced (the library's value 3), settings dialog may show: no. Time allowed: the app waits 10.0 s for the permission check and the reading together; the call itself is given no limit."
+- "Ended after 30.1 s with an error: code ERR_CURRENT_LOCATION_IS_UNAVAILABLE, "Current location is unavailable. Make sure that location services are enabled""
+- "The app's own time ran out: it stopped waiting 10.0 s after the call began, and said the device could not find its position."
+- "Last known position: 39.237255, -123.150032, accuracy 5.0 m, 4311.4 s old, mocked: no", the old position, not the fix.
+- Screenshot: `diag-01-balanced-fresh-fix.png`.
+
+### Balanced, a minute after the last fix: attempts 7 and 8 (17:58:25 and 17:58:55); attempts 1 and 2 (21 s and 51 s after the 17:55:04 fix) ran out the same way
+
+- The same "Ended after 30.1 s with an error: code ERR_CURRENT_LOCATION_IS_UNAVAILABLE, …" and "The app's own time ran out: it stopped waiting 10.0 s …".
+- "Last known position: 39.237255, -123.150032, accuracy 5.0 m, 4431.5 s old, mocked: no".
+- Screenshot: `diag-02-balanced-minute-after.png`.
+
+### High, about 3 minutes after the last fix: attempts 10, 11 and 12 (17:59:55, 18:00:25, 18:00:55)
+
+- "Asked: getCurrentPositionAsync, accuracy High (the library's value 4), settings dialog may show: no. …"
+- "Ended after 4.0 s with a reading: 48.858400, 2.294500, accuracy 5.0 m, 33 ms old, mocked: no" (attempt 10). Attempts 11 and 12 were the same, 31 ms and 26 ms old.
+- No "time ran out" line.
+- "Last known position: 48.858400, 2.294500, accuracy 5.0 m, 26.2 s old, mocked: no".
+- Screenshot: `diag-03-high-minute-after.png`.
+
+The screenshots are in `C:\Users\leofo\plans\proximity-chat\phones\`.
+
+## What it shows so far
+
+1. With Balanced, the library gives no answer for 30.1 s and then rejects with `ERR_CURRENT_LOCATION_IS_UNAVAILABLE`. The app stops waiting at its own 10 s and says the device could not find its position. Seen, five times.
+2. With High, the library returns the position Android was given, in 4.0 s, about 30 ms old. Seen, three times.
+3. How recently the position was set made no difference to Balanced. High was seen only well after the last fix; High with a fresh fix is not seen.
+4. While Balanced fails, the permission is granted and precise (`fine`), gps is on, and the network provider is off.
+5. Nothing contradicts the suspicion. With the network provider off, a balanced fused request never turns on gps, so it gets nothing; a high one does. The permission check is not what takes the time: Balanced still gets nothing after 30 s, three times the app's limit. That the network provider is off because of the "No thanks" answer is the brief's suspicion, not seen here.
+
+## What is left
+
+- High with a fresh `geo fix`.
+- The first read when the screen opens, where the settings dialog may show. It was not seen, because a made-up position was in use when the app opened.
+- Whether Balanced works with the network provider on. Turning it on means agreeing to Google's dialog, which is the owner's to do.
