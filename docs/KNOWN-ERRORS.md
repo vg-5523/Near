@@ -41,6 +41,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `npm install expo@~58.0.25 -w @proximity/mobile`, then `npx expo install react react-dom react-native ...` in `apps/mobile`. Seen with `npm ls react` and by reading each copy's `package.json`.
 - **Cause:** installing `expo` alone made npm hoist a `react` to satisfy `expo`'s peer range `*`, at the newest version. `expo install` then pinned the app to the SDK's exact `19.3.0`, which npm placed inside the app's own `node_modules`. Two Reacts break the app at run time.
 - **Fix:** `npm dedupe` at the root, then confirm one copy each of `react`, `react-dom`, `react-native` and `scheduler` under `node_modules`, and none under `apps/mobile/node_modules`.
+- **Also seen:** `npx expo install react-native-gesture-handler react-native-reanimated react-native-worklets` in `apps/mobile` left `node_modules/react-native-gesture-handler` 3.5.0 and `node_modules/react-native-worklets` 0.13.1 (hoisted earlier as peers of `expo-router`'s dependencies) beside the pinned 3.3.0 and 0.13.0 in `apps/mobile/node_modules`. `npm dedupe` left one copy of each at the pinned version. `npm ls` does not show this; read each copy's `package.json` at both places.
 
 ### error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'PayloadOut<R>'.
 - **Where:** `npm run check`, type check of `apps/server/src/feature.ts`, in a function generic over `R extends RequestDefinition` that called `request.payload.safeParse(raw)`.
