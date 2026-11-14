@@ -80,7 +80,7 @@ These are out for the day:
 - push notifications, so the app cannot alert someone who has it closed
 - anything while the app is closed
 - hardware add-ons beyond the basics, such as Bluetooth or NFC
-- logins, profiles, and anything stored permanently, unless the feature is worth their cost
+- profiles, and anything stored permanently that an account does not need. Accounts themselves are no longer ruled out (the owner, 2026-11-14, because the team wants points), but none is built yet: a feature that needs an account says so in "Depends on" and waits for the accounts spec
 - anything that needs an AI or another outside service to decide or write something: a summary, a smart moderator, a translation. It costs money, it needs a key, and it sends members' words off our server
 - a live call, voice or video, between phones: it needs a library that Expo Go does not contain, and a build of our own that an iPhone cannot install without a paid Apple membership (the lead's reading, 2026-11-14)
 
