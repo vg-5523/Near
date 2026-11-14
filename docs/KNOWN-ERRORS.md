@@ -143,7 +143,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 
 ### Symptom: `npm run dev:start` prints `slot <n>` and exits 127, with no other line and no service started
 - **Where:** the Bash tool (Git Bash) on this Windows machine, `npm run dev:start > <file> 2>&1` in a builder's worktree, 2026-11-14. `.dev/` held no process record afterwards, and nothing answered on the slot's server port.
-- **Cause:** not confirmed, and something in that one session's shell, not in the tool: the same command from the PowerShell tool, a moment later in the same worktree, started both services and proved them (`whoami`, `header`), and the lead ran `npm run dev:start` from its own Bash tool in that worktree without error. `powershell.exe` is on Git Bash's `PATH` there.
+- **Cause:** not confirmed. What was seen: the same command from the PowerShell tool, a moment later in the same worktree, started both services and proved them (`whoami`, `header`); and the lead ran `npm run dev:start 2>&1 | tail` from its own session's Bash tool in that worktree the same day, which started both and exited 0. So one session's Bash failed where another's did not, and why is not known. `powershell.exe` is on Git Bash's `PATH` there.
 - **Fix:** run it again from PowerShell. Read the exit code: a start that printed only the slot started nothing.
 
 ## Devices and networks
