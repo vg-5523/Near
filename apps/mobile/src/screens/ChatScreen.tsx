@@ -12,7 +12,7 @@
  * It is function only, the plainest screen that shows those.
  */
 
-import { useRef, useState, type ComponentRef } from "react";
+import { useMemo, useRef, useState, type ComponentRef } from "react";
 import { FlatList, ScrollView, StyleSheet, View } from "react-native";
 import {
   MAX_TEXT_TRANSPORT_LENGTH,
@@ -175,6 +175,8 @@ function Entry({
   /** The last nickname seen for each member of the reader's room. */
   readonly seen: SeenNicknames;
 }) {
+  const text = entry.kind === "delivered" ? entry.message.text : entry.text;
+  const shown = useMemo(() => hide(text), [hide, text]);
   if (entry.kind === "delivered") {
     const { message, isOwn } = entry;
     return (
@@ -186,13 +188,13 @@ function Entry({
             isOwn,
           })}
         </AppText>
-        <AppText isSelectable>{hide(message.text)}</AppText>
+        <AppText isSelectable>{shown}</AppText>
       </View>
     );
   }
   return (
     <View style={[styles.message, styles.ownMessage]}>
-      <AppText isSelectable>{hide(entry.text)}</AppText>
+      <AppText isSelectable>{shown}</AppText>
       {entry.kind === "pending" ? (
         <AppText variant="caption">{say("chat.pending")}</AppText>
       ) : null}
@@ -276,7 +278,7 @@ export function ChatScreen() {
         noStateText={noStateText}
         another={another}
       />
-      <CussFilterBar {...cussFilter} />
+      <CussFilterBar choice={cussFilter.choice} toggle={cussFilter.toggle} />
       <FlatList
         style={styles.messages}
         data={entries}
@@ -284,7 +286,7 @@ export function ChatScreen() {
         renderItem={({ item }) => (
           <Entry entry={item} seen={seen} hide={cussFilter.hide} />
         )}
-        extraData={[seen, cussFilter.hide]}
+        extraData={seen}
         ListEmptyComponent={
           roomId === null ? undefined : (
             <AppText variant="caption">{say("chat.noMessages")}</AppText>

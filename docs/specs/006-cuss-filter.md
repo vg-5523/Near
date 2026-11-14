@@ -42,7 +42,7 @@ Cases 7 to 13 use a list of two entries, "damn" and "ass", so that each result c
 5. Given Dee turns the filter off, closes the app and reopens it, then it is still off.
 6. Given Eli has no room, then the filter changes nothing for him.
 7. Given Fay has the filter on, when "damn! (damn) god-damn" is sent, then she is told `****! (****) god-****`. *[New, rule 1a.]*
-8. Given Fay has the filter on, when "damned damnit damn2 d@mn" is sent, then nothing is hidden. *[New, rule 1b.]*
+8. Given Fay has the filter on, when "damnest damnly damn2 d@mn" is sent, then nothing is hidden. *[New, rule 1b. Its first two words replaced by the lead, 2026-11-14, so that it can be tried with the full list: the two it had are entries themselves. Open to Ethan.]*
 9. Given Fay has the filter on, when "damn's" and "damn_it" are sent, then she is told `****'s` and `****_it`. *[New, default a.]*
 10. Given Fay has the filter on, when "damn" is sent with a fire emoji directly after it, then she is told `****` followed by the emoji. *[New, rule 1a.]*
 11. Given Fay has the filter on, when "damné" is sent, then nothing is hidden. *[New, default a.]*
@@ -107,7 +107,7 @@ Added with the revision:
 
 Defaults the lead set so that nothing blocks. Each is open to Ethan.
 
-- **a. Which characters are part of a word.** The letters a to z in either case, the digits 0 to 9, and Latin letters outside a to z, such as é, ñ, ü, ß and ø. Exactly: the characters from U+00C0 to U+024F, leaving out × (U+00D7) and ÷ (U+00F7). Every other character ends a word. That takes in the space, the apostrophe (straight or curly), the hyphen, the underscore, every other punctuation mark and symbol, every emoji, and the letters of other alphabets. So "damn's" holds the word "damn", and "damné" is one word that is not on the list.
+- **a. Which characters are part of a word.** The letters a to z in either case, the digits 0 to 9, and Latin letters outside a to z, such as é, ñ, ü, ß and ø. Exactly: the characters from U+00C0 to U+024F, leaving out × (U+00D7) and ÷ (U+00F7). Every other character ends a word. That takes in the space, the apostrophe (straight or curly), the hyphen, the underscore, every other punctuation mark and symbol, every emoji, and the letters of other alphabets. So "damn's" holds the word "damn", and "damné" is one word that is not on the list. *[Corrected by the lead, 2026-11-14, after review, open to Ethan: a character a reader does not see as a break does not end a word either. The combining marks U+0300 to U+036F, the Latin letters U+1E00 to U+1EFF, the soft hyphen U+00AD, the zero-width characters U+200B to U+200D, U+2060 and U+FEFF are part of a word. A digit that begins a keycap emoji (the digit followed by U+20E3, or by U+FE0F and U+20E3) is part of the emoji and ends a word. An entry still holds only a to z, 0 to 9 and U+00C0 to U+024F, so a hidden word is still one asterisk for each character.]*
 - **b. Capitals.** Ignored for a to z, which is all an English list needs: "DAMN", "Damn" and "dAmN" all match "damn".
 - **c. A person's own messages.** Covered like anyone else's, once they are in the chat. What a person is typing is never changed.
 - **d. Turning it on or off.** It takes effect at once on everything on the screen, in both directions. Every phone is always sent the full text, and the hiding happens on the phone.
@@ -131,4 +131,4 @@ None.
 6. Doesn't change rooms or reveal distance: yes.
 7. Nothing from "cannot do today": yes.
 8. Cut line leaves something out: yes.
-9. Guesses marked and mine decided: yes. *[Was "no", for the missing list. The list is written, and the lead's defaults a to h are marked and his to overturn.]*
+9. Guesses marked and mine decided: yes. *[Was "no", for the missing list. The list is written, and the lead's defaults a to i are marked and his to overturn.]*

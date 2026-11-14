@@ -3,18 +3,22 @@
  * has the filter on, and what they are shown in their place
  * (`docs/specs/006-cuss-filter.md`, rule 1 and defaults a and b).
  *
- * A word is a run of word characters: a to z in either case, 0 to 9, and the
- * Latin letters from U+00C0 to U+024F except U+00D7 and U+00F7. Every other
+ * A word is a run of word characters: a to z in either case, 0 to 9, the
+ * Latin letters from U+00C0 to U+024F except U+00D7 and U+00F7, and the
+ * characters a reader does not see as a break: the combining marks U+0300 to
+ * U+036F, the Latin letters U+1E00 to U+1EFF, the soft hyphen U+00AD, and the
+ * zero-width characters U+200B to U+200D, U+2060 and U+FEFF. Every other
  * character ends a word: a space, every punctuation mark and symbol (the
- * apostrophe, the hyphen and the underscore among them), every emoji, a
- * combining mark, and the letters of other alphabets. A word is hidden when it
- * equals one entry of the list from its first character to its last, with A to
- * Z read as a to z; nothing is worked out from an entry. A hidden word becomes
- * one asterisk for each of its characters, and nothing else in the text moves.
+ * apostrophe, the hyphen and the underscore among them), every emoji, and the
+ * letters of other alphabets. A digit that begins a keycap emoji (followed by
+ * U+20E3, or by U+FE0F and U+20E3) is part of the emoji and ends a word too.
  *
- * Every word character is one UTF-16 code unit, so a word's length in code
- * units is its length in characters, and a surrogate pair (an emoji) is never
- * inside a word.
+ * A word is hidden when it equals one entry of the list from its first
+ * character to its last, with A to Z read as a to z; nothing is worked out
+ * from an entry. An entry may hold only a to z, 0 to 9 and U+00C0 to U+024F
+ * (`isUsableEntry`), so a hidden word holds only those, each one UTF-16 code
+ * unit, and becomes one asterisk for each of its characters. Nothing else in
+ * the text moves. A surrogate pair (an emoji) is never inside a word.
  *
  * It is a choice about what one reader sees, and not a protection: it never
  * changes what is sent, and it reads nothing but the text and the list handed
@@ -37,18 +41,63 @@ const LATIN_FIRST = 0xc0;
 const LATIN_LAST = 0x24f;
 const MULTIPLICATION_SIGN = 0xd7;
 const DIVISION_SIGN = 0xf7;
+const COMBINING_FIRST = 0x300;
+const COMBINING_LAST = 0x36f;
+const LATIN_ADDITIONAL_FIRST = 0x1e00;
+const LATIN_ADDITIONAL_LAST = 0x1eff;
+const SOFT_HYPHEN = 0xad;
+const ZERO_WIDTH_SPACE = 0x200b;
+const ZERO_WIDTH_JOINER = 0x200d;
+const WORD_JOINER = 0x2060;
+const ZERO_WIDTH_NO_BREAK_SPACE = 0xfeff;
+const VARIATION_SELECTOR_16 = 0xfe0f;
+const COMBINING_KEYCAP = 0x20e3;
 const UPPER_TO_LOWER = CODE_LOWER_A - CODE_UPPER_A;
 
-/** Whether the UTF-16 code unit `code` is part of a word under rule 1a and default a. */
-export function isWordCharacter(code: number): boolean {
+function isDigit(code: number): boolean {
+  return code >= CODE_0 && code <= CODE_9;
+}
+
+/** Whether `code` is a character an entry may hold: a to z, A to Z, 0 to 9, or a Latin letter from U+00C0 to U+024F. */
+function isEntryCharacter(code: number): boolean {
   return (
     (code >= CODE_LOWER_A && code <= CODE_LOWER_Z) ||
     (code >= CODE_UPPER_A && code <= CODE_UPPER_Z) ||
-    (code >= CODE_0 && code <= CODE_9) ||
+    isDigit(code) ||
     (code >= LATIN_FIRST &&
       code <= LATIN_LAST &&
       code !== MULTIPLICATION_SIGN &&
       code !== DIVISION_SIGN)
+  );
+}
+
+/** Whether the UTF-16 code unit `code` is part of a word under rule 1a and default a, wherever it stands. */
+export function isWordCharacter(code: number): boolean {
+  return (
+    isEntryCharacter(code) ||
+    (code >= COMBINING_FIRST && code <= COMBINING_LAST) ||
+    (code >= LATIN_ADDITIONAL_FIRST && code <= LATIN_ADDITIONAL_LAST) ||
+    code === SOFT_HYPHEN ||
+    (code >= ZERO_WIDTH_SPACE && code <= ZERO_WIDTH_JOINER) ||
+    code === WORD_JOINER ||
+    code === ZERO_WIDTH_NO_BREAK_SPACE
+  );
+}
+
+/** Whether the code unit at `index` of `text` is part of a word: a word character that is not a keycap emoji's digit. */
+function isWordAt(text: string, index: number): boolean {
+  const code = text.charCodeAt(index);
+  if (!isWordCharacter(code)) {
+    return false;
+  }
+  if (!isDigit(code)) {
+    return true;
+  }
+  const next = text.charCodeAt(index + 1);
+  return !(
+    next === COMBINING_KEYCAP ||
+    (next === VARIATION_SELECTOR_16 &&
+      text.charCodeAt(index + 2) === COMBINING_KEYCAP)
   );
 }
 
@@ -65,7 +114,7 @@ function foldCapitals(word: string): string {
   return folded;
 }
 
-/** Whether `entry` could ever match a whole word: it is not empty, holds no A to Z, and is made only of word characters. */
+/** Whether `entry` can be listed: it is not empty, and holds only a to z, 0 to 9 and U+00C0 to U+024F, with no capital. */
 export function isUsableEntry(entry: string): boolean {
   if (entry.length === 0) {
     return false;
@@ -73,7 +122,7 @@ export function isUsableEntry(entry: string): boolean {
   for (let i = 0; i < entry.length; i += 1) {
     const code = entry.charCodeAt(i);
     if (
-      !isWordCharacter(code) ||
+      !isEntryCharacter(code) ||
       (code >= CODE_UPPER_A && code <= CODE_UPPER_Z)
     ) {
       return false;
@@ -82,7 +131,7 @@ export function isUsableEntry(entry: string): boolean {
   return true;
 }
 
-/** A text as one reader with the filter on is shown it. */
+/** The rule one reader's texts are drawn with: it gives a text as that reader is shown it. */
 export type WordHider = (text: string) => string;
 
 /**
@@ -101,12 +150,12 @@ export function createWordHider(entries: readonly string[]): WordHider {
     let copiedTo = 0;
     let i = 0;
     while (i < text.length) {
-      if (!isWordCharacter(text.charCodeAt(i))) {
+      if (!isWordAt(text, i)) {
         i += 1;
         continue;
       }
       const start = i;
-      while (i < text.length && isWordCharacter(text.charCodeAt(i))) {
+      while (i < text.length && isWordAt(text, i)) {
         i += 1;
       }
       if (listed.has(foldCapitals(text.slice(start, i)))) {

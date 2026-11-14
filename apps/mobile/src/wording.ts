@@ -147,6 +147,8 @@ const SENTENCES = {
       : "Listed swear words are shown in what you read.",
   "cussFilter.toggle": (values: { isOn: boolean }) =>
     values.isOn ? "Show them" : "Hide them",
+  "cussFilter.saveFailed": () =>
+    "This choice could not be saved, so it will be forgotten when the app closes.",
 
   "debug.title": () => "Debug",
   "debug.section.bundle": () => "This bundle",

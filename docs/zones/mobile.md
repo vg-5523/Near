@@ -23,6 +23,11 @@ Not here: the wire types, which are in `packages/shared/src/protocol/`. The gate
 - **The override bar sits outside the navigator.** A native modal covers it.
 - **A screen that throws unmounts the whole layout** and closes the client.
 - **A dependency is added with `npx expo install`,** so its version is the SDK's, and only if Expo Go contains it. Expo's own list says what the SDK supports, not what Expo Go contains: check its page before adding a native library. `npm dedupe` afterwards, then `npm why` for one copy each of `react`, `react-dom` and `react-native`.
+- **The cuss filter's choice is held once, by the chat screen.** `useCussFilter` is called once, in `ChatScreen`, and its `hide` is handed down: each call holds its own copy of the choice, which would not follow the switch. Every new place that draws text a member wrote (a poll, a shout) draws it through that `hide`, at draw time and never on what is stored or sent. Nothing enforces this: a reviewer reads for it.
+- **The cuss filter's choice is kept per browser, not per user.** Two tabs with different `?user=` share it, and one learns of the other's change only on a reload.
+- **`src/lib/cussList.ts` is generated** by `scripts/cuss-list.ts` from the list file `docs/specs/006-cuss-filter.md` names; never edited by hand. After the list is replaced, the counts in its test in `src/lib/cussFilter.test.ts` change with it. What an entry may hold is spelled twice, in `isUsableEntry` there and in `scripts/lib/cuss-list.ts`, which may not import the app: the two change together.
+- **If a later feature must refuse a listed word on the server,** the rule and the list move to `packages/shared` and both sides import them. Never a copy.
+- **No word of the cuss list is written** in a test, a comment, a log line, a commit message, a doc or a report. Tests use made-up words through a list handed in, and the test of the real list compares counts only, so a failure prints no word.
 - **No ESLint config of its own, and never `expo lint`, `expo customize`, `expo prebuild` or `expo run`.** They write tracked files. After any Expo command `git status` shows nothing.
 
 ## What has gone wrong

@@ -1,11 +1,18 @@
 /**
  * Tests of the cuss filter's rule and of its list, by the cases of
- * `docs/specs/006-cuss-filter.md`.
+ * `docs/specs/006-cuss-filter.md`. The reader's choice, and cases 4, 5, 12
+ * and 13, are tested in `cussFilterChoice.test.ts`.
  *
  * The cases use made-up words in place of the spec's: "zorp" stands for its
  * first listed word, "blim" for its second, and "z0rp" for its entry with a
  * digit. Only the last test loads the real list, and it states nothing of the
  * list's words.
+ *
+ * Case 6 (a user with no room) has no test: with no room there is no message
+ * to draw. Case 15 (a poll's question) has none until Room polls exists.
+ *
+ * Characters outside ASCII are written as code points, so that the file holds
+ * no character a reader cannot see.
  */
 
 import { describe, expect, it } from "vitest";
@@ -16,19 +23,24 @@ import {
   isUsableEntry,
   isWordCharacter,
 } from "./cussFilter";
-import {
-  FILTER_DEFAULT_IS_ON,
-  filterChoiceFrom,
-  storedFilterChoice,
-} from "./cussFilterChoice";
 import { CUSS_LIST } from "./cussList";
 
 /** The two-entry list of cases 7 to 13. */
 const hide = createWordHider(["zorp", "blim"]);
 
-const FIRE = String.fromCodePoint(0x1f525);
-const E_ACUTE = String.fromCharCode(0xe9);
-const COMBINING_ACUTE = String.fromCharCode(0x301);
+/** The text of the code points `codes`. */
+function chars(...codes: number[]): string {
+  return String.fromCodePoint(...codes);
+}
+
+const FIRE = chars(0x1f525);
+const E_ACUTE = chars(0xe9);
+const E_CIRCUMFLEX_ACUTE = chars(0x1ebf);
+const COMBINING_ACUTE = chars(0x301);
+const SOFT_HYPHEN = chars(0xad);
+const RIGHT_QUOTE = chars(0x2019);
+const KEYCAP_ONE = chars(0x31, 0xfe0f, 0x20e3);
+const BARE_KEYCAP_ONE = chars(0x31, 0x20e3);
 
 describe("006 cuss filter cases", () => {
   it("case 1: hides a listed word in capitals and leaves the rest", () => {
@@ -45,34 +57,19 @@ describe("006 cuss filter cases", () => {
     expect(hide("blimp zorpy azorp")).toBe("blimp zorpy azorp");
   });
 
-  it("case 4: each reader's choice changes only what that reader is shown", () => {
-    const text = "a zorp message";
-    const readers = Array.from({ length: 100 }, (_, i) =>
-      i < 60 ? hide : SHOW_EVERYTHING,
-    );
-    const shown = readers.map((rule) => rule(text));
-    expect(shown.filter((one) => one === "a **** message")).toHaveLength(60);
-    expect(shown.filter((one) => one === text)).toHaveLength(40);
-  });
-
-  it("case 5: a stored choice of off is read back as off", () => {
-    expect(filterChoiceFrom(storedFilterChoice(false))).toBe(false);
-    expect(filterChoiceFrom(storedFilterChoice(true))).toBe(true);
-  });
-
   it("case 7: a word ends at punctuation, brackets and a hyphen", () => {
     expect(hide("zorp! (zorp) god-zorp")).toBe("****! (****) god-****");
   });
 
   it("case 8: nothing is worked out from an entry", () => {
-    const text = "zorped zorpit zorp2 z@rp";
+    const text = "zorpest zorply zorp2 z@rp";
     expect(hide(text)).toBe(text);
   });
 
   it("case 9: an apostrophe and an underscore end a word", () => {
     expect(hide("zorp's")).toBe("****'s");
     expect(hide("zorp_it")).toBe("****_it");
-    expect(hide("zorp’s")).toBe("****’s");
+    expect(hide(`zorp${RIGHT_QUOTE}s`)).toBe(`****${RIGHT_QUOTE}s`);
   });
 
   it("case 10: an emoji right after a word ends it and is kept", () => {
@@ -80,24 +77,17 @@ describe("006 cuss filter cases", () => {
     expect(hide(`${FIRE}zorp${FIRE}`)).toBe(`${FIRE}****${FIRE}`);
   });
 
+  it("case 10: a keycap emoji right after a word ends it, its digit included", () => {
+    expect(hide(`zorp${KEYCAP_ONE}`)).toBe(`****${KEYCAP_ONE}`);
+    expect(hide(`zorp${BARE_KEYCAP_ONE}`)).toBe(`****${BARE_KEYCAP_ONE}`);
+    expect(createWordHider(["z0rp"])(`z0rp${KEYCAP_ONE}`)).toBe(
+      `****${KEYCAP_ONE}`,
+    );
+  });
+
   it("case 11: a Latin letter outside a to z is part of the word", () => {
     const text = `zorp${E_ACUTE}`;
     expect(hide(text)).toBe(text);
-  });
-
-  it("case 12: the filter starts on", () => {
-    expect(FILTER_DEFAULT_IS_ON).toBe(true);
-    expect(filterChoiceFrom(null)).toBe(true);
-  });
-
-  it("case 13: switching the rule changes every message drawn with it, both ways", () => {
-    const messages = ["zorp one", "two zorp", "three zorp three"];
-    expect(messages.map(hide)).toEqual([
-      "**** one",
-      "two ****",
-      "three **** three",
-    ]);
-    expect(messages.map(SHOW_EVERYTHING)).toEqual(messages);
   });
 
   it("case 14: an entry may hold a digit", () => {
@@ -132,21 +122,41 @@ describe("the whole-word rule", () => {
   it("does not fold capitals outside a to z", () => {
     const upper = createWordHider([`zorp${E_ACUTE}`]);
     expect(upper(`ZORP${E_ACUTE}`)).toBe("*****");
-    expect(upper(`zorp${String.fromCharCode(0xc9)}`)).toBe(
-      `zorp${String.fromCharCode(0xc9)}`,
-    );
+    expect(upper(`zorp${chars(0xc9)}`)).toBe(`zorp${chars(0xc9)}`);
   });
 
-  it("ends a word at a combining mark, which is not a Latin letter", () => {
-    expect(hide(`zorp${COMBINING_ACUTE}`)).toBe(`****${COMBINING_ACUTE}`);
+  it("hides no part of a word joined by a character a reader does not see as a break", () => {
+    for (const joiner of [0xad, 0x200b, 0x200c, 0x200d, 0x2060, 0xfeff]) {
+      const text = `pro${chars(joiner)}blim${chars(joiner)}ate`;
+      expect(hide(text)).toBe(text);
+    }
+    const softened = `pro${SOFT_HYPHEN}blim${SOFT_HYPHEN}ate`;
+    expect(hide(softened)).toBe(softened);
+  });
+
+  it("hides no part of a word with a combining mark or a Latin Extended Additional letter", () => {
+    for (const text of [
+      `zorp${COMBINING_ACUTE}`,
+      `zorp${E_CIRCUMFLEX_ACUTE}`,
+      `blim${chars(0x1e00)}`,
+      `${chars(0x1eff)}zorp`,
+    ]) {
+      expect(hide(text)).toBe(text);
+    }
   });
 
   it("ends a word at the multiplication and division signs", () => {
-    expect(hide("zorp×zorp÷blim")).toBe("****×****÷****");
+    expect(hide(`zorp${chars(0xd7)}zorp${chars(0xf7)}blim`)).toBe(
+      `****${chars(0xd7)}****${chars(0xf7)}****`,
+    );
   });
 
   it("ends a word at a letter of another alphabet", () => {
-    expect(hide("zorpж")).toBe("****ж");
+    expect(hide(`zorp${chars(0x436)}`)).toBe(`****${chars(0x436)}`);
+  });
+
+  it("keeps a digit that is not a keycap in the word", () => {
+    expect(hide(`zorp1${chars(0xfe0f)}`)).toBe(`zorp1${chars(0xfe0f)}`);
   });
 
   it("returns the same string when nothing is hidden", () => {
@@ -170,25 +180,32 @@ describe("the whole-word rule", () => {
     expect(createWordHider(["zo-rp"])("zo-rp")).toBe("zo-rp");
   });
 
-  it("counts the letters, digits and Latin letters as word characters, and nothing else", () => {
-    const word = [0x61, 0x7a, 0x41, 0x5a, 0x30, 0x39];
-    const latin = [0xc0, 0xd6, 0xd8, 0xf6, 0xf8, 0x24f];
-    const notWord = [
-      0x20, 0x27, 0x2d, 0x5f, 0x40, 0x2f, 0x3a, 0x60, 0x7b, 0xbf, 0xd7, 0xf7,
-      0x250, 0x2019, 0xd83d,
-    ];
-    expect(word.every(isWordCharacter)).toBe(true);
-    expect(latin.every(isWordCharacter)).toBe(true);
-    expect(notWord.some(isWordCharacter)).toBe(false);
+  it("keeps what an entry may hold narrower than what a word may hold", () => {
+    expect(isUsableEntry(`zorp${E_ACUTE}`)).toBe(true);
+    for (const code of [0x300, 0x1ebf, 0xad, 0x200b, 0x2060, 0xfeff]) {
+      expect(isUsableEntry(`zorp${chars(code)}`)).toBe(false);
+    }
   });
 
-  it("reads a stored value it does not know as the default", () => {
-    expect(filterChoiceFrom("maybe")).toBe(FILTER_DEFAULT_IS_ON);
+  it("counts letters, digits, Latin letters and the joining characters as word characters, and nothing else", () => {
+    const word = [
+      0x61, 0x7a, 0x41, 0x5a, 0x30, 0x39, 0xc0, 0xd6, 0xd8, 0xf6, 0xf8, 0x24f,
+      0x300, 0x36f, 0x1e00, 0x1eff, 0xad, 0x200b, 0x200c, 0x200d, 0x2060,
+      0xfeff,
+    ];
+    const notWord = [
+      0x20, 0x27, 0x2d, 0x5f, 0x40, 0x5b, 0x2f, 0x3a, 0x60, 0x7b, 0xac, 0xae,
+      0xbf, 0xd7, 0xf7, 0x250, 0x2ff, 0x370, 0x1dff, 0x1f00, 0x200a, 0x200e,
+      0x205f, 0x2061, 0xfefe, 0xff00, 0x2019, 0xd83d, 0xfe0f, 0x20e3,
+    ];
+    expect(word.filter((code) => !isWordCharacter(code))).toEqual([]);
+    expect(notWord.filter(isWordCharacter)).toEqual([]);
   });
 });
 
 describe("the cuss list", () => {
   it("has the spec's entries, each one usable and listed once, and the filter hides every one", () => {
+    // Only counts are compared, so a failure never prints a word of the list.
     expect(CUSS_LIST.length).toBe(305);
     expect(new Set(CUSS_LIST).size).toBe(CUSS_LIST.length);
     expect(CUSS_LIST.filter((entry) => !isUsableEntry(entry)).length).toBe(0);
@@ -203,7 +220,6 @@ describe("the cuss list", () => {
         real(`(${entry.toUpperCase()})`) !==
         `(${HIDDEN_CHARACTER.repeat(entry.length)})`,
     );
-    // Only a count is reported, so a failure never prints a word of the list.
     expect(missed.length).toBe(0);
   });
 });
