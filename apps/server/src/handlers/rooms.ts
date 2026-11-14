@@ -38,7 +38,7 @@ export const roomsFeature: FeatureFactory = (start) => {
   checkRoomConfig(settings);
   const store = new RoomStore(start.clock.now());
   const log = start.log.child({ feature: "rooms" });
-  let view = createRoomView(store, store.stepState());
+  let view = createRoomView(store, store.stepState(), settings);
 
   function recalculate(): void {
     const input: RoomStepInput = {
@@ -53,7 +53,7 @@ export const roomsFeature: FeatureFactory = (start) => {
     }
     const result = advanceRooms(before, input);
     store.setStepState(result.state);
-    view = createRoomView(store, result.state);
+    view = createRoomView(store, result.state, settings);
     let sent = 0;
     let failed = 0;
     for (const { userId, change } of result.changes) {

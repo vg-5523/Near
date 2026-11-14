@@ -29,6 +29,14 @@ export {
 export { InvalidParameterError, RepeatedUserError } from "./refusal.ts";
 export { countCodePoints } from "./code-points.ts";
 export {
+  STARTING_PRIVACY_CELL_M,
+  STARTING_REACH_STEP_M,
+  cellCentre,
+  checkReachSettings,
+  roomReachM,
+  type ReachSettings,
+} from "./reach.ts";
+export {
   STARTING_ROOM_SETTINGS,
   advanceRooms,
   checkRoomSettings,

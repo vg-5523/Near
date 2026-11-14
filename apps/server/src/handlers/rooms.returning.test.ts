@@ -69,6 +69,10 @@ describe("spec 002: leaving and coming back", () => {
               isLive: member.nickname !== "Cy",
             })),
           },
+          reachM: scene.expectedReachM(
+            name,
+            ["Ada", "Ben", "Cy"].filter((other) => other !== name),
+          ),
           arrived: [],
           left: [],
           roomsEndedInto: 0,

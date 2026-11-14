@@ -12,6 +12,7 @@
 import { z } from "zod";
 import { countCodePoints } from "../code-points.ts";
 import { defineEvent, serverCounterIdSchema, timeMsSchema } from "./common.ts";
+import { reachMSchema } from "./reach.ts";
 
 /** The most code points a nickname has. */
 export const MAX_NICKNAME_LENGTH = 40;
@@ -96,13 +97,15 @@ export type RoomStateReason = (typeof ROOM_STATE_REASONS)[number];
  * room. `arrived` and `left` list member keys, and `roomsEndedInto` counts the
  * rooms that ended at this calculation with at least one of their members
  * moving into this one (rule 9); all three are empty or zero unless the reason
- * is `members`.
+ * is `members`. `reachM` is how far the room reaches from the reader, by
+ * `reach.ts`; like `you` it is the reader's own.
  */
 export const roomStateSchema = z
   .object({
     reason: z.enum(ROOM_STATE_REASONS),
     you: memberKeySchema,
     room: roomSchema.nullable(),
+    reachM: reachMSchema,
     arrived: z.array(memberKeySchema).readonly(),
     left: z.array(memberKeySchema).readonly(),
     roomsEndedInto: z.number().int().min(0),
