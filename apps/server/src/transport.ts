@@ -15,7 +15,8 @@
  * included. Nothing leaves the server that its schema does not declare: every
  * reply and every event is checked and stripped first. One user's hooks run one
  * after another, in the order of the features. A hook or task that throws is
- * logged and changes nothing else. Once closing has begun, no hook runs.
+ * logged and changes nothing else. Once closing has begun, no hook starts and
+ * nothing more is scheduled.
  */
 
 import type { Server as HttpServer } from "node:http";
@@ -51,8 +52,11 @@ export const MAX_MESSAGE_BYTES = 16 * 1024;
 
 const MAX_LOGGED_NAME_LENGTH = 64;
 
-/** How many of a user id's characters the line recording a connection carries. */
-const LOGGED_PREFIX_LENGTH = 4;
+/**
+ * How long a connection hook may run before a warning is logged. A hook that
+ * never settles stalls its user's later hooks and the server's close.
+ */
+export const HOOK_WARN_AFTER_MS = 5_000;
 
 interface Connection {
   readonly id: string;
@@ -78,17 +82,6 @@ export class FeatureWiringError extends Error {
 /** A feature tried to send an event the protocol does not declare, or a payload its schema refuses. */
 export class WirePayloadError extends Error {
   override name = "WirePayloadError";
-}
-
-/**
- * The first characters of a user id, to tell connections apart in the log.
- * Returns `null` for an id too short for its prefix to leave most of it unsaid,
- * since the id is a secret.
- */
-function loggedPrefix(userId: UserId): string | null {
-  return userId.length > LOGGED_PREFIX_LENGTH * 2
-    ? userId.slice(0, LOGGED_PREFIX_LENGTH)
-    : null;
 }
 
 /**
@@ -157,25 +150,41 @@ export function attachTransport(options: {
     isConnected: (userId) => connections.has(userId),
   });
 
-  const scheduler: Scheduler = {
-    every(intervalMs, task) {
-      const cancel = options.scheduler.every(intervalMs, () =>
-        guard(log, "scheduled task failed", task),
-      );
-      cancels.add(cancel);
-      return () => {
-        cancel();
-        cancels.delete(cancel);
-      };
-    },
-  };
+  /** A scheduler whose tasks are guarded and logged with `taskLog()`, and which schedules nothing once closing has begun. */
+  function schedulerFor(taskLog: () => Logger): Scheduler {
+    return {
+      every(intervalMs, task) {
+        if (isClosing) {
+          return () => undefined;
+        }
+        const cancel = options.scheduler.every(intervalMs, () =>
+          guard(taskLog(), "scheduled task failed", task),
+        );
+        cancels.add(cancel);
+        return () => {
+          cancel();
+          cancels.delete(cancel);
+        };
+      },
+    };
+  }
 
-  const features = options.features.map((factory) =>
-    factory({
-      ...contextFor(options.logger.child({ module: "feature" })),
-      scheduler,
-    }),
-  );
+  const features = options.features.map((factory) => {
+    // The feature's name is known once its factory returns; tasks run later and log with it.
+    let featureLog = options.logger.child({ module: "feature" });
+    const feature = factory({
+      ...contextFor(featureLog),
+      scheduler: schedulerFor(() => featureLog),
+    });
+    featureLog = options.logger.child({ feature: feature.name });
+    return feature;
+  });
+  const hookRun: HookRun = {
+    features,
+    contextFor,
+    scheduler: options.scheduler,
+    isClosing: () => isClosing,
+  };
   const handlers = indexHandlers(features);
 
   function queueHooks(
@@ -184,9 +193,7 @@ export function attachTransport(options: {
   ): void {
     const { userId } = connection;
     const previous = hookQueues.get(userId) ?? Promise.resolve();
-    const next = previous.then(() =>
-      runHooks(features, hook, connection, contextFor),
-    );
+    const next = previous.then(() => runHooks(hookRun, hook, connection));
     hookQueues.set(userId, next);
     void next.then(() => {
       if (hookQueues.get(userId) === next) {
@@ -225,9 +232,7 @@ export function attachTransport(options: {
       socket,
       log: log.child({ connectionId: id }),
     };
-    connection.log.info("connection opened", {
-      userPrefix: loggedPrefix(userId),
-    });
+    connection.log.info("connection opened");
 
     const previous = connections.get(userId);
     connections.set(userId, connection);
@@ -267,19 +272,41 @@ export function attachTransport(options: {
   };
 }
 
+/** What running one user's hooks needs. */
+interface HookRun {
+  readonly features: readonly Feature[];
+  readonly contextFor: ContextFactory;
+  readonly scheduler: Scheduler;
+  readonly isClosing: () => boolean;
+}
+
+/** Runs one user's hooks of one kind, feature by feature; none starts once closing has begun. */
 async function runHooks(
-  features: readonly Feature[],
+  run: HookRun,
   hook: "onUserConnected" | "onUserDisconnected",
   connection: Connection,
-  contextFor: ContextFactory,
 ): Promise<void> {
-  for (const feature of features) {
+  for (const feature of run.features) {
     const callback = feature[hook];
+    if (run.isClosing()) {
+      return;
+    }
     if (callback !== undefined) {
       const hookLog = connection.log.child({ feature: feature.name, hook });
-      await guard(hookLog, "connection hook failed", () =>
-        callback(contextFor(hookLog), connection.userId),
-      );
+      const stopWarning = run.scheduler.every(HOOK_WARN_AFTER_MS, () => {
+        hookLog.warn("connection hook still running", {
+          afterMs: HOOK_WARN_AFTER_MS,
+        });
+        stopWarning();
+        return Promise.resolve();
+      });
+      try {
+        await guard(hookLog, "connection hook failed", () =>
+          callback(run.contextFor(hookLog), connection.userId),
+        );
+      } finally {
+        stopWarning();
+      }
     }
   }
 }

@@ -8,9 +8,11 @@
  * test can check what was logged, and nothing reaches the console.
  *
  * Extend: a test passes `features` of its own to register handlers, hooks or
- * schedules after every real feature.
+ * schedules after every real feature, and `config` values that replace the
+ * defaults, such as a feature's settings.
  */
 
+import type { ServerConfig } from "../config.ts";
 import type { FeatureFactory } from "../feature.ts";
 import { FEATURES } from "../handlers/index.ts";
 import { createLogger, type LogLevel } from "../log.ts";
@@ -51,6 +53,8 @@ export async function startTestServer(
     readonly features?: readonly FeatureFactory[];
     readonly startMs?: number;
     readonly logLevel?: LogLevel;
+    /** Settings that replace the test defaults, as a case that needs chosen values passes them. */
+    readonly config?: Partial<ServerConfig>;
   } = {},
 ): Promise<TestServer> {
   const clock = createTestClock(options.startMs ?? TEST_START_MS);
@@ -63,7 +67,7 @@ export async function startTestServer(
   });
   const harness = createHarnessFeature();
   const server = createServer({
-    config: { port: 0, slot: null, logLevel },
+    config: { port: 0, slot: null, logLevel, ...options.config },
     clock,
     scheduler: clock,
     logger,

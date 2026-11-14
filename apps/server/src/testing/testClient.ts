@@ -11,6 +11,7 @@ import { io, type Socket } from "socket.io-client";
 import {
   checkPayload,
   checkReply,
+  connectionReplaced,
   findEvent,
   findRequest,
   type EventName,
@@ -73,14 +74,24 @@ export interface TestClient {
   /**
    * Resolves once everything the server sent this client before the call has
    * arrived. One connection's messages keep their order, so this is a round
-   * trip of the harness's own request.
+   * trip of the harness's own request. On a connection that is closed, or
+   * closes meanwhile, nothing more can arrive: it waits for the close and
+   * resolves.
    */
   settled(): Promise<void>;
-  /** Resolves when the server has closed this connection, with socket.io's reason. */
+  /**
+   * Resolves when this connection has closed, from either side, with socket.io's
+   * reason: `"io server disconnect"` when the server closed it, `"io client
+   * disconnect"` when this client did.
+   */
   closed(): Promise<string>;
   /**
    * Closes this connection from the client's side, and resolves once the server
-   * has seen it close and every feature's disconnect hook has run.
+   * has seen it close and every feature's disconnect hook has run. On a
+   * connection already closed, or one the server dropped because the user
+   * connected again, it resolves at once, since the server runs no hook for it.
+   * Rejects, naming what it waited for, if the server has not finished within
+   * `TEST_WAIT_MS`.
    */
   disconnect(): Promise<void>;
   /** Closes this connection from the client's side without waiting for the server, as the harness does when it closes. */
@@ -90,6 +101,11 @@ export interface TestClient {
 /** A connection the server refused at the handshake. */
 export class HandshakeRefusedError extends Error {
   override name = "HandshakeRefusedError";
+}
+
+/** A connection that could not reach the server at all. */
+export class ServerUnreachableError extends Error {
+  override name = "ServerUnreachableError";
 }
 
 /** A reply or an event that fails its schema. */
@@ -143,6 +159,28 @@ function takeEvent(
   });
 }
 
+/** Resolves as `promise` does, or rejects naming `waitingFor` after `TEST_WAIT_MS`. */
+function withinTestWait(
+  promise: Promise<void>,
+  waitingFor: string,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`Waited ${String(TEST_WAIT_MS)} ms for ${waitingFor}.`));
+    }, TEST_WAIT_MS);
+    promise.then(
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
+  });
+}
+
 /**
  * Opens a connection to `url` as `userId`, and resolves once the server has
  * accepted it. `serverSawDisconnect` resolves when the server has finished with
@@ -150,6 +188,7 @@ function takeEvent(
  *
  * @throws HandshakeRefusedError when the server refuses it; the message is the
  *   server's refusal code.
+ * @throws ServerUnreachableError when nothing answers at `url`.
  */
 export function connectTestClient(
   url: string,
@@ -188,12 +227,25 @@ export function connectTestClient(
     });
   });
 
-  async function requestRaw(name: string, payload: unknown): Promise<unknown> {
-    const reply: unknown = await socket
-      .timeout(TEST_WAIT_MS)
-      .emitWithAck(name, payload);
-    received.push({ kind: "reply", name, reply });
-    return reply;
+  function requestRaw(name: string, payload: unknown): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+      socket
+        .timeout(TEST_WAIT_MS)
+        .emit(name, payload, (error: Error | null, reply: unknown) => {
+          if (error !== null) {
+            reject(error);
+            return;
+          }
+          // Recorded inside the acknowledgement, so in the order it arrived among events.
+          received.push({ kind: "reply", name, reply });
+          resolve(reply);
+        });
+    });
+  }
+
+  /** Whether the server has dropped this connection, or is about to: closed, or told it was replaced. */
+  function isDropped(): boolean {
+    return !socket.connected || (counts.get(connectionReplaced.name) ?? 0) > 0;
   }
 
   async function requestAs<R extends RequestDefinition>(
@@ -238,16 +290,32 @@ export function connectTestClient(
     countReceived: (name) => counts.get(name) ?? 0,
     transcript: () => received,
     async settled() {
-      await requestAs(harnessSettle, {});
+      if (isDropped()) {
+        await closed;
+        return;
+      }
+      try {
+        await requestAs(harnessSettle, {});
+      } catch (error: unknown) {
+        if (!socket.connected) {
+          await closed;
+          return;
+        }
+        throw error;
+      }
     },
     closed: () => closed,
     async disconnect() {
-      if (!socket.connected) {
+      if (isDropped()) {
+        socket.disconnect();
         return;
       }
       const seen = serverSawDisconnect();
       socket.disconnect();
-      await seen;
+      await withinTestWait(
+        seen,
+        `the server to finish handling this client's disconnect and run every disconnect hook`,
+      );
     },
     abandon() {
       socket.disconnect();
@@ -260,7 +328,15 @@ export function connectTestClient(
     });
     socket.once("connect_error", (error) => {
       socket.disconnect();
-      reject(new HandshakeRefusedError(error.message, { cause: error }));
+      // A transport failure carries engine.io's type; a refusal is the server's own error.
+      const isUnreachable = "type" in error && error.type === "TransportError";
+      reject(
+        isUnreachable
+          ? new ServerUnreachableError(`Could not reach ${url}.`, {
+              cause: error,
+            })
+          : new HandshakeRefusedError(error.message, { cause: error }),
+      );
     });
     socket.connect();
   });

@@ -18,9 +18,10 @@ import {
   handle,
   type FeatureContext,
   type FeatureFactory,
+  type FeatureStart,
 } from "../feature.ts";
-import { MAX_MESSAGE_BYTES } from "../transport.ts";
-import { HandshakeRefusedError } from "./testClient.ts";
+import { HOOK_WARN_AFTER_MS, MAX_MESSAGE_BYTES } from "../transport.ts";
+import { HandshakeRefusedError, ServerUnreachableError } from "./testClient.ts";
 import {
   TEST_START_MS,
   startTestServer,
@@ -293,6 +294,15 @@ describe("features", () => {
   });
 });
 
+describe("the server's settings", () => {
+  it("take the values a test passes over the defaults", async () => {
+    const harness = await startTestServer({ config: { slot: 5 } });
+    servers.push(harness);
+    const whoami: unknown = await (await fetch(`${harness.url}/whoami`)).json();
+    expect(whoami).toMatchObject({ slot: 5 });
+  });
+});
+
 describe("the HTTP side", () => {
   it("answers a path that is not a URL path with 404 and keeps serving /whoami", async () => {
     const harness = await start();
@@ -543,6 +553,96 @@ describe("connection hooks", () => {
   });
 });
 
+describe("closing", () => {
+  it("schedules nothing once it has begun", async () => {
+    let runs = 0;
+    const probe = probeFeature();
+    let startContext: FeatureStart | null = null;
+    const harness = await start([
+      probe.factory,
+      (context) => {
+        startContext = context;
+        return { name: "late", requests: [] };
+      },
+    ]);
+    const closing = harness.close();
+    servers = servers.filter((server) => server !== harness);
+    const cancel = (startContext as FeatureStart | null)?.scheduler.every(
+      1_000,
+      () => {
+        runs += 1;
+        return Promise.resolve();
+      },
+    );
+    await closing;
+    await harness.clock.advance(5_000);
+    cancel?.();
+    expect(runs).toBe(0);
+  });
+
+  it("starts no hook that was queued before it began", async () => {
+    const order: string[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const harness = await start([
+      () => ({
+        name: "slow",
+        requests: [],
+        async onUserConnected() {
+          order.push("slow:started");
+          await gate;
+        },
+      }),
+      () => ({
+        name: "later",
+        requests: [],
+        onUserConnected() {
+          order.push("later:connected");
+        },
+      }),
+    ]);
+    const a = await harness.connect("user-a");
+    await a.settled();
+    const closing = harness.close();
+    servers = servers.filter((server) => server !== harness);
+    release();
+    await closing;
+    expect(order).toEqual(["slow:started"]);
+  });
+});
+
+describe("a hook that runs long", () => {
+  it("is logged as a warning, naming its feature, once it passes the limit", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const harness = await start([
+      () => ({
+        name: "stuck",
+        requests: [],
+        async onUserConnected() {
+          await gate;
+        },
+      }),
+    ]);
+    const a = await harness.connect("user-a");
+    await a.settled();
+    const warnings = (): string[] =>
+      harness.logLines.filter((line) =>
+        line.includes('"msg":"connection hook still running"'),
+      );
+    await harness.clock.advance(HOOK_WARN_AFTER_MS - 1);
+    expect(warnings()).toEqual([]);
+    await harness.clock.advance(1);
+    expect(warnings()).toHaveLength(1);
+    expect(warnings()[0]).toContain('"feature":"stuck"');
+    release();
+  });
+});
+
 describe("scheduled tasks", () => {
   function ticker(intervalMs: number, run: () => void): FeatureFactory {
     return (startContext) => {
@@ -580,6 +680,11 @@ describe("scheduled tasks", () => {
         line.includes('"msg":"scheduled task failed"'),
       ),
     ).toHaveLength(3);
+    expect(
+      harness.logLines.find((line) =>
+        line.includes('"msg":"scheduled task failed"'),
+      ),
+    ).toContain('"feature":"ticker"');
   });
 
   it("stop when the server closes", async () => {
@@ -593,6 +698,79 @@ describe("scheduled tasks", () => {
 });
 
 describe("the test client", () => {
+  it("records a reply before an event the server sent after it", async () => {
+    const harness = await start([
+      () => ({
+        name: "answer-then-send",
+        requests: [
+          handle(probeAny, (context) => {
+            setImmediate(() => {
+              context.sendToUser(context.userId, "connection:welcome", {
+                serverTimeMs: 9,
+              });
+            });
+            return { ok: true, data: { count: 1 } };
+          }),
+        ],
+      }),
+    ]);
+    const a = await harness.connect("user-a");
+    await a.next("connection:welcome");
+    for (let round = 0; round < 20; round += 1) {
+      await a.requestAs(probeAny, {});
+      await a.next("connection:welcome");
+    }
+    const names = a
+      .transcript()
+      .slice(1)
+      .map((entry) => `${entry.kind} ${entry.name}`);
+    expect(names).toEqual(
+      Array.from({ length: 20 }, () => [
+        "reply test:any",
+        "event connection:welcome",
+      ]).flat(),
+    );
+  });
+
+  it("settles and disconnects at once on a connection the server dropped for a newer one", async () => {
+    const harness = await start();
+    const first = await harness.connect("user-a");
+    await harness.connect("user-a");
+    await first.closed();
+    const startedAt = Date.now();
+    await first.settled();
+    await first.disconnect();
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+  });
+
+  it("disconnects at once when told it was replaced but not yet closed", async () => {
+    const harness = await start();
+    const first = await harness.connect("user-a");
+    await harness.connect("user-a");
+    await first.next("connection:replaced");
+    const startedAt = Date.now();
+    await first.disconnect();
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+  });
+
+  it("tells a server that cannot be reached from a refused handshake", async () => {
+    const harness = await start();
+    const url = harness.url;
+    await harness.close();
+    servers = servers.filter((server) => server !== harness);
+    const { connectTestClient } = await import("./testClient.ts");
+    await expect(
+      connectTestClient(url, "user-a", () => Promise.resolve()),
+    ).rejects.toBeInstanceOf(ServerUnreachableError);
+  });
+
+  it("says closed() was the server's doing only when it was", async () => {
+    const harness = await start();
+    const a = await harness.connect("user-a");
+    await a.disconnect();
+    expect(await a.closed()).toBe("io client disconnect");
+  });
+
   it("settles once everything sent before has arrived", async () => {
     const probe = probeFeature();
     const harness = await start([probe.factory]);
@@ -645,6 +823,13 @@ describe("the test client", () => {
 });
 
 describe("the log", () => {
+  it("never carries any part of a user id, not even its first characters", async () => {
+    const harness = await start();
+    const client = await harness.connect("zqxv-long-made-up-user");
+    await client.settled();
+    expect(harness.logLines.join("\n")).not.toContain("zqxv");
+  });
+
   it("never contains a short user id whole, even as the logged prefix", async () => {
     const harness = await start();
     const client = await harness.connect("qzx");
@@ -663,7 +848,7 @@ describe("the log", () => {
     await a.requestAs(probeReport, {
       position: { lat: coordinates[0] ?? 0, lng: coordinates[1] ?? 0 },
     });
-    await b.request("position:report", {
+    await b.requestAs(probeReport, {
       position: { lat: coordinates[2] ?? 0, lng: coordinates[3] ?? 0 },
     });
     await a.requestRaw("test:report", {

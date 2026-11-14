@@ -85,7 +85,14 @@ export interface RequestHandler {
   ): ((context: RequestContext) => Awaitable<Reply<unknown, string>>) | null;
 }
 
-/** One feature's part of a running server. */
+/**
+ * One feature's part of a running server.
+ *
+ * A hook must settle. One user's hooks run one after another, so a hook that
+ * never settles stalls every later hook of that user, and the server's close
+ * waits for it for ever. A hook still running after `HOOK_WARN_AFTER_MS` in
+ * `transport.ts` is logged as a warning.
+ */
 export interface Feature {
   readonly name: string;
   readonly requests: readonly RequestHandler[];
