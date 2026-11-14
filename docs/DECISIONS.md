@@ -58,6 +58,7 @@ Said in the lead's thread, about three specs a teammate, Vrishin, handed in thro
 - **The summary of unread messages by an AI is dropped** from "Room welcome and activity summary". The welcome half is built.
 - **Generated names are approved to build** from "Room-only member labels": a name the server gives, unique in the room, new in each room. Its custom names, its automatic moderation and its flagging are not built; the lead sends them back to Vrishin to define (the lead's reading of "generated labels is solid").
 - **A phone may be told how far its user is from the farthest member of their room,** as a rough number with no direction. In the app it is framed as the size of the room, so that people read it as that and not as one person's distance.
+- **The lead keeps the team brief and the spec format up to date,** when it judges it useful, from now on (2026-11-14). What it writes there is the lead's unless a line says whose it is; version 2 of the format is the lead's, from what the first three specs got wrong.
 - Not a decision: what to tell Vrishin about his first spec, "No-room status and automatic room update", which asks for what spec 002 already does. The lead recommended telling him it is built and asking him to try it.
 
 ## Carried on from (2026-11-13)
