@@ -40,10 +40,15 @@ function requireMemberKey(store: RoomStore, userId: string): MemberKey {
   return memberKey;
 }
 
+/** Member-key order: by the keys' numbers, so that `m10` comes after `m9`. */
+function byMemberKey(a: MemberKey, b: MemberKey): number {
+  return a.number - b.number;
+}
+
 function keysInOrder(store: RoomStore, userIds: readonly string[]): string[] {
   return userIds
     .map((userId) => requireMemberKey(store, userId))
-    .sort((a, b) => a.number - b.number)
+    .sort(byMemberKey)
     .map((memberKey) => memberKey.key);
 }
 
@@ -63,7 +68,7 @@ function buildRoom(
       isLive: state.liveIds.has(userId),
     };
   });
-  members.sort((a, b) => a.memberKey.number - b.memberKey.number);
+  members.sort((a, b) => byMemberKey(a.memberKey, b.memberKey));
   return {
     id: room.id,
     beganAtMs: room.beganAtMs,

@@ -279,10 +279,10 @@ describe("createPositionKeeper", () => {
     expect(statuses).toEqual(["stopped"]);
   });
 
-  it("types a refused report's code as the protocol's codes, not any string", () => {
-    expectTypeOf<ReportRefusalCode>().toEqualTypeOf<
-      "INVALID_PAYLOAD" | "INTERNAL" | "UNKNOWN_REQUEST"
-    >();
+  it("types a refused report's code as the protocol's refusal codes", () => {
+    expectTypeOf<
+      Extract<ReportStatus, { kind: "refused" }>["code"]
+    >().toEqualTypeOf<ReportRefusalCode>();
   });
 
   it("carries the code of a refused report", async () => {

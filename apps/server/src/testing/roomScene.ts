@@ -289,11 +289,11 @@ export async function startScene(
       return new Map(clients.map((c) => [c, c.transcript().length]));
     },
     async statesSince(name, since) {
-      const raw = await eventsSince(client(name), "room:state", since);
+      const raw = await eventsSince(client(name), roomStateEvent.name, since);
       return raw.map((payload) => roomStateSchema.parse(payload));
     },
     async messagesSince(name, since) {
-      const raw = await eventsSince(client(name), "message:delivered", since);
+      const raw = await eventsSince(client(name), messageDelivered.name, since);
       return raw.map((payload) => messageDelivered.payload.parse(payload));
     },
     settle,
