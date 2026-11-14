@@ -68,6 +68,16 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** `python3` is the Windows Store stub here, not Python; given `-` it waits on standard input that never closes, and the command runs until the tool's timeout.
 - **Fix:** use `py -3 -I`, as the owner's global rules do.
 
+### error TS1294: This syntax is not allowed when 'erasableSyntaxOnly' is enabled.
+- **Where:** `tsc -p apps/server/tsconfig.json`, on a class constructor's parameter property (`constructor(readonly serverStartMs: number) {}`) in `apps/server/src/rooms/roomStore.ts`.
+- **Cause:** the base tsconfig sets `erasableSyntaxOnly`, because Node loads the source by stripping types, and a parameter property emits code.
+- **Fix:** declare the field in the class body and assign it in the constructor.
+
+### Using the spread operator on a string can mishandle special characters, as can `.split("")`.  @typescript-eslint/no-misused-spread
+- **Where:** `npm run check`, lint of `packages/shared/src/code-points.ts`, on `[...text].length`.
+- **Cause:** the rule wants graphemes (`Intl.Segmenter`); the specs count code points, which is exactly what spreading a string yields.
+- **Fix:** keep the spread and switch the rule off on that one line, with the reason.
+
 ### error: failed to delete '<the worktree's path>': Directory not empty
 - **Where:** `git worktree remove <path>`, while landing a branch on Windows.
 - **Cause:** the builder's own agent session was still alive with the worktree as its working directory, and Windows does not delete a folder a process stands in. Git had already unregistered the worktree by then: `git worktree list` no longer showed it, and the folder was left partly deleted. Confirmed: once the remaining files were removed, the empty folder alone still refused with `Device or resource busy`, and the only process naming that folder was that session.

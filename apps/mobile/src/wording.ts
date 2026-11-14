@@ -50,22 +50,45 @@ const SENTENCES = {
   }) =>
     `Made-up position in use (${values.source === "address" ? "from the page address" : "saved on this device"}): ${formatPosition(values.position)}`,
 
-  "reference.title": () => "Proximity chat",
-  "reference.report": () => "Report my position",
-  "reference.reporting": () => "Reporting…",
-  "reference.idle": () => "Nothing reported yet.",
-  "reference.debug": () => "Debug",
+  "chat.title": () => "Proximity chat",
+  "chat.debug": () => "Debug",
+  "chat.waiting": () => "Finding out which room you are in…",
+  "chat.noRoom": () =>
+    "You are not in a room. A room forms when someone else with the app is near you.",
+  "chat.room": (values: { beganAtMs: number; memberCount: number }) =>
+    `In a room of ${String(values.memberCount)} since ${formatTime(values.beganAtMs)}.`,
+  "chat.member": (values: { nickname: string; isLive: boolean }) =>
+    values.isLive ? values.nickname : `${values.nickname} (away)`,
+  "chat.noMessages": () =>
+    "No messages yet. Only messages sent while you are in this room appear here.",
+  "chat.from": (values: {
+    nickname: string;
+    sentAtMs: number;
+    isOwn: boolean;
+  }) =>
+    `${values.nickname}${values.isOwn ? " (you)" : ""} · ${formatTime(values.sentAtMs)}`,
+  "chat.pending": () => "Sending…",
+  "chat.notDelivered": () =>
+    "The server did not answer in time. The message may or may not have been delivered.",
+  "chat.refused.NO_ROOM": () => "Not sent: you are not in a room.",
+  "chat.refused.WRONG_ROOM": () =>
+    "Not sent: your room changed before the message arrived.",
+  "chat.refused.EMPTY": () => "Not sent: the message is empty.",
+  "chat.refused.TOO_LONG": () => "Not sent: the message is too long.",
+  "chat.refused.INVALID_PAYLOAD": () =>
+    "Not sent: the server refused the message as malformed.",
+  "chat.refused.INTERNAL": () =>
+    "Not sent: the server failed while handling the message.",
+  "chat.refused.UNKNOWN_REQUEST": () =>
+    "Not sent: the app and the server are different versions.",
+  "chat.composer": () => "Message",
+  "chat.send": () => "Send",
 
-  "report.acknowledged": (values: { receivedAtMs: number }) =>
-    `The server received the position at ${formatTime(values.receivedAtMs)}.`,
-  "report.refused.INVALID_PAYLOAD": () =>
-    "The server refused the position as malformed.",
-  "report.refused.INTERNAL": () =>
-    "The server failed while handling the position.",
-  "report.refused.UNKNOWN_REQUEST": () =>
-    "The server does not know this request: the app and the server are different versions.",
+  "report.starting": () => "Finding your position…",
+  "report.refused": () =>
+    "The server refused the position report. The app and the server may be different versions.",
   "report.notDelivered": () =>
-    "The server did not answer in time. It may or may not have received the position.",
+    "The server did not answer the last position report in time. The app keeps trying.",
   "report.permissionRefused": () =>
     "Location permission was refused, so there is no position to report. Set a made-up position on the debug screen.",
   "report.unavailable": () =>
@@ -92,6 +115,7 @@ const SENTENCES = {
   "debug.connection": () => "Connection",
   "debug.userId": () => "User id",
   "debug.userIdSource": () => "User id from",
+  "debug.nickname": () => "Nickname",
   "debug.positionSource": () => "Position in use",
   "debug.addressParams": () => "Page address gave",
   "debug.addressIgnored": () => "Ignored",

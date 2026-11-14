@@ -1,6 +1,7 @@
 /**
  * The instances the root layout builds once and hands down to every screen:
- * the settings, the user's identity, the position store and the socket client.
+ * the settings, the user's identity and nickname, the position store and the
+ * socket client.
  *
  * A screen or hook reaches them with `useAppServices`, never by importing a
  * module-level instance.
@@ -17,6 +18,8 @@ import type { SocketClient } from "../lib/socketClient";
 export interface AppServices {
   readonly config: AppConfig;
   readonly identity: Identity;
+  /** The nickname every report carries. */
+  readonly nickname: string;
   readonly addressParams: AddressParams;
   readonly positions: PositionStore;
   /** The connection to the server. `null` when the app does not know where its server is. */
