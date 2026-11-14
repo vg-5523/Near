@@ -743,24 +743,22 @@ describe("the test client", () => {
     expect(Date.now() - startedAt).toBeLessThan(1_000);
   });
 
-  it("disconnects at once when told it was replaced but not yet closed", async () => {
+  it("disconnects a replaced connection straight after the newer one connects", async () => {
     const harness = await start();
     const first = await harness.connect("user-a");
     await harness.connect("user-a");
-    await first.next("connection:replaced");
     const startedAt = Date.now();
     await first.disconnect();
     expect(Date.now() - startedAt).toBeLessThan(1_000);
   });
 
   it("tells a server that cannot be reached from a refused handshake", async () => {
-    const harness = await start();
-    const url = harness.url;
-    await harness.close();
-    servers = servers.filter((server) => server !== harness);
+    // Port 1 on the loopback address: no test server can be given it, so nothing answers.
     const { connectTestClient } = await import("./testClient.ts");
     await expect(
-      connectTestClient(url, "user-a", () => Promise.resolve()),
+      connectTestClient("http://127.0.0.1:1", "user-a", () =>
+        Promise.resolve(),
+      ),
     ).rejects.toBeInstanceOf(ServerUnreachableError);
   });
 

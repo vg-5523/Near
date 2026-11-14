@@ -11,7 +11,6 @@ import { io, type Socket } from "socket.io-client";
 import {
   checkPayload,
   checkReply,
-  connectionReplaced,
   findEvent,
   findRequest,
   type EventName,
@@ -81,17 +80,23 @@ export interface TestClient {
   settled(): Promise<void>;
   /**
    * Resolves when this connection has closed, from either side, with socket.io's
-   * reason: `"io server disconnect"` when the server closed it, `"io client
-   * disconnect"` when this client did.
+   * reason: `"io client disconnect"` when this client closed it, `"io server
+   * disconnect"` when the server closed it on purpose (as when the user
+   * connected again), and `"transport close"` when the server dropped the
+   * transport (as for a message over the size limit).
    */
   closed(): Promise<string>;
   /**
    * Closes this connection from the client's side, and resolves once the server
-   * has seen it close and every feature's disconnect hook has run. On a
-   * connection already closed, or one the server dropped because the user
-   * connected again, it resolves at once, since the server runs no hook for it.
-   * Rejects, naming what it waited for, if the server has not finished within
-   * `TEST_WAIT_MS`.
+   * has seen it close and every feature's disconnect hook has run.
+   *
+   * It first lets everything the server has sent arrive, so a connection the
+   * server has already dropped is seen to be closed. For a connection that is
+   * closed by then, it returns at once and does not wait for the server's
+   * hooks: none run for a connection replaced by a newer one, but some may
+   * still be running for one the server closed for another reason, or one the
+   * test abandoned. Rejects, naming what it waited for, if the server has not
+   * finished within `TEST_WAIT_MS`.
    */
   disconnect(): Promise<void>;
   /** Closes this connection from the client's side without waiting for the server, as the harness does when it closes. */
@@ -251,9 +256,9 @@ export function connectTestClient(
   const requestRaw = (name: string, payload: unknown): Promise<unknown> =>
     emitForReply(socket, received, name, payload);
 
-  /** Whether the server has dropped this connection, or is about to: closed, or told it was replaced. */
-  function isDropped(): boolean {
-    return !socket.connected || (counts.get(connectionReplaced.name) ?? 0) > 0;
+  /** Whether the connection is open now, read afresh on each call. */
+  function isOpen(): boolean {
+    return socket.connected;
   }
 
   async function requestAs<R extends RequestDefinition>(
@@ -298,14 +303,14 @@ export function connectTestClient(
     countReceived: (name) => counts.get(name) ?? 0,
     transcript: () => received,
     async settled() {
-      if (isDropped()) {
+      if (!isOpen()) {
         await closed;
         return;
       }
       try {
         await requestAs(harnessSettle, {});
       } catch (error: unknown) {
-        if (!socket.connected) {
+        if (!isOpen()) {
           await closed;
           return;
         }
@@ -314,8 +319,8 @@ export function connectTestClient(
     },
     closed: () => closed,
     async disconnect() {
-      if (isDropped()) {
-        socket.disconnect();
+      await client.settled();
+      if (!isOpen()) {
         return;
       }
       const seen = serverSawDisconnect();

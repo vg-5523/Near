@@ -95,6 +95,10 @@ export function AppTextField({
         onChangeText={onChangeText}
         onSubmitEditing={onSubmit}
         submitBehavior={submitBehaviorOf(isMultiline, keepsFocusOnSubmit)}
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- react-native-web ignores submitBehavior and keeps the focus on submit only when this is false
+        blurOnSubmit={
+          submitBehaviorOf(isMultiline, keepsFocusOnSubmit) === "blurAndSubmit"
+        }
         returnKeyType={
           onSubmit === undefined || isMultiline ? "default" : "send"
         }
