@@ -175,7 +175,7 @@ From the owner's NoDriver and Chromium rules, these were not carried over, becau
 
 ## Open
 
-**For the owner.** Everything that waits on the owner is on one page, the review queue: `C:\Users\leofo\plans\proximity-chat\ui\phase3\pictures\index.html`, built from `C:\Users\leofo\plans\proximity-chat\ui\phase3\queue.json` by the script beside it (the owner, 2026-11-14: the page "could accomodate regular decisions too so that everything is in one place"). Decisions come first on it, then a teammate's specs, then the look, then setup. The lead adds an item there when something needs the owner, takes it out when it is answered, and records the answer in this file. The list that used to stand here moved there on 2026-11-14.
+**For the owner.** Everything that waits on the owner is on one page, the review queue: `C:\Users\leofo\plans\proximity-chat\ui\phase3\pictures\index.html`, built from `C:\Users\leofo\plans\proximity-chat\ui\phase3\queue.json` by the script beside it (the owner, 2026-11-14: the page "could accomodate regular decisions too so that everything is in one place"). Its groups, in order: what blocks work now; a teammate's specs; the app's rules, which can wait a little; setup and trials; and what to know before real users. The owner answers under each item and copies all answers out in one paste to the lead's thread. The lead adds an item there when something needs the owner, takes it out when it is answered, and records the answer in this file. The list that used to stand here moved there on 2026-11-14.
 
 **Before the app has real users** (the lead's list, 2026-11-14)
 
