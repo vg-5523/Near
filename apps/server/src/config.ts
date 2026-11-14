@@ -16,6 +16,8 @@
  *   `MAX_MESSAGE_LENGTH`, `MIN_ROOM_SIZE`, `LINK_DISTANCE_M`, `REACH_LIMIT_M` and
  *   `WIDEN_FACTOR`. They are checked here, so a bad value stops the start
  *   instead of failing every calculation.
+ * - The nickname settings of the room names spec, each optional with its
+ *   starting value: `NICKNAME_CHANGES_PER_ROOM` and `NICKNAME_TRIES`.
  *
  * Owns: the environment names and how each is validated.
  */
@@ -38,13 +40,19 @@ export interface RoomConfig extends RoomSettings {
   readonly recalcIntervalMs: number;
   /** `MAX_MESSAGE_LENGTH`: the longest message, in code points. */
   readonly maxMessageLength: number;
+  /** `NICKNAME_CHANGES_PER_ROOM`: how many times a member may ask for another nickname in one room. */
+  readonly nicknameChangesPerRoom: number;
+  /** `NICKNAME_TRIES`: how many pairs of words are drawn for a nickname before a number is added. */
+  readonly nicknameTries: number;
 }
 
-/** The starting values of the room settings, from specs 001 and 002. */
+/** The starting values of the room settings, from specs 001 and 002 and the room names spec. */
 export const STARTING_ROOM_CONFIG: RoomConfig = Object.freeze({
   ...STARTING_ROOM_SETTINGS,
   recalcIntervalMs: 5_000,
   maxMessageLength: 500,
+  nicknameChangesPerRoom: 3,
+  nicknameTries: 20,
 });
 
 /** The server's settings. */
@@ -158,6 +166,12 @@ function parseRoomConfig(
       "MAX_MESSAGE_LENGTH",
       start.maxMessageLength,
     ),
+    nicknameChangesPerRoom: numberOr(
+      env,
+      "NICKNAME_CHANGES_PER_ROOM",
+      start.nicknameChangesPerRoom,
+    ),
+    nicknameTries: numberOr(env, "NICKNAME_TRIES", start.nicknameTries),
     activeWindowMs: numberOr(env, "ACTIVE_WINDOW_MS", start.activeWindowMs),
     liveWindowMs: numberOr(env, "LIVE_WINDOW_MS", start.liveWindowMs),
     roomHoldMs: numberOr(env, "ROOM_HOLD_MS", start.roomHoldMs),
@@ -216,6 +230,19 @@ export function checkRoomConfig(rooms: RoomConfig): void {
   if (rooms.maxMessageLength > MAX_TEXT_TRANSPORT_LENGTH) {
     throw new ConfigError(
       `MAX_MESSAGE_LENGTH is ${String(rooms.maxMessageLength)}, above the protocol's transport bound for a text, ${String(MAX_TEXT_TRANSPORT_LENGTH)} code points; a text between the two would be refused as INVALID_PAYLOAD.`,
+    );
+  }
+  if (
+    !Number.isInteger(rooms.nicknameChangesPerRoom) ||
+    rooms.nicknameChangesPerRoom < 0
+  ) {
+    throw new ConfigError(
+      `NICKNAME_CHANGES_PER_ROOM must be a whole number, 0 or more (got ${String(rooms.nicknameChangesPerRoom)}).`,
+    );
+  }
+  if (!Number.isInteger(rooms.nicknameTries) || rooms.nicknameTries < 1) {
+    throw new ConfigError(
+      `NICKNAME_TRIES must be a whole number, 1 or more (got ${String(rooms.nicknameTries)}).`,
     );
   }
   try {

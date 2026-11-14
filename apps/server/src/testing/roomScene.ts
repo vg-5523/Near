@@ -1,7 +1,7 @@
 /**
- * A scene for spec 002's cases: named users on the real test server, each with
- * a long distinctive user id, a nickname and a position, reporting as an open
- * app does, with time moved only by the test clock.
+ * A scene for spec 002's cases and the room names cases: named users on the
+ * real test server, each with a long distinctive user id and a position,
+ * reporting as an open app does, with time moved only by the test clock.
  *
  * Time starts one second after the server's start, and moves a whole number of
  * the scene's ticks at a time, so every report lands between two ticks and
@@ -13,7 +13,10 @@
  * `endOfCaseProblems` can read everything the server sent and logged (case 24),
  * and every room state each user's connections received (case 26). The scene
  * knows each user's member key without asking the server: the nth user whose
- * report is answered first is `m<n>`.
+ * report is answered first is `m<n>`. The server names users, so the scene
+ * finds a user in a room state by that key, never by a nickname, and the
+ * privacy scan searches the log for every nickname the scene's clients were
+ * sent.
  */
 
 import { positionAt, type Position } from "@proximity/shared";
@@ -26,9 +29,12 @@ import {
   roomStateSchema,
   type EventPayload,
   type RequestReply,
+  type Room,
+  type RoomMember,
   type RoomState,
 } from "@proximity/shared/protocol";
 import { STARTING_ROOM_CONFIG, type RoomConfig } from "../config.ts";
+import type { Random } from "../random.ts";
 import type { TestClient } from "./testClient.ts";
 import {
   TEST_START_MS,
@@ -67,6 +73,8 @@ export interface SceneOptions {
    * differ.
    */
   readonly idsAgainstArrival?: readonly string[];
+  /** The server's source of randomness, the test server's walk when not given. */
+  readonly random?: Random;
 }
 
 /** The scene's users and their server. */
@@ -80,6 +88,16 @@ export interface RoomScene {
   now(): number;
   /** The user id this scene gives the user of this name: long and distinctive, so a leak is found by searching for it. */
   userIdOf(name: string): string;
+  /** The member key the server gave the user of this name; throws before their first answered report. */
+  keyOf(name: string): string;
+  /** The member key of the user of this name, who must be a member of the state's room; throws when they are not. */
+  keyIn(state: { readonly room: Room | null }, name: string): string;
+  /** The nickname the user of this name has in the state's room; throws when they are not a member of it. */
+  nicknameIn(state: { readonly room: Room | null }, name: string): string;
+  /** The names of the state's room's members, in its order, found by member key; `null` for no room. */
+  namesIn(state: { readonly room: Room | null }): string[] | null;
+  /** The name of the user whose member key is `memberKey`, or `?<memberKey>` for a key the scene gave nobody. */
+  nameOf(memberKey: string): string;
   /** The user's open connection. */
   client(name: string): TestClient;
   /** Opens the user's app: a new connection as their user id, which replaces any older one. */
@@ -90,6 +108,11 @@ export interface RoomScene {
   report(name: string, position?: Position): Promise<RoomState>;
   /** Moves each user and reports: `places` maps a name to where they now are. */
   move(places: Readonly<Record<string, Position>>): Promise<void>;
+  /** Asks for another nickname for the user, in the room `roomId`. */
+  askAnother(
+    name: string,
+    roomId: string,
+  ): Promise<RequestReply<"nickname:another">>;
   /** Sends a message from the user, keeping its text for the privacy scan. */
   send(
     name: string,
@@ -122,7 +145,6 @@ export interface RoomScene {
 interface Actor {
   readonly name: string;
   readonly userId: string;
-  readonly nickname: string;
   client: TestClient | null;
   position: Position | null;
   lastReportMs: number | null;
@@ -140,7 +162,6 @@ function newActor(name: string, idPrefix: string): Actor {
   return {
     name,
     userId: makeUserId(name, idPrefix),
-    nickname: name,
     client: null,
     position: null,
     lastReportMs: null,
@@ -184,6 +205,7 @@ export async function startScene(
   const server = await startTestServer({
     startMs: options.startMs ?? TEST_START_MS,
     config: { rooms },
+    ...(options.random === undefined ? {} : { random: options.random }),
   });
   await server.clock.advance(OFF_TICK_MS);
   const prefixes = prefixesAgainst(options.idsAgainstArrival ?? []);
@@ -226,7 +248,6 @@ export async function startScene(
     reported.push(at);
     const reply = await client(name).request("position:report", {
       position: at,
-      nickname: who.nickname,
     });
     if (!reply.ok) {
       throw new Error(`${name}'s report was refused with ${reply.code}.`);
@@ -236,6 +257,37 @@ export async function startScene(
       who.memberKey = `m${String(firstReports)}`;
     }
     return reply.data;
+  }
+
+  function keyOf(name: string): string {
+    const key = actor(name).memberKey;
+    if (key === null) {
+      throw new Error(
+        `${name} has had no report answered, so has no member key.`,
+      );
+    }
+    return key;
+  }
+
+  function memberIn(
+    state: { readonly room: Room | null },
+    name: string,
+  ): RoomMember {
+    const key = keyOf(name);
+    const member = state.room?.members.find((m) => m.memberKey === key);
+    if (member === undefined) {
+      throw new Error(`${name} (${key}) is not in this room state.`);
+    }
+    return member;
+  }
+
+  function nameOf(memberKey: string): string {
+    for (const each of actors.values()) {
+      if (each.memberKey === memberKey) {
+        return each.name;
+      }
+    }
+    return `?${memberKey}`;
   }
 
   async function open(name: string): Promise<TestClient> {
@@ -271,6 +323,14 @@ export async function startScene(
     rooms,
     now,
     userIdOf: (name) => actor(name).userId,
+    keyOf,
+    keyIn: (state, name) => memberIn(state, name).memberKey,
+    nicknameIn: (state, name) => memberIn(state, name).nickname,
+    namesIn: (state) =>
+      state.room?.members.map((member) => nameOf(member.memberKey)) ?? null,
+    nameOf,
+    askAnother: (name, roomId) =>
+      client(name).request("nickname:another", { roomId }),
     client,
     open,
     report,
@@ -347,7 +407,7 @@ function endOfCase(record: SceneRecord): string[] {
       logLines: server.logLines,
       userIds: [...actors.values()].map((each) => each.userId),
       positions: record.reported,
-      nicknames: [...actors.values()].map((each) => each.nickname),
+      nicknames: nicknamesSeen(clients.map((c) => c.transcript())),
       texts: record.texts,
     }),
     ...readerProblems({
@@ -487,8 +547,8 @@ function handoverProblems(seen: Scanned): string[] {
   if (seen.userIds.length === 0) {
     problems.push("no user id to search for");
   }
-  if (seen.nicknames.length < seen.userIds.length) {
-    problems.push("fewer nicknames than users to search for");
+  if (seen.nicknames.length === 0 && isRoomSeen(seen.transcripts)) {
+    problems.push("a room was seen and no nickname collected to search for");
   }
   if (
     seen.positions.length < repliesTo(seen.transcripts, positionReport.name)
@@ -506,8 +566,9 @@ function handoverProblems(seen: Scanned): string[] {
 
 /**
  * What case 24 finds wrong, one line per find:
- * - in what was handed over: no feature message to scan, and fewer user ids,
- *   nicknames, positions or texts than the transcripts show were used;
+ * - in what was handed over: no feature message to scan; no user id; no
+ *   nickname though a room was seen; and fewer positions or texts than the
+ *   transcripts show were used;
  * - in the transcripts: a user id; either coordinate of a reported position,
  *   in full or to four decimals; a number that is not whole, since nothing a
  *   phone is sent is a fraction; and a key named `lat`, `lng`, `position` or
@@ -632,18 +693,50 @@ export function readerProblems(seen: ReaderScan): string[] {
   return problems;
 }
 
-/** The nicknames of a room state's members, in its order; `null` for no room. */
-export function nicknamesIn(state: RoomState): string[] | null {
-  return state.room?.members.map((member) => member.nickname) ?? null;
+/** Whether any transcript holds a room state with a room, or a delivered message. */
+function isRoomSeen(transcripts: readonly (readonly unknown[])[]): boolean {
+  return transcripts.flat().some((entry) => {
+    if (isEntry(entry) && entry.name === messageDelivered.name) {
+      return true;
+    }
+    const carried = roomStateCarried(entry);
+    return (
+      typeof carried === "object" &&
+      carried !== null &&
+      "room" in carried &&
+      carried.room !== null
+    );
+  });
 }
 
-/** The member key of the member with this nickname in a room state. */
-export function keyIn(state: RoomState, nickname: string): string {
-  const member = state.room?.members.find((m) => m.nickname === nickname);
-  if (member === undefined) {
-    throw new Error(`${nickname} is not in this room state.`);
+/**
+ * Every nickname anywhere in `transcripts`: each member's in every room state,
+ * pushed or replied, and each sender's in every delivered message.
+ */
+export function nicknamesSeen(
+  transcripts: readonly (readonly unknown[])[],
+): string[] {
+  const found = new Set<string>();
+  for (const entry of transcripts.flat()) {
+    const state = roomStateSchema.safeParse(roomStateCarried(entry));
+    for (const member of state.success
+      ? (state.data.room?.members ?? [])
+      : []) {
+      found.add(member.nickname);
+    }
+    if (
+      isEntry(entry) &&
+      entry.kind === "event" &&
+      entry.name === messageDelivered.name &&
+      "payload" in entry
+    ) {
+      const message = messageDelivered.payload.safeParse(entry.payload);
+      if (message.success) {
+        found.add(message.data.nickname);
+      }
+    }
   }
-  return member.memberKey;
+  return [...found];
 }
 
 /** `count` positions 10 m apart in a row going east from `at`: one group under spec 001. */

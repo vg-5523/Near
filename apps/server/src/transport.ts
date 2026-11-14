@@ -42,6 +42,7 @@ import type {
   RequestHandler,
 } from "./feature.ts";
 import type { Logger } from "./log.ts";
+import type { Random } from "./random.ts";
 
 /**
  * The largest message a connection may send, in bytes; a larger one closes the
@@ -151,10 +152,11 @@ export function attachTransport(options: {
   readonly config: ServerConfig;
   readonly clock: Clock;
   readonly scheduler: Scheduler;
+  readonly random: Random;
   readonly logger: Logger;
   readonly features: readonly FeatureFactory[];
 }): Transport {
-  const { config, clock } = options;
+  const { config, clock, random } = options;
   const log = options.logger.child({ module: "transport" });
   const connections = new Map<UserId, Connection>();
   const userIds = new WeakMap<Socket, UserId>();
@@ -166,6 +168,7 @@ export function attachTransport(options: {
   const contextFor: ContextFactory = (logger) => ({
     config,
     clock,
+    random,
     log: logger,
     sendToUser(userId, event, payload) {
       const connection = connections.get(userId);

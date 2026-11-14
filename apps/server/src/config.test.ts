@@ -30,6 +30,8 @@ describe("parseConfig", () => {
     expect(STARTING_ROOM_CONFIG).toEqual({
       recalcIntervalMs: 5_000,
       maxMessageLength: 500,
+      nicknameChangesPerRoom: 3,
+      nicknameTries: 20,
       activeWindowMs: 1_800_000,
       liveWindowMs: 60_000,
       roomHoldMs: 60_000,
@@ -51,6 +53,8 @@ describe("parseConfig", () => {
         LIVE_WINDOW_MS: "45000",
         ACTIVE_WINDOW_MS: "600000",
         MAX_MESSAGE_LENGTH: "280",
+        NICKNAME_CHANGES_PER_ROOM: "0",
+        NICKNAME_TRIES: "1",
         MIN_ROOM_SIZE: "3",
         LINK_DISTANCE_M: "75.5",
         REACH_LIMIT_M: "1500",
@@ -62,6 +66,8 @@ describe("parseConfig", () => {
       liveWindowMs: 45_000,
       activeWindowMs: 600_000,
       maxMessageLength: 280,
+      nicknameChangesPerRoom: 0,
+      nicknameTries: 1,
       groupParameters: {
         minRoomSize: 3,
         linkDistanceM: 75.5,
@@ -145,6 +151,19 @@ describe("parseConfig", () => {
       { SERVER_PORT: "0", RECALC_INTERVAL_MS: "2.5" },
     ],
     ["a message length of 0", { SERVER_PORT: "0", MAX_MESSAGE_LENGTH: "0" }],
+    [
+      "a fractional number of nickname changes",
+      { SERVER_PORT: "0", NICKNAME_CHANGES_PER_ROOM: "1.5" },
+    ],
+    [
+      "a negative number of nickname changes",
+      { SERVER_PORT: "0", NICKNAME_CHANGES_PER_ROOM: "-1" },
+    ],
+    ["no nickname tries", { SERVER_PORT: "0", NICKNAME_TRIES: "0" }],
+    [
+      "a fractional number of nickname tries",
+      { SERVER_PORT: "0", NICKNAME_TRIES: "2.5" },
+    ],
     [
       "a live window that is not a number",
       { SERVER_PORT: "0", LIVE_WINDOW_MS: "soon" },

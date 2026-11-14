@@ -42,7 +42,6 @@ describe("startScene", () => {
       // while the scene, counting only its own reports, expects Ada to be m1.
       await scene.client("Ben").request("position:report", {
         position: ORIGIN,
-        nickname: "Ben",
       });
       await scene.report("Ada", ORIGIN);
       await scene.report("Ben", ORIGIN);

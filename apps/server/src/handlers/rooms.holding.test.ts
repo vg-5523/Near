@@ -11,8 +11,6 @@ import { REPORT_INTERVAL_MS } from "@proximity/shared/protocol";
 import { STARTING_ROOM_CONFIG } from "../config.ts";
 import {
   ORIGIN,
-  keyIn,
-  nicknamesIn,
   noRoomReply,
   placesInRow,
   single,
@@ -106,14 +104,14 @@ describe("spec 002: rooms that hold", () => {
         expect.soft(states).toHaveLength(2);
         expect.soft(states[1]).toEqual({
           reason: "members",
-          you: keyIn(formed, name),
+          you: scene.keyIn(formed, name),
           room: {
             id: formed.room?.id,
             beganAtMs: formed.room?.beganAtMs,
             members: formed.room?.members.slice(0, 2),
           },
           arrived: [],
-          left: [keyIn(formed, "Dee")],
+          left: [scene.keyIn(formed, "Dee")],
           roomsEndedInto: 0,
         });
       }
@@ -139,10 +137,12 @@ describe("spec 002: rooms that hold", () => {
           .toEqual(["members", "members"]);
         expect
           .soft(states[1]?.left)
-          .toEqual([keyIn(formed, "Cy"), keyIn(formed, "Dee")]);
+          .toEqual([scene.keyIn(formed, "Cy"), scene.keyIn(formed, "Dee")]);
         expect.soft(states[1]?.room?.id).toBe(formed.room?.id);
         expect
-          .soft(nicknamesIn(states[1] ?? noRoomReply(keyIn(formed, name))))
+          .soft(
+            scene.namesIn(states[1] ?? noRoomReply(scene.keyIn(formed, name))),
+          )
           .toEqual(["Ada", "Ben"]);
         expect.soft((await scene.report(name)).room?.id).toBe(formed.room?.id);
       }
@@ -167,16 +167,18 @@ describe("spec 002: rooms that hold", () => {
       // Ben stopped being live, then stopped being eligible: one push each.
       expect.soft(alone).toHaveLength(2);
       expect.soft(alone[0]?.left).toEqual([]);
-      expect.soft(alone[1]?.left).toEqual([keyIn(formed, "Ben")]);
+      expect.soft(alone[1]?.left).toEqual([scene.keyIn(formed, "Ben")]);
       expect
-        .soft(nicknamesIn(alone[1] ?? noRoomReply(keyIn(formed, "Ada"))))
+        .soft(
+          scene.namesIn(alone[1] ?? noRoomReply(scene.keyIn(formed, "Ada"))),
+        )
         .toEqual(["Ada"]);
 
       await scene.advance(20_000);
       await scene.open("Ben");
       expect
         .soft(await scene.report("Ben", positionAt(ORIGIN, 20, 90)))
-        .toEqual(noRoomReply(keyIn(formed, "Ben")));
+        .toEqual(noRoomReply(scene.keyIn(formed, "Ben")));
       await scene.tick();
 
       const ben = single(await scene.statesSince("Ben", null), "room state");
@@ -190,9 +192,9 @@ describe("spec 002: rooms that hold", () => {
         .toEqual(["members", "members", "members"]);
       expect.soft(ada[2]).toEqual({
         reason: "members",
-        you: keyIn(formed, "Ada"),
+        you: scene.keyIn(formed, "Ada"),
         room: ben.room,
-        arrived: [keyIn(formed, "Ben")],
+        arrived: [scene.keyIn(formed, "Ben")],
         left: [],
         roomsEndedInto: 0,
       });
@@ -219,7 +221,7 @@ describe("spec 002: rooms that hold", () => {
       const aloneSince = await scene.mark();
       expect
         .soft((await scene.statesSince("Ada", null)).at(-1)?.left)
-        .toEqual([keyIn(formed, "Ben")]);
+        .toEqual([scene.keyIn(formed, "Ben")]);
 
       // Ada's hold began at that calculation; she is free at the one ROOM_HOLD later.
       await scene.advance(scene.rooms.roomHoldMs - scene.tickMs);
@@ -228,16 +230,18 @@ describe("spec 002: rooms that hold", () => {
 
       expect
         .soft(await scene.statesSince("Ada", aloneSince))
-        .toEqual([{ ...noRoomReply(keyIn(formed, "Ada")), reason: "left" }]);
+        .toEqual([
+          { ...noRoomReply(scene.keyIn(formed, "Ada")), reason: "left" },
+        ]);
       expect
         .soft(await scene.report("Ada"))
-        .toEqual(noRoomReply(keyIn(formed, "Ada")));
+        .toEqual(noRoomReply(scene.keyIn(formed, "Ada")));
 
       // The room ended: when Ben comes back, the two of them get a new one.
       await scene.open("Ben");
       expect
         .soft(await scene.report("Ben", positionAt(ORIGIN, 20, 90)))
-        .toEqual(noRoomReply(keyIn(formed, "Ben")));
+        .toEqual(noRoomReply(scene.keyIn(formed, "Ben")));
       await scene.tick();
       const again = single(await scene.statesSince("Ben", null), "state");
       expect.soft(again.reason).toBe("entered");

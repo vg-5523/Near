@@ -5,11 +5,12 @@
  *
  * Every room state the server sends is built here; the one other place a user
  * id becomes a member key is the rooms handler, which gives a delivered message
- * its sender's key from the store. Liveness and nicknames are the last
- * calculation's. A view is made once per calculation, and builds each room's
- * member list once, however many members are told: each recipient's own
- * member key, `you`, goes beside that shared room in their own state, never
- * inside it.
+ * its sender's key from the store. Members and liveness are the last
+ * calculation's; nicknames are the store's when the view is made. A view is
+ * made once per calculation, and again whenever a nickname changes, and builds
+ * each room's member list once, however many members are told: each
+ * recipient's own member key, `you`, goes beside that shared room in their own
+ * state, never inside it.
  */
 
 import type { RoomChange, RoomRecord, RoomStepState } from "@proximity/shared";

@@ -10,7 +10,6 @@ import type { RoomState } from "@proximity/shared/protocol";
 import {
   FAR_AWAY,
   ORIGIN,
-  keyIn,
   placesInRow,
   scanForPrivateData,
   single,
@@ -42,7 +41,7 @@ function cleanScan(): Scanned {
   return {
     transcripts: [
       [
-        { kind: "event", name: "room:state", payload: { a: 1 } },
+        { kind: "event", name: "room:state", payload: { room: {} } },
         { kind: "reply", name: "position:report", reply: { ok: true } },
         { kind: "reply", name: "message:send", reply: { ok: true } },
       ],
@@ -78,8 +77,10 @@ describe("spec 002: throughout", () => {
 
       // The check reads real traffic: other users' member keys and nicknames reached Ada.
       const adaHeard = JSON.stringify(scene.client("Ada").transcript());
-      for (const nickname of ["Ben", "Cy", "Dee", "Eve"]) {
-        expect.soft(adaHeard).toContain(`"nickname":"${nickname}"`);
+      for (const name of ["Ben", "Cy", "Dee", "Eve"]) {
+        expect
+          .soft(adaHeard)
+          .toContain(`"memberKey":"${scene.keyOf(name)}","nickname":"`);
       }
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
@@ -132,12 +133,26 @@ describe("spec 002: throughout", () => {
         },
       ],
       ["no user id handed over", { userIds: [] }],
-      ["no nickname handed over", { nicknames: [] }],
+      ["no nickname handed over though a room was seen", { nicknames: [] }],
       ["no position handed over for an answered report", { positions: [] }],
       ["no text handed over for an answered message", { texts: [] }],
       ["a text in the log", { logLines: ['{"t":"a secret plan"}'] }],
       ["a user id in the log", { logLines: ["usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3"] }],
     ];
+    // No nickname is needed where no room was seen.
+    expect(
+      scanForPrivateData({
+        ...cleanScan(),
+        transcripts: [
+          [
+            { kind: "event", name: "room:state", payload: { room: null } },
+            { kind: "reply", name: "position:report", reply: { ok: true } },
+            { kind: "reply", name: "message:send", reply: { ok: true } },
+          ],
+        ],
+        nicknames: [],
+      }),
+    ).toEqual([]);
     // A nickname inside a longer word, and an empty text, are not finds.
     expect(
       scanForPrivateData({
@@ -169,7 +184,7 @@ describe("spec 002: throughout", () => {
         ...placesInRow(["Fay", "Gus", "Hal"], spot(300, 120)),
       };
 
-      /** Each user's room id, and the nicknames of who shares it, after the reports in `order`. */
+      /** Each user's room id, and the names of who shares it, found by member key, after the reports in `order`. */
       async function rooms(order: readonly string[]) {
         const scene = await start();
         for (const name of order) {
@@ -196,7 +211,7 @@ describe("spec 002: throughout", () => {
           const state: RoomState = await scene.report(name);
           result[name] = {
             id: state.room?.id ?? null,
-            with: (state.room?.members.map((m) => m.nickname) ?? []).sort(),
+            with: (scene.namesIn(state) ?? []).sort(),
           };
         }
         return result;
@@ -225,8 +240,10 @@ describe("spec 002: throughout", () => {
       // A pushed state and a reply, with a room and with none, each name the user they reach.
       for (const name of ["Ada", "Ben", "Cy"]) {
         const pushed = single(await scene.statesSince(name, null), "state");
-        expect.soft(pushed.you).toBe(keyIn(ada, name));
-        expect.soft((await scene.report(name)).you).toBe(keyIn(ada, name));
+        expect.soft(pushed.you).toBe(scene.keyIn(ada, name));
+        expect
+          .soft((await scene.report(name)).you)
+          .toBe(scene.keyIn(ada, name));
       }
       expect.soft((await scene.report("Fay")).you).toBe("m4");
 

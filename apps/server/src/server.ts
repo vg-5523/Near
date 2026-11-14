@@ -15,6 +15,7 @@ import type { Clock, Scheduler } from "./clock.ts";
 import type { ServerConfig } from "./config.ts";
 import type { FeatureFactory } from "./feature.ts";
 import type { Logger } from "./log.ts";
+import type { Random } from "./random.ts";
 import { attachTransport } from "./transport.ts";
 
 /** What `/whoami` answers with, apart from the slot, which comes from the config. */
@@ -28,11 +29,12 @@ export interface Server {
   close(): Promise<void>;
 }
 
-/** Builds the server with the given settings, time and identity, calling each feature's factory once, in order. */
+/** Builds the server with the given settings, time, randomness and identity, calling each feature's factory once, in order. */
 export function createServer(options: {
   readonly config: ServerConfig;
   readonly clock: Clock;
   readonly scheduler: Scheduler;
+  readonly random: Random;
   readonly logger: Logger;
   readonly identity: ServerIdentity;
   readonly features: readonly FeatureFactory[];
