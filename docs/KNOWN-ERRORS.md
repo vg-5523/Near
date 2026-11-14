@@ -106,4 +106,9 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** `workspaces.js` asked every workspace tsconfig to name its inputs itself. `apps/mobile/tsconfig.web.json` is a project variant: it extends `./tsconfig.json` and inherits its `include`, which TypeScript honours, so the rule was narrower than TypeScript.
 - **Fix:** a tsconfig now passes when it names an `include` or `files` itself or inherits one through a relative `extends` chain; one whose whole chain names none (a shared base, or TypeScript's default of every file) is still refused, with "names no include or files, of its own or through a tsconfig it extends".
 
+### npm error EPERM: operation not permitted, unlink '...\node_modules\@rolldown\binding-win32-x64-msvc\rolldown-binding.win32-x64-msvc.node'
+- **Where:** `npm run setup` (its `npm ci` step) in a worktree, after merging a branch that changed the lockfile. It ends with `setup: step "install" failed`, and `npm run check` then fails with `Cannot find package 'typescript'`, because `node_modules` is left half-deleted.
+- **Cause:** a server was still running from that worktree's `node_modules` and held a native file open, which Windows will not delete. Confirmed: the process was a Vite server the lead had started by hand, which the tools' records did not know, so setup could not refuse.
+- **Fix:** stop that server by the id it was started under, then run `npm run setup` again; it reinstalls cleanly. Start every dev server through `npm run dev:start`, never by hand: setup refuses while a recorded process is alive, which is what prevents the half-deleted install.
+
 ## Devices and networks
