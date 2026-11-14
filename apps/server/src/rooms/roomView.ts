@@ -195,6 +195,7 @@ export function createRoomView(
         case "left":
           return plainRoomState(userId, null, "left");
         case "entered":
+        case "merged":
           return plainRoomState(userId, recordOf(change.roomId), "entered");
         case "members": {
           const room = recordOf(change.roomId);

@@ -58,6 +58,7 @@ function members(userId: string, roomId: string): UserRoomChange {
     arrivedIds: [],
     leftIds: [],
     roomsEndedInto: 0,
+    joined: [],
   };
   return { userId, change };
 }

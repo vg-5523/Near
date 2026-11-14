@@ -155,7 +155,7 @@ export class NicknameStore {
       }
     }
     for (const { userId, change } of changes) {
-      if (change.kind !== "entered") {
+      if (change.kind !== "entered" && change.kind !== "merged") {
         continue;
       }
       let names = touched.get(change.roomId);

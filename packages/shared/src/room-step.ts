@@ -88,6 +88,13 @@ export interface Hold {
   readonly destination: Destination;
   /** The `nowMs` of the calculation where this destination first appeared. */
   readonly startedAtMs: number;
+  /**
+   * Whether a fellow member of the user's room crossed into this hold's
+   * destination by a merge while this hold was tagged. The user then crosses
+   * by a merge whatever the claim says by then. False unless the destination
+   * is a room.
+   */
+  readonly isMergeKept: boolean;
 }
 
 /** Everything that lasts from one calculation to the next, and nothing else. */
@@ -117,9 +124,22 @@ export interface RoomStepInput {
   readonly settings: RoomSettings;
 }
 
+/** A room whose members are crossing into another by a merge. */
+export interface JoinedRoomChange {
+  readonly fromRoomId: string;
+  /** Its members who crossed at this calculation, plus those still in it whose hold for the same room has the tag kept. */
+  readonly count: number;
+}
+
 /** What changed for one user at a calculation, as step 6g tells it. */
 export type RoomChange =
   | { readonly kind: "entered"; readonly roomId: string }
+  | {
+      /** The user crossed into `roomId` by a merge, out of `fromRoomId`, and keeps their conversation. */
+      readonly kind: "merged";
+      readonly roomId: string;
+      readonly fromRoomId: string;
+    }
   | { readonly kind: "left" }
   | {
       readonly kind: "members";
@@ -130,6 +150,8 @@ export type RoomChange =
       readonly leftIds: readonly string[];
       /** How many rooms ended at this calculation with at least one of their members moving into this one. */
       readonly roomsEndedInto: number;
+      /** The rooms with a member who crossed into this one by a merge at this calculation, in room-id order (by counter, as a number). */
+      readonly joined: readonly JoinedRoomChange[];
     };
 
 /** One user's change. */
@@ -314,19 +336,33 @@ function sharesOf(
   liveIds: ReadonlySet<string>,
   liveCountOf: ReadonlyMap<string, number>,
 ): Map<string, number>[] {
-  return groups.map((groupIds) => {
-    const shares = new Map<string, number>();
-    for (const userId of groupIds) {
-      const roomId = rooms.roomIdOf.get(userId);
-      if (roomId === undefined) {
-        continue;
-      }
-      const hasLiveMember = (liveCountOf.get(roomId) ?? 0) > 0;
-      const isCounted = liveIds.has(userId) || !hasLiveMember;
-      shares.set(roomId, (shares.get(roomId) ?? 0) + (isCounted ? 1 : 0));
+  return groups.map((groupIds) =>
+    countByRoom(
+      groupIds,
+      rooms,
+      (userId, roomId) =>
+        liveIds.has(userId) || (liveCountOf.get(roomId) ?? 0) === 0,
+    ),
+  );
+}
+
+/** How many of `groupIds` are in each room, counting only those for whom `counts` is true. */
+function countByRoom(
+  groupIds: readonly string[],
+  rooms: WorkingRooms,
+  counts: (userId: string, roomId: string) => boolean,
+): Map<string, number> {
+  const byRoom = new Map<string, number>();
+  for (const userId of groupIds) {
+    const roomId = rooms.roomIdOf.get(userId);
+    if (roomId !== undefined) {
+      byRoom.set(
+        roomId,
+        (byRoom.get(roomId) ?? 0) + (counts(userId, roomId) ? 1 : 0),
+      );
     }
-    return shares;
-  });
+  }
+  return byRoom;
 }
 
 /** How many counted members `room` has. */
@@ -440,13 +476,36 @@ interface PlacedGroup {
   readonly isMarked: boolean;
 }
 
-/** Steps 6b to 6d: the groups, their claims, and each eligible user's destination. */
+/**
+ * The fewest members of one room, live or not, who must stand in a group for
+ * them to cross by a merge: one person alone is moved, never merged (spec 002
+ * rule 6c).
+ */
+const MIN_MERGING_MEMBERS = 2;
+
+/** What steps 6b to 6d give step 6e. */
+interface Placed {
+  readonly groups: readonly PlacedGroup[];
+  readonly destinations: ReadonlyMap<string, Destination>;
+  /** The users tagged at this calculation: they cross by a merge if freed now. */
+  readonly mergingIds: ReadonlySet<string>;
+}
+
+/**
+ * Steps 6b to 6d: the groups, their claims, each eligible user's destination,
+ * and who is tagged.
+ *
+ * A user is tagged when their group claimed a room, their own room is another
+ * the group may claim, and at least `MIN_MERGING_MEMBERS` of their room's
+ * members, live or not, are in the group. The counted share decides only
+ * whether the group may claim.
+ */
 function destinationsOf(
   eligible: readonly EligibleUser[],
   input: RoomStepInput,
   rooms: WorkingRooms,
   liveIds: ReadonlySet<string>,
-): { groups: PlacedGroup[]; destinations: Map<string, Destination> } {
+): Placed {
   const result = formGroups(eligible, input.settings.groupParameters);
   const liveCountOf = liveCounts(rooms, liveIds);
   const groupIds = result.groups.map((group) =>
@@ -463,8 +522,9 @@ function destinationsOf(
   );
   const destinations = new Map<string, Destination>();
   const groups: PlacedGroup[] = [];
+  const mergingIds = new Set<string>();
   groupIds.forEach((memberIds, index) => {
-    const { claimed } = claimFor(
+    const { claimed, claimable } = claimFor(
       index,
       shares[index] ?? new Map<string, number>(),
       rooms,
@@ -479,28 +539,51 @@ function destinationsOf(
       destinations.set(userId, destination);
     }
     groups.push({ memberIds, isMarked: claimed === null });
+    if (claimed !== null) {
+      const present = countByRoom(memberIds, rooms, () => true);
+      for (const userId of memberIds) {
+        const own = rooms.roomIdOf.get(userId);
+        if (
+          own !== undefined &&
+          own !== claimed.id &&
+          claimable.has(own) &&
+          (present.get(own) ?? 0) >= MIN_MERGING_MEMBERS
+        ) {
+          mergingIds.add(userId);
+        }
+      }
+    }
   });
   for (const userId of result.unplacedUserIds) {
     destinations.set(userId, { kind: "none" });
   }
-  return { groups, destinations };
+  return { groups, destinations, mergingIds };
 }
 
 /**
  * Step 6e: applies each user's destination with the hold, then begins the
- * marked groups' new rooms. Changes `rooms` in place and returns the new holds.
+ * marked groups' new rooms. Changes `rooms` in place and returns the new
+ * holds, and each user who crossed by a merge with the room they left.
+ *
+ * A user crossing into a room while tagged, by `mergingIds` or by a kept tag
+ * on their hold, crosses by a merge. Each user still held, tagged, from the
+ * same room and for the same destination as such a crossing has the tag kept
+ * on their hold for as long as it lasts.
  */
 function applyDestinations(
   input: RoomStepInput,
   state: RoomStepState,
   rooms: WorkingRooms,
-  placed: {
-    groups: readonly PlacedGroup[];
-    destinations: ReadonlyMap<string, Destination>;
-  },
-): { holds: Map<string, Hold>; nextCounter: number } {
+  placed: Placed,
+): {
+  holds: Map<string, Hold>;
+  nextCounter: number;
+  merged: Map<string, string>;
+} {
   const { nowMs, settings } = input;
   const holds = new Map<string, Hold>();
+  const merged = new Map<string, string>();
+  const taggedHeld: { userId: string; from: string; to: string }[] = [];
   const freeIds = new Set<string>();
   const roomlessIds = new Set<string>();
   const userIds = [...placed.destinations.keys()].sort(compareUserIds);
@@ -522,22 +605,40 @@ function applyDestinations(
       continue;
     }
     const previous = state.holds.get(userId);
-    const startedAtMs =
+    const isSame =
       previous !== undefined &&
-      sameDestination(previous.destination, destination)
-        ? previous.startedAtMs
-        : nowMs;
+      sameDestination(previous.destination, destination);
+    const startedAtMs = isSame ? previous.startedAtMs : nowMs;
+    const isMergeKept = isSame && previous.isMergeKept;
+    const isTagged = placed.mergingIds.has(userId) || isMergeKept;
     if (nowMs - startedAtMs < settings.roomHoldMs) {
-      holds.set(userId, { destination, startedAtMs });
+      holds.set(userId, { destination, startedAtMs, isMergeKept });
+      if (isTagged && destination.kind === "room") {
+        taggedHeld.push({ userId, from: current, to: destination.roomId });
+      }
       continue;
     }
     if (destination.kind === "room") {
       joinRoom(rooms, userId, destination.roomId);
+      if (isTagged) {
+        merged.set(userId, current);
+      }
     } else if (destination.kind === "none") {
       leaveRoom(rooms, userId);
     } else {
-      holds.set(userId, { destination, startedAtMs });
+      holds.set(userId, { destination, startedAtMs, isMergeKept: false });
       freeIds.add(userId);
+    }
+  }
+
+  const crossings = new Set<string>();
+  for (const [userId, from] of merged) {
+    crossings.add(crossingKey(from, rooms.roomIdOf.get(userId) ?? ""));
+  }
+  for (const { userId, from, to } of taggedHeld) {
+    const hold = holds.get(userId);
+    if (hold !== undefined && crossings.has(crossingKey(from, to))) {
+      holds.set(userId, { ...hold, isMergeKept: true });
     }
   }
 
@@ -572,11 +673,17 @@ function applyDestinations(
         holds.set(userId, {
           destination: { kind: "room", roomId },
           startedAtMs: hold.startedAtMs,
+          isMergeKept: false,
         });
       }
     }
   }
-  return { holds, nextCounter };
+  return { holds, nextCounter, merged };
+}
+
+/** A crossing from one room into another, as one key. */
+function crossingKey(fromRoomId: string, toRoomId: string): string {
+  return `${fromRoomId}>${toRoomId}`;
 }
 
 /**
@@ -644,7 +751,7 @@ export function advanceRooms(
 
   return Object.freeze({
     state: next,
-    changes: changesBetween(state, next, ended),
+    changes: changesBetween(state, next, ended, applied.merged),
   });
 }
 
@@ -659,14 +766,67 @@ function roomIndex(rooms: readonly RoomRecord[]): Map<string, RoomRecord> {
   return index;
 }
 
-/** Step 6g's input: what changed for each user between two states, given the rooms that ended. */
+/**
+ * For each room, the rooms whose members crossed into it by a merge at this
+ * calculation, in room-id order, each with its crossers and those still in it
+ * whose hold for the same room has the tag kept.
+ */
+function joinedInto(
+  before: RoomStepState,
+  after: RoomStepState,
+  merged: ReadonlyMap<string, string>,
+  roomAfter: ReadonlyMap<string, RoomRecord>,
+): Map<string, JoinedRoomChange[]> {
+  const counts = new Map<string, Map<string, number>>();
+  for (const [userId, fromRoomId] of merged) {
+    const toRoomId = roomAfter.get(userId)?.id;
+    if (toRoomId === undefined) {
+      throw new BrokenInvariantError("A merged user has no room.");
+    }
+    const byFrom = counts.get(toRoomId) ?? new Map<string, number>();
+    byFrom.set(fromRoomId, (byFrom.get(fromRoomId) ?? 0) + 1);
+    counts.set(toRoomId, byFrom);
+  }
+  for (const [userId, hold] of after.holds) {
+    const fromRoomId = roomAfter.get(userId)?.id;
+    if (
+      !hold.isMergeKept ||
+      hold.destination.kind !== "room" ||
+      fromRoomId === undefined
+    ) {
+      continue;
+    }
+    const byFrom = counts.get(hold.destination.roomId);
+    const count = byFrom?.get(fromRoomId);
+    if (byFrom !== undefined && count !== undefined) {
+      byFrom.set(fromRoomId, count + 1);
+    }
+  }
+  const counterOf = new Map(
+    before.rooms.map((room) => [room.id, room.counter]),
+  );
+  const joined = new Map<string, JoinedRoomChange[]>();
+  for (const [toRoomId, byFrom] of counts) {
+    joined.set(
+      toRoomId,
+      [...byFrom]
+        .sort(([a], [b]) => (counterOf.get(a) ?? 0) - (counterOf.get(b) ?? 0))
+        .map(([fromRoomId, count]) => Object.freeze({ fromRoomId, count })),
+    );
+  }
+  return joined;
+}
+
+/** Step 6g's input: what changed for each user between two states, given the rooms that ended and who crossed by a merge. */
 function changesBetween(
   before: RoomStepState,
   after: RoomStepState,
   ended: ReadonlySet<string>,
+  merged: ReadonlyMap<string, string>,
 ): readonly UserRoomChange[] {
   const roomBefore = roomIndex(before.rooms);
   const roomAfter = roomIndex(after.rooms);
+  const joined = joinedInto(before, after, merged, roomAfter);
 
   // For each room, the ended rooms that at least one of its new members came from.
   const endedInto = new Map<string, Set<string>>();
@@ -695,7 +855,14 @@ function changesBetween(
       continue;
     }
     if (oldRoom === undefined || oldRoom.id !== newRoom.id) {
-      changes.push({ userId, change: { kind: "entered", roomId: newRoom.id } });
+      const fromRoomId = merged.get(userId);
+      changes.push({
+        userId,
+        change:
+          fromRoomId === undefined
+            ? { kind: "entered", roomId: newRoom.id }
+            : { kind: "merged", roomId: newRoom.id, fromRoomId },
+      });
       continue;
     }
     const oldIds = new Set(oldRoom.memberIds);
@@ -717,6 +884,7 @@ function changesBetween(
           arrivedIds,
           leftIds,
           roomsEndedInto,
+          joined: joined.get(newRoom.id) ?? [],
         },
       });
     }

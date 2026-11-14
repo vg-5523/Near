@@ -46,6 +46,7 @@ export {
   roomOfUser,
   type Destination,
   type Hold,
+  type JoinedRoomChange,
   type RoomChange,
   type RoomRecord,
   type RoomReport,
