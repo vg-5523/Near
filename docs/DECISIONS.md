@@ -1,0 +1,116 @@
+# Decisions
+
+What has been decided, by whom, when, and how far it reaches. Read this before assuming anything about the product or the stack.
+
+- **The owner's** decisions stand until the owner changes them. Do not ask again.
+- **Carried on from** means the lead proposed it in the design conversation and the owner built on it without objecting. It was never put to the owner as a yes-or-no question, so treat it as likely but not confirmed.
+- **The lead's defaults** were chosen by an agent so that work could continue. The owner may overturn any of them. A spec's author may overturn a product default that concerns their own feature. Nobody else changes a process or stack default.
+- **Open** items wait for the person named.
+
+Add a line when something is decided. Say who, the date, and whether it holds for one feature or from now on. Something a person said in passing that was not a decision is written as "not a decision".
+
+## The owner's (2026-11-13)
+
+**Product**
+
+- The app is a mobile chat app that places each user in a room with the people physically nearest to them.
+- A room is a place, not a fixed set of people.
+- Rooms should be active, and after that people should be near each other, in that order. A room's area may only expand so far.
+- A natural gathering is one room: 200 people congregating belong in one room. This replaced the first idea of a fixed number of nearest users.
+- The minimum room size is 2.
+- A user counts for 30 minutes after they last had the app open.
+- The room clustering is worked out before any other feature.
+- The app stays light, and everything revolves around the core idea.
+
+**The team and the day**
+
+- The build has one day. Wasted time is the main risk.
+- Each teammate chooses one feature to design in detail, refines its spec with their own LLM, and hands in the finished spec.
+- Specs are function only at first, with no interface design.
+- The owner's own role is refining the app's main function and keeping the work on track.
+- The agent implements each spec and fits it into the existing app.
+- The format of a teammate's spec may be updated over time.
+
+**How the project is built**
+
+- The agent-driven process is adapted from the owner's NoDriver and Chromium projects. The code review rules are borrowed, and the code style rules are translated.
+- Development happens on Windows. Testing happens on teammates' own Android phones and iPhones.
+- The owner is open to renting a Mac or similar if developing on Windows proves difficult.
+- The stack is the lead's call. The owner delegated it and will approve what the lead proposes, on condition that it is thought through.
+- A friend's Mac is available for the owner to plug a phone into, from 2026-11-14 and not before.
+- The hackathon has started, and the lead makes the first commit when it needs to (said the evening of 2026-11-13).
+- On the first night the team is at the venue and the owner works on this desktop over a remote connection, so no phone is on its network. From "tomorrow", which starts when the owner says so, the team works in the room where the desktop is.
+- Messages to the owner are short, with a few questions at a time. The lead keeps its own queue of what it needs to ask, under "Open" below, and asks from the top.
+- The owner's global rules apply here as everywhere, including the model floor for every agent and review by a different, stronger model. They are not defaults and no teammate's request changes them.
+
+## Carried on from (2026-11-13)
+
+- The order of priorities: the reach limit, then the activity minimum, then proximity.
+- Groups never recruit: users without a group widen their own search.
+- No ceiling on a room's size for now.
+- A user's position is the last one reported while the app was open, and the app asks only for the "while using" location permission.
+- The clustering is a pure calculation, separate from the step that matches its result to existing rooms.
+- What happens when people move is decided after the calculation has been built and watched in a sandbox.
+
+## The lead's defaults (2026-11-13)
+
+**Product**
+
+- `LINK_DISTANCE` 50 m, `REACH_LIMIT` 1000 m, `WIDEN_FACTOR` 2: starting guesses.
+- The widening search measures to a group's founding members only; ties go to the lower id; the output has a fixed order.
+- In `docs/TEAM-BRIEF.md`: what a feature can count on, the list of open questions offered as features, and the examples of what does and does not fit.
+- "proximity-chat" as the name of the folder and the project. The product has no name.
+
+**Stack** (decided by the lead under the owner's delegation, 2026-11-13)
+
+- TypeScript in strict mode everywhere, in one repository with npm workspaces.
+- The app: Expo on the SDK that the App Store's Expo Go supports, with Expo Router. It runs in Expo Go on every phone and as a web build. No Mac is needed for this.
+- The server: Node, state in memory, speaking socket.io. It was chosen over plain WebSockets because it reconnects by itself, confirms each message, and falls back to plain HTTP requests on networks that block WebSockets, which a venue's network may. Plain WebSockets are the fallback if it fails on a real phone.
+- The sandbox: a Vite page that imports the clustering code.
+- Incoming messages are validated with one schema library, shared by both sides. Tests run on Vitest.
+- No rented Mac. The friend's Mac changes nothing on the first day; later it could put a build on an iPhone that uses libraries Expo Go lacks.
+- Reasons and limits are in `docs/PLATFORM.md`. Each choice is checked on a real phone before work is built on it.
+
+**Process**
+
+- Until the owner answers the open question on landings, every landing needs the owner's word, as in the owner's other projects.
+- A teammate sends the owner one sentence before writing a spec.
+- "Small" is the default size for a spec, and stewards are consulted only for larger ones.
+- A function-only spec gets the plainest interface that exposes the function, built from the foundation's components.
+- Docs carry who decided a rule and when; code comments carry no dates or names. The owner's NoDriver repository bans dates in its docs, and the owner's global rule asks for dated attribution. This project follows the global rule in docs.
+- Slots and ports as in `docs/PARALLEL.md`; at most two emulators on one machine; hub files limited to manifests, the lockfile, configs and the tokens file.
+- The foundation is split so that the clustering can start after its first part.
+
+**Left out of the translation, on purpose**
+
+From the owner's NoDriver and Chromium rules, these were not carried over, because they answer problems a one-day, new, single-repository project does not have:
+
+- the generated code map, and the checks that keep docs' references true
+- exception lists that may only shrink (a reasoned one-line lint disable replaces them)
+- the flag-then-sweep cycle for dead code (it is deleted directly)
+- trying a branch on a copy of real user data (there is no real data)
+- the machine-wide build lock (slots, a cap on emulators and one native build at a time replace it)
+- the rule on which of two repositories lands first (one repository)
+- CRLF line endings (LF here)
+- the ban on a `get` prefix (it fights the language's own libraries)
+- a zone doc for every folder from the start (they are written when a review finds something worth keeping)
+- most mechanical checks on naming, headers and comment wording (a reviewer reads for them)
+- everything specific to Java, JavaFX, Chromium, patch series and release packaging
+
+## Open
+
+**For the owner.** This is the lead's queue. It asks from the top, a few at a time, and removes a line when it is answered.
+
+1. **The core loop's choices.** Spec 001 gives groups, not a chat: nothing yet says how a group becomes a lasting room, who a user is to the others, or how a message is sent and received. The owner chose to be asked the choices first; the lead then writes the spec.
+2. May a spec's author approve the landing of their own feature, or does every landing need the owner?
+3. Installing Android Studio and the emulator on this machine, and turning on agent device access in T3 Code.
+4. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
+5. May the lead commit docs-only changes, such as a new known error, straight to `main`, so that every running agent sees them at once?
+6. Does anyone on the team already have a paid Apple Developer membership? Only that makes push notifications on an iPhone possible.
+
+**For whoever specifies them**
+
+- What an unplaced user sees.
+- A ceiling on a room's size.
+- Whether a very inaccurate position is ignored.
+- Whether other members' precise positions are ever sent to a phone.

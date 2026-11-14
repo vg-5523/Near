@@ -1,0 +1,106 @@
+# Building a mobile app from Windows
+
+How this app is built and checked with Windows machines, no Mac, and teammates' own Android phones and iPhones. Written by the lead on 2026-11-13 from a research pass made that day.
+
+Each claim says how far it is trusted: **confirmed** means a researcher read it on a current official page that day; **reported** means a forum, vendor blog or search summary; **unverified** means nobody has checked it. None of it has been tried on this project yet. Anything relied on is tried on a real phone first.
+
+## The recommendation
+
+Use **Expo** (React Native, TypeScript) and run the app inside **Expo Go** on every phone. Expo Go is a ready-made app from the App Store and Google Play that loads our code from a dev server. Nothing is built or signed for iPhone, so no Mac and no paid Apple membership is needed.
+
+A rented Mac in the cloud is **not needed** and would not solve the hard part: it cannot reach phones in the room.
+
+A physical Mac in the room is different. With Xcode it can put a development build on an iPhone over a cable using a free Apple account, valid for seven days (confirmed in an Expo article dated 2026-11-02). That would lift the limit to libraries inside Expo Go, though not the limit on push. A friend's Mac is available to the owner from 2026-11-14 (the owner). Nothing in the plan depends on it.
+
+The pinned SDK is newer than any agent's training. An agent reads the installed packages' own types and that version's documentation, and does not write Expo code from memory.
+
+The stack is the lead's decision, 2026-11-13, under the owner's delegation. `docs/DECISIONS.md` lists each choice.
+
+## What this gives up
+
+| Limit | Why | Trust |
+|---|---|---|
+| No push notifications on iPhone | Remote push does not work in Expo Go, and an iPhone build that could receive it needs the paid Apple membership | confirmed |
+| No push on Android in Expo Go either | It needs a one-time Android development build with a Firebase project. That build is an APK, installable without a store account | confirmed |
+| Only libraries that Expo Go already contains | Any other native library forces a custom build, which iPhones cannot install without the membership | confirmed |
+| No background location | Not available in Expo Go. The app does not need it | confirmed |
+| No iPhone simulator on Windows | It runs only on macOS | confirmed |
+
+Foreground location (with its accuracy in metres), secure storage, maps through `react-native-maps` and WebSockets all work in Expo Go on both platforms (confirmed, except WebSockets, which are part of React Native: unverified on this version).
+
+A fallback for notifications without a membership: show a local notification when a message arrives while the app is open.
+
+## The Apple membership
+
+It costs 99 USD a year. Apple publishes no approval time, and recent forum reports run from two days to four weeks (reported). It will not arrive during the hackathon unless a teammate already has one. If someone does, iPhone push and custom iPhone builds become possible through Expo's cloud builds from Windows, after each iPhone is registered.
+
+## Risks, in order
+
+1. **iPhones depend entirely on the App Store's copy of Expo Go.** It supports one SDK version at a time, and versions for some earlier SDKs never reached the App Store (confirmed). The App Store copy supported SDK 58 as of 2026-10-22 (confirmed). Pin that SDK, and open a test project on every iPhone before the event.
+2. **The iPhone sign-in rule.** Since 2026-09-03, Expo Go on a real iPhone opens a project only if the phone and the dev machine's Expo command line are signed in to the same Expo account (confirmed twice). A mismatch shows nothing in the terminal: the iPhone just shows an error. Expo says the rule will reach Android later. Plan one shared team account. Whether membership of one Expo organisation is enough is unverified.
+3. **Where the dev machine is.** A phone reaches a dev server only on the same network. This machine is a desktop on wired Ethernet with no Wi-Fi connected (seen 2026-11-13). Where it will be during the event, relative to the phones, is an open question for the owner, and it decides whether teammates can try anything on their phones at all.
+4. **The venue's Wi-Fi.** University networks often block traffic between devices, so a phone cannot reach a laptop even on the same network. The fix is a router of the team's own, or a phone hotspot. Expo's tunnel mode is not a fix by itself: it carries the app's dev server only, so the phone loads the app and still cannot reach our Node server. It also puts the dev server at a public address, so it needs the owner's word.
+5. **Real positions are useless for the demo.** Everyone is in one building and indoor positions are wrong by tens of metres. The app needs a built-in position override (`docs/specs/000-foundation.md`).
+6. **The iPhone fallback is the web.** The Expo web build opens in Safari on any iPhone. Keep it working. Safari gives a real position only to a secure page, so over a plain local address the web build works with the position override only (not checked here).
+
+## How an agent sees its own work
+
+Fastest first. A change is checked at the lowest level that can prove it, and the report says which levels ran.
+
+1. **Tests.** The clustering calculation, and the server driven by scripted clients at chosen positions. No device.
+2. **The web build in a browser,** with the app's position override. Good for flows and layout logic. Not proof of native behaviour: maps and secure storage do not run on the web (confirmed), and gestures, the keyboard and permissions differ.
+3. **An Android emulator** driven through `adb`: screenshots, taps, text, and a fake position with `adb emu geo fix <longitude> <latitude>` (longitude first; confirmed). This is the nearest thing to a phone an agent can drive on Windows.
+4. **A person on a real phone.** The only check of iPhone behaviour.
+
+There is no way for an agent here to see an iPhone. Expo has a cloud iPhone simulator, but its own page calls it a limited-access preview for selected partners, not included in any plan (confirmed by the reviewer, against an earlier reading that it came with a paid plan).
+
+A cloud build is needed only for an Android development build, which is needed only for Android push. The free build queue can wait 90 minutes or more at peak; the 19 USD a month plan has a faster one (confirmed). Either needs the owner's word.
+
+## What a teammate's phone needs
+
+- Expo Go installed, from the App Store or Google Play.
+- On an iPhone: signed in, inside Expo Go, to the team's shared Expo account.
+- The same network as the dev machine, and on an iPhone, permission for Expo Go to reach devices on the local network.
+
+Without all three, scanning the QR code gives an error on the phone and nothing in the terminal.
+
+T3 Code has device tools that list and open Android emulators and iPhone simulators for an agent. Agent device access is switched off on this machine (seen 2026-11-13); it is turned on under Settings, Integrations, Devices. What they can do here is unverified.
+
+## This machine, as found on 2026-11-13
+
+| Item | State |
+|---|---|
+| Node | 24.15, above the 22.13 the SDK needs |
+| git, npm | present |
+| Android Studio, the Android SDK, `adb` | **not installed** |
+| Android emulators | none created |
+| Hypervisor | present; whether the Windows Hypervisor Platform feature is on could not be read without administrator rights |
+| Memory | 32 GB, enough for two emulators beside the dev servers |
+
+## Before the clock starts
+
+None of this is project code: it is installs, accounts and rehearsal.
+
+1. Ask the team whether anyone has a paid Apple Developer membership.
+2. Make the shared Expo account. Sign in to it on every dev machine and every iPhone.
+3. Install Expo Go on every phone, and open a blank test project on each.
+4. Install Android Studio with a Google Play system image, create two emulators, and confirm `adb emu geo fix` moves the position.
+5. Rehearse the whole path with a throwaway project: a phone shows its position and exchanges a message with a server on the laptop.
+6. Decide where the dev machine will be during the event. Try the venue's network with a phone and that machine, and bring a router or plan a hotspot.
+7. Decide where the server runs for the demo. It needs a secure address (`wss://`). Free hosts sleep when idle and take about a minute to wake (confirmed for one of them).
+8. If Android push is wanted: a Firebase project, and one Android development build.
+
+## The server
+
+A small Node server holding its state in memory, speaking WebSockets, is the simplest fit: the clustering is custom logic, agents can run it locally, and tests can drive it with scripted clients. Hosted databases with realtime features add setup without helping the custom logic. Which socket library to use is a build decision for the foundation, checked on a phone.
+
+## Not confirmed
+
+- Whether the newest Expo Go on Google Play supports the pinned SDK.
+- Which tunnel `expo start --tunnel` uses on this SDK, and how well it holds on a restrictive network.
+- How Expo's tooling behaves in a repository with several workspaces on this SDK.
+- Whether the dev server prompts when its port is busy, which would hang an agent, and whether its cache is shared between worktrees.
+- Whether the dev server, asked to open Android, picks the emulator itself. `docs/PARALLEL.md` assumes it may.
+- Whether the Windows Hypervisor Platform feature is on. Turning it on may need a restart, which is the owner's to do.
+- Faking an iPhone's position from Windows over USB. Tools exist (reported), but the in-app override makes them unnecessary.
+- Prices and minimum terms for rented Macs, which matter only if the recommendation above is rejected.

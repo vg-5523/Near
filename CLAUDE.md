@@ -1,0 +1,93 @@
+# proximity-chat
+
+A mobile chat app that puts each user in a room with the people physically around them. It is built in one day at a hackathon, mostly by agents, from feature specs that human teammates submit. "proximity-chat" is a working name (the lead's, 2026-11-13); the product has no name yet.
+
+**No app code exists yet.** The repository holds the rules and the first specs. `docs/DECISIONS.md` lists what the owner still has to settle. The first build is `docs/specs/000-foundation.md`. Sections below marked "planned" become true when it lands.
+
+## Who is who
+
+- **The owner** started the project, refines the app's main function and keeps the work on track. They decide the stack, anything on the "needs the owner's word" list in `docs/PARALLEL.md`, any conflict between two specs, and anything about how rooms are formed.
+- **A spec author** is a teammate who submits a feature spec. They answer product questions about their own spec, try the feature on their phone, and say when it is right. The owner approves landings, until they decide an author's word is enough.
+- **The lead** is the agent session a person is talking to. It owns the outcome: it reads the spec, starts every other agent, verifies their work, and lands it. Its procedure is the `spec-pipeline` skill in `.claude/skills/spec-pipeline/SKILL.md`.
+- **Builders, stewards and reviewers** are agents the lead starts. A builder works in its own worktree and starts no agents. Stewards and reviewers are read-only.
+
+## Read first
+
+- `docs/DECISIONS.md`: what has been decided, by whom, and what is still open. Read it before assuming anything about the product or the stack.
+- `docs/TEAM-BRIEF.md`: the idea, how rooms work, and what a feature may count on. It is what teammates were told.
+- `docs/PARALLEL.md`: the rules that keep several agents on one machine from damaging each other's work. Read it before starting a server, an emulator or a build, and before stopping any process.
+- `docs/CONVENTIONS.md`: the code rules, each marked with what holds it.
+- `docs/REVIEW.md`: how a change is reviewed, and the brief a reviewer is given.
+- `docs/PLATFORM.md`: how a mobile app is built and checked from Windows machines with no Mac, and what that rules out.
+- `docs/KNOWN-ERRORS.md`: every failure already hit, by its exact text. When something fails, search it first.
+- `docs/specs/`: the specs. `docs/specs/SPEC-FORMAT.md` is the shape a teammate's spec takes.
+- `docs/zones/`: what a fresh agent would get wrong in each part of the code. Empty until a review finds something worth keeping.
+
+## The stack (decided by the lead, 2026-11-13; the owner delegated the choice)
+
+TypeScript in strict mode everywhere, in one repository with npm workspaces. The app and server talk over socket.io. `docs/DECISIONS.md` has each choice and its reason.
+
+| Folder | What it is |
+|---|---|
+| `packages/shared` | The wire protocol, the position type and distance function, and the room clustering calculations. Pure: no platform, no I/O, no clock. |
+| `apps/server` | A small Node server: holds who is where, runs the clustering, routes chat. Its state is in memory. |
+| `apps/mobile` | The Expo (React Native) app. It runs inside Expo Go on every phone, and as a web build. |
+| `apps/sandbox` | A browser page of draggable dots that runs the same clustering calculation. It talks to no server. |
+
+`docs/PLATFORM.md` has the reasons and the limits. The SDK is newer than any agent's training: read the installed packages' own types and that version's documentation, and do not write Expo code from memory.
+
+## Layers (planned)
+
+`packages/shared` is at the bottom and imports nothing of ours. `apps/server`, `apps/mobile` and `apps/sandbox` each import `packages/shared` and never each other.
+
+## Where new code goes (planned)
+
+| Adding | Goes in | Never in |
+|---|---|---|
+| a feature's messages, payloads and error codes | its own file in `packages/shared/src/protocol/`, named on one line of the index there | a type declared locally on one side |
+| a rule about groups, positions or distance | `packages/shared` | a handler, a screen |
+| a rule about who may see or do what | a domain module in `apps/server` | a handler, a screen |
+| a feature's handling of its messages | its own handler file in `apps/server`, named on one line of the handler index | written inline in `main.ts` |
+| a screen | its own thin route file under `apps/mobile/app/`, plus its hooks | logic or network calls in the render body |
+| a colour, a size or a look | a token in `apps/mobile/src/theme/tokens.ts` | a raw value in a component |
+| wording a user reads | the app's one wording module, from a typed code | a sentence sent by the server |
+| an environment value | the one config module of that app | read anywhere else |
+| something that cannot run in the web build | a component with a web stand-in beside it | a screen that breaks the web build |
+| a one-off probe | `scripts/`, named `*.probe.ts` | a `*.test.ts` name |
+
+A feature's protocol file, its server side and its app side change together in one branch.
+
+## Hub files
+
+Every `package.json`, the lockfile, the app config, the TypeScript, lint and format configs, and `apps/mobile/src/theme/tokens.ts`. Two branches cannot both change one of these cleanly.
+
+A builder changes a hub file only when its brief says so. Otherwise it reports what it needs (a dependency, a config value, a token) and the lead orders that change on its own small branch, landed first. `docs/PARALLEL.md` has the rule.
+
+## This machine is shared
+
+Other sessions, other projects and the owner's own programs run here. The short form, with the rest in `docs/PARALLEL.md`:
+
+- Stop a process only if your own run started it and recorded its id, or the owner named it. Never by name, port or command line.
+- Use the ports of your slot. Never probe for a free port: on Windows two servers can bind the same one.
+- Before trusting a result, confirm it came from your own server and your own app.
+- Nothing that spends money, installs system software, publishes, deploys, opens a tunnel, pushes to a remote or touches credentials without the owner's word.
+
+## Done checklist (for a builder)
+
+1. `npm run check` passes in your worktree, and you read its output: it ran tests, with a count above zero, and reached the code you changed.
+2. Your report lists the files added, updated and removed, and says how the change was verified: what you ran and what it showed.
+3. Your report says where the change actually ran: tests, the web build, an Android emulator, an Android phone, an iPhone. Anything that did not run is written as "not run on <platform>", never left out.
+4. A behaviour change is named as one. A feature's protocol file and both sides of it changed together.
+5. No hub file changed unless the brief said so, and nothing outside the brief changed.
+6. Any screen you added or changed was looked at in the states agents forget: empty, loading, failed, one item, very many items, a long name, a long message, the keyboard open, no connection, location permission refused.
+7. Code comments say what is, with no history, dates or names. Diagnostic code carries `DIAG(<id>)` and a row in `docs/diagnostics.md`.
+8. Every failure you had to diagnose is in `docs/KNOWN-ERRORS.md` on your branch, and you told the lead about it when it happened.
+9. The work is committed on your branch. Nothing is merged or landed.
+
+## Working with people
+
+- Ask a person only a product question: what the feature should do when the spec leaves it open, a behaviour change or deletion you are unsure of, approval to land, and anything that needs the owner's word. Ask the fewest you can, all at once, each with your recommendation.
+- Never ask how to build it, which agents to use or in what order.
+- Keep every message to the owner short: the answer or the result in a few lines, and at most a few questions at a time. What else you need to ask waits in the queue under "Open" in `docs/DECISIONS.md`. (The owner, 2026-11-13: long reports were going unread.)
+- A spec's questions go to its author. A conflict between two specs, and anything about how rooms are formed, goes to the owner.
+- When you write down a rule or a decision, say who made it and when. A default you chose is marked as yours. An approval given once is written as once.

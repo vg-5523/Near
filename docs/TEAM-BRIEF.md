@@ -1,0 +1,102 @@
+# Team brief: what we are building, and where your feature fits
+
+For teammates. Read this before you choose a feature, and paste it into your LLM together with `SPEC-FORMAT.md` when you write your spec. Written 2026-11-13. The owner (who started the project and is refining the core) updates it as the core changes.
+
+**We have one day. Wasted time is the main risk.** A feature that does not fit, or that two people design in opposite directions, costs hours nobody gets back. This page exists to prevent that.
+
+## The idea
+
+A chat app with no friends list and no channels. You open it and you are in a room with the people physically around you. Go somewhere else and you are with whoever is there.
+
+That is the whole product. The app stays light, and every feature should make that one idea better or clearer. A feature that adds a second idea does not belong, however good it is.
+
+## How rooms work
+
+Decided by the owner, except the two distances, which are starting guesses that will be tuned.
+
+- **Who counts.** You are present if you had the app open in the last 30 minutes, at the last position your phone reported. Nothing happens while the app is closed.
+- **Gatherings become rooms.** People within about 50 m of each other chain together, and any chain of 2 or more is a room. A crowd of 200 is one room. There is no maximum size.
+- **Lone people look further.** Someone with nobody that close searches outward in steps, up to about 1 km. They join the nearest existing room, or pair up with another lone person.
+- **Nobody within reach.** They have no room for now.
+- **A room is a place, not a friend group.** Nobody chooses a room and nobody is invited to one.
+
+## What your feature can count on
+
+1. While the app is open, it knows the user's position, roughly.
+2. Every user is in exactly one room, or in none.
+3. Members of a room can send text messages, and the other members get them live.
+
+Assume nothing else exists.
+
+## What follows from that
+
+Design around these. Most feature ideas that fail, fail on one of them.
+
+- **Rooms are not stable.** People arrive and leave all the time, and a room can merge with another or split as people move. Anything that needs a fixed group (a vote, a game with turns, a shared setting) has to say what happens when the group changes underneath it.
+- **A room can be 2 people or 200.** Your feature has to make sense at both ends.
+- **Someone may have no room.** Say what your feature does for them, even if the answer is "nothing".
+- **Positions are rough.** Indoors a phone is often wrong by tens of metres. Do not design anything that needs to know two people are 3 m apart.
+- **Only while the app is open.** No tracking in the background, and nothing can reach a person whose app is closed.
+- **Assume nothing is remembered.** There are no accounts, and what the server knows is lost when it restarts. A feature that needs to remember something for longer has to say so, and it costs more.
+- **A person's position is private.** Other people are never shown where exactly someone is, unless the owner agrees to it.
+
+## Not decided yet
+
+Do not build on a guess about any of these. If your feature depends on one, say which answer you assumed.
+
+The owner is working on:
+
+- what happens to you, and to your conversation, when you move or your room changes
+- any change to how rooms are formed
+
+Open, and any of them could be someone's feature:
+
+- what a person with no room sees and can do
+- whether someone who joins a room sees what was said before they arrived
+- how people are named in a room, given there are no accounts
+- what the room tells its members when people arrive, leave, or the room merges or splits
+- what a room says about itself, such as how many people it holds and how wide an area it spans
+- what happens to a room that grows too large to follow
+
+## What we cannot do today
+
+With the setup we expect to use (not yet confirmed), these are out for the day:
+
+- push notifications, so the app cannot alert someone who has it closed
+- anything while the app is closed
+- hardware add-ons beyond the basics, such as Bluetooth or NFC
+- logins, profiles, and anything stored permanently, unless the feature is worth their cost
+
+If your idea needs one of these, tell the owner before you write it up.
+
+## Choosing a feature: three questions
+
+1. **Does it only make sense because your room is the people around you?** If it would work the same in any chat app, skip it.
+2. **Can you say it in one sentence, and show it in 30 seconds with two or three phones?**
+3. **Can it be built without another feature being built first?**
+
+To calibrate, not to pick from:
+
+| Fits | Does not fit |
+|---|---|
+| What you see while nobody is near you | Direct messages |
+| The room telling you it just merged with another | Friends lists and profiles |
+| Knowing roughly how wide your room is | Reactions, GIFs, themes |
+| What a newcomer learns about the room they landed in | Read receipts and typing indicators |
+
+The right-hand column is fine in a chat app. It is just not this app's idea, and we have one day.
+
+## How it goes
+
+1. **Pick a feature and send the owner one sentence** before writing anything. This stops two people designing the same thing, or opposite things.
+2. **Write the spec with your own LLM,** following `SPEC-FORMAT.md`. Function only: what the app does, never how it looks. Looks come in a later round.
+3. **Hand the spec to the owner.** An agent builds it. Expect one batch of questions about what the feature should do, never about code.
+4. **Try it on your own phone** when you are told it is ready, and say whether it is right. Nothing goes in until you have.
+
+Small is good. A feature that takes more than a few hours to build will not make it.
+
+## Get your phone ready now
+
+- Install **Expo Go** from the App Store or Google Play. It is the app our app runs inside.
+- On an iPhone, sign in inside Expo Go to the team's shared Expo account. The owner has the details. Without this an iPhone shows an error and nothing else.
+- You can only try a build while your phone is on the same network as the machine that builds it. The owner will say where that is.
