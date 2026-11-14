@@ -42,4 +42,14 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** Windows gives a Node process started without a console of its own a `conhost.exe` child. It is a real descendant, so the walk accepts it, and it ends by itself as soon as its owner is stopped, before its own turn comes.
 - **Fix:** a process that has already ended is reported as `exited`, not as a failure. A test of the stop counts on the processes it started being in the tree, never on the tree holding only those.
 
+### error: failed to delete '<worktree>': Directory not empty
+- **Where:** `git worktree remove <path>` on a worktree that has run `npm ci`, by hand and in `npm run land`. Git unregisters the worktree, then leaves its folder holding part of `node_modules`.
+- **Cause:** npm links each workspace into `node_modules/@proximity/` with a junction on Windows. Git deletes a folder's entries in name order, so `apps/` is gone before it reaches `node_modules/`, and the junctions to `apps/*` are left dangling, which Git for Windows cannot delete. Confirmed in a throwaway repository: a junction whose target sorts before `node_modules` fails the removal, one whose target sorts after it does not.
+- **Fix:** the land script removes the worktree's links itself (the links, never their targets) before `git worktree remove`. A folder already left over is deleted with Node's `fs.rmSync`, which removes a junction without following it; never with PowerShell's `Remove-Item -Recurse`, which follows it.
+
+### Symptom: `git worktree remove` deletes the files a junction inside the worktree points to, even outside the worktree.
+- **Where:** Git for Windows, `git worktree remove` without `--force`, exit 0.
+- **Cause:** it follows a junction as if it were a folder and deletes what is inside it. Confirmed in a throwaway repository: a file in a folder outside the worktree, reached through a junction in its `node_modules`, was deleted.
+- **Fix:** the land script refuses to remove a worktree that holds a link to anything outside it, says the landing itself succeeded, and names the link. Before removing any worktree by hand, look for links in it (`Get-ChildItem -Recurse -Attributes ReparsePoint` lists them without following them).
+
 ## Devices and networks
