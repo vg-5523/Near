@@ -1,6 +1,6 @@
 /**
  * Whether the reader may ask for another nickname, and what each answer
- * becomes (the room names spec, rule 3). The chat screen asks it to turn the
+ * becomes (spec 004, rule 3). The chat screen asks it to turn the
  * control on or off, and the hook asks it before asking the server and when the
  * answer comes, so the two cannot disagree.
  *

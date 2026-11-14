@@ -15,7 +15,7 @@ As in `docs/specs/001-room-clustering.md`, plus:
 - **room:** a lasting chat. It has an id, the time it began, and members.
 - **user id:** a random secret the app makes the first time it opens and keeps on the device. It goes to the server with every report and message, and is never sent to another user.
 - **member key:** a short public id the server gives a user when it first sees their user id. Other users see this, never the user id.
-- **nickname:** the name a member is shown by in their room, at most 40 characters. The server gives it, and a member's app never sends one (`docs/specs/room-names.md`).
+- **nickname:** the name a member is shown by in their room, at most 40 characters. The server gives it, and a member's app never sends one (`docs/specs/004-room-names.md`).
 - **live:** a user whose newest report is at most `LIVE_WINDOW` old. An open app is live; a closed one stops being live within a minute.
 - **connected:** the transport reports the user's connection open. A new connection for a user id replaces the older one.
 - **room state:** what a user is told about where they are: no room; or their room's id, when it began, and each member's member key, nickname and whether they are live; and which member key is the reader's.
@@ -55,7 +55,7 @@ As in `docs/specs/001-room-clustering.md`, plus:
 
    f. **End empty rooms.** A room with no members ends, and its conversation ends with it.
 
-   g. **Tell.** Every connected user whose room, member list or members' liveness changed is sent their room state, before any message that follows it. Outside a calculation, every connected member of a room is also sent their room state when a member's nickname changes (`docs/specs/room-names.md`).
+   g. **Tell.** Every connected user whose room, member list or members' liveness changed is sent their room state, before any message that follows it. Outside a calculation, every connected member of a room is also sent their room state when a member's nickname changes (`docs/specs/004-room-names.md`).
 
 7. A room's id is the server's start time and a rising counter, so no id is ever used twice, even across a restart. "Lower id" means the lower counter, compared as a number.
 

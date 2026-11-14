@@ -1,5 +1,5 @@
 /**
- * Asking for another nickname (the room names spec, rule 3): a member asks the
+ * Asking for another nickname (spec 004, rule 3): a member asks the
  * server for another nickname in the room they believe they are in, and the
  * server gives one it makes itself. No nickname is ever sent by an app.
  *

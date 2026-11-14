@@ -8,7 +8,6 @@ import { positionAt } from "@proximity/shared";
 import {
   ORIGIN,
   noRoomReply,
-  placesInRow,
   single,
   startScene,
   withoutReader,
@@ -34,19 +33,13 @@ afterEach(async () => {
   scenes = [];
 });
 
-async function roomOf(scene: RoomScene, names: readonly string[]) {
-  await scene.arrive(placesInRow(names, ORIGIN));
-  await scene.tick();
-  return single(await scene.statesSince(names[0] ?? "", null), "room state");
-}
-
 describe("spec 002: leaving and coming back", () => {
   it(
     "spec 002 case 21: not connected",
     async () => {
       const scene = await start();
       const { activeWindowMs, liveWindowMs } = scene.rooms;
-      const formed = await roomOf(scene, ["Ada", "Ben", "Cy"]);
+      const formed = await scene.roomAt(["Ada", "Ben", "Cy"], ORIGIN);
       const roomId = formed.room?.id ?? "";
       const lastReportMs = scene.now() - scene.tickMs;
       await scene.close("Cy");
@@ -105,7 +98,7 @@ describe("spec 002: leaving and coming back", () => {
 
   it("spec 002 case 22: reconnect", async () => {
     const scene = await start();
-    const formed = await roomOf(scene, ["Ada", "Ben"]);
+    const formed = await scene.roomAt(["Ada", "Ben"], ORIGIN);
     const roomId = formed.room?.id ?? "";
     const firstBen = scene.client("Ben");
     await scene.close("Ben");
@@ -150,7 +143,7 @@ describe("spec 002: leaving and coming back", () => {
 
   it("spec 002 case 23: restart", async () => {
     const before = await start();
-    const formed = await roomOf(before, ["Ada", "Ben"]);
+    const formed = await before.roomAt(["Ada", "Ben"], ORIGIN);
     const usedIds = [formed.room?.id];
     expect.soft(usedIds).toEqual([`${String(TEST_START_MS)}-1`]);
     expect.soft(await before.endOfCaseProblems()).toEqual([]);

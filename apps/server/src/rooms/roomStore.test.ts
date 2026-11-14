@@ -233,7 +233,8 @@ describe("RoomStore nicknames", () => {
   });
 
   it("gives a member who asks for another a nickname never given in the room, and counts it in that room only", () => {
-    const store = storeWith();
+    // Every draw is the first pair, so only the check against what was given keeps a nickname from repeating.
+    const store = storeWith(createRepeatingRandom([0]), 1);
     store.setStepState(stateWith({ r1: ["a", "b"], r2: ["c", "d"] }), [
       entered("a", "r1"),
       entered("b", "r1"),
@@ -254,6 +255,26 @@ describe("RoomStore nicknames", () => {
     expect(store.nicknameChangesOf("a", "r2")).toBe(0);
     expect(store.nicknameChangesOf("b", "r1")).toBe(0);
     expect(store.giveAnotherNickname("nobody")).toBeNull();
+  });
+
+  it("never gives a member who moves the nickname they held in the room they left", () => {
+    // Every draw is the first pair: a held it in r1, and r3 has given nothing.
+    const store = storeWith(createRepeatingRandom([0]), 1);
+    const first = `${ADJECTIVES[0] ?? ""} ${ANIMALS[0] ?? ""}`;
+    store.setStepState(stateWith({ r1: ["a", "b"] }), [
+      entered("a", "r1"),
+      entered("b", "r1"),
+    ]);
+    expect(store.nicknameOf("a")).toBe(first);
+    store.setStepState(stateWith({ r1: ["b", "c"], r3: ["a", "d"] }), [
+      entered("a", "r3"),
+      members("b", "r1"),
+      entered("c", "r1"),
+      entered("d", "r3"),
+    ]);
+    expect(store.nicknameOf("a")).toBe(`${first} 2`);
+    // d, who held nothing before, may be given the first pair in r3.
+    expect(store.nicknameOf("d")).toBe(first);
   });
 
   it("keeps a member's count while the room lasts, through leaving and returning, and starts it again in another room", () => {
@@ -301,28 +322,54 @@ describe("RoomStore nicknames", () => {
     expect(nicknames(withTwoTries, ["a", "b"])).toEqual([zero, one]);
   });
 
-  it("keeps nothing of a calculation whose naming throws", () => {
-    let draws = 0;
+  it("keeps nothing of a calculation whose naming throws after it has released one member and named another", () => {
+    // Draws in turn, two a pair; -1 draws outside its bound, which throws.
+    // a, b and c enter: pair 0 three times, so p, p 2 and p 3 with one try.
+    // The failing calculation: a leaves, d enters and draws pair 1, then e
+    // enters and draws -1. The retry: d enters alone and draws pair 1 again.
+    const draws = [0, 0, 0, 0, 0, 0, 1, 1, -1, 1, 1];
+    let next = 0;
     const random: Random = {
       below: (n) => {
-        draws += 1;
-        return draws > 4 ? n : 0;
+        const drawn = draws[next] ?? 0;
+        next += 1;
+        return drawn === -1 ? n : drawn;
       },
     };
     const store = storeWith(random, 1);
-    store.setReport("a", HERE, 1);
-    const ready = stateWith({ r1: ["a", "b"] });
-    store.setStepState(ready, [entered("a", "r1"), entered("b", "r1")]);
-    const before = nicknames(store, ["a", "b"]);
-    const failing = stateWith({ r1: ["a", "b", "c"] });
+    const ready = stateWith({ r1: ["a", "b", "c"] });
+    store.setStepState(ready, [
+      entered("a", "r1"),
+      entered("b", "r1"),
+      entered("c", "r1"),
+    ]);
+    const before = nicknames(store, ["a", "b", "c"]);
     expect(() => {
-      store.setStepState(failing, [
-        members("a", "r1"),
+      store.setStepState(stateWith({ r1: ["b", "c", "d", "e"] }), [
+        left("a"),
         members("b", "r1"),
-        entered("c", "r1"),
+        members("c", "r1"),
+        entered("d", "r1"),
+        entered("e", "r1"),
       ]);
     }).toThrow(/outside its bound/u);
+    expect(next).toBe(9);
     expect(store.stepState()).toBe(ready);
-    expect(nicknames(store, ["a", "b", "c"])).toEqual([...before, null]);
+    expect(nicknames(store, ["a", "b", "c", "d", "e"])).toEqual([
+      ...before,
+      null,
+      null,
+    ]);
+
+    // The nickname drawn for d in the failed calculation is still free.
+    store.setStepState(stateWith({ r1: ["a", "b", "c", "d"] }), [
+      members("a", "r1"),
+      members("b", "r1"),
+      members("c", "r1"),
+      entered("d", "r1"),
+    ]);
+    expect(store.nicknameOf("d")).toBe(
+      `${ADJECTIVES[1] ?? ""} ${ANIMALS[1] ?? ""}`,
+    );
   });
 });

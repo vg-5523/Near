@@ -1,7 +1,7 @@
 /**
  * The nicknames the server gives the members of each room: two words, an
  * adjective and an animal, never given twice in one room, and new in every
- * room a member enters (the room names spec, rules 1, 2, 3 and 5).
+ * room a member enters (spec 004, rules 1, 2, 3 and 5).
  *
  * A nickname belongs to a member and a room. It is given when the member
  * enters the room and released when they leave it; a released nickname is never
@@ -37,7 +37,7 @@ interface Named {
   readonly nickname: string;
 }
 
-/** A nickname could not be made: the random source drew a number outside its bound. Never expected. */
+/** A nickname could not be made: the random source drew a number outside its bound, or the store lost what it keeps for a room. Never expected. */
 export class NicknameError extends Error {
   override name = "NicknameError";
 }
@@ -58,31 +58,40 @@ function draw(random: Random, bound: number): number {
   return drawn;
 }
 
+/** The word at `index` of `words`; throws when there is none, which a drawn index within the list's length always has. */
+function wordAt(words: readonly string[], index: number): string {
+  const word = words[index];
+  if (word === undefined) {
+    throw new NicknameError("A drawn index has no word.");
+  }
+  return word;
+}
+
 function drawPair(random: Random): string {
-  const adjective = ADJECTIVES[draw(random, ADJECTIVES.length)];
-  const animal = ANIMALS[draw(random, ANIMALS.length)];
-  return `${adjective ?? ""} ${animal ?? ""}`;
+  const adjective = wordAt(ADJECTIVES, draw(random, ADJECTIVES.length));
+  const animal = wordAt(ANIMALS, draw(random, ANIMALS.length));
+  return `${adjective} ${animal}`;
 }
 
 /**
- * A nickname not in `given`: a pair drawn up to `tries` times, and when every
- * pair drawn is in `given`, the last of them with the lowest number from 2
- * that makes it one not in `given`.
+ * A nickname for which `isTaken` is false: a pair drawn up to `tries` times,
+ * and when every pair drawn is taken, the last of them with the lowest number
+ * from 2 that makes it one not taken.
  */
-export function makeNickname(
+function makeNickname(
   settings: NicknameSettings,
-  given: ReadonlySet<string>,
+  isTaken: (nickname: string) => boolean,
 ): string {
   let pair = drawPair(settings.random);
-  for (let tried = 1; tried < settings.tries && given.has(pair); tried += 1) {
+  for (let tried = 1; tried < settings.tries && isTaken(pair); tried += 1) {
     pair = drawPair(settings.random);
   }
-  if (!given.has(pair)) {
+  if (!isTaken(pair)) {
     return pair;
   }
   for (let number = 2; ; number += 1) {
     const numbered = `${pair} ${String(number)}`;
-    if (!given.has(numbered)) {
+    if (!isTaken(numbered)) {
       return numbered;
     }
   }
@@ -120,6 +129,8 @@ export class NicknameStore {
    * releases the nickname of every user who left a room or entered another,
    * then gives one to each user who entered a room, in the order of
    * `changes`, and forgets every room not in `roomIds`, the rooms after it.
+   * A user who entered is never given the nickname they held in the room
+   * they left, so a new room always means a new nickname.
    *
    * Nothing changes if it throws.
    */
@@ -127,6 +138,11 @@ export class NicknameStore {
     changes: readonly UserRoomChange[],
     roomIds: ReadonlySet<string>,
   ): void {
+    // A room ends only when its members leave it, so with nobody entering or
+    // leaving there is nothing to give, release or forget.
+    if (changes.every(({ change }) => change.kind === "members")) {
+      return;
+    }
     const named = new Map(this.named);
     const touched = new Map<string, RoomNames>();
     for (const { userId, change } of changes) {
@@ -143,8 +159,13 @@ export class NicknameStore {
         names = copyOf(this.rooms.get(change.roomId));
         touched.set(change.roomId, names);
       }
-      const nickname = makeNickname(this.settings, names.given);
-      names.given.add(nickname);
+      const given = names.given;
+      const released = this.named.get(userId)?.nickname ?? null;
+      const nickname = makeNickname(
+        this.settings,
+        (candidate) => given.has(candidate) || candidate === released,
+      );
+      given.add(nickname);
       named.set(userId, { roomId: change.roomId, nickname });
     }
     this.named = named;
@@ -162,17 +183,24 @@ export class NicknameStore {
    * Gives the user another nickname in their room, made as at entry, and
    * counts the change. Returns `null`, and changes nothing, for a user with no
    * nickname.
+   *
+   * @throws NicknameError when nothing is kept for the user's room, which a
+   *   room with a named member always has.
    */
   giveAnother(userId: string): string | null {
     const current = this.named.get(userId);
     if (current === undefined) {
       return null;
     }
-    const names = this.rooms.get(current.roomId) ?? copyOf(undefined);
-    const nickname = makeNickname(this.settings, names.given);
+    const names = this.rooms.get(current.roomId);
+    if (names === undefined) {
+      throw new NicknameError("A named member's room has nothing kept.");
+    }
+    const nickname = makeNickname(this.settings, (candidate) =>
+      names.given.has(candidate),
+    );
     names.given.add(nickname);
     names.changes.set(userId, (names.changes.get(userId) ?? 0) + 1);
-    this.rooms.set(current.roomId, names);
     this.named.set(userId, { roomId: current.roomId, nickname });
     return nickname;
   }

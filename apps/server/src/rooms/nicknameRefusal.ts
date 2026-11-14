@@ -1,6 +1,6 @@
 /**
  * Whether a member's request for another nickname is refused, and with which
- * code (the room names spec, rule 3).
+ * code (spec 004, rule 3).
  */
 
 import type { NicknameRefusalCode } from "@proximity/shared/protocol";

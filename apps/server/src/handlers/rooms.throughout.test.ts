@@ -36,22 +36,33 @@ afterEach(async () => {
   scenes = [];
 });
 
+/** The replies a clean transcript holds, one to a report and one to a message, so the hand-over has a position and a text to match. */
+const ANSWERED = [
+  { kind: "reply", name: "position:report", reply: { ok: true } },
+  { kind: "reply", name: "message:send", reply: { ok: true } },
+];
+
+/** A pushed room state whose one member is called Ben. */
+const BEN_PUSHED = {
+  kind: "event",
+  name: "room:state",
+  payload: { room: { members: [{ nickname: "Ben" }] } },
+};
+
 /** What a clean scan is given, to plant one thing in at a time. */
 function cleanScan(): Scanned {
   return {
-    transcripts: [
-      [
-        { kind: "event", name: "room:state", payload: { room: {} } },
-        { kind: "reply", name: "position:report", reply: { ok: true } },
-        { kind: "reply", name: "message:send", reply: { ok: true } },
-      ],
-    ],
+    transcripts: [[BEN_PUSHED, ...ANSWERED]],
     logLines: ['{"msg":"rooms recalculated","rooms":1}'],
     userIds: ["usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3"],
     positions: [spot(300, 0)],
-    nicknames: ["Ben"],
     texts: ["a secret plan"],
   };
+}
+
+/** The clean scan with `entry` added to its transcript. */
+function withEntry(entry: unknown): Scanned {
+  return { ...cleanScan(), transcripts: [[BEN_PUSHED, ...ANSWERED, entry]] };
 }
 
 describe("spec 002: throughout", () => {
@@ -87,25 +98,118 @@ describe("spec 002: throughout", () => {
     CASE_MS,
   );
 
-  it("spec 002 case 24: the check finds each kind of leak it looks for", () => {
+  it("spec 002 case 24: the check finds each leak planted in a transcript, by its own line", () => {
     const at = spot(300, 0);
     expect(scanForPrivateData(cleanScan())).toEqual([]);
-    const planted: [string, Partial<Scanned>][] = [
+    /** The lines for each coordinate form `text` holds, as the scan writes them. */
+    const coordinateLines = (where: string, text: string, value: number) =>
+      [...new Set([String(value), value.toFixed(4)])]
+        .filter((form) => text.includes(form))
+        .map((form) => `${where} holds ${form}`);
+    const planted: [string, unknown, string[]][] = [
       [
         "a user id",
-        {
-          transcripts: [[{ payload: { key: "usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3" } }]],
-        },
+        { payload: { key: "usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3" } },
+        ["client 0 holds usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3"],
       ],
-      ["a coordinate in full", { transcripts: [[{ text: String(at.lat) }]] }],
+      [
+        "a coordinate in full",
+        { text: String(at.lat) },
+        coordinateLines("client 0", String(at.lat), at.lat),
+      ],
       [
         "a coordinate to four decimals",
-        { transcripts: [[{ text: at.lng.toFixed(4) }]] },
+        { text: at.lng.toFixed(4) },
+        [`client 0 holds ${at.lng.toFixed(4)}`],
       ],
-      ["a fraction", { transcripts: [[{ payload: { x: 1.5 } }]] }],
-      ["a key named lat", { transcripts: [[{ payload: { lat: 1 } }]] }],
-      ["a key named userId", { transcripts: [[{ payload: { userId: 1 } }]] }],
-      ["a key named position", { transcripts: [[{ position: 1 }]] }],
+      [
+        "a fraction",
+        { payload: { x: 1.5 } },
+        ["client 0 holds the fraction 1.5"],
+      ],
+      [
+        "a key named lat",
+        { payload: { lat: 1 } },
+        ["client 0 holds a key named lat"],
+      ],
+      [
+        "a key named userId",
+        { payload: { userId: 1 } },
+        ["client 0 holds a key named userId"],
+      ],
+      [
+        "a key named position",
+        { position: 1 },
+        ["client 0 holds a key named position"],
+      ],
+    ];
+    for (const [label, entry, lines] of planted) {
+      expect.soft(lines, label).not.toEqual([]);
+      expect.soft(scanForPrivateData(withEntry(entry)), label).toEqual(lines);
+    }
+    const inLog = String(at.lng);
+    expect
+      .soft(
+        scanForPrivateData({
+          ...cleanScan(),
+          logLines: [...cleanScan().logLines, `{"note":"${inLog}"}`],
+        }),
+        "a coordinate in the log",
+      )
+      .toEqual(coordinateLines("the server log", inLog, at.lng));
+  });
+
+  it("spec 002 case 24: the check collects nicknames from pushed states, replies and messages, and finds each in the log", () => {
+    const logged = ['{"msg":"rooms recalculated","rooms":1}', '{"t":"Ada"}'];
+    const carriers: [string, unknown][] = [
+      [
+        "a pushed state",
+        {
+          kind: "event",
+          name: "room:state",
+          payload: { room: { members: [{ nickname: "Ada" }] } },
+        },
+      ],
+      [
+        "a reply",
+        {
+          kind: "reply",
+          name: "position:report",
+          reply: {
+            ok: true,
+            data: { room: { members: [{ nickname: "Ada" }] } },
+          },
+        },
+      ],
+      [
+        "a delivered message",
+        {
+          kind: "event",
+          name: "message:delivered",
+          payload: { nickname: "Ada" },
+        },
+      ],
+    ];
+    for (const [label, entry] of carriers) {
+      expect
+        .soft(
+          scanForPrivateData({
+            ...withEntry(entry),
+            logLines: logged,
+            // The reply carrier is a second answered report.
+            positions: [spot(300, 0), spot(300, 0)],
+          }),
+          label,
+        )
+        .toEqual(['the server log holds "Ada"']);
+    }
+    expect
+      .soft(scanForPrivateData({ ...cleanScan(), logLines: logged }))
+      .toEqual([]);
+  });
+
+  it("spec 002 case 24: the check finds what is missing from what it was handed, and leaks in the log", () => {
+    const planted: [string, Partial<Scanned>][] = [
       ["an empty transcript", { transcripts: [[]] }],
       ["no transcript", { transcripts: [] }],
       ["no log line", { logLines: [] }],
@@ -133,7 +237,17 @@ describe("spec 002: throughout", () => {
         },
       ],
       ["no user id handed over", { userIds: [] }],
-      ["no nickname handed over though a room was seen", { nicknames: [] }],
+      [
+        "a room seen and no nickname in it",
+        {
+          transcripts: [
+            [
+              { kind: "event", name: "room:state", payload: { room: {} } },
+              ...ANSWERED,
+            ],
+          ],
+        },
+      ],
       ["no position handed over for an answered report", { positions: [] }],
       ["no text handed over for an answered message", { texts: [] }],
       ["a text in the log", { logLines: ['{"t":"a secret plan"}'] }],
@@ -146,11 +260,9 @@ describe("spec 002: throughout", () => {
         transcripts: [
           [
             { kind: "event", name: "room:state", payload: { room: null } },
-            { kind: "reply", name: "position:report", reply: { ok: true } },
-            { kind: "reply", name: "message:send", reply: { ok: true } },
+            ...ANSWERED,
           ],
         ],
-        nicknames: [],
       }),
     ).toEqual([]);
     // A nickname inside a longer word, and an empty text, are not finds.

@@ -18,7 +18,8 @@
  * A test holds the shape of the lists: each word distinct, one word of plain
  * letters with a capital first, no word in both lists, enough pairs, and the
  * longest name within the nickname schema. Whether a word or a pair is
- * acceptable is for a person to read.
+ * acceptable no test can hold: a person of the app's age range still has to
+ * read both lists, and every pair, before they are relied on.
  *
  * Owns: the two lists.
  * Extend: add a word to its list in its alphabetical place, after reading it
@@ -27,7 +28,6 @@
 
 /** The first words of a nickname: moods and energies. */
 export const ADJECTIVES: readonly string[] = Object.freeze([
-  "Active",
   "Amiable",
   "Ardent",
   "Blissful",
@@ -61,14 +61,12 @@ export const ADJECTIVES: readonly string[] = Object.freeze([
   "Fervent",
   "Festive",
   "Friendly",
-  "Genial",
   "Gentle",
   "Glad",
   "Gleeful",
   "Gracious",
   "Grateful",
   "Harmonious",
-  "Hearty",
   "Helpful",
   "Heroic",
   "Honest",
@@ -76,7 +74,6 @@ export const ADJECTIVES: readonly string[] = Object.freeze([
   "Humble",
   "Intrepid",
   "Jaunty",
-  "Jolly",
   "Jovial",
   "Joyful",
   "Joyous",
@@ -123,7 +120,6 @@ export const ADJECTIVES: readonly string[] = Object.freeze([
   "Whimsical",
   "Wistful",
   "Zany",
-  "Zesty",
   "Zippy",
 ]);
 
@@ -137,7 +133,6 @@ export const ANIMALS: readonly string[] = Object.freeze([
   "Bee",
   "Beetle",
   "Bison",
-  "Buffalo",
   "Bumblebee",
   "Butterfly",
   "Capybara",
@@ -166,16 +161,13 @@ export const ANIMALS: readonly string[] = Object.freeze([
   "Gecko",
   "Hamster",
   "Hare",
-  "Hawk",
   "Hedgehog",
   "Heron",
-  "Horse",
   "Hummingbird",
   "Ibex",
   "Iguana",
   "Impala",
   "Jaguar",
-  "Jay",
   "Kangaroo",
   "Kestrel",
   "Kingfisher",
@@ -199,7 +191,6 @@ export const ANIMALS: readonly string[] = Object.freeze([
   "Ocelot",
   "Octopus",
   "Okapi",
-  "Orca",
   "Osprey",
   "Otter",
   "Owl",
@@ -221,7 +212,6 @@ export const ANIMALS: readonly string[] = Object.freeze([
   "Seal",
   "Sparrow",
   "Squirrel",
-  "Starfish",
   "Starling",
   "Stingray",
   "Stoat",

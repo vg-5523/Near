@@ -1,5 +1,5 @@
 /**
- * The rooms feature (`docs/specs/002-core-loop.md` and the room names spec):
+ * The rooms feature (`docs/specs/002-core-loop.md` and spec 004):
  * it stores each report and answers with the user's room state, recalculates
  * the rooms on a fixed tick, names the members of each room, tells each
  * connected user whose room changed, delivers messages to the connected

@@ -1,5 +1,5 @@
 /**
- * A scene for spec 002's cases and the room names cases: named users on the
+ * A scene for spec 002's cases and spec 004's cases: named users on the
  * real test server, each with a long distinctive user id and a position,
  * reporting as an open app does, with time moved only by the test clock.
  *
@@ -125,6 +125,8 @@ export interface RoomScene {
   advance(ms: number): Promise<void>;
   /** Moves time on by one tick. */
   tick(): Promise<void>;
+  /** `names` arrive in a row at `at` and get a room at the next tick; returns the room state the first of them was pushed. */
+  roomAt(names: readonly string[], at: Position): Promise<RoomState>;
   /** Where every client's transcript stands, once everything already sent has arrived. */
   mark(): Promise<Mark>;
   /** The room states pushed to the user's open connection since `since`, or since it opened. */
@@ -340,7 +342,7 @@ export async function startScene(
     }
   }
 
-  return {
+  const scene: Omit<RoomScene, "roomAt"> = {
     server,
     tickMs,
     rooms,
@@ -397,6 +399,19 @@ export async function startScene(
     },
     stop: () => server.close(),
   };
+  return { ...scene, roomAt: (names, at) => formRoom(scene, names, at) };
+}
+
+/** `names` arrive in a row at `at` and get a room at the next tick; returns the room state the first of them was pushed. */
+async function formRoom(
+  scene: Omit<RoomScene, "roomAt">,
+  names: readonly string[],
+  at: Position,
+): Promise<RoomState> {
+  const since = await scene.mark();
+  await scene.arrive(placesInRow(names, at));
+  await scene.tick();
+  return single(await scene.statesSince(names[0] ?? "", since), "room state");
 }
 
 /** Everything a scene keeps for the checks that end a case. */
@@ -425,7 +440,6 @@ function endOfCase(record: SceneRecord): string[] {
       logLines: server.logLines,
       userIds: [...actors.values()].map((each) => each.userId),
       positions: record.reported,
-      nicknames: nicknamesSeen(clients.map((c) => c.transcript())),
       texts: record.texts,
     }),
     ...readerProblems({
@@ -472,7 +486,6 @@ export interface Scanned {
   readonly logLines: readonly string[];
   readonly userIds: readonly string[];
   readonly positions: readonly Position[];
-  readonly nicknames: readonly string[];
   readonly texts: readonly string[];
 }
 
@@ -565,7 +578,10 @@ function handoverProblems(seen: Scanned): string[] {
   if (seen.userIds.length === 0) {
     problems.push("no user id to search for");
   }
-  if (seen.nicknames.length === 0 && isRoomSeen(seen.transcripts)) {
+  if (
+    nicknamesSeen(seen.transcripts).length === 0 &&
+    isRoomSeen(seen.transcripts)
+  ) {
     problems.push("a room was seen and no nickname collected to search for");
   }
   if (
@@ -592,7 +608,8 @@ function handoverProblems(seen: Scanned): string[] {
  *   phone is sent is a fraction; and a key named `lat`, `lng`, `position` or
  *   `userId`;
  * - in the log: a user id, a coordinate, and, in any string a line holds, a
- *   nickname or a message's text as a whole word.
+ *   nickname or a message's text as a whole word. The nicknames are the scan's
+ *   own find: every one the transcripts hold (`nicknamesSeen`).
  */
 export function scanForPrivateData(seen: Scanned): string[] {
   const problems = handoverProblems(seen);
@@ -631,7 +648,8 @@ export function scanForPrivateData(seen: Scanned): string[] {
       problems.push(`the server log holds ${secret}`);
     }
   }
-  const words = [...new Set([...seen.nicknames, ...seen.texts])].filter(
+  const nicknames = nicknamesSeen(seen.transcripts);
+  const words = [...new Set([...nicknames, ...seen.texts])].filter(
     (word) => word !== "",
   );
   const strings = seen.logLines.flatMap(logStrings);
@@ -728,32 +746,29 @@ function isRoomSeen(transcripts: readonly (readonly unknown[])[]): boolean {
 }
 
 /**
- * Every nickname anywhere in `transcripts`: each member's in every room state,
- * pushed or replied, and each sender's in every delivered message.
+ * Every nickname anywhere in `transcripts`: every string under a key named
+ * `nickname`, at any depth, in any entry: a pushed room state, a reply or a
+ * delivered message.
  */
 export function nicknamesSeen(
   transcripts: readonly (readonly unknown[])[],
 ): string[] {
   const found = new Set<string>();
-  for (const entry of transcripts.flat()) {
-    const state = roomStateSchema.safeParse(roomStateCarried(entry));
-    for (const member of state.success
-      ? (state.data.room?.members ?? [])
-      : []) {
-      found.add(member.nickname);
-    }
-    if (
-      isEntry(entry) &&
-      entry.kind === "event" &&
-      entry.name === messageDelivered.name &&
-      "payload" in entry
-    ) {
-      const message = messageDelivered.payload.safeParse(entry.payload);
-      if (message.success) {
-        found.add(message.data.nickname);
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      for (const item of value as unknown[]) {
+        visit(item);
+      }
+    } else if (typeof value === "object" && value !== null) {
+      for (const [key, item] of Object.entries(value)) {
+        if (key === "nickname" && typeof item === "string") {
+          found.add(item);
+        }
+        visit(item);
       }
     }
-  }
+  };
+  visit(transcripts);
   return [...found];
 }
 

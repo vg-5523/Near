@@ -6,9 +6,10 @@
  * Every room state the server sends is built here; the one other place a user
  * id becomes a member key is the rooms handler, which gives a delivered message
  * its sender's key from the store. Members and liveness are the last
- * calculation's; nicknames are the store's when the view is made. A view is
- * made once per calculation, and again whenever a nickname changes, and builds
- * each room's member list once, however many members are told: each
+ * calculation's; nicknames are read from the store when a room's member list is
+ * first built. A view is made once per calculation, and again whenever a
+ * nickname changes, and builds each room's member list once, however many
+ * members are told: each
  * recipient's own member key, `you`, goes beside that shared room in their own
  * state, never inside it.
  */
@@ -26,7 +27,7 @@ export class RoomViewError extends Error {
   override name = "RoomViewError";
 }
 
-/** The room states of one calculation's result. */
+/** The room states of one calculation's result, with the nicknames as they were when each room's member list was first built. */
 export interface RoomView {
   /** A room state for `userId` with no member list change: their room, or `null`, with `reason`. */
   plainRoomState(
@@ -86,7 +87,7 @@ function buildRoom(
   };
 }
 
-/** The view of `state`, the result of the last calculation, with `store`'s keys and nicknames. */
+/** The view of `state`, the result of the last calculation, with `store`'s keys, and its nicknames as they are when each room is first asked for. */
 export function createRoomView(
   store: RoomStore,
   state: RoomStepState,

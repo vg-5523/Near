@@ -94,6 +94,16 @@ describe("parseConfig", () => {
       ["34999", "30000", "5000", "35000"],
     ],
     [
+      "more nickname changes than a room may send",
+      { SERVER_PORT: "0", NICKNAME_CHANGES_PER_ROOM: "101" },
+      ["101", "100"],
+    ],
+    [
+      "more nickname tries than a calculation may draw",
+      { SERVER_PORT: "0", NICKNAME_TRIES: "1001" },
+      ["1001", "1000"],
+    ],
+    [
       "a live window that a longer tick makes too short",
       {
         SERVER_PORT: "0",
@@ -121,11 +131,15 @@ describe("parseConfig", () => {
         RECALC_INTERVAL_MS: "2147483647",
         LIVE_WINDOW_MS: "2147513647",
         MAX_MESSAGE_LENGTH: "2500",
+        NICKNAME_CHANGES_PER_ROOM: "100",
+        NICKNAME_TRIES: "1000",
       }).rooms,
     ).toMatchObject({
       recalcIntervalMs: 2_147_483_647,
       liveWindowMs: 2_147_513_647,
       maxMessageLength: 2_500,
+      nicknameChangesPerRoom: 100,
+      nicknameTries: 1_000,
     });
     expect(
       parseConfig({ SERVER_PORT: "0", LIVE_WINDOW_MS: "35000" }).rooms

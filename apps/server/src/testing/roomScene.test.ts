@@ -209,7 +209,6 @@ describe("nicknamesSeen", () => {
         logLines: [...scene.server.logLines],
         userIds: ["Ada", "Ben"].map((name) => scene.userIdOf(name)),
         positions: Object.values(places),
-        nicknames: seen,
         texts: [],
       };
       expect(scanForPrivateData(scan)).toEqual([]);
@@ -219,9 +218,6 @@ describe("nicknamesSeen", () => {
           logLines: [...scan.logLines, JSON.stringify({ msg: "x", n: ben })],
         }),
       ).toEqual([`the server log holds ${JSON.stringify(ben)}`]);
-      expect(scanForPrivateData({ ...scan, nicknames: [] })).toEqual([
-        "a room was seen and no nickname collected to search for",
-      ]);
     } finally {
       await scene.stop();
     }

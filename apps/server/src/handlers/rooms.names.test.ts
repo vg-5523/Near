@@ -1,5 +1,5 @@
 /**
- * The room names spec's cases, on the real server with scripted clients and a
+ * Spec 004's cases, on the real server with scripted clients and a
  * clock the test drives: the server gives each member a nickname for their
  * room, never given twice in it, and a member may ask for another a few times.
  *
@@ -8,8 +8,11 @@
  */
 
 import { afterEach, describe, expect, it } from "vitest";
-import type { Position } from "@proximity/shared";
-import type { RoomState } from "@proximity/shared/protocol";
+import {
+  nicknameAnother,
+  roomStateEvent,
+  type RoomState,
+} from "@proximity/shared/protocol";
 import { STARTING_ROOM_CONFIG } from "../config.ts";
 import {
   FAR_AWAY,
@@ -18,6 +21,7 @@ import {
   single,
   spot,
   startScene,
+  withoutReader,
   type RoomScene,
   type SceneOptions,
 } from "../testing/roomScene.ts";
@@ -44,17 +48,8 @@ afterEach(async () => {
 /** The first pair of the word lists, which a source that always draws 0 gives. */
 const FIRST_PAIR = `${ADJECTIVES[0] ?? ""} ${ANIMALS[0] ?? ""}`;
 
-/** `names` arrive in a row at `at` and get a room at the next tick; returns the room state the first was sent. */
-async function roomAt(
-  scene: RoomScene,
-  names: readonly string[],
-  at: Position,
-): Promise<RoomState> {
-  const since = await scene.mark();
-  await scene.arrive(placesInRow(names, at));
-  await scene.tick();
-  return single(await scene.statesSince(names[0] ?? "", since), "room state");
-}
+/** The pair a source gives that draws 1 twice. */
+const SECOND_PAIR = `${ADJECTIVES[1] ?? ""} ${ANIMALS[1] ?? ""}`;
 
 /** The nicknames of a room state's members, in its order; empty for no room. */
 function nicknamesOf(state: RoomState): string[] {
@@ -62,7 +57,7 @@ function nicknamesOf(state: RoomState): string[] {
 }
 
 /** The room id of a room state, which must have a room. */
-function roomIdOf(state: RoomState): string {
+function idOfRoomIn(state: RoomState): string {
   const id = state.room?.id;
   if (id === undefined) {
     throw new Error("This room state has no room.");
@@ -70,8 +65,8 @@ function roomIdOf(state: RoomState): string {
   return id;
 }
 
-/** Every nickname `name`'s open connection was sent, in room states and messages, so far. */
-async function everyNicknameSent(
+/** Every nickname `name`'s open connection was pushed in a room state or delivered in a message, so far; replies are not read. */
+async function nicknamesPushedOrDelivered(
   scene: RoomScene,
   name: string,
 ): Promise<Set<string>> {
@@ -89,10 +84,10 @@ async function leaveForAWhile(scene: RoomScene, name: string): Promise<void> {
   await scene.advance(scene.rooms.roomHoldMs + scene.tickMs);
 }
 
-describe("room names", () => {
-  it("room names case 1: a third member's nickname differs from the other two", async () => {
+describe("spec 004", () => {
+  it("spec 004 case 1: a third member's nickname differs from the other two", async () => {
     const scene = await start();
-    const formed = await roomAt(scene, ["Ada", "Ben"], ORIGIN);
+    const formed = await scene.roomAt(["Ada", "Ben"], ORIGIN);
     const since = await scene.mark();
     await scene.arrive({ Cy: spot(20, 0) });
     await scene.tick();
@@ -112,9 +107,9 @@ describe("room names", () => {
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
-  it("room names case 2: with every draw the same pair, the second member gets it with 2 and the third with 3", async () => {
+  it("spec 004 case 2: with every draw the same pair, the second member gets it with 2 and the third with 3", async () => {
     const scene = await start({ random: createRepeatingRandom([0]) });
-    const formed = await roomAt(scene, ["Ada", "Ben"], ORIGIN);
+    const formed = await scene.roomAt(["Ada", "Ben"], ORIGIN);
     expect
       .soft(nicknamesOf(formed).sort())
       .toEqual([FIRST_PAIR, `${FIRST_PAIR} 2`]);
@@ -126,60 +121,92 @@ describe("room names", () => {
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
-  it("room names case 4: asking for another gives a nickname never given in that room, and every connected member is told at once, each as themselves", async () => {
+  it("spec 004 case 4: asking for another gives a nickname never given in that room, every connected member is told at once, each as themselves, and a report's reply then shows it", async () => {
     const scene = await start();
-    const formed = await roomAt(scene, ["Ada", "Ben", "Cy"], ORIGIN);
-    const roomId = roomIdOf(formed);
+    const formed = await scene.roomAt(["Ada", "Ben", "Cy"], ORIGIN);
+    const roomId = idOfRoomIn(formed);
     const givenHere = new Set(nicknamesOf(formed));
+    const benKey = scene.keyOf("Ben");
 
-    for (let asked = 1; asked <= 3; asked += 1) {
+    for (
+      let asked = 1;
+      asked <= scene.rooms.nicknameChangesPerRoom;
+      asked += 1
+    ) {
       const since = await scene.mark();
       expect
         .soft(await scene.askAnother("Ben", roomId))
         .toEqual({ ok: true, data: {} });
       // No time passes: the reply has come, and so has every member's state.
       await scene.settle();
-      const told = new Map<string, RoomState>();
+      const ben = single(await scene.statesSince("Ben", since), "state");
+      const another = scene.nicknameIn(ben, "Ben");
+      expect.soft(givenHere.has(another)).toBe(false);
+      givenHere.add(another);
+      const room = {
+        ...formed.room,
+        members: formed.room?.members.map((member) =>
+          member.memberKey === benKey
+            ? { ...member, nickname: another }
+            : member,
+        ),
+      };
       for (const name of ["Ada", "Ben", "Cy"]) {
-        const state = single(await scene.statesSince(name, since), "state");
-        told.set(name, state);
-        expect.soft(state).toEqual({
+        const pushed = single(await scene.statesSince(name, since), "state");
+        expect.soft(pushed).toEqual({
           reason: "members",
           you: scene.keyOf(name),
-          room: { ...formed.room, members: state.room?.members },
+          room,
           arrived: [],
           left: [],
           roomsEndedInto: 0,
         });
-      }
-      const ben = told.get("Ben");
-      const another = ben === undefined ? "" : scene.nicknameIn(ben, "Ben");
-      expect.soft(givenHere.has(another)).toBe(false);
-      givenHere.add(another);
-      for (const state of told.values()) {
-        expect.soft(scene.nicknameIn(state, "Ben")).toBe(another);
+        // A report's reply, before any calculation, shows the room as the push told it.
+        expect
+          .soft(withoutReader(await scene.report(name)))
+          .toEqual({ ...withoutReader(pushed), reason: "reply" });
       }
     }
 
     // The room state reaches the asker before the reply does.
     const transcript = scene.client("Ben").transcript();
     const lastState = transcript.findLastIndex(
-      (entry) => entry.kind === "event" && entry.name === "room:state",
+      (entry) => entry.kind === "event" && entry.name === roomStateEvent.name,
     );
     const lastReply = transcript.findLastIndex(
-      (entry) => entry.kind === "reply" && entry.name === "nickname:another",
+      (entry) => entry.kind === "reply" && entry.name === nicknameAnother.name,
     );
     expect.soft(lastState).toBeGreaterThanOrEqual(0);
     expect.soft(lastState).toBeLessThan(lastReply);
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
+  it.each([
+    [2, `${FIRST_PAIR} 2`],
+    [3, SECOND_PAIR],
+  ])(
+    "spec 004 case g: with NICKNAME_TRIES at %i, the server draws that many pairs before it adds a number",
+    async (tries, bens) => {
+      // Ada draws pair 0 with her first try. Ben draws pair 0 with his first
+      // and second tries, both given; with two tries that is all, and he is
+      // given pair 0 with 2. With three, his third draw is pair 1, which is free.
+      const scene = await start({
+        rooms: { ...STARTING_ROOM_CONFIG, nicknameTries: tries },
+        random: createRepeatingRandom([0, 0, 0, 0, 0, 0, 1, 1]),
+      });
+      const formed = await scene.roomAt(["Ada", "Ben"], ORIGIN);
+      expect.soft(scene.nicknameIn(formed, "Ada")).toBe(FIRST_PAIR);
+      expect.soft(scene.nicknameIn(formed, "Ben")).toBe(bens);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
+    },
+  );
+
   it(
-    "room names case 5: a member who changes room has a new nickname there",
+    "spec 004 case 5: a member who changes room has a new nickname there",
     async () => {
       const scene = await start();
-      const first = await roomAt(scene, ["Ada", "Ben", "Cy"], ORIGIN);
-      const second = await roomAt(scene, ["Dee", "Eve"], spot(300, 0));
+      const first = await scene.roomAt(["Ada", "Ben", "Cy"], ORIGIN);
+      const second = await scene.roomAt(["Dee", "Eve"], spot(300, 0));
       const was = scene.nicknameIn(first, "Cy");
       const since = await scene.mark();
 
@@ -201,10 +228,10 @@ describe("room names", () => {
   );
 
   it(
-    "room names case 7: a user with no room has no nickname in any state they are sent",
+    "spec 004 case 7: a user with no room has no nickname in any state they are sent",
     async () => {
       const scene = await start();
-      const formed = await roomAt(scene, ["Ada", "Ben", "Cy"], ORIGIN);
+      const formed = await scene.roomAt(["Ada", "Ben", "Cy"], ORIGIN);
       await scene.arrive({ Fay: FAR_AWAY });
       await scene.tick();
       expect.soft((await scene.report("Fay")).room).toBeNull();
@@ -214,7 +241,7 @@ describe("room names", () => {
       expect.soft((await scene.report("Cy")).room).toBeNull();
 
       expect
-        .soft(await scene.askAnother("Fay", roomIdOf(formed)))
+        .soft(await scene.askAnother("Fay", idOfRoomIn(formed)))
         .toEqual({ ok: false, code: "NO_ROOM" });
       await scene.settle();
       expect
@@ -226,10 +253,10 @@ describe("room names", () => {
     CASE_MS,
   );
 
-  it("room names case 8: two members whose requests would draw the same pair end with different nicknames", async () => {
+  it("spec 004 case 8: two members whose requests would draw the same pair end with different nicknames", async () => {
     const scene = await start({ random: createRepeatingRandom([0]) });
-    const formed = await roomAt(scene, ["Ada", "Ben"], ORIGIN);
-    const roomId = roomIdOf(formed);
+    const formed = await scene.roomAt(["Ada", "Ben"], ORIGIN);
+    const roomId = idOfRoomIn(formed);
     const since = await scene.mark();
 
     const replies = await Promise.all([
@@ -251,14 +278,14 @@ describe("room names", () => {
   });
 
   it.each([3, 1])(
-    "room names case a: with NICKNAME_CHANGES_PER_ROOM at %i, the request after the last allowed is refused, returning gives no more, and another room starts the count again",
+    "spec 004 case a: with NICKNAME_CHANGES_PER_ROOM at %i, the request after the last allowed is refused, returning gives no more, and another room starts the count again",
     async (allowed) => {
       const scene = await start({
         rooms: { ...STARTING_ROOM_CONFIG, nicknameChangesPerRoom: allowed },
       });
-      const formed = await roomAt(scene, ["Ada", "Ben", "Cy"], ORIGIN);
-      const other = await roomAt(scene, ["Dee", "Eve"], spot(300, 0));
-      const roomId = roomIdOf(formed);
+      const formed = await scene.roomAt(["Ada", "Ben", "Cy"], ORIGIN);
+      const other = await scene.roomAt(["Dee", "Eve"], spot(300, 0));
+      const roomId = idOfRoomIn(formed);
       for (let asked = 1; asked <= allowed; asked += 1) {
         expect
           .soft(
@@ -275,7 +302,13 @@ describe("room names", () => {
         expect.soft(await scene.statesSince(name, before)).toEqual([]);
       }
 
+      // Another member of the same room can still ask: the count is Cy's own.
+      expect
+        .soft(await scene.askAnother("Ada", roomId))
+        .toEqual({ ok: true, data: {} });
+
       await leaveForAWhile(scene, "Cy");
+      expect.soft((await scene.report("Cy")).room).toBeNull();
       await scene.move({ Cy: spot(20, 0) });
       await scene.tick();
       expect.soft((await scene.report("Cy")).room?.id).toBe(roomId);
@@ -285,31 +318,31 @@ describe("room names", () => {
 
       await scene.move({ Cy: spot(320, 0) });
       await scene.advance(scene.rooms.roomHoldMs + scene.tickMs);
-      expect.soft((await scene.report("Cy")).room?.id).toBe(roomIdOf(other));
+      expect.soft((await scene.report("Cy")).room?.id).toBe(idOfRoomIn(other));
       for (let asked = 1; asked <= allowed; asked += 1) {
         expect
-          .soft(await scene.askAnother("Cy", roomIdOf(other)))
+          .soft(await scene.askAnother("Cy", idOfRoomIn(other)))
           .toEqual({ ok: true, data: {} });
       }
       expect
-        .soft(await scene.askAnother("Cy", roomIdOf(other)))
+        .soft(await scene.askAnother("Cy", idOfRoomIn(other)))
         .toEqual({ ok: false, code: "NO_MORE" });
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
   );
 
-  it("room names case b: a request with another room's id is refused WRONG_ROOM, and from a user with no room NO_ROOM", async () => {
+  it("spec 004 case b: a request with another room's id is refused WRONG_ROOM, and from a user with no room NO_ROOM", async () => {
     const scene = await start();
-    const formed = await roomAt(scene, ["Ada", "Ben"], ORIGIN);
-    const other = await roomAt(scene, ["Dee", "Eve"], spot(300, 0));
+    const formed = await scene.roomAt(["Ada", "Ben"], ORIGIN);
+    const other = await scene.roomAt(["Dee", "Eve"], spot(300, 0));
     await scene.arrive({ Fay: FAR_AWAY });
     await scene.tick();
     const since = await scene.mark();
     const refusals: [string, string, string][] = [
-      ["Ada", roomIdOf(other), "WRONG_ROOM"],
+      ["Ada", idOfRoomIn(other), "WRONG_ROOM"],
       ["Ada", "made-up", "WRONG_ROOM"],
-      ["Fay", roomIdOf(formed), "NO_ROOM"],
+      ["Fay", idOfRoomIn(formed), "NO_ROOM"],
       ["Fay", "made-up", "NO_ROOM"],
     ];
     for (const [name, roomId, code] of refusals) {
@@ -323,12 +356,12 @@ describe("room names", () => {
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
-  it("room names case c: one member's request leaves every other member's nickname as it was", async () => {
+  it("spec 004 case c: one member's request leaves every other member's nickname as it was", async () => {
     const scene = await start();
     const names = ["Ada", "Ben", "Cy", "Dee"];
-    const formed = await roomAt(scene, names, ORIGIN);
+    const formed = await scene.roomAt(names, ORIGIN);
     const since = await scene.mark();
-    await scene.askAnother("Ben", roomIdOf(formed));
+    await scene.askAnother("Ben", idOfRoomIn(formed));
     const told = single(await scene.statesSince("Ada", since), "state");
     for (const name of ["Ada", "Cy", "Dee"]) {
       expect
@@ -341,29 +374,31 @@ describe("room names", () => {
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
-  it("room names case d: a change in one room sends nothing to any connection in another, and no state sent there holds the new nickname", async () => {
+  it("spec 004 case d: a change in one room sends nothing to any connection in another, and no state sent there holds the new nickname", async () => {
     const scene = await start();
-    const formed = await roomAt(scene, ["Ada", "Ben"], ORIGIN);
-    await roomAt(scene, ["Dee", "Eve"], spot(300, 0));
+    const formed = await scene.roomAt(["Ada", "Ben"], ORIGIN);
+    await scene.roomAt(["Dee", "Eve"], spot(300, 0));
     const since = await scene.mark();
-    await scene.askAnother("Ada", roomIdOf(formed));
+    await scene.askAnother("Ada", idOfRoomIn(formed));
     const told = single(await scene.statesSince("Ben", since), "state");
     const another = scene.nicknameIn(told, "Ada");
     for (const name of ["Dee", "Eve"]) {
       expect.soft(await scene.statesSince(name, since)).toEqual([]);
       expect.soft(await scene.messagesSince(name, since)).toEqual([]);
-      expect.soft(await everyNicknameSent(scene, name)).not.toContain(another);
+      expect
+        .soft(await nicknamesPushedOrDelivered(scene, name))
+        .not.toContain(another);
     }
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
   it(
-    "room names case e: a member who leaves and returns has a new nickname, and the old one is given to nobody in that room afterwards",
+    "spec 004 case e: a member who leaves and returns has a new nickname, and the old one is given to nobody in that room afterwards",
     async () => {
       // Every pair drawn is the first, so a nickname given before would be given again if it could be.
       const scene = await start({ random: createRepeatingRandom([0]) });
-      const formed = await roomAt(scene, ["Ada", "Ben", "Cy"], ORIGIN);
-      const roomId = roomIdOf(formed);
+      const formed = await scene.roomAt(["Ada", "Ben", "Cy"], ORIGIN);
+      const roomId = idOfRoomIn(formed);
       const old = scene.nicknameIn(formed, "Cy");
 
       await leaveForAWhile(scene, "Cy");
@@ -378,7 +413,9 @@ describe("room names", () => {
       expect.soft(scene.nicknameIn(back, "Cy")).not.toBe(old);
       expect.soft(nicknamesOf(back)).not.toContain(old);
       for (const name of ["Ada", "Ben", "Cy", "Dee"]) {
-        await scene.askAnother(name, roomId);
+        expect
+          .soft(await scene.askAnother(name, roomId), name)
+          .toEqual({ ok: true, data: {} });
       }
       const asked = await scene.report("Ada");
       expect.soft(nicknamesOf(asked)).not.toContain(old);
@@ -389,12 +426,12 @@ describe("room names", () => {
   );
 
   it(
-    "room names case f: a member whose app is closed is named like any other when their room changes",
+    "spec 004 case f: a member whose app is closed is named like any other when their room changes",
     async () => {
       const scene = await start();
       const open = ["Ada", "Ben"];
       const closed = ["Cy", "Dee", "Eve"];
-      const formed = await roomAt(scene, [...open, ...closed], ORIGIN);
+      const formed = await scene.roomAt([...open, ...closed], ORIGIN);
       for (const name of closed) {
         await scene.close(name);
       }

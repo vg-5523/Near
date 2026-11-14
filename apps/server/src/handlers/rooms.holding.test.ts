@@ -38,20 +38,13 @@ afterEach(async () => {
   scenes = [];
 });
 
-/** `names` arrive in a row at the origin and get their room at the next tick; returns the state the first was sent. */
-async function roomOf(scene: RoomScene, names: readonly string[]) {
-  await scene.arrive(placesInRow(names, ORIGIN));
-  await scene.tick();
-  return single(await scene.statesSince(names[0] ?? "", null), "room state");
-}
-
 describe("spec 002: rooms that hold", () => {
   it(
     "spec 002 case 8: wobble",
     async () => {
       const scene = await start();
       const names = ["Ada", "Ben", "Cy", "Dee"];
-      const formed = await roomOf(scene, names);
+      const formed = await scene.roomAt(names, ORIGIN);
       const roomId = formed.room?.id;
       expect.soft(roomId).toMatch(/^[0-9]+-[0-9]+$/u);
       const four = placesInRow(names, ORIGIN);
@@ -84,7 +77,7 @@ describe("spec 002: rooms that hold", () => {
     "spec 002 case 9: timed out of three",
     async () => {
       const scene = await start();
-      const formed = await roomOf(scene, ["Ada", "Ben", "Dee"]);
+      const formed = await scene.roomAt(["Ada", "Ben", "Dee"], ORIGIN);
       const lastReportMs = scene.now() - scene.tickMs;
       await scene.close("Dee");
       const since = await scene.mark();
@@ -124,7 +117,7 @@ describe("spec 002: rooms that hold", () => {
     "spec 002 case 10: two time out together",
     async () => {
       const scene = await start();
-      const formed = await roomOf(scene, ["Ada", "Ben", "Cy", "Dee"]);
+      const formed = await scene.roomAt(["Ada", "Ben", "Cy", "Dee"], ORIGIN);
       await scene.close("Cy");
       await scene.close("Dee");
       const since = await scene.mark();
@@ -155,7 +148,7 @@ describe("spec 002: rooms that hold", () => {
     "spec 002 case 11: left alone, then rejoined",
     async () => {
       const scene = await start();
-      const formed = await roomOf(scene, ["Ada", "Ben"]);
+      const formed = await scene.roomAt(["Ada", "Ben"], ORIGIN);
       const lastReportMs = scene.now() - scene.tickMs;
       await scene.close("Ben");
       const since = await scene.mark();
@@ -211,7 +204,7 @@ describe("spec 002: rooms that hold", () => {
       const scene = await start({
         rooms: { ...STARTING_ROOM_CONFIG, roomHoldMs: 20_000 },
       });
-      const formed = await roomOf(scene, ["Ada", "Ben"]);
+      const formed = await scene.roomAt(["Ada", "Ben"], ORIGIN);
       const lastReportMs = scene.now() - scene.tickMs;
       await scene.close("Ben");
       // To just after the calculation at which Ben stops being eligible and Ada is left alone.

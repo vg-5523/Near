@@ -16,7 +16,7 @@
  *   `MAX_MESSAGE_LENGTH`, `MIN_ROOM_SIZE`, `LINK_DISTANCE_M`, `REACH_LIMIT_M` and
  *   `WIDEN_FACTOR`. They are checked here, so a bad value stops the start
  *   instead of failing every calculation.
- * - The nickname settings of the room names spec, each optional with its
+ * - The nickname settings of spec 004, each optional with its
  *   starting value: `NICKNAME_CHANGES_PER_ROOM` and `NICKNAME_TRIES`.
  *
  * Owns: the environment names and how each is validated.
@@ -46,7 +46,7 @@ export interface RoomConfig extends RoomSettings {
   readonly nicknameTries: number;
 }
 
-/** The starting values of the room settings, from specs 001 and 002 and the room names spec. */
+/** The starting values of the room settings, from specs 001 and 002 and spec 004. */
 export const STARTING_ROOM_CONFIG: RoomConfig = Object.freeze({
   ...STARTING_ROOM_SETTINGS,
   recalcIntervalMs: 5_000,
@@ -69,6 +69,18 @@ export class ConfigError extends Error {
 }
 
 const MAX_PORT = 65_535;
+
+/**
+ * The most nickname changes a member may be allowed in one room: each one
+ * sends the whole room to every member of it.
+ */
+const MAX_NICKNAME_CHANGES_PER_ROOM = 100;
+
+/**
+ * The most pairs drawn for one nickname: a calculation names its members
+ * without an `await`, so each draw holds up every request.
+ */
+const MAX_NICKNAME_TRIES = 1_000;
 const RESERVED_PORT = 8780;
 
 function isLogLevel(value: string): value is LogLevel {
@@ -240,9 +252,19 @@ export function checkRoomConfig(rooms: RoomConfig): void {
       `NICKNAME_CHANGES_PER_ROOM must be a whole number, 0 or more (got ${String(rooms.nicknameChangesPerRoom)}).`,
     );
   }
+  if (rooms.nicknameChangesPerRoom > MAX_NICKNAME_CHANGES_PER_ROOM) {
+    throw new ConfigError(
+      `NICKNAME_CHANGES_PER_ROOM is ${String(rooms.nicknameChangesPerRoom)}, above ${String(MAX_NICKNAME_CHANGES_PER_ROOM)}; each change sends the whole room to every member of it.`,
+    );
+  }
   if (!Number.isInteger(rooms.nicknameTries) || rooms.nicknameTries < 1) {
     throw new ConfigError(
       `NICKNAME_TRIES must be a whole number, 1 or more (got ${String(rooms.nicknameTries)}).`,
+    );
+  }
+  if (rooms.nicknameTries > MAX_NICKNAME_TRIES) {
+    throw new ConfigError(
+      `NICKNAME_TRIES is ${String(rooms.nicknameTries)}, above ${String(MAX_NICKNAME_TRIES)}; the server answers nobody while it draws.`,
     );
   }
   try {
