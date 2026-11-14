@@ -681,6 +681,7 @@ describe("the rooms offer", () => {
       createServer({
         config: {
           port: 0,
+          host: "127.0.0.1",
           slot: null,
           logLevel: "error",
           rooms: STARTING_ROOM_CONFIG,

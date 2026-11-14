@@ -10,11 +10,13 @@
  * server and the app's dev server to the network, at an address chosen by the
  * rule in `lib/reach.ts` or given with `--address <ip>`, proves them there, and
  * prints and writes to `.dev/logs/phone.log` what a person does next.
- * `--emulator <serial>` checks the SDK and the emulator before starting
- * anything, then opens the app in Expo Go on that emulator.
+ * `--emulator <serial>` checks the `adb` server, the emulator and Expo Go
+ * before starting anything, then opens the app in Expo Go on that emulator.
  *
- * Delegates: the options, to `lib/startArgs.ts`; the address, to
- * `lib/reach.ts`; the slot, to `lib/slots.ts`; the services, to
+ * Wiring only: every decision made before a start is `lib/startPlan.ts`'s.
+ *
+ * Delegates: the options, to `lib/startArgs.ts`; the decisions, to
+ * `lib/startPlan.ts`; the slot, to `lib/slots.ts`; the services, to
  * `dev-services.ts`; the start, to `lib/dev.ts`; the emulator, to
  * `lib/emulator.ts`; the guide, to `lib/phoneGuide.ts`.
  */
@@ -26,95 +28,90 @@ import { devServices } from "./dev-services.ts";
 import { runTool, WORKTREE_ROOT } from "./lib/cli.ts";
 import { realSystem, startServices } from "./lib/dev.ts";
 import {
-  checkEmulator,
-  findAdb,
+  askAdbServer,
   openOnEmulator,
+  prepareEmulator,
   realAdb,
 } from "./lib/emulator.ts";
-import { displayPath, gitResult, ToolError } from "./lib/git.ts";
+import { currentBranch, displayPath } from "./lib/git.ts";
 import { phoneGuidePath } from "./lib/paths.ts";
 import { expoGoUrl, phoneGuide, qrLines } from "./lib/phoneGuide.ts";
 import { requireWindows } from "./lib/processes.ts";
-import { chooseNetworkReach, MACHINE_REACH } from "./lib/reach.ts";
+import { adapterLabel, readAdapterDescriptions } from "./lib/reach.ts";
 import { claimWorktreeSlot } from "./lib/slots.ts";
 import { parseStartArgs } from "./lib/startArgs.ts";
+import { planStart } from "./lib/startPlan.ts";
 
 void runTool("dev:start", async () => {
   requireWindows("npm run dev:start");
-  const args = parseStartArgs(process.argv.slice(2), process.env);
-  const reach = args.phone
-    ? chooseNetworkReach(args.address, networkInterfaces())
-    : MACHINE_REACH;
-  const adb = args.emulator === null ? null : realAdb(findAdb(process.env));
-  if (adb !== null && args.emulator !== null) {
-    checkEmulator(args.emulator, adb);
-    if (args.expoGoApk !== null && !existsSync(args.expoGoApk)) {
-      throw new ToolError(
-        `There is no file at ${args.expoGoApk}. Nothing was started.`,
-      );
-    }
-  }
+  const services = devServices(WORKTREE_ROOT);
+  const plan = await planStart(
+    parseStartArgs(process.argv.slice(2), process.env),
+    {
+      services,
+      interfaces: () => networkInterfaces(),
+      descriptions: readAdapterDescriptions,
+      prepareEmulator: (serial, expoGoApk) =>
+        prepareEmulator({
+          serial,
+          expoGoApk,
+          env: process.env,
+          exists: existsSync,
+          adbAt: realAdb,
+          askServer: (endpoint) => askAdbServer(endpoint),
+        }),
+    },
+  );
+  const { reach } = plan;
   const { env } = claimWorktreeSlot(WORKTREE_ROOT);
   console.log(`slot ${String(env.SLOT)}`);
   if (reach.kind === "network") {
     console.log(
-      `serving phones at ${reach.address} (${reach.adapter}): ${reach.why}`,
+      `serving phones at ${reach.address}, the address of ${adapterLabel(reach.adapter, reach.adapterDescription)}: ${reach.why}`,
     );
   }
-  const system = realSystem();
   const started = await startServices(
-    {
-      root: WORKTREE_ROOT,
-      services: devServices(WORKTREE_ROOT),
-      slot: env,
-      reach,
-      names: args.names,
-    },
-    system,
+    { root: WORKTREE_ROOT, services, slot: env, reach, names: plan.names },
+    realSystem(),
   );
   if (!started) {
     return false;
   }
   if (reach.kind === "network") {
-    const head = gitResult(WORKTREE_ROOT, [
-      "symbolic-ref",
-      "--quiet",
-      "--short",
-      "HEAD",
-    ]);
+    const path = phoneGuidePath(WORKTREE_ROOT);
     const guide = phoneGuide({
       reach,
       slot: env,
       worktree: displayPath(WORKTREE_ROOT),
-      branch: head.status === 0 ? head.stdout.trim() : "",
+      branch: currentBranch(WORKTREE_ROOT),
       qr: qrLines(
         expoGoUrl(reach.address, env),
         join(WORKTREE_ROOT, "apps", "mobile"),
       ),
+      logPath: path,
     });
-    const path = phoneGuidePath(WORKTREE_ROOT);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, `${guide.join("\n")}\n`);
     console.log(guide.join("\n"));
-    console.log(`(also written to ${path})`);
   }
-  if (adb !== null && args.emulator !== null) {
+  const { emulator } = plan;
+  if (emulator !== null) {
     const url = openOnEmulator({
-      serial: args.emulator,
+      target: emulator,
       appPort: env.APP_PORT,
       serverPort: env.SERVER_PORT,
-      expoGoApk: args.expoGoApk,
-      adb,
+      expoGoApk: plan.expoGoApk,
+      adb: emulator.adb,
       log: (line) => {
         console.log(line);
       },
     });
     console.log(
-      `${args.emulator}: asked Expo Go to open ${url}. The app's debug screen on the emulator should name this worktree and slot ${String(env.SLOT)}.`,
+      `${emulator.serial}: asked Expo Go to open ${url}. The app's Debug button opens a screen that should name this worktree and slot ${String(env.SLOT)}.`,
     );
     if (reach.kind === "network") {
       console.log(
-        `${args.emulator}: in phone mode the dev server tells every app, the emulator's too, to load from ${reach.address}; whether an emulator reaches that address has not been seen. Without --phone it loads through 127.0.0.1, which has.`,
+        `${emulator.serial}: in phone mode the dev server tells every app, the emulator's too, to load from ${reach.address}; whether an emulator reaches that address has not been seen. Without --phone it loads through 127.0.0.1, which has.`,
       );
     }
   }

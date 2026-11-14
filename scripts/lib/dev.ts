@@ -7,8 +7,10 @@
  * detached with its output in `.dev/logs/<service>.log`, records it in the same
  * tick, and waits for the row's proof at the address it is served at. A
  * service served to this machine only must also not answer at any of this
- * machine's network addresses. A service already recorded as alive is left
- * running only if both hold. A stop acts on each record by the
+ * machine's network addresses, and a service that serves an Expo manifest
+ * must announce the host it was asked for: a proof at an address shows where
+ * a service listens, not what it tells a phone. A service already recorded as
+ * alive is left running only if all of these hold. A stop acts on each record by the
  * verdict of the stop call: alive is stopped and confirmed gone, gone is
  * dropped, an id reused by another program is left running and dropped, and
  * unknown keeps the record and says that what was stopped is not known.
@@ -45,7 +47,7 @@ import {
   type ProcessRecord,
   type StopReport,
 } from "./processes.ts";
-import type { Reach } from "./reach.ts";
+import { isLoopbackAddress, ownIPv4Addresses, type Reach } from "./reach.ts";
 import type { SlotEnv } from "./slots.ts";
 
 const PROOF_POLL_MS = 250;
@@ -55,6 +57,8 @@ const GONE_TIMEOUT_MS = 10_000;
 /** How long the proof of a service already running is tried before it fails. */
 const CONFIRM_TIMEOUT_MS = 5000;
 const LOG_TAIL_LINES = 40;
+/** How long a manifest may take; the first one after a start is built on the spot. */
+const MANIFEST_TIMEOUT_MS = 30_000;
 
 /** Says whether something accepts a TCP connection at `host`:`port`. */
 type PortProber = (host: string, port: number) => Promise<boolean>;
@@ -77,15 +81,13 @@ export interface DevSystem {
 export function probeHosts(
   interfaces: ReturnType<typeof networkInterfaces> = networkInterfaces(),
 ): string[] {
-  const hosts = new Set(["127.0.0.1", "::1"]);
-  for (const addresses of Object.values(interfaces)) {
-    for (const address of addresses ?? []) {
-      if (address.family === "IPv4") {
-        hosts.add(address.address);
-      }
-    }
-  }
-  return [...hosts];
+  return [
+    ...new Set([
+      "127.0.0.1",
+      "::1",
+      ...ownIPv4Addresses(interfaces).map(({ address }) => address),
+    ]),
+  ];
 }
 
 /** The real prober: a TCP connection attempt that gives up after a second. */
@@ -199,10 +201,6 @@ function logTail(path: string): string {
 /** The address a service served as `reach` is proven at. */
 export function proofHost(reach: Reach): string {
   return reach.kind === "machine" ? "127.0.0.1" : reach.address;
-}
-
-function isLoopbackHost(host: string): boolean {
-  return host === "::1" || host.startsWith("127.");
 }
 
 /** A URL to `host`:`port`, with an IPv6 host in brackets. */
@@ -401,7 +399,7 @@ async function networkAnswer(
   port: number,
   system: DevSystem,
 ): Promise<string | null> {
-  for (const host of system.hosts.filter((h) => !isLoopbackHost(h))) {
+  for (const host of system.hosts.filter((h) => !isLoopbackAddress(h))) {
     if (
       (await checkProof(service.proof, record, host, port, system)) === "holds"
     ) {
@@ -412,8 +410,46 @@ async function networkAnswer(
 }
 
 /**
+ * The host an Expo dev server's manifest announces when asked at `host`, as
+ * Expo Go asks for it, or null when no manifest with a host came back.
+ */
+async function announcedHost(
+  host: string,
+  port: number,
+): Promise<string | null> {
+  try {
+    const response = await fetch(urlOf(host, port, "/"), {
+      headers: {
+        "expo-platform": "android",
+        accept: "application/expo+json,application/json",
+      },
+      signal: AbortSignal.timeout(MANIFEST_TIMEOUT_MS),
+    });
+    const body: unknown = await response.json();
+    const hostUri =
+      typeof body === "object" &&
+      body !== null &&
+      "extra" in body &&
+      typeof body.extra === "object" &&
+      body.extra !== null &&
+      "expoClient" in body.extra &&
+      typeof body.extra.expoClient === "object" &&
+      body.extra.expoClient !== null &&
+      "hostUri" in body.extra.expoClient &&
+      typeof body.extra.expoClient.hostUri === "string"
+        ? body.extra.expoClient.hostUri
+        : null;
+    return hostUri === null ? null : (hostUri.split(":")[0] ?? null);
+  } catch {
+    // No answer, or not a manifest: nothing is announced.
+    return null;
+  }
+}
+
+/**
  * Whether a proven service is served as asked: one served to this machine only
- * must not answer at a network address. Says what it found when it is not.
+ * must not answer at a network address, and one that serves an Expo manifest
+ * must announce the host it was asked for. Says what it found.
  */
 async function servedAsAsked(
   input: StartInput,
@@ -421,18 +457,31 @@ async function servedAsAsked(
   record: ProcessRecord,
   system: DevSystem,
 ): Promise<boolean> {
-  if (input.reach.kind === "network") {
-    return true;
-  }
   const port = input.slot[service.portKey];
-  const host = await networkAnswer(service, record, port, system);
-  if (host === null) {
+  if (input.reach.kind === "machine") {
+    const host = await networkAnswer(service, record, port, system);
+    if (host !== null) {
+      system.log(
+        service.proof.kind === "answers"
+          ? `${service.name}: asked for this machine only, but something answers at ${urlOf(host, port)} on its port; its proof (answers) cannot show whether that is pid ${String(record.pid)} or another program`
+          : `${service.name}: asked for this machine only, but pid ${String(record.pid)} also answers at ${urlOf(host, port)}, an address other machines can reach (it may have been started for phones)`,
+      );
+      return false;
+    }
+  }
+  if (!service.announcesHost) {
     return true;
   }
-  system.log(
-    `${service.name}: asked for this machine only, but pid ${String(record.pid)} also answers at ${urlOf(host, port)}, an address other machines can reach (it may have been started for phones)`,
-  );
-  return false;
+  const expected = proofHost(input.reach);
+  const announced = await announcedHost(expected, port);
+  if (announced !== expected) {
+    system.log(
+      `${service.name}: its manifest announces ${announced ?? "no host"}, not ${expected}, so an app loaded from it would look for the server elsewhere (it may have been started for another address)`,
+    );
+    return false;
+  }
+  system.log(`${service.name}: its manifest announces ${announced}`);
+  return true;
 }
 
 /** What a start needs besides the system. */

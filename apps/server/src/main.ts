@@ -10,13 +10,7 @@
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { systemClock, systemScheduler } from "./clock.ts";
-import {
-  ConfigError,
-  loadConfig,
-  loadListenHost,
-  type ListenHost,
-  type ServerConfig,
-} from "./config.ts";
+import { ConfigError, loadConfig, type ServerConfig } from "./config.ts";
 import { FEATURES } from "./handlers/index.ts";
 import { readGitIdentity } from "./identity.ts";
 import { createLogger, stdoutSink } from "./log.ts";
@@ -31,10 +25,8 @@ const bootLog = createLogger({
 });
 
 let config: ServerConfig;
-let host: ListenHost;
 try {
   config = loadConfig();
-  host = loadListenHost();
 } catch (error: unknown) {
   if (!(error instanceof ConfigError)) {
     throw error;
@@ -71,5 +63,5 @@ const server = createServer({
   features: FEATURES,
 });
 
-const port = await server.listen(config.port, host);
-log.info("listening", { port, host, pid: process.pid });
+const port = await server.listen(config.port, config.host);
+log.info("listening", { port, host: config.host, pid: process.pid });

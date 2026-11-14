@@ -8,9 +8,10 @@
  *   required: a default could answer for another worktree's server
  *   (`docs/PARALLEL.md`). `0` means a port the system picks, which only tests use.
  *   8780 is refused: another of the owner's projects needs it.
- * - `SERVER_HOST`: the address to listen on, as `parseListenHost` checks it:
- *   `127.0.0.1` for this machine only, or `0.0.0.0` for every interface, which
- *   is what it is when unset. The dev tools always set it.
+ * - `SERVER_HOST`: the address to listen on: `127.0.0.1` for this machine
+ *   only, which is what it is when unset, or `0.0.0.0` for every interface,
+ *   which the dev tools set for phones. A server started by hand is therefore
+ *   not on the network.
  * - `DEV_SLOT`: the worktree's slot number, reported by `/whoami`. Optional.
  * - `LOG_LEVEL`: one of `LOG_LEVELS`. Optional, `info` when unset.
  * - The room settings of `docs/specs/001-room-clustering.md` and
@@ -70,9 +71,21 @@ export const STARTING_ROOM_CONFIG: RoomConfig = Object.freeze({
   reachCapM: REACH_CAP_M,
 });
 
+/** The addresses `SERVER_HOST` may name. */
+const LISTEN_HOSTS = ["127.0.0.1", "0.0.0.0"] as const;
+
+/** An address the server may listen on. */
+export type ListenHost = (typeof LISTEN_HOSTS)[number];
+
+function isListenHost(value: string): value is ListenHost {
+  return (LISTEN_HOSTS as readonly string[]).includes(value);
+}
+
 /** The server's settings. */
 export interface ServerConfig {
   readonly port: number;
+  /** `SERVER_HOST`: the address it listens on. */
+  readonly host: ListenHost;
   readonly slot: number | null;
   readonly logLevel: LogLevel;
   readonly rooms: RoomConfig;
@@ -129,6 +142,17 @@ export function parseConfig(
     );
   }
 
+  const rawHost = env["SERVER_HOST"] ?? "";
+  let host: ListenHost = "127.0.0.1";
+  if (rawHost !== "") {
+    if (!isListenHost(rawHost)) {
+      throw new ConfigError(
+        `SERVER_HOST must be one of ${LISTEN_HOSTS.join(", ")} (got ${JSON.stringify(rawHost)}).`,
+      );
+    }
+    host = rawHost;
+  }
+
   const rawSlot = env["DEV_SLOT"];
   let slot: number | null = null;
   if (rawSlot !== undefined && rawSlot !== "") {
@@ -147,7 +171,13 @@ export function parseConfig(
     );
   }
 
-  return { port, slot, logLevel: rawLevel, rooms: parseRoomConfig(env) };
+  return {
+    port,
+    host,
+    slot,
+    logLevel: rawLevel,
+    rooms: parseRoomConfig(env),
+  };
 }
 
 /** The longest interval a Node timer takes, in milliseconds. */
@@ -305,45 +335,6 @@ export function checkRoomConfig(rooms: RoomConfig): void {
       `LIVE_WINDOW_MS is ${String(rooms.liveWindowMs)}, below REPORT_INTERVAL (${String(REPORT_INTERVAL_MS)}) plus RECALC_INTERVAL_MS (${String(rooms.recalcIntervalMs)}), ${String(shortestLiveWindowMs)}; an open app would keep turning not live between its reports.`,
     );
   }
-}
-
-/** The addresses `SERVER_HOST` may name. */
-const LISTEN_HOSTS = ["127.0.0.1", "0.0.0.0"] as const;
-
-/** An address the server may listen on. */
-export type ListenHost = (typeof LISTEN_HOSTS)[number];
-
-function isListenHost(value: string): value is ListenHost {
-  return (LISTEN_HOSTS as readonly string[]).includes(value);
-}
-
-/**
- * The address to listen on, from `SERVER_HOST`: every interface when unset.
- *
- * @throws ConfigError when it is set to anything but one of `LISTEN_HOSTS`.
- */
-export function parseListenHost(
-  env: Readonly<Record<string, string | undefined>>,
-): ListenHost {
-  const raw = env["SERVER_HOST"];
-  if (raw === undefined || raw === "") {
-    return "0.0.0.0";
-  }
-  if (!isListenHost(raw)) {
-    throw new ConfigError(
-      `SERVER_HOST must be one of ${LISTEN_HOSTS.join(", ")} (got ${JSON.stringify(raw)}).`,
-    );
-  }
-  return raw;
-}
-
-/**
- * Reads the address to listen on from this process's environment.
- *
- * @throws ConfigError as `parseListenHost` does.
- */
-export function loadListenHost(): ListenHost {
-  return parseListenHost(process.env);
 }
 
 /**

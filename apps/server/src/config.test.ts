@@ -8,7 +8,6 @@ import {
   STARTING_ROOM_CONFIG,
   checkRoomConfig,
   parseConfig,
-  parseListenHost,
 } from "./config.ts";
 
 describe("parseConfig", () => {
@@ -17,6 +16,7 @@ describe("parseConfig", () => {
       parseConfig({ SERVER_PORT: "3101", DEV_SLOT: "1", LOG_LEVEL: "debug" }),
     ).toEqual({
       port: 3101,
+      host: "127.0.0.1",
       slot: 1,
       logLevel: "debug",
       rooms: STARTING_ROOM_CONFIG,
@@ -26,6 +26,7 @@ describe("parseConfig", () => {
   it("allows port 0 and leaves the slot null and the level info when unset", () => {
     expect(parseConfig({ SERVER_PORT: "0" })).toEqual({
       port: 0,
+      host: "127.0.0.1",
       slot: null,
       logLevel: "info",
       rooms: STARTING_ROOM_CONFIG,
@@ -279,23 +280,29 @@ describe("parseConfig", () => {
   });
 });
 
-describe("parseListenHost", () => {
-  it("listens on every interface when SERVER_HOST is unset or empty", () => {
-    expect(parseListenHost({})).toBe("0.0.0.0");
-    expect(parseListenHost({ SERVER_HOST: "" })).toBe("0.0.0.0");
+describe("the address the server listens on", () => {
+  it("listens on this machine only when SERVER_HOST is unset or empty", () => {
+    expect(parseConfig({ SERVER_PORT: "3101" }).host).toBe("127.0.0.1");
+    expect(parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "" }).host).toBe(
+      "127.0.0.1",
+    );
   });
 
   it("reads this machine only and every interface", () => {
-    expect(parseListenHost({ SERVER_HOST: "127.0.0.1" })).toBe("127.0.0.1");
-    expect(parseListenHost({ SERVER_HOST: "0.0.0.0" })).toBe("0.0.0.0");
+    expect(
+      parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "127.0.0.1" }).host,
+    ).toBe("127.0.0.1");
+    expect(
+      parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "0.0.0.0" }).host,
+    ).toBe("0.0.0.0");
   });
 
   it("refuses any other address, naming the setting", () => {
-    expect(() => parseListenHost({ SERVER_HOST: "192.168.1.5" })).toThrow(
-      /SERVER_HOST must be one of/u,
-    );
-    expect(() => parseListenHost({ SERVER_HOST: "localhost" })).toThrow(
-      ConfigError,
-    );
+    expect(() =>
+      parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "192.168.1.5" }),
+    ).toThrow(/SERVER_HOST must be one of/u);
+    expect(() =>
+      parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "localhost" }),
+    ).toThrow(ConfigError);
   });
 });

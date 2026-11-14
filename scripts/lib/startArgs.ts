@@ -24,6 +24,11 @@ export interface StartArgs {
   readonly emulator: string | null;
   /** An Expo Go APK to install on the emulator if it has none, or null. */
   readonly expoGoApk: string | null;
+  /**
+   * Whether phone mode may take Expo online with this machine's Expo account,
+   * which an iPhone's Expo Go needs and which contacts Expo's servers.
+   */
+  readonly withExpoAccount: boolean;
 }
 
 /** The options that take a value, by the key they set. */
@@ -35,10 +40,16 @@ const VALUED = {
 
 type ValuedKey = (typeof VALUED)[keyof typeof VALUED];
 
-const NPM_SETTINGS = ["phone", "address", "emulator", "expo_go_apk"];
+const NPM_SETTINGS = [
+  "phone",
+  "address",
+  "emulator",
+  "expo_go_apk",
+  "online_with_expo_account",
+];
 
 const USAGE =
-  "Usage: npm run dev:start -- [--phone] [--address <ip>] [--emulator <serial> [--expo-go-apk <file>]] [<service>...]";
+  "Usage: npm run dev:start -- [--phone [--online-with-expo-account]] [--address <ip>] [--emulator <serial> [--expo-go-apk <file>]] [<service>...]";
 
 function isValued(arg: string): arg is keyof typeof VALUED {
   return Object.hasOwn(VALUED, arg);
@@ -67,10 +78,13 @@ export function parseStartArgs(
   const names: string[] = [];
   const values: Partial<Record<ValuedKey, string>> = {};
   let phone = false;
+  let withExpoAccount = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i] ?? "";
     if (arg === "--phone") {
       phone = true;
+    } else if (arg === "--online-with-expo-account") {
+      withExpoAccount = true;
     } else if (isValued(arg)) {
       const key = VALUED[arg];
       const value = argv[i + 1];
@@ -91,11 +105,18 @@ export function parseStartArgs(
   if (values.expoGoApk !== undefined && values.emulator === undefined) {
     throw new ToolError(`--expo-go-apk needs --emulator <serial>. ${USAGE}`);
   }
+  const isPhone = phone || values.address !== undefined;
+  if (withExpoAccount && !isPhone) {
+    throw new ToolError(
+      `--online-with-expo-account needs --phone: it is for an iPhone's Expo Go. ${USAGE}`,
+    );
+  }
   return {
     names,
-    phone: phone || values.address !== undefined,
+    phone: isPhone,
     address: values.address ?? null,
     emulator: values.emulator ?? null,
     expoGoApk: values.expoGoApk ?? null,
+    withExpoAccount,
   };
 }

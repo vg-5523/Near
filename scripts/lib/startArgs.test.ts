@@ -13,6 +13,7 @@ describe("dev:start's arguments", () => {
       address: null,
       emulator: null,
       expoGoApk: null,
+      withExpoAccount: false,
     });
   });
 
@@ -33,6 +34,7 @@ describe("dev:start's arguments", () => {
       address: null,
       emulator: "emulator-5554",
       expoGoApk: "go.apk",
+      withExpoAccount: false,
     });
   });
 
@@ -61,5 +63,20 @@ describe("dev:start's arguments", () => {
     expect(() => parseStartArgs(["--expo-go-apk", "go.apk"], {})).toThrow(
       /--expo-go-apk needs --emulator/u,
     );
+  });
+
+  it("goes online with the machine's Expo account only when asked by name, and only in phone mode", () => {
+    expect(
+      parseStartArgs(["--phone", "--online-with-expo-account"], {}),
+    ).toMatchObject({ phone: true, withExpoAccount: true });
+    expect(parseStartArgs(["--phone"], {}).withExpoAccount).toBe(false);
+    expect(() => parseStartArgs(["--online-with-expo-account"], {})).toThrow(
+      /--online-with-expo-account needs --phone/u,
+    );
+    expect(() =>
+      parseStartArgs(["--phone"], {
+        npm_config_online_with_expo_account: "true",
+      }),
+    ).toThrow(/npm read --online-with-expo-account as its own setting/u);
   });
 });

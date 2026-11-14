@@ -13,7 +13,7 @@
 
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import type { Reach } from "./reach.ts";
+import { adapterLabel, type Reach } from "./reach.ts";
 import type { SlotEnv } from "./slots.ts";
 
 type Encoder = (content: string) => Uint8Array;
@@ -92,11 +92,25 @@ export interface GuideInput {
   readonly branch: string;
   /** The QR code's lines, or null when there is none. */
   readonly qr: readonly string[] | null;
+  /** Where the guide is written, for a person who did not run the command. */
+  readonly logPath: string;
 }
 
 /** The address Expo Go opens. */
 export function expoGoUrl(address: string, slot: SlotEnv): string {
   return `exp://${address}:${String(slot.APP_PORT)}`;
+}
+
+/** What an iPhone in Expo Go should expect, by whether Expo is online. */
+function iPhoneLines(reach: GuideInput["reach"], app: string): string[] {
+  return reach.withExpoAccount
+    ? [
+        "Expo is online with this machine's Expo account: an iPhone's Expo Go must be signed in to the same account, or it shows an error and nothing appears here.",
+      ]
+    : [
+        "An iPhone in Expo Go is expected to be refused: Expo is kept offline, so the app does not name this machine's Expo account, which Expo Go on an iPhone checks. Going online needs the owner's word (npm run dev:start -- --phone --online-with-expo-account).",
+        `On an iPhone, open ${app} in Safari instead: the web build, with a made-up position on its Debug screen.`,
+      ];
 }
 
 /** The guide, as lines to print and to write to the log. */
@@ -106,7 +120,7 @@ export function phoneGuide(input: GuideInput): string[] {
   const server = `http://${reach.address}:${String(slot.SERVER_PORT)}`;
   return [
     "",
-    `Phone mode: served at ${reach.address}, the address of "${reach.adapter}" (${reach.why}).`,
+    `Phone mode: served at ${reach.address}, the address of ${adapterLabel(reach.adapter, reach.adapterDescription)} (${reach.why}).`,
     "",
     `  In Expo Go:        ${expoGoUrl(reach.address, slot)}`,
     `  In a phone's browser: ${app}`,
@@ -121,12 +135,16 @@ export function phoneGuide(input: GuideInput): string[] {
           ...input.qr.map((line) => `  ${line}`),
         ]),
     "",
-    "What was checked: the app and the server answered at that address from this machine, each proven to be this checkout's.",
+    `These lines and the code are also in ${input.logPath}, for a person who did not run the command.`,
+    "",
+    "What was checked: the app and the server answered at that address from this machine, each proven to be this checkout's, and the app's manifest announces that address.",
     "That does not prove a phone can reach them. The phone must be on the same network, and a firewall, or a network that keeps devices apart (guest or campus Wi-Fi), can still stand in the way.",
     "",
-    'Windows may show a "Windows Security" window the first time a program listens on the network, asking whether to allow Node.js. Answer it at this machine\'s keyboard: allow it on the network type it names. Nothing here changes the firewall.',
+    ...iPhoneLines(reach, app),
     "",
-    `On the phone, the app's debug screen should show worktree ${input.worktree}, slot ${String(slot.SLOT)}, branch ${input.branch === "" ? "(detached)" : input.branch}, and the server ${server}. Anything else is another checkout's.`,
+    'Windows may show a "Windows Security" window the first time a program listens on the network, on the desktop of the person signed in to this machine, asking whether to allow Node.js; allowing it needs an administrator. Nobody has seen it here. Nothing here changes the firewall.',
+    "",
+    `In the app, the Debug button on the chat screen opens a screen that should show worktree ${input.worktree}, slot ${String(slot.SLOT)}, branch ${input.branch === "" ? "(detached)" : input.branch}, the server ${server}, and "Connected to the server". Anything else is another checkout's.`,
     "docs/PHONES.md has what the phone needs and what each failure looks like.",
     "Stop with: npm run dev:stop",
     "",

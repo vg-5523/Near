@@ -13,6 +13,7 @@
  * virtual one.
  */
 
+import { spawnSync } from "node:child_process";
 import { isIPv4 } from "node:net";
 import type { networkInterfaces } from "node:os";
 import { ToolError } from "./git.ts";
@@ -28,9 +29,19 @@ export type Reach =
       readonly kind: "network";
       readonly address: string;
       readonly adapter: string;
+      /** What Windows calls the adapter's device, or null when it was not read. */
+      readonly adapterDescription: string | null;
       /** How the address was chosen, in one sentence. */
       readonly why: string;
+      /**
+       * Whether Expo may go online with this machine's Expo account, so the
+       * manifest names it for Expo Go on an iPhone to check.
+       */
+      readonly withExpoAccount: boolean;
     };
+
+/** Served to the network, at one address. */
+export type NetworkReach = Extract<Reach, { readonly kind: "network" }>;
 
 /** This machine only. */
 export const MACHINE_REACH: Reach = { kind: "machine" };
@@ -39,9 +50,10 @@ export const MACHINE_REACH: Reach = { kind: "machine" };
 export type Interfaces = ReturnType<typeof networkInterfaces>;
 
 /**
- * Adapter names that mark a VPN, a tunnel or a virtual switch, whose address a
- * phone on the room's network cannot reach. Matched against the adapter's
- * name, case-insensitively.
+ * Words that mark a VPN, a tunnel or a virtual switch, whose address a phone
+ * on the room's network cannot reach. Matched, case-insensitively, against the
+ * adapter's name and against the device's description, since Windows gives
+ * many VPN adapters a plain name such as "Ethernet 2".
  */
 const NOT_A_ROOM_NETWORK = [
   /vpn/iu,
@@ -57,14 +69,15 @@ const NOT_A_ROOM_NETWORK = [
 ];
 
 /** One IPv4 address of this machine and the adapter that has it. */
-interface Candidate {
+export interface OwnAddress {
   readonly adapter: string;
   readonly address: string;
   readonly internal: boolean;
 }
 
-function ipv4Addresses(interfaces: Interfaces): Candidate[] {
-  const found: Candidate[] = [];
+/** This machine's IPv4 addresses, each with its adapter. */
+export function ownIPv4Addresses(interfaces: Interfaces): OwnAddress[] {
+  const found: OwnAddress[] = [];
   for (const [adapter, addresses] of Object.entries(interfaces)) {
     for (const address of addresses ?? []) {
       if (address.family === "IPv4") {
@@ -75,6 +88,54 @@ function ipv4Addresses(interfaces: Interfaces): Candidate[] {
         });
       }
     }
+  }
+  return found;
+}
+
+/** An address with the device description Windows gives its adapter. */
+interface Candidate extends OwnAddress {
+  readonly description: string | null;
+}
+
+/** Adapter names mapped to what Windows calls their devices. */
+export type AdapterDescriptions = ReadonlyMap<string, string>;
+
+/**
+ * What Windows calls each adapter's device, read with `Get-NetAdapter`; empty
+ * when it cannot be read, which the rule then goes without.
+ */
+export function readAdapterDescriptions(): AdapterDescriptions {
+  const result = spawnSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription | ConvertTo-Json -Compress",
+    ],
+    { encoding: "utf8", timeout: 20_000, windowsHide: true },
+  );
+  const found = new Map<string, string>();
+  if (result.status !== 0) {
+    return found;
+  }
+  try {
+    const parsed: unknown = JSON.parse(result.stdout);
+    const entries: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
+    for (const entry of entries) {
+      if (
+        typeof entry === "object" &&
+        entry !== null &&
+        "Name" in entry &&
+        "InterfaceDescription" in entry &&
+        typeof entry.Name === "string" &&
+        typeof entry.InterfaceDescription === "string"
+      ) {
+        found.set(entry.Name, entry.InterfaceDescription);
+      }
+    }
+  } catch {
+    // Output that is not the list asked for: the rule goes on names alone.
   }
   return found;
 }
@@ -93,8 +154,9 @@ export function isPrivateIPv4(address: string): boolean {
   );
 }
 
-function isLoopback(address: string): boolean {
-  return octets(address)[0] === 127;
+/** Whether an address is this machine's loopback, in either family. */
+export function isLoopbackAddress(address: string): boolean {
+  return address === "::1" || octets(address)[0] === 127;
 }
 
 function isLinkLocal(address: string): boolean {
@@ -104,7 +166,7 @@ function isLinkLocal(address: string): boolean {
 
 /** Why the rule passes over a candidate, or null when it is one the rule takes. */
 function whySkipped(candidate: Candidate): string | null {
-  if (candidate.internal || isLoopback(candidate.address)) {
+  if (candidate.internal || isLoopbackAddress(candidate.address)) {
     return "this machine's loopback, which a phone cannot reach";
   }
   if (isLinkLocal(candidate.address)) {
@@ -113,15 +175,33 @@ function whySkipped(candidate: Candidate): string | null {
   if (NOT_A_ROOM_NETWORK.some((pattern) => pattern.test(candidate.adapter))) {
     return "its adapter's name marks a VPN, a tunnel or a virtual adapter";
   }
+  const { description } = candidate;
+  if (
+    description !== null &&
+    NOT_A_ROOM_NETWORK.some((pattern) => pattern.test(description))
+  ) {
+    return "its adapter's device marks a VPN, a tunnel or a virtual adapter";
+  }
   if (!isPrivateIPv4(candidate.address)) {
     return "not in a private range (10.x, 172.16-31.x, 192.168.x), which a home, office or hotspot network gives";
   }
   return null;
 }
 
+/** An adapter as a person can recognise it: its name and, when known, its device. */
+export function adapterLabel(
+  adapter: string,
+  description: string | null,
+): string {
+  return description === null ? `"${adapter}"` : `"${adapter}", ${description}`;
+}
+
 function listing(candidates: readonly Candidate[]): string {
   return candidates
-    .map(({ adapter, address }) => `${address} (${adapter})`)
+    .map(
+      ({ adapter, address, description }) =>
+        `${address} (${adapterLabel(adapter, description)})`,
+    )
     .join(", ");
 }
 
@@ -130,8 +210,8 @@ function listing(candidates: readonly Candidate[]): string {
  * or else the only one the rule takes.
  *
  * The rule: an IPv4 address that is not loopback or link-local, is in a
- * private range, and whose adapter's name does not mark a VPN, a tunnel or a
- * virtual adapter. Exactly one such address is chosen; none, or more than one,
+ * private range, and whose adapter's name and device description do not mark
+ * a VPN, a tunnel or a virtual adapter. Exactly one such address is chosen; none, or more than one,
  * is refused, with every address listed and why.
  *
  * @throws ToolError when the given address is not an IPv4 address of this
@@ -140,8 +220,12 @@ function listing(candidates: readonly Candidate[]): string {
 export function chooseNetworkReach(
   requested: string | null,
   interfaces: Interfaces,
-): Reach {
-  const all = ipv4Addresses(interfaces);
+  descriptions: AdapterDescriptions,
+): NetworkReach {
+  const all: Candidate[] = ownIPv4Addresses(interfaces).map((own) => ({
+    ...own,
+    description: descriptions.get(own.adapter) ?? null,
+  }));
   if (requested !== null) {
     if (!isIPv4(requested)) {
       throw new ToolError(
@@ -154,7 +238,7 @@ export function chooseNetworkReach(
         `--address ${requested} is not an address of this machine, so a phone sent there would reach another machine or none. This machine's IPv4 addresses are: ${listing(all)}. Nothing was started.`,
       );
     }
-    if (match.internal || isLoopback(match.address)) {
+    if (match.internal || isLoopbackAddress(match.address)) {
       throw new ToolError(
         `--address ${requested} is this machine's loopback, which a phone cannot reach. Give the address of the adapter on the phone's network. Nothing was started.`,
       );
@@ -163,7 +247,9 @@ export function chooseNetworkReach(
       kind: "network",
       address: match.address,
       adapter: match.adapter,
+      adapterDescription: match.description,
       why: "given with --address",
+      withExpoAccount: false,
     };
   }
   const taken = all.filter((candidate) => whySkipped(candidate) === null);
@@ -171,7 +257,7 @@ export function chooseNetworkReach(
     .filter((candidate) => whySkipped(candidate) !== null)
     .map(
       (candidate) =>
-        `${candidate.address} (${candidate.adapter}): ${whySkipped(candidate) ?? ""}`,
+        `${candidate.address} (${adapterLabel(candidate.adapter, candidate.description)}): ${whySkipped(candidate) ?? ""}`,
     );
   const skippedText =
     skipped.length === 0 ? "" : ` Passed over: ${skipped.join("; ")}.`;
@@ -190,6 +276,8 @@ export function chooseNetworkReach(
     kind: "network",
     address: only.address,
     adapter: only.adapter,
+    adapterDescription: only.description,
+    withExpoAccount: false,
     why: `chosen by the rule: the only private IPv4 address on an adapter that is not a VPN's or a virtual one${skipped.length === 0 ? "" : `; passed over ${String(skipped.length)} other${skipped.length === 1 ? "" : "s"}`}`,
   };
 }

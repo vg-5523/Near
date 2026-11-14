@@ -8,15 +8,17 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { devServices, type DevService } from "./dev-services.ts";
 import { WORKTREE_ROOT } from "./lib/cli.ts";
-import { MACHINE_REACH, type Reach } from "./lib/reach.ts";
+import { MACHINE_REACH, type NetworkReach } from "./lib/reach.ts";
 import { slotEnv } from "./lib/slots.ts";
 
 const slot = slotEnv(7);
-const network: Reach = {
+const network: NetworkReach = {
   kind: "network",
   address: "192.168.1.50",
   adapter: "Wi-Fi",
+  adapterDescription: null,
   why: "given with --address",
+  withExpoAccount: false,
 };
 
 function row(name: string): DevService {
@@ -67,7 +69,9 @@ describe("the dev services table", () => {
       EXPO_OFFLINE: "1",
     });
     expect(Object.keys(env)).not.toContain("CI");
-    expect(Object.keys(env)).not.toContain("REACT_NATIVE_PACKAGER_HOSTNAME");
+    // Empty, so a value in the shell cannot change what the manifest announces.
+    expect(env["REACT_NATIVE_PACKAGER_HOSTNAME"]).toBe("");
+    expect(env["EXPO_PACKAGER_PROXY_URL"]).toBe("");
     expect(env["EXPO_PUBLIC_DEV_WORKTREE"]).not.toBe("");
     expect(app.proof).toEqual({
       kind: "header",
@@ -90,12 +94,22 @@ describe("the dev services table", () => {
     ]);
     expect(app.env(slot, network)).toMatchObject({
       REACT_NATIVE_PACKAGER_HOSTNAME: "192.168.1.50",
+      EXPO_PACKAGER_PROXY_URL: "",
       EXPO_PUBLIC_SERVER_PORT: "3107",
+      EXPO_OFFLINE: "1",
     });
     expect(
       devServices(WORKTREE_ROOT)
         .filter((s) => s.servesPhones)
         .map((s) => s.name),
     ).toEqual(["server", "app"]);
+  });
+
+  it("contacts Expo with the machine's account only when phone mode is asked to", () => {
+    const app = row("app");
+    expect(
+      app.env(slot, { ...network, withExpoAccount: true })["EXPO_OFFLINE"],
+    ).toBe("0");
+    expect(app.env(slot, network)["EXPO_OFFLINE"]).toBe("1");
   });
 });

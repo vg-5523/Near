@@ -65,6 +65,7 @@ function service(
     proofTimeoutMs: 1000,
     startsByDefault: true,
     servesPhones: true,
+    announcesHost: false,
     ...overrides,
   };
 }
@@ -368,7 +369,9 @@ describe("dev:start decisions", () => {
     kind: "network",
     address: "192.168.1.5",
     adapter: "Ethernet",
+    adapterDescription: null,
     why: "given with --address",
+    withExpoAccount: false,
   };
 
   it("refuses, for this machine only, a running service that also answers at a network address", async () => {
@@ -389,7 +392,7 @@ describe("dev:start decisions", () => {
       ),
     ).toBe(false);
     expect(lines.join("\n")).toMatch(
-      /a: asked for this machine only, but pid 50 also answers at http:\/\/192\.168\.1\.5:3101/u,
+      /a: asked for this machine only, but something answers at http:\/\/192\.168\.1\.5:3101 on its port; its proof \(answers\) cannot show whether that is pid 50 or another program/u,
     );
     expect(readRecords(root)).toEqual([record("a", 50)]);
   }, 30_000);
@@ -421,21 +424,24 @@ describe("dev:start decisions", () => {
     );
   }, 30_000);
 
-  it("refuses, for phones, a port held by a process it did not start", async () => {
-    const { system, calls } = fakeSystem(new Map(), {
-      accepting: ["192.168.1.5"],
-    });
-    expect(
-      await startServices(
-        { root, services: [service("a")], slot, reach: lan, names: [] },
-        system,
-      ),
-    ).toBe(false);
-    expect(calls.stopped).toEqual([]);
-    expect(readRecords(root)).toEqual([]);
-    expect(lines.join("\n")).toMatch(
-      /a: port 3101 is held, at 192\.168\.1\.5, by a process dev:start did not start and may not stop\. Not started\./u,
-    );
+  it("refuses, in either mode, a port held only at a network address by a process it did not start", async () => {
+    for (const reach of [MACHINE_REACH, lan]) {
+      lines = [];
+      const { system, calls } = fakeSystem(new Map(), {
+        accepting: ["192.168.1.5"],
+      });
+      expect(
+        await startServices(
+          { root, services: [service("a")], slot, reach, names: [] },
+          system,
+        ),
+      ).toBe(false);
+      expect(calls.stopped).toEqual([]);
+      expect(readRecords(root)).toEqual([]);
+      expect(lines.join("\n")).toMatch(
+        /a: port 3101 is held, at 192\.168\.1\.5, by a process dev:start did not start and may not stop\. Not started\./u,
+      );
+    }
   });
 
   it("refuses to serve to phones a service that serves this machine only", async () => {
@@ -652,6 +658,7 @@ async function systemPickedPort(): Promise<number> {
  * with another id; `silent` never listens; `exit` ends at once.
  */
 const STAND_IN = [
+  'import { existsSync, readFileSync } from "node:fs";',
   'import { createServer } from "node:http";',
   'console.log("stand-in starting");',
   "const mode = process.env.STAND_IN_MODE;",
@@ -660,10 +667,20 @@ const STAND_IN = [
   "  createServer((request, response) => {",
   '    response.setHeader("content-type", "application/json");',
   '    response.setHeader("x-project-root", "C:%5Cwork%5Ctree");',
-  '    response.end(JSON.stringify({ pid: mode === "other-pid" ? process.pid + 1 : process.pid }));',
+  "    const file = process.env.STAND_IN_ANNOUNCE_FILE;",
+  '    const hostUri = file !== undefined && existsSync(file) ? readFileSync(file, "utf8") : request.headers.host;',
+  '    response.end(JSON.stringify({ pid: mode === "other-pid" ? process.pid + 1 : process.pid, extra: { expoClient: { hostUri } } }));',
   "  }).listen(Number(process.env.SERVER_PORT), process.env.STAND_IN_HOST);",
   "}",
 ].join("\n");
+
+/**
+ * The file whose text the stand-in announces as its manifest's host; when it
+ * is absent the stand-in announces the host it was asked at, as Expo does.
+ */
+function announceFile(): string {
+  return join(root, "announce.txt");
+}
 
 /** Ends every process still recorded in `root`, through the stop call. */
 async function stopLeftovers(): Promise<void> {
@@ -710,7 +727,12 @@ async function standIn(
   mode: string,
   proof: Proof,
   proofTimeoutMs: number,
-  placement: { readonly listenHost?: string; readonly reach?: Reach } = {},
+  placement: {
+    readonly listenHost?: string;
+    readonly reach?: Reach;
+    /** Whether its proof also reads the host its manifest announces. */
+    readonly announcesHost?: boolean;
+  } = {},
 ) {
   const entry = join(root, "stand-in.mjs");
   writeFileSync(entry, STAND_IN);
@@ -724,9 +746,11 @@ async function standIn(
           SERVER_PORT: String(s.SERVER_PORT),
           STAND_IN_MODE: mode,
           STAND_IN_HOST: placement.listenHost ?? "127.0.0.1",
+          STAND_IN_ANNOUNCE_FILE: announceFile(),
         }),
         proof,
         proofTimeoutMs,
+        announcesHost: placement.announcesHost ?? false,
       }),
     ],
     slot: { ...slotEnv(1), SERVER_PORT: port },
@@ -936,8 +960,67 @@ function ownNetworkAddress(): string | null {
 
 const OWN_ADDRESS = ownNetworkAddress();
 
+describe("the host a manifest announces", () => {
+  it("proves a service for this machine only that announces 127.0.0.1", async () => {
+    const input = await standIn("expo", "serve", { kind: "whoami" }, 15_000, {
+      announcesHost: true,
+    });
+    const system = loggingRealSystem();
+    try {
+      expect(await startServices(input, system)).toBe(true);
+      expect(lines.join("\n")).toMatch(
+        /expo: its manifest announces 127\.0\.0\.1/u,
+      );
+    } finally {
+      await stopLeftovers();
+    }
+  }, 60_000);
+
+  it("stops a starting service whose manifest announces another host than the one asked for", async () => {
+    writeFileSync(announceFile(), "10.9.9.9:8101");
+    const input = await standIn("expo", "serve", { kind: "whoami" }, 15_000, {
+      announcesHost: true,
+    });
+    const system = loggingRealSystem();
+    try {
+      expect(await startServices(input, system)).toBe(false);
+      expect(readRecords(root)).toEqual([]);
+      expect(system.stops.length).toBe(1);
+      expect(lines.join("\n")).toMatch(
+        /expo: its manifest announces 10\.9\.9\.9, not 127\.0\.0\.1/u,
+      );
+    } finally {
+      await stopLeftovers();
+    }
+  }, 60_000);
+
+  it("refuses, and leaves running, a running service whose manifest announces another host", async () => {
+    const input = await standIn("expo", "serve", { kind: "whoami" }, 15_000, {
+      announcesHost: true,
+    });
+    const system = loggingRealSystem();
+    try {
+      expect(await startServices(input, system)).toBe(true);
+      writeFileSync(announceFile(), "192.168.77.7:8101");
+      expect(await startServices(input, system)).toBe(false);
+      expect(readRecords(root).length).toBe(1);
+      expect(lines.join("\n")).toMatch(
+        /expo: its manifest announces 192\.168\.77\.7, not 127\.0\.0\.1.*\n.*left running/u,
+      );
+    } finally {
+      await stopLeftovers();
+    }
+  }, 60_000);
+});
+
+if (OWN_ADDRESS === null) {
+  console.warn(
+    "dev.test.ts: this machine has no network address, so the real starts of a stand-in bound to every interface are skipped",
+  );
+}
+
 describe.skipIf(OWN_ADDRESS === null)(
-  "real starts of a stand-in bound to every interface",
+  "real starts of a stand-in bound to every interface (skipped, with a warning, on a machine with no network address)",
   () => {
     it("stops a service asked for this machine only that answers at a network address", async () => {
       const input = await standIn("open", "serve", { kind: "whoami" }, 15_000, {
@@ -965,12 +1048,7 @@ describe.skipIf(OWN_ADDRESS === null)(
         15_000,
         {
           listenHost: "0.0.0.0",
-          reach: {
-            kind: "network",
-            address,
-            adapter: "test",
-            why: "given with --address",
-          },
+          reach: phoneReach(address),
         },
       );
       const system = loggingRealSystem();
@@ -985,5 +1063,38 @@ describe.skipIf(OWN_ADDRESS === null)(
         await stopLeftovers();
       }
     }, 60_000);
+
+    it("refuses, and leaves running, a service for phones whose manifest announces another address than the one asked for", async () => {
+      const address = OWN_ADDRESS ?? "";
+      const input = await standIn("expo", "serve", { kind: "whoami" }, 15_000, {
+        listenHost: "0.0.0.0",
+        reach: phoneReach(address),
+        announcesHost: true,
+      });
+      const system = loggingRealSystem();
+      try {
+        expect(await startServices(input, system)).toBe(true);
+        writeFileSync(announceFile(), "192.168.77.7:8101");
+        expect(await startServices(input, system)).toBe(false);
+        expect(readRecords(root).length).toBe(1);
+        expect(lines.join("\n")).toContain(
+          `expo: its manifest announces 192.168.77.7, not ${address}`,
+        );
+      } finally {
+        await stopLeftovers();
+      }
+    }, 60_000);
   },
 );
+
+/** Phone mode at `address`, as a person gave it. */
+function phoneReach(address: string): Reach {
+  return {
+    kind: "network",
+    address,
+    adapter: "test",
+    adapterDescription: null,
+    why: "given with --address",
+    withExpoAccount: false,
+  };
+}
