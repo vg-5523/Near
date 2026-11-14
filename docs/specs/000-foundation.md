@@ -1,6 +1,6 @@
 # Spec 000: Foundation
 
-Author: the lead (Claude), 2026-11-13, corrected the same day after an independent review. It holds no product decision. It lands on the owner's word.
+Author: the lead (Claude), 2026-11-13, corrected the same day after an independent review. It holds no product decision and is not a feature: each part lands after its review, and the owner is told.
 
 ## What it is
 

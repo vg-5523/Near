@@ -7,7 +7,7 @@ A mobile chat app that puts each user in a room with the people physically aroun
 ## Who is who
 
 - **The owner** started the project, refines the app's main function and keeps the work on track. They decide the stack, anything on the "needs the owner's word" list in `docs/PARALLEL.md`, any conflict between two specs, and anything about how rooms are formed.
-- **A spec author** is a teammate who submits a feature spec. They answer product questions about their own spec, try the feature on their phone, and say when it is right. The owner approves landings, until they decide an author's word is enough.
+- **A spec author** is a teammate who submits a feature spec. They answer product questions about their own spec, try the feature on their phone, and say when it is right. The owner approves every whole feature. A minor change to an existing feature, and a fix, land without the owner.
 - **The lead** is the agent session a person is talking to. It owns the outcome: it reads the spec, starts every other agent, verifies their work, and lands it. Its procedure is the `spec-pipeline` skill in `.claude/skills/spec-pipeline/SKILL.md`.
 - **Builders, stewards and reviewers** are agents the lead starts. A builder works in its own worktree and starts no agents. Stewards and reviewers are read-only.
 

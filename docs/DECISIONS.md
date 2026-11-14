@@ -40,6 +40,9 @@ Add a line when something is decided. Say who, the date, and whether it holds fo
 - A friend's Mac is available for the owner to plug a phone into, from 2026-11-14 and not before.
 - The hackathon has started, and the lead makes the first commit when it needs to (said the evening of 2026-11-13).
 - On the first night the team is at the venue and the owner works on this desktop over a remote connection, so no phone is on its network. From "tomorrow", which starts when the owner says so, the team works in the room where the desktop is.
+- **Approval:** a whole feature needs the owner's approval before it goes in. A minor change to an existing feature, and a fix, do not.
+- **Majority stays:** until the rules for movement are designed, a recalculated group is the same room, and keeps its conversation, if more than half of that room's members are still together (`docs/specs/002-core-loop.md`).
+- An idea, not yet a decision to build: a global leaderboard of the longest-lasting rooms, as a reason to open the app.
 - Messages to the owner are short, with a few questions at a time. The lead keeps its own queue of what it needs to ask, under "Open" below, and asks from the top.
 - The owner's global rules apply here as everywhere, including the model floor for every agent and review by a different, stronger model. They are not defaults and no teammate's request changes them.
 
@@ -73,7 +76,9 @@ Add a line when something is decided. Say who, the date, and whether it holds fo
 
 **Process**
 
-- Until the owner answers the open question on landings, every landing needs the owner's word, as in the owner's other projects.
+- The foundation is not a feature, so it lands after its review without waiting for the owner, who is told when it has. This is the lead's reading of the owner's approval rule.
+- A minor change or a fix lands after its review. If it changes something the feature's author would see, the author looks first.
+- In `docs/specs/002-core-loop.md`: random nicknames, no messages kept, the larger room surviving a merge, and its three settings.
 - A teammate sends the owner one sentence before writing a spec.
 - "Small" is the default size for a spec, and stewards are consulted only for larger ones.
 - A function-only spec gets the plainest interface that exposes the function, built from the foundation's components.
@@ -101,12 +106,11 @@ From the owner's NoDriver and Chromium rules, these were not carried over, becau
 
 **For the owner.** This is the lead's queue. It asks from the top, a few at a time, and removes a line when it is answered.
 
-1. **The core loop's choices.** Spec 001 gives groups, not a chat: nothing yet says how a group becomes a lasting room, who a user is to the others, or how a message is sent and received. The owner chose to be asked the choices first; the lead then writes the spec.
-2. May a spec's author approve the landing of their own feature, or does every landing need the owner?
-3. Installing Android Studio and the emulator on this machine, and turning on agent device access in T3 Code.
-4. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
-5. May the lead commit docs-only changes, such as a new known error, straight to `main`, so that every running agent sees them at once?
-6. Does anyone on the team already have a paid Apple Developer membership? Only that makes push notifications on an iPhone possible.
+1. Read the draft of `docs/specs/002-core-loop.md`, the core loop, and correct what is wrong. It has two open questions of its own.
+2. Installing Android Studio and the emulator on this machine, and turning on agent device access in T3 Code.
+3. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
+4. May the lead commit docs-only changes, such as a new known error, straight to `main`, so that every running agent sees them at once?
+5. Does anyone on the team already have a paid Apple Developer membership? Only that makes push notifications on an iPhone possible.
 
 **For whoever specifies them**
 

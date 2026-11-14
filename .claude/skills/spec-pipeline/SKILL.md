@@ -117,7 +117,13 @@ Start the branch's app and server from its worktree, and give the spec's author 
 
 Name exactly what to look at, above all what your checks could not prove: anything on an iPhone, anything that depends on a real position, anything involving two real phones. Show screenshots in the thread for what a picture can settle, and ask for a trial only for what it cannot.
 
-A good trial is not approval. A branch lands when its author says it is right and the owner approves. The owner has been asked whether an author's word alone may be enough (`docs/DECISIONS.md`); until they answer, every landing needs the owner's word. When nothing a person could see changed, say so and ask only to land.
+A good trial is not approval. Who approves (the owner, 2026-11-13):
+
+- **A whole feature** lands when its author says it is right and the owner approves it.
+- **A minor change to an existing feature, and a fix,** do not need the owner. They land after review. If the change is one the feature's author would see, the author looks first.
+- **The foundation** is not a feature. It lands after review, and the owner is told in a line (the lead's reading of that rule).
+
+When in doubt whether something is minor, it is a feature.
 
 ## Step 8. Land
 
