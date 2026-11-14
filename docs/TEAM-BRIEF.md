@@ -1,12 +1,14 @@
 # Team brief: what we are building, and where your feature fits
 
-For teammates. Read this before you choose a feature, and paste it into your LLM together with `SPEC-FORMAT.md` when you write your spec. Written 2026-11-13. The owner (who started the project and is refining the core) updates it as the core changes.
+For teammates. Read this before you choose a feature, and paste it into your LLM together with `SPEC-FORMAT.md` when you write your spec. Written 2026-11-13. The owner (who started the project and is refining the core) updates it as the core changes. Brought up to date 2026-11-14 by the lead, at the owner's request, after the core was built and the first specs came in: who the app is for, what is built, what is being built, and what a feature may not do.
 
 **We have one day. Wasted time is the main risk.** A feature that does not fit, or that two people design in opposite directions, costs hours nobody gets back. This page exists to prevent that.
 
 ## The idea
 
 A chat app with no friends list and no channels. You open it and you are in a room with the people physically around you. Go somewhere else and you are with whoever is there.
+
+It is for people of 14 to 22, people in school (the owner, 2026-11-14). Nothing in it should put them off.
 
 That is the whole product. The app stays light, and every feature should make that one idea better or clearer. A feature that adds a second idea does not belong, however good it is.
 
@@ -26,13 +28,24 @@ Decided by the owner, except the two distances, which are starting guesses that 
 2. Every user is in exactly one room, or in none.
 3. Members of a room can send text messages, and the other members get them live.
 
-These three are built and running (the lead, 2026-11-14). What is built with them, which your feature may also count on:
+These three are built and running. Assume nothing else exists, except what the next section lists.
 
-4. Each member of a room has a name, two random words the app makes up, and is shown as live or away. Nobody can choose or change a name yet.
-5. Every phone in a room is already told who arrived, who left, and that another room merged into it. The screen does not show any of that yet.
-6. A room knows when it began. Nothing said before you arrived is shown to you, and nothing is kept when the server restarts.
+## Already built, or being built: do not spec these again
 
-Assume nothing else exists.
+Read this list, and try the app, before you write anything. The first spec handed in asked for things the app already did.
+
+Built:
+
+- **Being told you have no room.** The screen says so, and changes within seconds when you are placed in a room, moved to another, or left without one. With no room you cannot send a message.
+- **How many people are in your room,** and each member shown as live or away.
+- **Every phone in a room is told who arrived, who left, and that another room merged into it.** The screen does not show any of that yet: showing it could be a feature.
+- **A room knows when it began.** Nothing said before you arrived is shown to you, and nothing is kept when the server restarts.
+
+Being built now (2026-11-14):
+
+- **Which member you are:** your own name and your own messages are marked on your screen.
+- **Roughly how big your room is,** from where you stand.
+- **Names the app gives:** two words, different from everyone else's in the room, new in every room, and you can ask for another one a few times. Nobody types a name.
 
 ## What follows from that
 
@@ -44,7 +57,7 @@ Design around these. Most feature ideas that fail, fail on one of them.
 - **Positions are rough.** Indoors a phone is often wrong by tens of metres. Do not design anything that needs to know two people are 3 m apart.
 - **Only while the app is open.** No tracking in the background, and nothing can reach a person whose app is closed.
 - **Assume nothing is remembered.** There are no accounts, and what the server knows is lost when it restarts. A feature that needs to remember something for longer has to say so, and it costs more.
-- **A person's position is private.** Other people are never shown where exactly someone is, unless the owner agrees to it.
+- **A person's position is private.** Other people are never shown where exactly someone is, unless the owner agrees to it. That rules out more than a map: a distance to one person, even a rounded one, can be used to find them by moving about and watching it change. A feature may say something rough about the room as a whole. It may not say how far away, or which way, any one person is.
 
 ## Not decided yet
 
@@ -57,26 +70,27 @@ The owner is working on:
 
 Open, and any of them could be someone's feature:
 
-- what a person with no room sees and can do
-- whether someone who joins a room sees what was said before they arrived
-- how people are named in a room, given there are no accounts
-- what the room tells its members when people arrive, leave, or the room merges or splits
-- what a room says about itself, such as how many people it holds and how wide an area it spans
+- what a person with no room is told besides that they have none, and what they can do while they wait
+- whether someone who joins a room sees what was said before they arrived (the server keeps no messages today, so this one costs more)
+- what the room shows its members when people arrive, leave, or the room merges or splits (the phones are already told; nothing is shown)
 - what happens to a room that grows too large to follow
+- names a person types for themselves. It needs an answer to how a rude name is stopped, and "an automatic check" is not an answer until the spec says exactly what decides
 
 ## What we cannot do today
 
-With the setup we expect to use (not yet confirmed), these are out for the day:
+These are out for the day:
 
 - push notifications, so the app cannot alert someone who has it closed
 - anything while the app is closed
 - hardware add-ons beyond the basics, such as Bluetooth or NFC
 - logins, profiles, and anything stored permanently, unless the feature is worth their cost
+- anything that needs an AI or another outside service to decide or write something: a summary, a smart moderator, a translation. It costs money, it needs a key, and it sends members' words off our server
 
 If your idea needs one of these, tell the owner before you write it up.
 
-## Choosing a feature: three questions
+## Choosing a feature: four questions
 
+0. **Is it already there?** Read "Already built, or being built" above, and try the app.
 1. **Does it only make sense because your room is the people around you?** If it would work the same in any chat app, skip it.
 2. **Can you say it in one sentence, and show it in 30 seconds with two or three phones?**
 3. **Can it be built without another feature being built first?**
@@ -97,7 +111,7 @@ The right-hand column is fine in a chat app. It is just not this app's idea, and
 1. **Pick a feature and send the owner one sentence** before writing anything. This stops two people designing the same thing, or opposite things.
 2. **Write the spec with your own LLM,** following `SPEC-FORMAT.md`. Function only: what the app does, never how it looks. Looks come in a later round.
 3. **Hand the spec to the owner.** An agent builds it. Expect one batch of questions about what the feature should do, never about code.
-4. **Try it on your own phone** when you are told it is ready, and say whether it is right. Nothing goes in until you have.
+4. **Try it** when you are told it is ready, and say whether it is right: on your own phone once phones are working, and until then in a browser on the build machine's network. Nothing goes in until you have.
 
 Small is good. A feature that takes more than a few hours to build will not make it.
 
