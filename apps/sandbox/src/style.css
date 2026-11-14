@@ -80,7 +80,7 @@ body {
 }
 
 .joiners,
-.unplaced {
+#unplaced {
   color: #555555;
   font-size: 12px;
 }

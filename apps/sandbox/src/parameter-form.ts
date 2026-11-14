@@ -7,6 +7,7 @@
  */
 
 import type { GroupParameters } from "@proximity/shared";
+import { findElement } from "./dom.ts";
 
 /** The input element of each parameter. */
 export interface ParameterForm {
@@ -16,21 +17,13 @@ export interface ParameterForm {
   readonly widenFactor: HTMLInputElement;
 }
 
-function input(id: string): HTMLInputElement {
-  const element = document.getElementById(id);
-  if (!(element instanceof HTMLInputElement)) {
-    throw new Error(`The sandbox page has no input with the id "${id}".`);
-  }
-  return element;
-}
-
 /** Finds the four parameter inputs in the page. */
 export function findParameterForm(): ParameterForm {
   return {
-    minRoomSize: input("min-room-size"),
-    linkDistanceM: input("link-distance"),
-    reachLimitM: input("reach-limit"),
-    widenFactor: input("widen-factor"),
+    minRoomSize: findElement("min-room-size", HTMLInputElement),
+    linkDistanceM: findElement("link-distance", HTMLInputElement),
+    reachLimitM: findElement("reach-limit", HTMLInputElement),
+    widenFactor: findElement("widen-factor", HTMLInputElement),
   };
 }
 

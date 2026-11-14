@@ -11,6 +11,8 @@
  * Delegates: the grouping, to `@proximity/shared`; drawing, to `scene.ts`; the
  * panel's text, to `summary.ts`; the parameter inputs, to `parameter-form.ts`;
  * canvas geometry, to `viewport.ts`.
+ * Invariants: one gesture at a time, owned by the pointer that started it; every
+ * other pointer, and a right-click during a gesture, is ignored until it ends.
  */
 
 import "./style.css";
@@ -20,6 +22,7 @@ import {
   STARTING_GROUP_PARAMETERS,
   formGroups,
 } from "@proximity/shared";
+import { findElement } from "./dom.ts";
 import {
   fillParameters,
   findParameterForm,
@@ -36,36 +39,33 @@ import {
   type Viewport,
 } from "./viewport.ts";
 
-/** The scale the page opens at: a 40 m gap is about 27 px and an 1100 m gap fits the canvas. */
+/** The scale the page opens at, chosen so that the spec's cases, from 40 m links to an 1100 m gap, read without zooming. */
 const OPENING_METRES_PER_PX = 1.5;
 /** How near the pointer must be to a dot's centre to pick it up, in CSS pixels. */
 const HIT_RADIUS_PX = 9;
-/** How far the pointer may move on empty ground and still count as a click that adds a dot. */
+/** How far the pointer may move on empty ground and still count as a click: it adds a dot and moves nothing. */
 const CLICK_SLOP_PX = 4;
 const RANDOM_BATCH_SIZE = 100;
 const ZOOM_STEP = 1.5;
 const WHEEL_ZOOM_PER_PX = 0.0015;
 
 type Gesture =
-  | { readonly kind: "drag"; readonly index: number }
+  | {
+      readonly kind: "drag";
+      readonly pointerId: number;
+      readonly userId: string;
+      /** The dot's centre minus the pointer at the press, kept for the whole drag. */
+      readonly grabOffset: CanvasPoint;
+    }
   | {
       readonly kind: "pan";
+      readonly pointerId: number;
       readonly start: CanvasPoint;
       last: CanvasPoint;
       isMoved: boolean;
     };
 
-function element<T extends HTMLElement>(id: string, type: new () => T): T {
-  const found = document.getElementById(id);
-  if (!(found instanceof type)) {
-    throw new Error(
-      `The sandbox page has no ${type.name} with the id "${id}".`,
-    );
-  }
-  return found;
-}
-
-const canvas = element("ground", HTMLCanvasElement);
+const canvas = findElement("ground", HTMLCanvasElement);
 const contextOrNull = canvas.getContext("2d");
 if (contextOrNull === null) {
   throw new Error("This browser gives the sandbox no 2D canvas.");
@@ -73,11 +73,12 @@ if (contextOrNull === null) {
 const context = contextOrNull;
 const form = findParameterForm();
 const summaryElements = {
-  status: element("status", HTMLElement),
-  refusal: element("refusal", HTMLElement),
-  groups: element("groups", HTMLElement),
+  status: findElement("status", HTMLElement),
+  refusal: findElement("refusal", HTMLElement),
+  groups: findElement("groups", HTMLElement),
+  unplaced: findElement("unplaced", HTMLElement),
 };
-const showIds = element("show-ids", HTMLInputElement);
+const showIds = findElement("show-ids", HTMLInputElement);
 
 const dots: Dot[] = [];
 let nextUserNumber = 1;
@@ -111,6 +112,7 @@ function calculate(): Outcome {
   }
 }
 
+/** Recalculates if the dots or the parameters changed, then draws, now. */
 function render(): void {
   isFrameRequested = false;
   let calculationMs: number | null = null;
@@ -131,12 +133,18 @@ function render(): void {
   }
 }
 
-function requestRender(isCalculating: boolean): void {
-  isCalculationDue ||= isCalculating;
+/** Draws again in the next frame, with the same groups: for a change of view only. */
+function redrawSoon(): void {
   if (!isFrameRequested) {
     isFrameRequested = true;
     requestAnimationFrame(render);
   }
+}
+
+/** Runs the calculation again and draws in the next frame: for a change of the dots or the parameters. */
+function recalculateSoon(): void {
+  isCalculationDue = true;
+  redrawSoon();
 }
 
 function addDot(point: CanvasPoint): void {
@@ -145,94 +153,136 @@ function addDot(point: CanvasPoint): void {
     position: toPosition(viewport, point),
   });
   nextUserNumber += 1;
-  requestRender(true);
+  recalculateSoon();
 }
 
-/** The index of the dot under `point`, the one drawn last when several overlap, or null when there is none. */
-function dotAt(point: CanvasPoint): number | null {
+/** The dot under `point`, the one drawn last when several overlap, or null when there is none. */
+function dotAt(point: CanvasPoint): Dot | null {
   for (let i = dots.length - 1; i >= 0; i--) {
     const dot = dots[i];
     if (dot !== undefined) {
       const at = toCanvas(viewport, dot.position);
       if (Math.hypot(at.x - point.x, at.y - point.y) <= HIT_RADIUS_PX) {
-        return i;
+        return dot;
       }
     }
   }
   return null;
 }
 
-function removeDot(index: number): void {
-  dots.splice(index, 1);
-  requestRender(true);
+function removeDot(userId: string): void {
+  const index = dots.findIndex((dot) => dot.userId === userId);
+  if (index !== -1) {
+    dots.splice(index, 1);
+    recalculateSoon();
+  }
 }
 
 function pointOf(event: MouseEvent): CanvasPoint {
   return { x: event.offsetX, y: event.offsetY };
 }
 
-function wireCanvas(): void {
-  canvas.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) {
-      return;
-    }
-    const point = pointOf(event);
-    const hit = dotAt(point);
-    if (hit !== null && event.shiftKey) {
-      removeDot(hit);
-      return;
-    }
-    canvas.setPointerCapture(event.pointerId);
-    gesture =
-      hit === null
-        ? { kind: "pan", start: point, last: point, isMoved: false }
-        : { kind: "drag", index: hit };
-  });
+function startGesture(event: PointerEvent): void {
+  if (gesture !== null || event.button !== 0) {
+    return;
+  }
+  event.preventDefault();
+  const point = pointOf(event);
+  const hit = dotAt(point);
+  if (hit !== null && event.shiftKey) {
+    removeDot(hit.userId);
+    return;
+  }
+  canvas.setPointerCapture(event.pointerId);
+  if (hit === null) {
+    gesture = {
+      kind: "pan",
+      pointerId: event.pointerId,
+      start: point,
+      last: point,
+      isMoved: false,
+    };
+    return;
+  }
+  const centre = toCanvas(viewport, hit.position);
+  gesture = {
+    kind: "drag",
+    pointerId: event.pointerId,
+    userId: hit.userId,
+    grabOffset: { x: centre.x - point.x, y: centre.y - point.y },
+  };
+}
 
-  canvas.addEventListener("pointermove", (event) => {
-    if (gesture === null) {
+function moveGesture(event: PointerEvent): void {
+  if (gesture === null || event.pointerId !== gesture.pointerId) {
+    return;
+  }
+  const point = pointOf(event);
+  if (gesture.kind === "drag") {
+    const { userId, grabOffset } = gesture;
+    const index = dots.findIndex((dot) => dot.userId === userId);
+    if (index === -1) {
+      gesture = null;
       return;
     }
-    const point = pointOf(event);
-    if (gesture.kind === "drag") {
-      const dot = dots[gesture.index];
-      if (dot !== undefined) {
-        dots[gesture.index] = {
-          userId: dot.userId,
-          position: toPosition(viewport, point),
-        };
-        requestRender(true);
-      }
-      return;
-    }
-    viewport = panBy(
-      viewport,
-      point.x - gesture.last.x,
-      point.y - gesture.last.y,
+    dots[index] = {
+      userId,
+      position: toPosition(viewport, {
+        x: point.x + grabOffset.x,
+        y: point.y + grabOffset.y,
+      }),
+    };
+    recalculateSoon();
+    return;
+  }
+  if (!gesture.isMoved) {
+    const fromStartPx = Math.hypot(
+      point.x - gesture.start.x,
+      point.y - gesture.start.y,
     );
-    gesture.last = point;
-    gesture.isMoved ||=
-      Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) >
-      CLICK_SLOP_PX;
-    requestRender(false);
-  });
-
-  canvas.addEventListener("pointerup", (event) => {
-    if (gesture?.kind === "pan" && !gesture.isMoved) {
-      addDot(pointOf(event));
+    if (fromStartPx <= CLICK_SLOP_PX) {
+      return;
     }
-    gesture = null;
-  });
+    gesture.isMoved = true;
+  }
+  viewport = panBy(
+    viewport,
+    point.x - gesture.last.x,
+    point.y - gesture.last.y,
+  );
+  gesture.last = point;
+  redrawSoon();
+}
 
-  canvas.addEventListener("pointercancel", () => {
-    gesture = null;
-  });
+function endGesture(event: PointerEvent): void {
+  if (gesture === null || event.pointerId !== gesture.pointerId) {
+    return;
+  }
+  if (
+    event.type === "pointerup" &&
+    gesture.kind === "pan" &&
+    !gesture.isMoved
+  ) {
+    addDot(pointOf(event));
+  }
+  gesture = null;
+}
+
+function wireCanvas(): void {
+  canvas.addEventListener("pointerdown", startGesture);
+  canvas.addEventListener("pointermove", moveGesture);
+  canvas.addEventListener("pointerup", endGesture);
+  canvas.addEventListener("pointercancel", endGesture);
+  canvas.addEventListener("lostpointercapture", endGesture);
 
   canvas.addEventListener("contextmenu", (event) => {
     event.preventDefault();
+    if (gesture !== null) {
+      return;
+    }
     const hit = dotAt(pointOf(event));
     if (hit !== null) {
-      removeDot(hit);
+      removeDot(hit.userId);
     }
   });
 
@@ -245,11 +295,12 @@ function wireCanvas(): void {
         pointOf(event),
         Math.exp(event.deltaY * WHEEL_ZOOM_PER_PX),
       );
-      requestRender(false);
+      redrawSoon();
     },
     { passive: false },
   );
 
+  // Draws in the resize's own callback: a resized canvas is blank until drawn.
   new ResizeObserver(() => {
     const ratio = window.devicePixelRatio;
     viewport = {
@@ -260,7 +311,7 @@ function wireCanvas(): void {
     canvas.width = Math.round(canvas.clientWidth * ratio);
     canvas.height = Math.round(canvas.clientHeight * ratio);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    requestRender(false);
+    render();
   }).observe(canvas);
 }
 
@@ -272,18 +323,18 @@ function wireControls(): void {
     form.widenFactor,
   ];
   for (const input of inputs) {
-    input.addEventListener("input", () => {
-      requestRender(true);
-    });
+    input.addEventListener("input", recalculateSoon);
   }
-  element("reset-parameters", HTMLButtonElement).addEventListener(
+  findElement("reset-parameters", HTMLButtonElement).addEventListener(
     "click",
     () => {
       fillParameters(form, STARTING_GROUP_PARAMETERS);
-      requestRender(true);
+      recalculateSoon();
     },
   );
-  element("add-random", HTMLButtonElement).addEventListener("click", () => {
+  const addRandom = findElement("add-random", HTMLButtonElement);
+  addRandom.textContent = `Add ${String(RANDOM_BATCH_SIZE)} users at random`;
+  addRandom.addEventListener("click", () => {
     for (let i = 0; i < RANDOM_BATCH_SIZE; i++) {
       addDot({
         x: Math.random() * viewport.widthPx,
@@ -291,28 +342,26 @@ function wireControls(): void {
       });
     }
   });
-  element("clear", HTMLButtonElement).addEventListener("click", () => {
+  findElement("clear", HTMLButtonElement).addEventListener("click", () => {
     dots.length = 0;
-    requestRender(true);
+    recalculateSoon();
   });
   const centre = (): CanvasPoint => ({
     x: viewport.widthPx / 2,
     y: viewport.heightPx / 2,
   });
-  element("zoom-in", HTMLButtonElement).addEventListener("click", () => {
+  findElement("zoom-in", HTMLButtonElement).addEventListener("click", () => {
     viewport = zoomAt(viewport, centre(), 1 / ZOOM_STEP);
-    requestRender(false);
+    redrawSoon();
   });
-  element("zoom-out", HTMLButtonElement).addEventListener("click", () => {
+  findElement("zoom-out", HTMLButtonElement).addEventListener("click", () => {
     viewport = zoomAt(viewport, centre(), ZOOM_STEP);
-    requestRender(false);
+    redrawSoon();
   });
-  showIds.addEventListener("change", () => {
-    requestRender(false);
-  });
+  showIds.addEventListener("change", redrawSoon);
 }
 
 fillParameters(form, STARTING_GROUP_PARAMETERS);
 wireCanvas();
 wireControls();
-requestRender(true);
+recalculateSoon();

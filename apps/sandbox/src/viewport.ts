@@ -4,12 +4,17 @@
  *
  * The page works near latitude 0, longitude 0, where a degree of latitude and a
  * degree of longitude are both `EARTH_RADIUS_M × π / 180` metres, so a plain linear
- * map from canvas pixels to degrees keeps the scale true in every direction: within
- * a few kilometres of the origin it is off by less than a ten-millionth. This only
- * places dots and draws the scale. It never decides who is within a distance of
- * whom: every distance the page shows comes from the calculation.
+ * map from canvas pixels to degrees keeps the scale true. North-south it is exact;
+ * east-west it is off by one minus the cosine of the latitude, which grows away
+ * from the equator. So the view's centre is clamped to `MAX_CENTRE_OFFSET_M` (20 km)
+ * east, west, north and south of the origin. There an east-west distance on the
+ * page is off by under 5 mm per km; a dot at the edge of a fully zoomed-out view,
+ * a few tens of kilometres farther out, by a few centimetres per km.
  *
- * Owns: the scale, the centre, and the zoom limits.
+ * This only places dots and draws the scale. It never decides who is within a
+ * distance of whom: every distance the page shows comes from the calculation.
+ *
+ * Owns: the scale, the centre, the zoom limits and the bound on the centre.
  */
 
 import { EARTH_RADIUS_M, type Position } from "@proximity/shared";
@@ -20,6 +25,13 @@ const METRES_PER_DEGREE = (EARTH_RADIUS_M * Math.PI) / 180;
 const MIN_METRES_PER_PX = 0.02;
 /** The coarsest scale the page zooms to, in metres per CSS pixel. */
 const MAX_METRES_PER_PX = 50;
+
+/** The farthest the view's centre goes from the origin, east or west and north or south, in metres. */
+const MAX_CENTRE_OFFSET_M = 20_000;
+
+function clampOffset(m: number): number {
+  return Math.min(MAX_CENTRE_OFFSET_M, Math.max(-MAX_CENTRE_OFFSET_M, m));
+}
 
 /** What the canvas shows: the ground point at its centre and how many metres one CSS pixel covers. */
 export interface Viewport {
@@ -63,7 +75,7 @@ export function toPosition(viewport: Viewport, point: CanvasPoint): Position {
   return { lat: northM / METRES_PER_DEGREE, lng: eastM / METRES_PER_DEGREE };
 }
 
-/** The viewport zoomed by `factor` (above 1 zooms out), keeping the ground under `anchor` where it is. */
+/** The viewport zoomed by `factor` (above 1 zooms out), keeping the ground under `anchor` where it is, unless that would take the centre past its bound. */
 export function zoomAt(
   viewport: Viewport,
   anchor: CanvasPoint,
@@ -78,18 +90,22 @@ export function zoomAt(
   return {
     ...viewport,
     metresPerPx,
-    centreEastM:
+    centreEastM: clampOffset(
       viewport.centreEastM + dx * (viewport.metresPerPx - metresPerPx),
-    centreNorthM:
+    ),
+    centreNorthM: clampOffset(
       viewport.centreNorthM - dy * (viewport.metresPerPx - metresPerPx),
+    ),
   };
 }
 
-/** The viewport moved so that the ground follows the pointer by `dx`, `dy` CSS pixels. */
+/** The viewport moved so that the ground follows the pointer by `dx`, `dy` CSS pixels, stopping where the centre reaches its bound. */
 export function panBy(viewport: Viewport, dx: number, dy: number): Viewport {
   return {
     ...viewport,
-    centreEastM: viewport.centreEastM - dx * viewport.metresPerPx,
-    centreNorthM: viewport.centreNorthM + dy * viewport.metresPerPx,
+    centreEastM: clampOffset(viewport.centreEastM - dx * viewport.metresPerPx),
+    centreNorthM: clampOffset(
+      viewport.centreNorthM + dy * viewport.metresPerPx,
+    ),
   };
 }

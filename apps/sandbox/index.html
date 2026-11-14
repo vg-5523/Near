@@ -17,43 +17,54 @@
         A filled dot is a founding member. A ring is a member who joined, with
         its join distance beside it. A grey cross is an unplaced user. Each
         group has its own colour, and its formation distance is written by its
-        first founding member.
+        lowest founding member.
       </p>
 
       <fieldset>
         <legend>Parameters</legend>
         <label
           >MIN_ROOM_SIZE
-          <input id="min-room-size" type="number" step="1" />
+          <input id="min-room-size" type="number" autocomplete="off" step="1" />
         </label>
         <label
           >LINK_DISTANCE (m)
-          <input id="link-distance" type="number" step="any" />
+          <input
+            id="link-distance"
+            type="number"
+            autocomplete="off"
+            step="any"
+          />
         </label>
         <label
           >REACH_LIMIT (m)
-          <input id="reach-limit" type="number" step="any" />
+          <input id="reach-limit" type="number" autocomplete="off" step="any" />
         </label>
         <label
           >WIDEN_FACTOR
-          <input id="widen-factor" type="number" step="any" />
+          <input
+            id="widen-factor"
+            type="number"
+            autocomplete="off"
+            step="any"
+          />
         </label>
         <button id="reset-parameters" type="button">
           Back to spec 001's values
         </button>
+        <p id="refusal" role="alert" hidden></p>
       </fieldset>
 
       <div class="buttons">
-        <button id="add-random" type="button">Add 100 users at random</button>
+        <button id="add-random" type="button"></button>
         <button id="clear" type="button">Remove every user</button>
         <button id="zoom-in" type="button">Zoom in</button>
         <button id="zoom-out" type="button">Zoom out</button>
       </div>
       <label><input id="show-ids" type="checkbox" /> Show user ids</label>
 
-      <p id="refusal" role="alert" hidden></p>
       <p id="status"></p>
       <ol id="groups"></ol>
+      <p id="unplaced"></p>
     </aside>
     <main id="ground-area">
       <canvas id="ground"></canvas>
