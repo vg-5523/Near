@@ -141,6 +141,15 @@ const SENTENCES = {
   "report.notConfigured": () =>
     "There is no server to report to: the app does not know where its server is.",
 
+  "cussFilter.state": (values: { isOn: boolean }) =>
+    values.isOn
+      ? "Listed swear words are hidden in what you read. Only what you see changes."
+      : "Listed swear words are shown in what you read.",
+  "cussFilter.toggle": (values: { isOn: boolean }) =>
+    values.isOn ? "Show them" : "Hide them",
+  "cussFilter.saveFailed": () =>
+    "This choice could not be saved, so it will be forgotten when the app closes.",
+
   "debug.title": () => "Debug",
   "debug.section.bundle": () => "This bundle",
   "debug.section.server": () => "The server",
