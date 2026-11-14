@@ -13,7 +13,7 @@ Steps 1 to 4 below are done (2026-11-14, by another session of the owner's, repo
 | The SDK | `C:\Users\leofo\AppData\Local\Android\Sdk`: platform-tools 37.0.1 (`adb` 1.0.41), emulator 37.2.13, cmdline-tools 23.0, platforms/android-37.0, build-tools/37.0.0, system-images/android-37.0/google_apis_playstore/x86_64 |
 | Emulators | two, `proximity-a` and `proximity-b`, created 2026-11-14 on the owner's word ("yes, create the emulators"). See "The emulators" below |
 | `ANDROID_HOME` | set for the user. A session started before that does not see it, so a tool is handed the SDK's path |
-| An `adb` server | process 28524, started at 16:10 on 2026-11-14 by the other session's probe. It is not this project's to stop. It stopped answering `adb devices` at about 16:54 that day, after the first run on the emulators; restarting it is put to the owner on the review queue |
+| An `adb` server | process 33772, started at 17:19 on 2026-11-14 by the lead, so it is this project's own. The one before it, process 28524, was another session's; it stopped answering `adb devices` at about 16:54 after the first run on the emulators, and the lead stopped it by its id on the owner's word ("Restart it"). The fresh server found both emulators at once. What made the old one hang is not known |
 | Agent device access in T3 Code (step 5) | not reported |
 
 **`sdkmanager` 23.0 is deprecated, and `sdkmanager.bat` splits a package name at its `;` and still exits 0.** Use `android --no-metrics sdk …` with `/` in the names. (From the same report; not run by the lead.)

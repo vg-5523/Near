@@ -12,7 +12,7 @@
  * It is function only, the plainest screen that shows those.
  */
 
-import { useRef, useState, type ComponentRef } from "react";
+import { useMemo, useRef, useState, type ComponentRef } from "react";
 import { FlatList, ScrollView, StyleSheet, View } from "react-native";
 import {
   MAX_TEXT_TRANSPORT_LENGTH,
@@ -21,6 +21,7 @@ import {
 import { AppButton } from "../components/AppButton";
 import { AppText } from "../components/AppText";
 import { AppTextField } from "../components/AppTextField";
+import { CussFilterBar } from "../components/CussFilterBar";
 import { PollsSheet } from "../components/PollsSheet";
 import { FixedScreenFrame } from "../components/ScreenFrame";
 import {
@@ -34,6 +35,7 @@ import { resultTone } from "../lib/nicknameChoice";
 import { canPressSend, chooseSend } from "../lib/sendChoice";
 import { isConnectionStopped } from "../lib/socketClient";
 import { useAnotherNickname } from "../hooks/useAnotherNickname";
+import { useCussFilter, type CussFilter } from "../hooks/useCussFilter";
 import { useSeenNicknames } from "../hooks/useSeenNicknames";
 import { connectionWords, useConnection } from "../hooks/useConnection";
 import { useOpenDebug } from "../hooks/useOpenDebug";
@@ -168,11 +170,15 @@ function RoomHeader({
 function Entry({
   entry,
   seen,
+  hide,
 }: {
   readonly entry: LogEntry;
+  readonly hide: CussFilter["hide"];
   /** The last nickname seen for each member of the reader's room. */
   readonly seen: SeenNicknames;
 }) {
+  const text = entry.kind === "delivered" ? entry.message.text : entry.text;
+  const shown = useMemo(() => hide(text), [hide, text]);
   if (entry.kind === "delivered") {
     const { message, isOwn } = entry;
     return (
@@ -184,13 +190,13 @@ function Entry({
             isOwn,
           })}
         </AppText>
-        <AppText isSelectable>{message.text}</AppText>
+        <AppText isSelectable>{shown}</AppText>
       </View>
     );
   }
   return (
     <View style={[styles.message, styles.ownMessage]}>
-      <AppText isSelectable>{entry.text}</AppText>
+      <AppText isSelectable>{shown}</AppText>
       {entry.kind === "pending" ? (
         <AppText variant="caption">{say("chat.pending")}</AppText>
       ) : null}
@@ -221,6 +227,7 @@ export function ChatScreen() {
   const { entries, send } = useRoomMessages(roomState);
   const another = useAnotherNickname(roomId);
   const seen = useSeenNicknames(roomState?.room ?? null);
+  const cussFilter = useCussFilter();
   const openDebug = useOpenDebug();
   const [draft, setDraft] = useState("");
   const list = useRef<ComponentRef<typeof FlatList<LogEntry>>>(null);
@@ -275,11 +282,14 @@ export function ChatScreen() {
         another={another}
       />
       <PollsSheet polls={polls} roomId={roomId} seen={seen} />
+      <CussFilterBar choice={cussFilter.choice} toggle={cussFilter.toggle} />
       <FlatList
         style={styles.messages}
         data={entries}
         keyExtractor={entryKey}
-        renderItem={({ item }) => <Entry entry={item} seen={seen} />}
+        renderItem={({ item }) => (
+          <Entry entry={item} seen={seen} hide={cussFilter.hide} />
+        )}
         extraData={seen}
         ListEmptyComponent={
           roomId === null ? undefined : (
