@@ -51,7 +51,7 @@ export function usePositionKeeper(replies: RoomStateReplies): ReportStatus {
       intervalMs: REPORT_INTERVAL_MS,
       onStatus: (next) => {
         if (next.kind === "refused") {
-          log.warn("position report refused");
+          log.warn("position report refused", { code: next.code });
         }
         setStatus(next);
       },

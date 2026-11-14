@@ -3,14 +3,11 @@
  * room with when it began and its members, live or away, the room's messages
  * with how each of the user's own is going, and a box to write one.
  *
- * It is function only, the plainest screen that shows those. It does not
- * announce who arrived or left, or that a room merged in. It holds no logic of
- * its own; the hooks hold it.
+ * It is function only, the plainest screen that shows those.
  */
 
 import { useRef, useState, type ComponentRef } from "react";
 import { FlatList, ScrollView, StyleSheet, View } from "react-native";
-import { countCodePoints } from "@proximity/shared";
 import {
   MAX_TEXT_TRANSPORT_LENGTH,
   type RoomState,
@@ -20,6 +17,8 @@ import { AppText } from "../components/AppText";
 import { AppTextField } from "../components/AppTextField";
 import { FixedScreenFrame } from "../components/ScreenFrame";
 import type { LogEntry } from "../lib/messageLog";
+import { canPressSend, chooseSend } from "../lib/sendChoice";
+import { isConnectionStopped } from "../lib/socketClient";
 import { connectionWords, useConnection } from "../hooks/useConnection";
 import { useOpenDebug } from "../hooks/useOpenDebug";
 import {
@@ -159,8 +158,14 @@ export function ChatScreen() {
   const status = connectionWords(connection);
   const reportText = reportWords(reportStatus);
   const isStopped =
-    connection?.state === "replaced" || connection?.state === "stopped";
-  const canSend = !isStopped && roomId !== null && countCodePoints(draft) > 0;
+    connection !== null && isConnectionStopped(connection.state);
+  const canSend = canPressSend(
+    chooseSend({
+      text: draft,
+      roomId,
+      connectionState: connection?.state ?? null,
+    }),
+  );
   const noStateText =
     !isStopped && isRoomStateComing(reportStatus)
       ? say("chat.waiting")

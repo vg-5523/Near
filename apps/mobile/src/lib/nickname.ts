@@ -8,6 +8,7 @@
 
 import { nicknameSchema } from "@proximity/shared/protocol";
 import type { FillRandom } from "./randomString";
+import { createStoredValueLoader } from "./storedValue";
 
 /** The first words of a nickname: 32 of them, so a byte's low 5 bits pick one evenly. */
 const FIRST_WORDS = [
@@ -116,32 +117,27 @@ export interface StoredNickname {
 
 /**
  * A loader of the stored nickname that makes and stores a new one the first
- * time, with its storage and randomness handed in.
- *
- * Callers that ask while a load is in flight share it, so two starts at first
- * open get one nickname, not two. Once a load has finished, the next call
- * reads storage again.
+ * time, with its storage and randomness handed in. Two calls at first open
+ * share one load, so they get one nickname.
  */
 export function createStoredNicknameLoader(sources: {
   readonly read: () => Promise<string | null>;
   readonly write: (nickname: string) => Promise<boolean>;
   readonly fillRandom: FillRandom;
 }): () => Promise<StoredNickname> {
-  let inFlight: Promise<StoredNickname> | null = null;
-
-  async function load(): Promise<StoredNickname> {
-    const { nickname, isNew } = storedOrNewNickname(
-      await sources.read(),
-      sources.fillRandom,
-    );
-    const isStored = isNew ? await sources.write(nickname) : true;
-    return { nickname, isNew, isStored };
-  }
-
-  return () => {
-    inFlight ??= load().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
+  const load = createStoredValueLoader({
+    read: sources.read,
+    write: sources.write,
+    storedOrNew: (stored) => {
+      const { nickname, isNew } = storedOrNewNickname(
+        stored,
+        sources.fillRandom,
+      );
+      return { value: nickname, isNew };
+    },
+  });
+  return async () => {
+    const { value, isNew, isStored } = await load();
+    return { nickname: value, isNew, isStored };
   };
 }

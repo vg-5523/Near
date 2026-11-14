@@ -56,11 +56,16 @@ describe("messageLogReducer", () => {
     expect(kept.entries).toHaveLength(2);
     expect(kept.ownTokens).toEqual(new Set(["mine"]));
     const emptied = messageLogReducer(kept, { type: "room", roomId: "1-9" });
-    expect(emptied.entries).toEqual([]);
-    expect(emptied.ownTokens).toEqual(new Set());
-    expect(
-      messageLogReducer(kept, { type: "room", roomId: null }).ownTokens,
-    ).toEqual(new Set());
+    expect(emptied).toEqual({
+      roomId: "1-9",
+      entries: [],
+      ownTokens: new Set(),
+    });
+    expect(messageLogReducer(kept, { type: "room", roomId: null })).toEqual({
+      roomId: null,
+      entries: [],
+      ownTokens: new Set(),
+    });
   });
 
   it("drops a message delivered twice", () => {
@@ -161,6 +166,46 @@ describe("messageLogReducer", () => {
     expect(log.entries).toHaveLength(MAX_LOG_ENTRIES);
     const first = log.entries[0];
     expect(first?.kind === "delivered" ? first.message.id : null).toBe("1-6");
+  });
+
+  it("keeps only the newest MAX_LOG_ENTRIES when a line is added as pending", () => {
+    const actions: MessageLogAction[] = [IN_ROOM];
+    for (let i = 1; i <= MAX_LOG_ENTRIES; i++) {
+      actions.push({
+        type: "delivered",
+        message: delivered({ id: `1-${String(i)}` }),
+      });
+    }
+    actions.push({ type: "sent", roomId: "1-7", token: "mine", text: "hi" });
+    const log = run(...actions);
+    expect(log.entries).toHaveLength(MAX_LOG_ENTRIES);
+    expect(log.entries.at(-1)).toEqual({
+      kind: "pending",
+      token: "mine",
+      text: "hi",
+    });
+  });
+
+  it("keeps only the newest MAX_LOG_ENTRIES when the app's own delivery replaces its line", () => {
+    const actions: MessageLogAction[] = [
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+    ];
+    for (let i = 1; i <= MAX_LOG_ENTRIES; i++) {
+      actions.push({
+        type: "delivered",
+        message: delivered({ id: `1-${String(i)}` }),
+      });
+    }
+    const mine = delivered({ id: "1-999", token: "mine", text: "hi" });
+    actions.push({ type: "delivered", message: mine });
+    const log = run(...actions);
+    expect(log.entries).toHaveLength(MAX_LOG_ENTRIES);
+    expect(log.entries.at(-1)).toEqual({
+      kind: "delivered",
+      message: mine,
+      isOwn: true,
+    });
   });
 
   it("ignores a send for a room other than the current one", () => {

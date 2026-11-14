@@ -90,19 +90,16 @@ function newest(entries: readonly LogEntry[]): readonly LogEntry[] {
     : entries;
 }
 
-/** Replaces the app's own message with this token, while it is in one of `kinds`. */
-function replaceOwn(
+/** Replaces the app's own message with this token, while it is pending. */
+function replacePending(
   log: MessageLog,
   token: string,
-  kinds: readonly LogEntry["kind"][],
   replace: (text: string) => LogEntry,
 ): MessageLog {
   return {
     ...log,
     entries: log.entries.map((entry) =>
-      entry.kind !== "delivered" &&
-      entry.token === token &&
-      kinds.includes(entry.kind)
+      entry.kind === "pending" && entry.token === token
         ? replace(entry.text)
         : entry,
     ),
@@ -160,20 +157,20 @@ export function messageLogReducer(
       };
     }
     case "accepted":
-      return replaceOwn(log, action.token, ["pending"], (text) => ({
+      return replacePending(log, action.token, (text) => ({
         kind: "sent",
         token: action.token,
         text,
       }));
     case "refused":
-      return replaceOwn(log, action.token, ["pending"], (text) => ({
+      return replacePending(log, action.token, (text) => ({
         kind: "refused",
         token: action.token,
         text,
         code: action.code,
       }));
     case "notDelivered":
-      return replaceOwn(log, action.token, ["pending"], (text) => ({
+      return replacePending(log, action.token, (text) => ({
         kind: "notDelivered",
         token: action.token,
         text,

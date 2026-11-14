@@ -9,14 +9,24 @@
  * or stopped nothing is attempted, since nothing can be sent. Once closed it
  * reports nothing more and hands on no reply or status.
  *
+ * A report still on its way when the connection stops ends as "stopped", not
+ * as "not delivered", since the app will not try again.
+ *
  * It imports nothing from React Native or Expo, so it is tested on its own;
  * its timer, its sources and its sending are handed in.
+ *
+ * Owns: whether a report is in flight, whether it is closed, the interval's
+ * cancel, and whether the connection was connected when last told.
  */
 
 import type { Position } from "@proximity/shared";
 import type { RoomState } from "@proximity/shared/protocol";
 import type { PositionChoice } from "./positionSource";
-import type { ConnectionState, RequestOutcome } from "./socketClient";
+import {
+  isConnectionStopped,
+  type ConnectionState,
+  type RequestOutcome,
+} from "./socketClient";
 
 /** How the last report went, or why none could go. */
 export type ReportStatus =
@@ -25,7 +35,7 @@ export type ReportStatus =
   | { readonly kind: "permissionRefused" }
   | { readonly kind: "unavailable" }
   | { readonly kind: "notDelivered" }
-  | { readonly kind: "refused" }
+  | { readonly kind: "refused"; readonly code: string }
   | { readonly kind: "notConfigured" }
   | { readonly kind: "stopped" };
 
@@ -70,7 +80,7 @@ export interface PositionKeeper {
 }
 
 function isStopped(state: ConnectionState | null): boolean {
-  return state === "replaced" || state === "stopped";
+  return state !== null && isConnectionStopped(state);
 }
 
 /** A keeper over `sources`; nothing happens until `open`. */
@@ -85,28 +95,37 @@ export function createPositionKeeper(
   // narrowed variable would not show.
   const hasClosed = (): boolean => isClosed;
 
+  /** "Stopped" when the connection is now replaced or stopped, else `status`. */
+  function unlessStopped(status: ReportStatus): ReportStatus {
+    return isStopped(sources.connectionState()) ? { kind: "stopped" } : status;
+  }
+
+  /** Sends one report with the position `choose` gives. Returns `null` when the keeper closed meanwhile. */
   async function reportWith(
     choose: () => Promise<PositionChoice>,
-  ): Promise<ReportStatus> {
+  ): Promise<ReportStatus | null> {
     const choice = await choose();
-    if (choice.kind !== "position") {
-      return choice;
-    }
-    // The screen may have gone while the position was read; its status is not shown then.
     if (hasClosed()) {
-      return { kind: "starting" };
+      return null;
+    }
+    if (choice.kind !== "position") {
+      return unlessStopped(choice);
+    }
+    if (isStopped(sources.connectionState())) {
+      return { kind: "stopped" };
     }
     const ticket = sources.requestSent();
     const sent = await sources.send(choice.position);
+    if (hasClosed()) {
+      return null;
+    }
     if (!sent.isDelivered) {
-      return { kind: "notDelivered" };
+      return unlessStopped({ kind: "notDelivered" });
     }
     if (!sent.reply.ok) {
-      return { kind: "refused" };
+      return { kind: "refused", code: sent.reply.code };
     }
-    if (!hasClosed()) {
-      sources.replied(ticket, sent.reply.data);
-    }
+    sources.replied(ticket, sent.reply.data);
     return { kind: "reported" };
   }
 
@@ -125,13 +144,13 @@ export function createPositionKeeper(
     }
     isInFlight = true;
     void reportWith(choose)
-      .catch((error: unknown): ReportStatus => {
+      .catch((error: unknown): ReportStatus | null => {
         sources.onFailure(error);
         return { kind: "unavailable" };
       })
       .then((status) => {
         isInFlight = false;
-        if (!isClosed) {
+        if (status !== null && !isClosed) {
           sources.onStatus(status);
         }
       });

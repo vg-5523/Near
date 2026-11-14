@@ -40,7 +40,8 @@ function harness(
   const replied: number[] = [];
   const answers: ((outcome: RequestOutcome<"position:report">) => void)[] = [];
   let tickTask: (() => void) | null = null;
-  let cancelled = false;
+  let wasCancelled = false;
+  const intervals: number[] = [];
   let tickets = 0;
   const choice: PositionChoice = options.choice ?? {
     kind: "position",
@@ -69,10 +70,11 @@ function harness(
     replied: (ticket) => {
       replied.push(ticket);
     },
-    every: (_intervalMs, task) => {
+    every: (intervalMs, task) => {
+      intervals.push(intervalMs);
       tickTask = task;
       return () => {
-        cancelled = true;
+        wasCancelled = true;
       };
     },
     intervalMs: 30_000,
@@ -92,6 +94,13 @@ function harness(
       state = next;
       keeper.connectionChanged();
     },
+    /** Answers the oldest report still waiting with `outcome`. */
+    async answerWith(
+      outcome: RequestOutcome<"position:report">,
+    ): Promise<void> {
+      answers.shift()?.(outcome);
+      await settle();
+    },
     /** Answers the oldest report still waiting. */
     async answer(): Promise<void> {
       answers.shift()?.({
@@ -103,7 +112,8 @@ function harness(
     tick() {
       tickTask?.();
     },
-    isCancelled: () => cancelled,
+    isCancelled: () => wasCancelled,
+    intervals,
   };
 }
 
@@ -115,6 +125,14 @@ async function settle(): Promise<void> {
 }
 
 describe("createPositionKeeper", () => {
+  it("starts one interval, of the interval it is given", async () => {
+    const h = harness();
+    h.keeper.open();
+    h.keeper.open();
+    await settle();
+    expect(h.intervals).toEqual([30_000]);
+  });
+
   it("reports once on open, asking, and hands on the reply", async () => {
     const h = harness();
     h.keeper.open();
@@ -169,6 +187,98 @@ describe("createPositionKeeper", () => {
       "without asking",
       "without asking",
     ]);
+  });
+
+  it("sends nothing when a change of the connection leaves it connected, as a welcome does", async () => {
+    const h = harness();
+    h.keeper.open();
+    await settle();
+    await h.answer();
+    h.setState("connected");
+    await settle();
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it.each(["replaced", "stopped"] as const)(
+    "ends a report in flight as stopped when the connection is %s meanwhile",
+    async (state) => {
+      const h = harness();
+      h.keeper.open();
+      await settle();
+      h.setState(state);
+      await h.answerWith({ isDelivered: false });
+      expect(h.statuses.at(-1)).toBe("stopped");
+      expect(h.statuses).not.toContain("notDelivered");
+    },
+  );
+
+  it("ends as stopped when the connection is replaced while the position is read", async () => {
+    let finishChoosing: (choice: PositionChoice) => void = () => undefined;
+    let state: ConnectionState = "connected";
+    const statuses: ReportStatus["kind"][] = [];
+    const sends: Position[] = [];
+    const keeper = createPositionKeeper({
+      chooseAsking: () =>
+        new Promise((resolve) => {
+          finishChoosing = resolve;
+        }),
+      chooseWithoutAsking: () => Promise.resolve({ kind: "unavailable" }),
+      send: (position) => {
+        sends.push(position);
+        return Promise.resolve({ isDelivered: false });
+      },
+      connectionState: () => state,
+      requestSent: () => 0,
+      replied: () => undefined,
+      every: () => () => undefined,
+      intervalMs: 30_000,
+      onStatus: (status) => {
+        statuses.push(status.kind);
+      },
+      onFailure: () => undefined,
+    });
+    keeper.open();
+    state = "replaced";
+    finishChoosing({
+      kind: "position",
+      position: HERE,
+      source: "address",
+      isMadeUp: true,
+    });
+    await settle();
+    expect(sends).toEqual([]);
+    expect(statuses).toEqual(["stopped"]);
+  });
+
+  it("carries the code of a refused report", async () => {
+    const statuses: ReportStatus[] = [];
+    const keeper = createPositionKeeper({
+      chooseAsking: () =>
+        Promise.resolve({
+          kind: "position",
+          position: HERE,
+          source: "address",
+          isMadeUp: true,
+        }),
+      chooseWithoutAsking: () => Promise.resolve({ kind: "unavailable" }),
+      send: () =>
+        Promise.resolve({
+          isDelivered: true,
+          reply: { ok: false, code: "INVALID_PAYLOAD" },
+        }),
+      connectionState: () => "connected",
+      requestSent: () => 0,
+      replied: () => undefined,
+      every: () => () => undefined,
+      intervalMs: 30_000,
+      onStatus: (status) => {
+        statuses.push(status);
+      },
+      onFailure: () => undefined,
+    });
+    keeper.open();
+    await settle();
+    expect(statuses).toEqual([{ kind: "refused", code: "INVALID_PAYLOAD" }]);
   });
 
   it.each(["replaced", "stopped"] as const)(

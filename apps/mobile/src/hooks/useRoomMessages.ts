@@ -5,18 +5,14 @@
  * The log follows the room id the screen holds, and also every pushed
  * `room:state` the moment it arrives, so that a message for a new room that
  * comes right after its room state is not dropped while the screen catches up.
- * The rules of the log are `messageLog.ts`'s. A text longer than the
- * protocol's transport bound is marked too long without being sent, since the
- * server could only refuse it as malformed. Nothing is sent while the
- * connection is replaced or stopped.
+ * The rules of the log are `messageLog.ts`'s; whether a text goes, and as
+ * what, is `sendChoice.ts`'s.
  *
  * Lifecycle: both subscriptions end when the screen unmounts, and no answer to
  * a send changes the log after that.
  */
 
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { countCodePoints } from "@proximity/shared";
-import { MAX_TEXT_TRANSPORT_LENGTH } from "@proximity/shared/protocol";
 import {
   EMPTY_MESSAGE_LOG,
   messageLogReducer,
@@ -24,6 +20,7 @@ import {
 } from "../lib/messageLog";
 import { log as rootLog } from "../lib/log";
 import { makeToken } from "../lib/random";
+import { chooseSend } from "../lib/sendChoice";
 import { useAppServices } from "./appServices";
 
 const log = rootLog.child({ module: "roomMessages" });
@@ -70,16 +67,22 @@ export function useRoomMessages(roomId: string | null): {
 
   const send = useCallback(
     (text: string) => {
-      if (client === null || roomId === null) {
-        return;
-      }
-      const state = client.snapshot().state;
-      if (state === "replaced" || state === "stopped") {
+      const choice = chooseSend({
+        text,
+        roomId,
+        connectionState: client === null ? null : client.snapshot().state,
+      });
+      if (
+        client === null ||
+        roomId === null ||
+        choice === "unavailable" ||
+        choice === "empty"
+      ) {
         return;
       }
       const token = makeToken();
       dispatch({ type: "sent", roomId, token, text });
-      if (countCodePoints(text) > MAX_TEXT_TRANSPORT_LENGTH) {
+      if (choice === "tooLong") {
         dispatch({ type: "refused", token, code: "TOO_LONG" });
         return;
       }

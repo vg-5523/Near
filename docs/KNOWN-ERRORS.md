@@ -78,6 +78,16 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** the compiler narrows a `let` across an `await` and does not see that another call (here `close`) can change it meanwhile; the rule trusts the narrowing. The check is needed.
 - **Fix:** read the variable through a function (`const hasClosed = () => isClosed`), which is not narrowed, and say why beside it. Do not delete the check or disable the rule.
 
+### Symptom: a `\u` escape written with the Write tool lands in the file as the character itself
+- **Where:** the Write tool, writing a TypeScript test whose strings held `" "`, `"‮"`, `"‏"` and others, and a Python script holding the same escapes inside raw strings. A NUL, a tab and a C0 control written the same way stayed escaped.
+- **Cause:** confirmed by reading the written bytes with `od -c`: the tool turned some `\uXXXX` sequences into their characters (U+2028 arrived as the bytes `342 200 250`). A test row then held the invisible character itself, and a script's search string no longer matched the source it was meant to find.
+- **Fix:** after writing anything that holds a `\u` escape, read the file's bytes back. To write one, have a script build the backslash with `chr(92)` and write the file itself; or search the file for characters above U+007E that should not be there.
+
+### Unexpected control character(s) in regular expression: \x00, \x1f  no-control-regex
+- **Where:** `npm run check`, lint of `packages/shared/src/protocol/rooms.ts`, on the nickname pattern written with the ranges `\u0000-\u001F` and `\u007F-\u009F`.
+- **Cause:** the rule refuses control characters in a pattern, which here are there on purpose: the pattern exists to refuse them. A property escape (`\p{Cc}`) passes the rule but may not be taken by a phone's engine.
+- **Fix:** switch the rule off on that one line, with the reason.
+
 ### bash: -c: line N: unexpected EOF while looking for matching `''
 - **Where:** the Bash tool, on one command that wrote a long TypeScript file through a quoted heredoc and then ran a second heredoc.
 - **Cause:** not confirmed. The same text written with the Write tool and applied by a script file worked.
