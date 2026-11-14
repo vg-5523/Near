@@ -467,6 +467,15 @@ describe("spec 002: rooms that change", () => {
       expect
         .soft([threeId, roomOfNine.room?.id])
         .not.toContain(behind.room?.id);
+      for (const name of stayers) {
+        expect
+          .soft(
+            withoutReader(
+              single(await scene.statesSince(name, since), "state"),
+            ),
+          )
+          .toEqual(withoutReader(behind));
+      }
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,

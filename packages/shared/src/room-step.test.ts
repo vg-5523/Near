@@ -495,6 +495,64 @@ describe("advanceRooms: which room survives a merge", () => {
     }
     expect(next.holds.get("h")?.destination).toEqual({ kind: "newRoom" });
   });
+
+  it("moves a whole younger group into an older room whose only counted member the widening search joined to it", () => {
+    const nowMs = START_MS + 300_000;
+    const oldRoom = `${String(START_MS)}-1`;
+    const state = stateWith([
+      { counter: 1, beganAtMs: START_MS, memberIds: ["o", "s"] },
+      { counter: 2, beganAtMs: START_MS + 10_000, memberIds: ["a", "b", "c"] },
+    ]);
+    // "o" stands 300 m from the three: further than LINK_DISTANCE, within REACH_LIMIT.
+    // "s", the older room's other member, is not live and stands far away.
+    const reports = oneGroup(["a", "b", "c"], nowMs);
+    report(reports, "o", positionAt(ORIGIN, 300, 180), nowMs);
+    report(reports, "s", FAR_EAST, nowMs - 120_000);
+    let next = step(state, reports, nowMs);
+    expect([...next.liveIds].sort()).toEqual(["a", "b", "c", "o"]);
+    for (const id of ["a", "b", "c"]) {
+      expect(next.holds.get(id)?.destination).toEqual({
+        kind: "room",
+        roomId: oldRoom,
+      });
+    }
+    expect(next.holds.has("o")).toBe(false);
+
+    for (const id of ["a", "b", "c", "o"]) {
+      const last = reports.byUser.get(id);
+      report(reports, id, last?.position ?? ORIGIN, nowMs + HOLD_MS);
+    }
+    next = step(next, reports, nowMs + HOLD_MS);
+    for (const id of ["a", "b", "c", "o"]) {
+      expect(roomIdOf(next, id)).toBe(oldRoom);
+    }
+    expect(next.rooms.map((room) => room.id)).not.toContain(
+      `${String(START_MS)}-2`,
+    );
+  });
+
+  it("puts a newcomer in a group that may claim several rooms into the oldest at once, while the others are held", () => {
+    const nowMs = START_MS + 60_000;
+    const oldRoom = `${String(START_MS)}-1`;
+    const state = stateWith([
+      { counter: 1, beganAtMs: START_MS, memberIds: ["h", "i"] },
+      { counter: 2, beganAtMs: START_MS + 10_000, memberIds: ["a", "b", "c"] },
+    ]);
+    const next = step(
+      state,
+      oneGroup(["a", "b", "c", "h", "i", "n"], nowMs),
+      nowMs,
+    );
+    expect(roomIdOf(next, "n")).toBe(oldRoom);
+    expect(next.holds.has("n")).toBe(false);
+    for (const id of ["a", "b", "c"]) {
+      expect(roomIdOf(next, id)).toBe(`${String(START_MS)}-2`);
+      expect(next.holds.get(id)?.destination).toEqual({
+        kind: "room",
+        roomId: oldRoom,
+      });
+    }
+  });
 });
 
 describe("needsCalculation (rule 5's skip)", () => {
