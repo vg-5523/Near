@@ -17,6 +17,9 @@ Not here: the room calculations, which are pure code in `packages/shared`. The a
 - **One connection per user id.** A newer connection replaces the older, which is sent `connection:replaced` and closed. No connect or disconnect hook fires for a replacement. Proof: harness tests.
 - **A feature is made by a factory, once per server.** Nothing that changes lives at module level, or two servers in one test file would share it. Proof: the test that two servers share no state.
 - **The time comes from the clock that is handed in, and a timer from the scheduler.** Nothing reads the time or sets a timer any other way, or a test cannot drive it. A recurring task never overlaps itself. Proof: `apps/server/src/clock.test.ts` and the harness tests.
+- **A one-off task is `scheduler.after(delayMs, task)`,** from 0 ms to the longest a Node timer waits; any other delay throws `RangeError`. Its cancel leaves the guarded scheduler's set once the task has started or been cancelled, so a feature that sets one per move does not grow it. Once closing has begun, `after` sets nothing. Proof: `apps/server/src/clock.test.ts`, `apps/server/src/testing/testClock.test.ts` and rooms offer cases 10 and 10a.
+- **A feature reaches the rooms only through `start.rooms`,** a getter on its start object that throws `FeatureWiringError` until a feature listed earlier has offered them (`Feature.rooms`, which only the rooms feature sets). A feature listed before the rooms feature that reads it stops the server from being built; a second offer is refused. Nothing spreads a start object before the rooms are offered: spreading it reads the getter. `docs/zones/rooms.md` has what a feature may do with the rooms. Proof: rooms offer case 11.
+- **Only the rooms feature imports from `apps/server/src/rooms/` or calls `sendToUser` under `handlers/`.** Two lint rules hold it (`docs/CONVENTIONS.md`, section 1); a feature file kept outside `handlers/` escapes the second. Proof: each seen to fail on a planted import or call, and to pass on the exempt files.
 - **A hook must settle.** One user's hooks run one after another, so a hook that never finishes stalls that user for good and keeps `close()` from returning. Proof: none; a warning is logged for a slow one.
 - **`sendToUser` answering true does not mean delivered.** A phone that has gone is noticed up to 45 seconds late.
 - **`DEBUG=socket.io*` prints every user id, position and message.** Do not set it where a log is kept.
@@ -32,6 +35,7 @@ Not here: the room calculations, which are pure code in `packages/shared`. The a
 
 - `apps/server/src/testing/`: `startTestServer` (with config values and features a test passes), and a scripted client with `request`, `next`, `settled()`, `transcript()`, `discard()`, `closed()` and `disconnect()`.
 - `packages/shared/src/protocol/lookup.ts` for a message's definition by its name at run time.
+- `apps/server/src/testing/roomProbe.ts`: a feature that follows rooms, keeps what it was told, can send from inside a listener, and answers `probe:ask`. A test-only event cannot be sent, since events are found in the protocol alone, so it marks with `connection:welcome`.
 
 ## How to verify
 
