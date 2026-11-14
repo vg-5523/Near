@@ -166,8 +166,8 @@ describe("spec 002: rooms that change", () => {
       }
 
       await scene.tick();
-      // Compared without `you`, which is each user's own; the scene's check holds it.
-      const states = new Map<string, Omit<RoomState, "you">>();
+      // Compared without `you` and `reachM`, which are each user's own; the scene's checks hold them.
+      const states = new Map<string, ReturnType<typeof withoutReader>>();
       for (const name of names) {
         const state = single(await scene.statesSince(name, since), "state");
         expect.soft(state.reason).toBe("entered");

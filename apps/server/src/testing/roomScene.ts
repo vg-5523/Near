@@ -177,6 +177,23 @@ async function eventsSince(
     .map((entry) => (entry.kind === "event" ? entry.payload : null));
 }
 
+/** The reach `roomReachM` gives `name` over `others`, from each one's last reported position. */
+function reachOver(
+  actorOf: (name: string) => Actor,
+  rooms: RoomConfig,
+  name: string,
+  others: readonly string[],
+): number | null {
+  const positionOf = (who: string): Position => {
+    const at = actorOf(who).position;
+    if (at === null) {
+      throw new Error(`${who} has no position.`);
+    }
+    return at;
+  };
+  return roomReachM(positionOf(name), others.map(positionOf), rooms);
+}
+
 /** Starts a server for a scene, and moves one second past its start. */
 export async function startScene(
   options: SceneOptions = {},
@@ -201,6 +218,7 @@ export async function startScene(
   const reported: Position[] = [];
   const texts: string[] = [];
   const now = () => server.clock.now();
+  const record = { server, actors, clients, owners, reported, texts, rooms };
 
   function actor(name: string): Actor {
     const found = actors.get(name) ?? newActor(name, prefixes.get(name) ?? "");
@@ -272,21 +290,12 @@ export async function startScene(
     }
   }
 
-  function positionOf(name: string): Position {
-    const at = actor(name).position;
-    if (at === null) {
-      throw new Error(`${name} has no position.`);
-    }
-    return at;
-  }
-
   return {
     server,
     tickMs,
     rooms,
     now,
-    expectedReachM: (name, others) =>
-      roomReachM(positionOf(name), others.map(positionOf), rooms),
+    expectedReachM: (name, others) => reachOver(actor, rooms, name, others),
     userIdOf: (name) => actor(name).userId,
     client,
     open,
@@ -330,18 +339,7 @@ export async function startScene(
       return raw.map((payload) => messageDelivered.payload.parse(payload));
     },
     settle,
-    async endOfCaseProblems() {
-      await settle();
-      return endOfCase({
-        server,
-        actors,
-        clients,
-        owners,
-        reported,
-        texts,
-        rooms,
-      });
-    },
+    endOfCaseProblems: () => settle().then(() => endOfCase(record)),
     stop: () => server.close(),
   };
 }
@@ -785,11 +783,10 @@ type ReaderFields = "you" | "reachM";
  * differ only there when both are told the same. The scene's reader check and
  * reach check read those two.
  */
-export function withoutReader(
-  state: RoomState,
-): Omit<RoomState, ReaderFields> {
-  const rest: Omit<RoomState, ReaderFields> &
-    Partial<Pick<RoomState, ReaderFields>> = { ...state };
+export function withoutReader(state: RoomState): Omit<RoomState, ReaderFields> {
+  const rest: Omit<RoomState, ReaderFields> & {
+    -readonly [K in ReaderFields]?: RoomState[K];
+  } = { ...state };
   delete rest.you;
   delete rest.reachM;
   return rest;

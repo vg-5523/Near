@@ -140,15 +140,15 @@ describe("roomReachM", () => {
     expect(roomReachM(HERE, [other], { ...SETTINGS, reachStepM: 25 })).toBe(
       175,
     );
-    expect(roomReachM(HERE, [other], { ...SETTINGS, privacyCellM: 1_000 })).toBe(
-      550,
-    );
+    expect(
+      roomReachM(HERE, [other], { ...SETTINGS, privacyCellM: 1_000 }),
+    ).toBe(550);
   });
 
   it("stops at the cap", () => {
-    expect(
-      roomReachM(HERE, [positionAt(HERE, 5_000, 0)], SETTINGS),
-    ).toBe(1_000);
+    expect(roomReachM(HERE, [positionAt(HERE, 5_000, 0)], SETTINGS)).toBe(
+      1_000,
+    );
     expect(
       roomReachM(HERE, [positionAt(HERE, 5_000, 0)], {
         ...SETTINGS,

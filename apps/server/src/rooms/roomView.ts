@@ -123,11 +123,7 @@ function reachOf(
   const others = room.memberIds
     .filter((userId) => userId !== readerId)
     .map((userId) => requireCalculatedPosition(store, userId));
-  return roomReachM(
-    requireCalculatedPosition(store, readerId),
-    others,
-    reach,
-  );
+  return roomReachM(requireCalculatedPosition(store, readerId), others, reach);
 }
 
 /** The view of `state`, the result of the last calculation, with `store`'s keys, nicknames and positions, and `reach`'s settings. */

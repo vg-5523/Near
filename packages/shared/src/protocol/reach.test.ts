@@ -38,8 +38,6 @@ describe("reachM in a room state", () => {
     ["a missing field", undefined],
     ["a string", "150"],
   ])("refuses %s", (_label, reachM) => {
-    expect(roomStateSchema.safeParse({ ...STATE, reachM }).success).toBe(
-      false,
-    );
+    expect(roomStateSchema.safeParse({ ...STATE, reachM }).success).toBe(false);
   });
 });

@@ -65,8 +65,7 @@ export function cellCentre(position: Position, cellM: number): Position {
     2 * Math.PI * EARTH_RADIUS_M * Math.cos((lat * Math.PI) / 180);
   const columnCount = Math.max(1, Math.floor(rowLengthM / cellM));
   const columnDeg = 360 / columnCount;
-  const column =
-    Math.floor((position.lng + 180) / columnDeg) % columnCount;
+  const column = Math.floor((position.lng + 180) / columnDeg) % columnCount;
   const lng = -180 + (column + 0.5) * columnDeg;
   return { lat, lng };
 }

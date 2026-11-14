@@ -55,6 +55,7 @@ function roomState(roomId: string | null, you: string = ME): RoomState {
               { memberKey: "m2", nickname: "Kind Owl", isLive: true },
             ],
           },
+    reachM: roomId === null ? null : 150,
     arrived: [],
     left: [],
     roomsEndedInto: 0,
