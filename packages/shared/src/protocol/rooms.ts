@@ -1,0 +1,115 @@
+/**
+ * What a user is told about the room they are in: the room state, sent as the
+ * reply to a report and pushed as `room:state` when it changes
+ * (`docs/specs/002-core-loop.md`, rules 3, 6g and 8 to 10).
+ *
+ * Another user appears here only as a member key, a nickname and whether they
+ * are live. A user id never does: a member key's schema is a pattern a user id
+ * made by the app does not match, so one passed where a member key belongs is
+ * refused before it leaves the server.
+ */
+
+import { z } from "zod";
+import { countCodePoints } from "../code-points.ts";
+import { defineEvent, serverCounterIdSchema, timeMsSchema } from "./common.ts";
+
+/** The most code points a nickname has. */
+export const MAX_NICKNAME_LENGTH = 40;
+
+/**
+ * What a nickname may not hold, since other users are shown it as it is: a
+ * control character (line breaks and tabs among them), a line or paragraph
+ * separator, or a character that sets the direction of the text around it
+ * (embeddings, overrides, isolates and marks).
+ */
+const NOT_IN_A_NICKNAME =
+  // eslint-disable-next-line no-control-regex -- the control characters are refused on purpose, written as ranges because a phone's engine may not take a property escape
+  /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
+
+/**
+ * A nickname: 1 to `MAX_NICKNAME_LENGTH` Unicode code points, not only
+ * whitespace, with none of the characters `NOT_IN_A_NICKNAME` lists.
+ */
+export const nicknameSchema = z.string().refine((nickname) => {
+  const length = countCodePoints(nickname);
+  return (
+    length >= 1 &&
+    length <= MAX_NICKNAME_LENGTH &&
+    nickname.trim() !== "" &&
+    !NOT_IN_A_NICKNAME.test(nickname)
+  );
+});
+
+/** A member key: `m` and digits. The server gives one to each user id it sees, and other users see only this. */
+export const memberKeySchema = z.string().regex(/^m[0-9]{1,15}$/u);
+
+/** A room's id: the server's start time and a rising counter, `<startMs>-<counter>`. */
+export const roomIdSchema = serverCounterIdSchema;
+
+/** One member of a room, as the other members see them. */
+export const memberSchema = z
+  .object({
+    memberKey: memberKeySchema,
+    nickname: nicknameSchema,
+    isLive: z.boolean(),
+  })
+  .readonly();
+
+/** A member of a room, as the other members see them. */
+export type RoomMember = z.output<typeof memberSchema>;
+
+/** A room: its id, when it began in epoch milliseconds, and its members in member-key order. */
+export const roomSchema = z
+  .object({
+    id: roomIdSchema,
+    beganAtMs: timeMsSchema,
+    members: z.array(memberSchema).readonly(),
+  })
+  .readonly();
+
+/** A room as its members see it. */
+export type Room = z.output<typeof roomSchema>;
+
+/**
+ * Why a room state was sent (rule 8).
+ *
+ * `reply`: the answer to a report. `entered`: the user's room is a different
+ * one than before, or they had none. `members`: the same room, with a changed
+ * member list or liveness. `left`: the user now has no room.
+ */
+export const ROOM_STATE_REASONS = [
+  "reply",
+  "entered",
+  "members",
+  "left",
+] as const;
+
+/** One of `ROOM_STATE_REASONS`. */
+export type RoomStateReason = (typeof ROOM_STATE_REASONS)[number];
+
+/**
+ * What a user is told about where they are.
+ *
+ * `room` is `null` when the user has no room. `arrived` and `left` list member
+ * keys, and `roomsEndedInto` counts the rooms that ended at this calculation
+ * with at least one of their members moving into this one (rule 9); all three
+ * are empty or zero unless the reason is `members`.
+ */
+export const roomStateSchema = z
+  .object({
+    reason: z.enum(ROOM_STATE_REASONS),
+    room: roomSchema.nullable(),
+    arrived: z.array(memberKeySchema).readonly(),
+    left: z.array(memberKeySchema).readonly(),
+    roomsEndedInto: z.number().int().min(0),
+  })
+  .readonly();
+
+/** A room state, as the app receives it. */
+export type RoomState = z.output<typeof roomStateSchema>;
+
+/** Sent to a connected user whose room, member list or members' liveness changed at a calculation. */
+export const roomStateEvent = defineEvent({
+  name: "room:state",
+  payload: roomStateSchema,
+});

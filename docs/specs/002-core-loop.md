@@ -144,6 +144,9 @@ Each is a test, named by its number, on the real server with scripted clients an
 - **One live member can decide a room.** If everyone else's app is closed, the room goes where that one person goes.
 - **People can bounce once.** When a group leaves a room in stages, the first to leave can be moved back into the old room a minute later, if by then it holds as many of them as their new one.
 - **Nicknames can repeat.** The member key tells two users with the same nickname apart.
+- **"(you)" can be made to lie, on one screen.** When a user's message was accepted and its delivery to them was lost, a member with a modified client can send a message that shows as that user's own, on that user's screen only. The app tells its own messages by a token, because a room state does not say which member key is the reader's. Saying so is the cure, and a feature that marks the user among the members needs it too. (The lead, 2026-11-14, from a review.)
+- **The screen is plain.** A refused message stays in the list and leaves the composer. The composer allows more than the server accepts, and the server refuses the excess. After "open somewhere else" the last room stays on screen. A new message scrolls the list to its end, also for someone reading older ones. (The lead, 2026-11-14; for the round that designs how it looks.)
+- **A nickname can look blank.** One made only of zero-width or blank-looking characters is accepted. The app makes its own nicknames, so only a modified client sends one. (The lead, 2026-11-14; for whoever specifies naming.)
 
 ## What must not happen
 

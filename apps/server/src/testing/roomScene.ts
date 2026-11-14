@@ -1,0 +1,565 @@
+/**
+ * A scene for spec 002's cases: named users on the real test server, each with
+ * a long distinctive user id, a nickname and a position, reporting as an open
+ * app does, with time moved only by the test clock.
+ *
+ * Time starts one second after the server's start, and moves a whole number of
+ * the scene's ticks at a time, so every report lands between two ticks and
+ * never on one. While a user is open and has a position, `advance` reports
+ * again for them every `REPORT_INTERVAL`, as their app would (rule 1).
+ *
+ * Every client a scene ever opened, every position it reported and every text
+ * it sent are kept, so that `privacyProblems` can read everything the server
+ * sent and logged (case 24).
+ */
+
+import { positionAt, type Position } from "@proximity/shared";
+import {
+  REPORT_INTERVAL_MS,
+  messageDelivered,
+  messageSend,
+  positionReport,
+  roomStateEvent,
+  roomStateSchema,
+  type EventPayload,
+  type RequestReply,
+  type RoomState,
+} from "@proximity/shared/protocol";
+import { STARTING_ROOM_CONFIG, type RoomConfig } from "../config.ts";
+import type { TestClient } from "./testClient.ts";
+import {
+  TEST_START_MS,
+  startTestServer,
+  type TestServer,
+} from "./testServer.ts";
+
+/** How far after a tick the scene's time sits, so that no report lands on one. */
+export const OFF_TICK_MS = 1_000;
+
+/** The middle of the scene's made-up world. */
+export const ORIGIN: Position = { lat: 48.8566, lng: 2.3522 };
+
+/** A delivered message, as a client received it. */
+export type Delivered = EventPayload<"message:delivered">;
+
+/** A spot `distanceM` from `ORIGIN` at `bearingDeg`. How far apart two spots are is each case's own. */
+export function spot(distanceM: number, bearingDeg: number): Position {
+  return positionAt(ORIGIN, distanceM, bearingDeg);
+}
+
+/** The spot a hundred kilometres away, out of everyone's reach. */
+export const FAR_AWAY = spot(100_000, 135);
+
+/** Where each client's transcript stood, so a test reads only what arrived after. */
+export type Mark = ReadonlyMap<TestClient, number>;
+
+/** What a scene is started with. */
+export interface SceneOptions {
+  readonly startMs?: number;
+  /** The room settings, the specs' starting values when not given. */
+  readonly rooms?: RoomConfig;
+  /**
+   * Names in the order they will arrive, whose user ids are made to sort the
+   * other way, so that arrival order, member-key order and user-id order
+   * differ.
+   */
+  readonly idsAgainstArrival?: readonly string[];
+}
+
+/** The scene's users and their server. */
+export interface RoomScene {
+  readonly server: TestServer;
+  /** The tick the scene's server recalculates on, from its settings. */
+  readonly tickMs: number;
+  /** The scene's room settings. */
+  readonly rooms: RoomConfig;
+  /** The time now, by the scene's clock. */
+  now(): number;
+  /** The user id this scene gives the user of this name: long and distinctive, so a leak is found by searching for it. */
+  userIdOf(name: string): string;
+  /** The user's open connection. */
+  client(name: string): TestClient;
+  /** Opens the user's app: a new connection as their user id, which replaces any older one. */
+  open(name: string): Promise<TestClient>;
+  /** Opens each user's app and reports their position, in the order given. */
+  arrive(places: Readonly<Record<string, Position>>): Promise<void>;
+  /** Reports the user's position (and keeps it as theirs), and returns the reply's room state. */
+  report(name: string, position?: Position): Promise<RoomState>;
+  /** Moves each user and reports: `places` maps a name to where they now are. */
+  move(places: Readonly<Record<string, Position>>): Promise<void>;
+  /** Sends a message from the user, keeping its text for the privacy scan. */
+  send(
+    name: string,
+    roomId: string,
+    text: string,
+  ): Promise<RequestReply<"message:send">>;
+  /** Closes the user's app: their connection closes and they report no more. */
+  close(name: string): Promise<void>;
+  /** Moves time on by `ms`, a whole number of ticks, one tick at a time, reporting for open users as their apps would. */
+  advance(ms: number): Promise<void>;
+  /** Moves time on by one tick. */
+  tick(): Promise<void>;
+  /** Where every client's transcript stands, once everything already sent has arrived. */
+  mark(): Promise<Mark>;
+  /** The room states pushed to the user's open connection since `since`, or since it opened. */
+  statesSince(name: string, since: Mark | null): Promise<RoomState[]>;
+  /** The messages delivered to the user's open connection since `since`, or since it opened. */
+  messagesSince(name: string, since: Mark | null): Promise<Delivered[]>;
+  /** Waits until everything the server has sent to every open connection has arrived. */
+  settle(): Promise<void>;
+  /** What case 24 finds wrong in everything this scene received and its server logged; none is the answer it wants. */
+  privacyProblems(): Promise<string[]>;
+  /** Closes the server and every connection. */
+  stop(): Promise<void>;
+}
+
+interface Actor {
+  readonly name: string;
+  readonly userId: string;
+  readonly nickname: string;
+  client: TestClient | null;
+  position: Position | null;
+  lastReportMs: number | null;
+}
+
+/** The user id of `name`, with `prefix` placed to set how it sorts. */
+function makeUserId(name: string, prefix: string): string {
+  return `usr_${prefix}${name}_q7Zx9Lm2Pw4Rt6Vb8Nc3`;
+}
+
+/** A user of a scene, not yet connected. */
+function newActor(name: string, idPrefix: string): Actor {
+  return {
+    name,
+    userId: makeUserId(name, idPrefix),
+    nickname: name,
+    client: null,
+    position: null,
+    lastReportMs: null,
+  };
+}
+
+/** The prefix that makes the ids of `names`, in arrival order, sort the other way. */
+function prefixesAgainst(names: readonly string[]): Map<string, string> {
+  return new Map(
+    names.map((name, i) => [name, String.fromCharCode("z".charCodeAt(0) - i)]),
+  );
+}
+
+/** The payloads of the events of this name that `open` received since `since`, or since it opened, once all sent has arrived. */
+async function eventsSince(
+  open: TestClient,
+  event: string,
+  since: Mark | null,
+): Promise<unknown[]> {
+  await open.settled();
+  const from = since?.get(open) ?? 0;
+  return open
+    .transcript()
+    .slice(from)
+    .filter((entry) => entry.kind === "event" && entry.name === event)
+    .map((entry) => (entry.kind === "event" ? entry.payload : null));
+}
+
+/** Starts a server for a scene, and moves one second past its start. */
+export async function startScene(
+  options: SceneOptions = {},
+): Promise<RoomScene> {
+  const rooms = options.rooms ?? STARTING_ROOM_CONFIG;
+  const tickMs = rooms.recalcIntervalMs;
+  if (OFF_TICK_MS % tickMs === 0) {
+    throw new Error(
+      `A scene's tick of ${String(tickMs)} ms divides ${String(OFF_TICK_MS)} ms, so every report would land on a tick.`,
+    );
+  }
+  const server = await startTestServer({
+    startMs: options.startMs ?? TEST_START_MS,
+    config: { rooms },
+  });
+  await server.clock.advance(OFF_TICK_MS);
+  const prefixes = prefixesAgainst(options.idsAgainstArrival ?? []);
+  const actors = new Map<string, Actor>();
+  const clients: TestClient[] = [];
+  const reported: Position[] = [];
+  const texts: string[] = [];
+  const now = () => server.clock.now();
+
+  function actor(name: string): Actor {
+    const found = actors.get(name) ?? newActor(name, prefixes.get(name) ?? "");
+    actors.set(name, found);
+    return found;
+  }
+
+  function client(name: string): TestClient {
+    const open = actor(name).client;
+    if (open === null) {
+      throw new Error(`${name} has no open connection.`);
+    }
+    return open;
+  }
+
+  async function settle(): Promise<void> {
+    for (const each of actors.values()) {
+      await each.client?.settled();
+    }
+  }
+
+  async function report(name: string, position?: Position) {
+    const who = actor(name);
+    const at = position ?? who.position;
+    if (at === null) {
+      throw new Error(`${name} has no position to report.`);
+    }
+    who.position = at;
+    who.lastReportMs = now();
+    reported.push(at);
+    const reply = await client(name).request("position:report", {
+      position: at,
+      nickname: who.nickname,
+    });
+    if (!reply.ok) {
+      throw new Error(`${name}'s report was refused with ${reply.code}.`);
+    }
+    return reply.data;
+  }
+
+  async function open(name: string): Promise<TestClient> {
+    const who = actor(name);
+    const opened = await server.connect(who.userId);
+    clients.push(opened);
+    who.client = opened;
+    return opened;
+  }
+
+  async function advance(ms: number): Promise<void> {
+    if (ms % tickMs !== 0) {
+      throw new Error(`advance takes whole ticks of ${String(tickMs)} ms.`);
+    }
+    for (let done = 0; done < ms; done += tickMs) {
+      await server.clock.advance(tickMs);
+      for (const each of actors.values()) {
+        if (
+          each.client !== null &&
+          each.lastReportMs !== null &&
+          now() - each.lastReportMs >= REPORT_INTERVAL_MS
+        ) {
+          await report(each.name);
+        }
+      }
+    }
+  }
+
+  return {
+    server,
+    tickMs,
+    rooms,
+    now,
+    userIdOf: (name) => actor(name).userId,
+    client,
+    open,
+    report,
+    async arrive(places) {
+      for (const [name, position] of Object.entries(places)) {
+        await open(name);
+        await report(name, position);
+      }
+    },
+    async move(places) {
+      for (const [name, position] of Object.entries(places)) {
+        await report(name, position);
+      }
+    },
+    send(name, roomId, text) {
+      texts.push(text);
+      return client(name).request("message:send", {
+        roomId,
+        text,
+        token: `tok${name}`,
+      });
+    },
+    async close(name) {
+      const who = actor(name);
+      await who.client?.disconnect();
+      who.client = null;
+    },
+    advance,
+    tick: () => advance(tickMs),
+    async mark() {
+      await settle();
+      return new Map(clients.map((c) => [c, c.transcript().length]));
+    },
+    async statesSince(name, since) {
+      const raw = await eventsSince(client(name), roomStateEvent.name, since);
+      return raw.map((payload) => roomStateSchema.parse(payload));
+    },
+    async messagesSince(name, since) {
+      const raw = await eventsSince(client(name), messageDelivered.name, since);
+      return raw.map((payload) => messageDelivered.payload.parse(payload));
+    },
+    settle,
+    async privacyProblems() {
+      await settle();
+      return scanForPrivateData({
+        transcripts: clients.map((c) => c.transcript()),
+        logLines: server.logLines,
+        userIds: [...actors.values()].map((each) => each.userId),
+        positions: reported,
+        nicknames: [...actors.values()].map((each) => each.nickname),
+        texts,
+      });
+    },
+    stop: () => server.close(),
+  };
+}
+
+/** Field names that carry a secret or a position, which nothing sent to a phone may hold. */
+const PRIVATE_KEYS: ReadonlySet<string> = new Set([
+  "lat",
+  "lng",
+  "position",
+  "userid",
+]);
+
+/** Every key and every number anywhere in `value`. */
+function walk(
+  value: unknown,
+  onKey: (key: string) => void,
+  onNumber: (number: number) => void,
+): void {
+  if (typeof value === "number") {
+    onNumber(value);
+  } else if (Array.isArray(value)) {
+    for (const item of value as unknown[]) {
+      walk(item, onKey, onNumber);
+    }
+  } else if (typeof value === "object" && value !== null) {
+    for (const [key, item] of Object.entries(value)) {
+      onKey(key);
+      walk(item, onKey, onNumber);
+    }
+  }
+}
+
+/** What a scene hands the privacy scan: everything it received and logged, and what is private in it. */
+export interface Scanned {
+  readonly transcripts: readonly (readonly unknown[])[];
+  readonly logLines: readonly string[];
+  readonly userIds: readonly string[];
+  readonly positions: readonly Position[];
+  readonly nicknames: readonly string[];
+  readonly texts: readonly string[];
+}
+
+/** The events and replies the rooms feature itself sends. */
+const FEATURE_MESSAGES: ReadonlySet<string> = new Set([
+  roomStateEvent.name,
+  messageDelivered.name,
+  positionReport.name,
+  messageSend.name,
+]);
+
+/** How many entries of `transcripts` are replies to `request`. */
+function repliesTo(
+  transcripts: readonly (readonly unknown[])[],
+  request: string,
+): number {
+  return transcripts
+    .flat()
+    .filter(
+      (entry) =>
+        isEntry(entry) && entry.kind === "reply" && entry.name === request,
+    ).length;
+}
+
+function isEntry(
+  entry: unknown,
+): entry is { readonly kind: unknown; readonly name: unknown } {
+  return (
+    typeof entry === "object" &&
+    entry !== null &&
+    "kind" in entry &&
+    "name" in entry
+  );
+}
+
+/** Every string anywhere in `value`, its keys included. */
+function stringsIn(value: unknown): string[] {
+  if (typeof value === "string") {
+    return [value];
+  }
+  if (Array.isArray(value)) {
+    return (value as unknown[]).flatMap(stringsIn);
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.entries(value).flatMap(([key, item]) => [
+      key,
+      ...stringsIn(item),
+    ]);
+  }
+  return [];
+}
+
+/** The strings of one log line: its keys and values when it is JSON, else the line itself. */
+function logStrings(line: string): string[] {
+  try {
+    return stringsIn(JSON.parse(line));
+  } catch {
+    return [line];
+  }
+}
+
+/** Whether `word` stands in `text` as a whole word: not inside a longer run of letters, digits or underscores. */
+function holdsWord(text: string, word: string): boolean {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`,
+    "u",
+  ).test(text);
+}
+
+/** What is wrong with what a scene handed over, before anything is searched. */
+function handoverProblems(seen: Scanned): string[] {
+  const problems: string[] = [];
+  if (seen.transcripts.length === 0) {
+    problems.push("no transcript to scan");
+  }
+  const featureEntries = seen.transcripts
+    .flat()
+    .filter(
+      (entry) =>
+        isEntry(entry) &&
+        typeof entry.name === "string" &&
+        FEATURE_MESSAGES.has(entry.name),
+    );
+  if (featureEntries.length === 0) {
+    problems.push(
+      "no room state, message or reply of the rooms feature to scan",
+    );
+  }
+  if (seen.userIds.length === 0) {
+    problems.push("no user id to search for");
+  }
+  if (seen.nicknames.length < seen.userIds.length) {
+    problems.push("fewer nicknames than users to search for");
+  }
+  if (
+    seen.positions.length < repliesTo(seen.transcripts, positionReport.name)
+  ) {
+    problems.push("fewer positions than answered reports to search for");
+  }
+  if (seen.texts.length < repliesTo(seen.transcripts, messageSend.name)) {
+    problems.push("fewer texts than answered messages to search for");
+  }
+  if (seen.logLines.length === 0) {
+    problems.push("no log line to scan");
+  }
+  return problems;
+}
+
+/**
+ * What case 24 finds wrong, one line per find:
+ * - in what was handed over: no feature message to scan, and fewer user ids,
+ *   nicknames, positions or texts than the transcripts show were used;
+ * - in the transcripts: a user id; either coordinate of a reported position,
+ *   in full or to four decimals; a number that is not whole, since nothing a
+ *   phone is sent is a fraction; and a key named `lat`, `lng`, `position` or
+ *   `userId`;
+ * - in the log: a user id, a coordinate, and, in any string a line holds, a
+ *   nickname or a message's text as a whole word.
+ */
+export function scanForPrivateData(seen: Scanned): string[] {
+  const problems = handoverProblems(seen);
+  const coordinates = seen.positions.flatMap((p) => [
+    String(p.lat),
+    String(p.lng),
+    p.lat.toFixed(4),
+    p.lng.toFixed(4),
+  ]);
+  const secrets = [...new Set([...seen.userIds, ...coordinates])];
+  seen.transcripts.forEach((transcript, i) => {
+    const where = `client ${String(i)}`;
+    const text = JSON.stringify(transcript);
+    for (const secret of secrets) {
+      if (text.includes(secret)) {
+        problems.push(`${where} holds ${secret}`);
+      }
+    }
+    walk(
+      transcript,
+      (key) => {
+        if (PRIVATE_KEYS.has(key.toLowerCase())) {
+          problems.push(`${where} holds a key named ${key}`);
+        }
+      },
+      (number) => {
+        if (!Number.isInteger(number)) {
+          problems.push(`${where} holds the fraction ${String(number)}`);
+        }
+      },
+    );
+  });
+  const log = seen.logLines.join("\n");
+  for (const secret of secrets) {
+    if (log.includes(secret)) {
+      problems.push(`the server log holds ${secret}`);
+    }
+  }
+  const words = [...new Set([...seen.nicknames, ...seen.texts])].filter(
+    (word) => word !== "",
+  );
+  const strings = seen.logLines.flatMap(logStrings);
+  for (const word of words) {
+    if (strings.some((text) => holdsWord(text, word))) {
+      problems.push(`the server log holds ${JSON.stringify(word)}`);
+    }
+  }
+  return problems;
+}
+
+/** The nicknames of a room state's members, in its order; `null` for no room. */
+export function nicknamesIn(state: RoomState): string[] | null {
+  return state.room?.members.map((member) => member.nickname) ?? null;
+}
+
+/** The member key of the member with this nickname in a room state. */
+export function keyIn(state: RoomState, nickname: string): string {
+  const member = state.room?.members.find((m) => m.nickname === nickname);
+  if (member === undefined) {
+    throw new Error(`${nickname} is not in this room state.`);
+  }
+  return member.memberKey;
+}
+
+/** `count` positions 10 m apart in a row going east from `at`: one group under spec 001. */
+export function row(at: Position, count: number): Position[] {
+  return Array.from({ length: count }, (_, i) => positionAt(at, 10 * i, 90));
+}
+
+/** Gives each of `names` a place in a row at `at`, as `arrive` and `move` take them. */
+export function placesInRow(
+  names: readonly string[],
+  at: Position,
+): Record<string, Position> {
+  const places = row(at, names.length);
+  return Object.fromEntries(names.map((name, i) => [name, places[i] ?? at]));
+}
+
+/** The one item of `items`; throws, naming `what`, when there is not exactly one. */
+export function single<T>(items: readonly T[], what: string): T {
+  const [item] = items;
+  if (items.length !== 1 || item === undefined) {
+    throw new Error(
+      `Expected exactly one ${what}, got ${String(items.length)}.`,
+    );
+  }
+  return item;
+}
+
+/** The reply to a report from a user with no room. */
+export const NO_ROOM_REPLY: RoomState = {
+  reason: "reply",
+  room: null,
+  arrived: [],
+  left: [],
+  roomsEndedInto: 0,
+};

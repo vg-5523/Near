@@ -15,6 +15,7 @@
  * Delegates: every distance, to `distanceM`.
  */
 
+import { BrokenInvariantError } from "./broken-invariant.ts";
 import type { EligibleUser } from "./eligibility.ts";
 import { distanceM } from "./position.ts";
 import {
@@ -70,14 +71,6 @@ export interface GroupsResult {
   readonly groups: readonly Group[];
   /** The ids of the eligible users in no group, listed by id. */
   readonly unplacedUserIds: readonly string[];
-}
-
-/** A rule the calculation keeps by construction turned out not to hold. Never expected. */
-class BrokenInvariantError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "BrokenInvariantError";
-  }
 }
 
 /** A group while the calculation is still building it. */

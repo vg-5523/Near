@@ -8,6 +8,7 @@ import {
   OFFLINE_AFTER_MS,
   REPLY_WAIT_MS,
   createSocketClient,
+  isConnectionStopped,
   type ClientSocket,
   type SocketClient,
 } from "./socketClient";
@@ -166,17 +167,27 @@ describe("subscribers", () => {
   });
 });
 
+/** A reply's room state for a user with no room. */
+const NO_ROOM = {
+  reason: "reply",
+  room: null,
+  arrived: [],
+  left: [],
+  roomsEndedInto: 0,
+};
+
 describe("request", () => {
   it("gives the server's reply", async () => {
     const socket = start();
-    socket.nextAck = { ok: true, data: { receivedAtMs: 5 } };
+    socket.nextAck = { ok: true, data: NO_ROOM };
     expect(
       await current().request("position:report", {
         position: { lat: 1, lng: 2 },
+        nickname: "Quiet Otter",
       }),
     ).toEqual({
       isDelivered: true,
-      reply: { ok: true, data: { receivedAtMs: 5 } },
+      reply: { ok: true, data: NO_ROOM },
     });
   });
 
@@ -185,6 +196,7 @@ describe("request", () => {
     start();
     const outcome = current().request("position:report", {
       position: { lat: 1, lng: 2 },
+      nickname: "Quiet Otter",
     });
     await vi.advanceTimersByTimeAsync(REPLY_WAIT_MS);
     expect(await outcome).toEqual({ isDelivered: false });
@@ -196,6 +208,7 @@ describe("request", () => {
     expect(
       await current().request("position:report", {
         position: { lat: 1, lng: 2 },
+        nickname: "Quiet Otter",
       }),
     ).toEqual({ isDelivered: false });
   });
@@ -242,5 +255,15 @@ describe("close", () => {
     socket.fire("connect");
     current().close();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("isConnectionStopped", () => {
+  it("is true for replaced and stopped only", () => {
+    expect(isConnectionStopped("replaced")).toBe(true);
+    expect(isConnectionStopped("stopped")).toBe(true);
+    expect(isConnectionStopped("connected")).toBe(false);
+    expect(isConnectionStopped("reconnecting")).toBe(false);
+    expect(isConnectionStopped("offline")).toBe(false);
   });
 });

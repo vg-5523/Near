@@ -12,7 +12,7 @@
  * defaults, such as a feature's settings.
  */
 
-import type { ServerConfig } from "../config.ts";
+import { STARTING_ROOM_CONFIG, type ServerConfig } from "../config.ts";
 import type { FeatureFactory } from "../feature.ts";
 import { FEATURES } from "../handlers/index.ts";
 import { createLogger, type LogLevel } from "../log.ts";
@@ -67,7 +67,13 @@ export async function startTestServer(
   });
   const harness = createHarnessFeature();
   const server = createServer({
-    config: { port: 0, slot: null, logLevel, ...options.config },
+    config: {
+      port: 0,
+      slot: null,
+      logLevel,
+      rooms: STARTING_ROOM_CONFIG,
+      ...options.config,
+    },
     clock,
     scheduler: clock,
     logger,

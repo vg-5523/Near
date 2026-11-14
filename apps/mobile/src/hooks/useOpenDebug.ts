@@ -1,5 +1,5 @@
 /**
- * Opening the debug screen, for the reference screen.
+ * Opening the debug screen, for the chat screen.
  */
 
 import { useRouter } from "expo-router";

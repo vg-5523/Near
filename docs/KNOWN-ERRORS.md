@@ -37,21 +37,6 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** both are typed `any`. A JSDoc `@type` naming a specific type on the assignment does not stop the rule: it sees an `any` assigned to a typed variable.
 - **Fix:** annotate the variable `/** @type {unknown} */`, then narrow it with a check, or cast it with `/** @type {T} */ (value)` only where it has just been validated (a lint rule's options are validated against its `meta.schema`).
 
-### Unsafe call of an `any` typed value  @typescript-eslint/no-unsafe-call
-- **Where:** `npm run check`, lint of `apps/sandbox/src/main.ts`, on `.addEventListener` called on each value of `Object.values(form)`, where `form` is an interface whose fields are `HTMLInputElement`s.
-- **Cause:** an interface has no index signature, so `Object.values` takes its `{}` overload and returns `any[]`; every call on an element is then unsafe.
-- **Fix:** list the values by name in an array (`[form.a, form.b]`), or type the object as a `Record<K, HTMLInputElement>`.
-
-### Symptom: a `PointerEvent` dispatched from script lands at the wrong place on the sandbox's canvas
-- **Where:** the Chromaphore browser, headless, with a device pixel ratio of 1.25, driving the sandbox page with `eval_js` and `canvas.dispatchEvent(new PointerEvent(...))`.
-- **Cause:** for a dispatched event that browser reports `offsetX` as `clientX / 1.25` minus the canvas's left edge (and the same for y), so a point aimed at by `clientX = rect.left + x` arrives at about `0.8 × x − 0.2 × rect.left`. Measured by listening to dispatched events and comparing `clientX` with `offsetX`. Real input from the browser tools is not affected.
-- **Fix:** measure the mapping first (dispatch one event and read its `offsetX`), and aim with the inverse; or drive the page with the browser's own pointer tools.
-
-### Symptom: a Bash command starting with `python3 -` never finishes
-- **Where:** the Bash tool on this Windows machine.
-- **Cause:** `python3` is the Windows Store stub here, not Python; given `-` it waits on standard input that never closes, and the command runs until the tool's timeout.
-- **Fix:** use `py -3 -I`, as the owner's global rules do.
-
 ### Cannot find a process with the process identifier <id>.
 - **Where:** `stopRecorded` in `scripts/lib/processes.ts` (used by `npm run dev:stop`), when `Stop-Process` was called on each process of a tree in turn. Its test also found one more descendant than the processes it had started.
 - **Cause:** Windows gives a Node process started without a console of its own a `conhost.exe` child. It is a real descendant, so the walk accepts it, and it ends by itself as soon as its owner is stopped, before its own turn comes.
@@ -72,6 +57,51 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `npm run check`, type check of `apps/mobile/src/lib/socketClient.ts`, on `socket.on(name, handler)` where `name` is a generic `N extends EventName`.
 - **Cause:** socket.io-client's listener type is conditional on the event name; with a generic name it cannot be resolved.
 - **Fix:** widen the name first: `const eventName: string = name;` then `socket.on(eventName, handler)`.
+
+### Unsafe call of an `any` typed value  @typescript-eslint/no-unsafe-call
+- **Where:** `npm run check`, lint of `apps/sandbox/src/main.ts`, on `.addEventListener` called on each value of `Object.values(form)`, where `form` is an interface whose fields are `HTMLInputElement`s.
+- **Cause:** an interface has no index signature, so `Object.values` takes its `{}` overload and returns `any[]`; every call on an element is then unsafe.
+- **Fix:** list the values by name in an array (`[form.a, form.b]`), or type the object as a `Record<K, HTMLInputElement>`.
+
+### Symptom: a `PointerEvent` dispatched from script lands at the wrong place on the sandbox's canvas
+- **Where:** the Chromaphore browser, headless, with a device pixel ratio of 1.25, driving the sandbox page with `eval_js` and `canvas.dispatchEvent(new PointerEvent(...))`.
+- **Cause:** for a dispatched event that browser reports `offsetX` as `clientX / 1.25` minus the canvas's left edge (and the same for y), so a point aimed at by `clientX = rect.left + x` arrives at about `0.8 × x − 0.2 × rect.left`. Measured by listening to dispatched events and comparing `clientX` with `offsetX`. Real input from the browser tools is not affected.
+- **Fix:** measure the mapping first (dispatch one event and read its `offsetX`), and aim with the inverse; or drive the page with the browser's own pointer tools.
+
+### Symptom: a Bash command starting with `python3 -` never finishes
+- **Where:** the Bash tool on this Windows machine.
+- **Cause:** `python3` is the Windows Store stub here, not Python; given `-` it waits on standard input that never closes, and the command runs until the tool's timeout.
+- **Fix:** use `py -3 -I`, as the owner's global rules do.
+
+### Unnecessary conditional, value is always truthy  @typescript-eslint/no-unnecessary-condition
+- **Where:** `npm run check`, lint of `apps/mobile/src/lib/positionKeeper.ts`, on `if (!isClosed)` after an `await`, in a function that had already returned when `isClosed` was true before the `await`.
+- **Cause:** the compiler narrows a `let` across an `await` and does not see that another call (here `close`) can change it meanwhile; the rule trusts the narrowing. The check is needed.
+- **Fix:** read the variable through a function (`const hasClosed = () => isClosed`), which is not narrowed, and say why beside it. Do not delete the check or disable the rule.
+
+### Symptom: a `\u` escape written with the Write or Edit tool lands in the file as the character itself
+- **Where:** the Write tool, writing a TypeScript test whose strings held `"\u2028"`, `"\u202E"`, `"\u200F"` and others, and a Python script holding the same escapes inside raw strings. A NUL, a tab and a C0 control written the same way stayed escaped. The Edit tool did the same to this entry when it was first written.
+- **Cause:** confirmed by reading the written bytes with `od -c`: the tool turned some `\uXXXX` sequences into their characters (U+2028 arrived as the bytes `342 200 250`). A test row then held the invisible character itself, and a script's search string no longer matched the source it was meant to find.
+- **Fix:** after writing anything that holds a `\u` escape, read the file's bytes back. To write one, have a script build the backslash with `chr(92)` and write the file itself; or search the file for characters above U+007E that should not be there.
+
+### Unexpected control character(s) in regular expression: \x00, \x1f  no-control-regex
+- **Where:** `npm run check`, lint of `packages/shared/src/protocol/rooms.ts`, on the nickname pattern written with the ranges `\u0000-\u001F` and `\u007F-\u009F`.
+- **Cause:** the rule refuses control characters in a pattern, which here are there on purpose: the pattern exists to refuse them. A property escape (`\p{Cc}`) passes the rule but may not be taken by a phone's engine.
+- **Fix:** switch the rule off on that one line, with the reason.
+
+### bash: -c: line N: unexpected EOF while looking for matching `''
+- **Where:** the Bash tool, on one command that wrote a long TypeScript file through a quoted heredoc and then ran a second heredoc.
+- **Cause:** not confirmed. The same text written with the Write tool and applied by a script file worked.
+- **Fix:** write a long file, or a script that edits one, with the Write tool, and run it as a file (`py -3 -I <path>`).
+
+### error TS1294: This syntax is not allowed when 'erasableSyntaxOnly' is enabled.
+- **Where:** `tsc -p apps/server/tsconfig.json`, on a class constructor's parameter property (`constructor(readonly serverStartMs: number) {}`) in `apps/server/src/rooms/roomStore.ts`.
+- **Cause:** the base tsconfig sets `erasableSyntaxOnly`, because Node loads the source by stripping types, and a parameter property emits code.
+- **Fix:** declare the field in the class body and assign it in the constructor.
+
+### Using the spread operator on a string can mishandle special characters, as can `.split("")`.  @typescript-eslint/no-misused-spread
+- **Where:** `npm run check`, lint of `packages/shared/src/code-points.ts`, on `[...text].length`.
+- **Cause:** the rule wants graphemes (`Intl.Segmenter`); the specs count code points, which is exactly what spreading a string yields.
+- **Fix:** keep the spread and switch the rule off on that one line, with the reason.
 
 ### error: failed to delete '<the worktree's path>': Directory not empty
 - **Where:** `git worktree remove <path>` on Windows, by hand and while landing a branch. Git has already unregistered the worktree: `git worktree list` no longer shows it, and its folder is left partly deleted.
@@ -98,7 +128,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `npm run check` and `vitest run`, on this machine (Windows 11, Node v24.15.0, libuv 1.51.0). The run then reports `Test Files 12 passed (13)` and fewer tests than it has (`Tests 140 passed (188)`, or 159). No assertion text appears: the worker prints nothing, Node's `--report-on-fatalerror` and `--report-uncaught-exception` write no report, and Windows Error Reporting records no event.
 - **Rate, measured 2026-11-14:** the whole suite 2 of 60 runs and 5 of 120; `harness.test.ts` alone 10 of 200; every file but the real-server test 9 of 200. At `65ee997` 7 of 200 and at `47c43ed` 3 of 200, harness alone: it has been there since the first round of the server. The test running when it died differed from crash to crash (eleven different tests in 19 crashes, once after the last test ended).
 - **Cause:** confirmed, and not in this project's code. `3221226505` is `0xC0000409`. Run under the Windows Kits debugger, a crashed worker showed `Subcode: 0x2 FAST_FAIL_STACK_COOKIE_CHECK_FAILURE` on its main thread, in a function called by `uv_tcp_connect`, called from Node's TCP `connect` binding, called from JavaScript in a TCP read callback. That is libuv bug #5106, also reported as libuv #5274 and #5394: on Windows its loopback fast-fail helper passes an `OSVERSIONINFOW` to `RtlGetVersion` without setting `dwOSVersionInfoSize`, and in Node 24.15.0's build the overflow lands on the frame's stack cookie. A loopback connect, which every test-client and `fetch` connection is, can end the process. The same exit code came from a script with none of this project's code (an HTTP server on 127.0.0.1 and one `fetch` with `AbortSignal.timeout`, 84 times per process): 1 of 40 processes.
-- **Fix:** run on a Node whose bundled libuv has libuv PR #5107: Node 24.16.0 or later on the 24 line. Installing Node is system software and needs the owner's word. No change to the project's code fixes it, and the gate must not retry, skip or tolerate it. Until Node is moved, any `npm run check` here can fail this way a few times in a hundred; run it again and read that the failure is this one.
+- **Fix:** run on a Node whose bundled libuv has libuv PR #5107: Node 24.16.0 or later on the 24 line. Installing Node is system software and needs the owner's word. No change to the project's code fixes it, and the gate must not retry, skip or tolerate it. Until Node is moved, any `npm run check` here can fail this way; run it again and read that the failure is this one. With the foundation's tests it was a few runs in a hundred. With spec 002's cases, which open many more connections, it was about one run in three on 2026-11-14 (three of the seven runs whose output was kept).
 - **How to see it again:** run the tests under `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe -o -G -cf <commands>` with the commands `sxe -c2 ".exr -1; kn 60; .kill; q" c0000409`, `sxn ibp`, `sxn epr`, `sxn cpr`, `sxn ld`, `sxn ud`, `sxn ct`, `sxn et` and `g`, looping until one run is caught (it took 21 runs). `-o` follows the forked workers; without `-g` the commands run at the initial breakpoint. Point `.sympath` at `C:\Program Files\nodejs` so nothing is downloaded: `node.exe`'s exported names are enough to read the stack, though a name past the export table is only the nearest export.
 
 ### Error: apps/mobile/tsconfig.web.json has no include or files of its own, so the type check would not know what it checks.

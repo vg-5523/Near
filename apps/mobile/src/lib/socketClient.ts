@@ -57,6 +57,11 @@ export const OFFLINE_AFTER_MS = 10_000;
 export type ConnectionState =
   "connected" | "reconnecting" | "offline" | "replaced" | "stopped";
 
+/** Whether the connection is replaced or stopped: it will not connect again, so nothing can be sent. */
+export function isConnectionStopped(state: ConnectionState): boolean {
+  return state === "replaced" || state === "stopped";
+}
+
 /** What the client knows about its connection, as one value that changes as a whole. */
 export interface ConnectionSnapshot {
   readonly state: ConnectionState;
@@ -203,9 +208,7 @@ export function createSocketClient(options: {
   let isClosed = false;
 
   function isStopped(): boolean {
-    return (
-      isClosed || snapshot.state === "replaced" || snapshot.state === "stopped"
-    );
+    return isClosed || isConnectionStopped(snapshot.state);
   }
 
   function update(change: Partial<ConnectionSnapshot>): void {

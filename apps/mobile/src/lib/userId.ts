@@ -7,6 +7,7 @@
 
 import { userIdSchema } from "@proximity/shared/protocol";
 import { randomString, type FillRandom } from "./randomString";
+import { createStoredValueLoader } from "./storedValue";
 
 /** How many characters a made user id has; each carries 6 random bits. */
 export const USER_ID_LENGTH = 22;
@@ -51,21 +52,16 @@ export function createStoredUserIdLoader(sources: {
   readonly write: (userId: string) => Promise<boolean>;
   readonly fillRandom: FillRandom;
 }): () => Promise<StoredUserId> {
-  let inFlight: Promise<StoredUserId> | null = null;
-
-  async function load(): Promise<StoredUserId> {
-    const { userId, isNew } = storedOrNewUserId(
-      await sources.read(),
-      sources.fillRandom,
-    );
-    const isStored = isNew ? await sources.write(userId) : true;
-    return { userId, isNew, isStored };
-  }
-
-  return () => {
-    inFlight ??= load().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
+  const load = createStoredValueLoader({
+    read: sources.read,
+    write: sources.write,
+    storedOrNew: (stored) => {
+      const { userId, isNew } = storedOrNewUserId(stored, sources.fillRandom);
+      return { value: userId, isNew };
+    },
+  });
+  return async () => {
+    const { value, isNew, isStored } = await load();
+    return { userId: value, isNew, isStored };
   };
 }

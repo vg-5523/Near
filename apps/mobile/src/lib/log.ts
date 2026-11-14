@@ -3,14 +3,14 @@
  * written to the console.
  *
  * It is the only module in the app that writes to the console. Every field
- * named in the protocol's `NEVER_LOGGED_FIELDS` is dropped wherever it appears,
- * at any depth, as a second guard behind the rule that a line never carries a
- * secret, a position or a message's text.
+ * the protocol's `isNeverLogged` names is dropped wherever it appears, at any
+ * depth and in any letter case, as a second guard behind the rule that a line
+ * never carries a secret, a position or a message's text.
  *
  * Owns: the line format and which levels are written.
  */
 
-import { NEVER_LOGGED_FIELDS } from "@proximity/shared/protocol";
+import { isNeverLogged } from "@proximity/shared/protocol";
 
 /** The levels, from the most to the least severe. */
 type LogLevel = "error" | "warn" | "info" | "debug";
@@ -48,7 +48,7 @@ function clean(value: unknown, depth: number): unknown {
   if (typeof value === "object" && value !== null) {
     const out: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
-      if (!NEVER_LOGGED_FIELDS.has(key)) {
+      if (!isNeverLogged(key)) {
         out[key] = clean(item, depth + 1);
       }
     }

@@ -66,3 +66,6 @@ export const borderWidth = {
 
 /** How opaque a control is while it is pressed. */
 export const pressedOpacity = 0.8;
+
+/** The tallest the chat screen's member list grows before it scrolls, in density-independent pixels. */
+export const maxMemberListHeight = 96;

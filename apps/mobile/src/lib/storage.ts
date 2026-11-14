@@ -18,6 +18,7 @@ const log = rootLog.child({ module: "storage" });
 export const STORAGE_KEYS = {
   userId: "proximity.userId",
   savedPosition: "proximity.savedPosition",
+  nickname: "proximity.nickname",
 } as const;
 
 /** A key the app stores under. */

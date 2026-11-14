@@ -120,12 +120,13 @@ From the owner's NoDriver and Chromium rules, these were not carried over, becau
 
 **For the owner.** This is the lead's queue. It asks from the top, a few at a time, and removes a line when it is answered.
 
-1. Updating Node on this machine from 24.15.0 to the newest 24 release. 24.15.0 crashes now and then on Windows when a program connects to itself, which fails the gate a few runs in a hundred (`docs/PLATFORM.md`, `docs/KNOWN-ERRORS.md`). It is system software, so it needs the owner. Asked 2026-11-14.
+1. Updating Node on this machine from 24.15.0 to the newest 24 release. 24.15.0 crashes now and then on Windows when a program connects to itself, which failed the gate a few runs in a hundred with the foundation's tests and about one run in three with spec 002's (`docs/PLATFORM.md`, `docs/KNOWN-ERRORS.md`). Each failure costs a rerun of several minutes, in every worktree and at every landing. It is system software, so it needs the owner. Asked 2026-11-14.
 2. Spec 001: approval to land. It is built, reviewed and staged. Asked 2026-11-13.
-3. Spec 002's open question: should the room that survives a merge be the one with more live members, as now, or the older one?
-4. Installing Android Studio and the emulator on this machine, and turning on agent device access in T3 Code. The owner said on 2026-11-13 that they could do it later that night; the steps are in `docs/ANDROID-SETUP.md`. It needs a restart, which the owner announces to the lead first. Whether the lead may then create the two emulators is asked there.
-5. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
-6. Does anyone on the team already have a paid Apple Developer membership? Only that makes push notifications on an iPhone possible.
+3. Spec 002: approval to land, after spec 001, which it is built on. It is built and reviewed, and tried in a browser as several users; nothing has run on a phone. Asked 2026-11-14.
+4. Spec 002's open question: should the room that survives a merge be the one with more live members, as now, or the older one?
+5. Installing Android Studio and the emulator on this machine, and turning on agent device access in T3 Code. The owner said on 2026-11-13 that they could do it later that night; the steps are in `docs/ANDROID-SETUP.md`. It needs a restart, which the owner announces to the lead first. Whether the lead may then create the two emulators is asked there.
+6. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
+7. Does anyone on the team already have a paid Apple Developer membership? Only that makes push notifications on an iPhone possible.
 
 **For whoever specifies them**
 
