@@ -7,8 +7,9 @@ Recorded by the builder, 2026-11-14, from the lead's brief of that day. The team
 - Rule 1: the server gives each member of a room a nickname of two words, an adjective and an animal ("Mellow Otter"), never given before in that room. When no free pair is found, a number is added ("Mellow Otter 2"). The app no longer makes, keeps or sends a nickname of its own.
 - Rule 2's reservation: no nickname is ever given twice in one room, so one a member has dropped, or had when they left, never passes to another member of the same conversation.
 - The half of rule 3 that asks for another generated nickname: a member presses one control and the server gives them another, up to `NICKNAME_CHANGES_PER_ROOM` times in one room.
-- Rule 5: a member gets a new nickname in every room they enter, a room they return to included, and, at a direct move from one room to another, never the one they held in the room they left (the lead's call, 2026-11-14: "new" means different). A member who moves and then asks for another, or who leaves to no room and enters another room at a later calculation, can draw their old nickname again, about once in the number of pairs. On a return to the same room it cannot: no nickname is given twice in one room.
+- Rule 5: a member gets a new nickname in every room they enter except through a merge, a room they return to included, and, at a direct move from one room to another, never the one they held in the room they left (the lead's call, 2026-11-14: "new" means different). A member who moves and then asks for another, or who leaves to no room and enters another room at a later calculation, can draw their old nickname again, about once in the number of pairs. On a return to the same room it cannot: no nickname is given twice in one room.
 - Rule 8: a nickname is sent only to the members of its room.
+- **Through a merge** (the owner, 2026-11-14, `docs/specs/002-core-loop.md` rules 6e and 10): a member who crosses into an older room by a merge keeps their nickname unless that room has ever given it; only then are they given a new one, which spends none of their changes and is none another crosser into the room brings. Their count of changes is the larger of the one they bring and any they had there. The names released in the room they left are never given in the room they joined. Crossers are named before anyone who enters at the same calculation. Who is renamed on a clash (the crosser) and how the count carries are the lead's and the designer's defaults of 2026-11-14, open to the author.
 
 **Not built:** a nickname the member types (the rest of rule 3, and rule 4), and flagging and automatic moderation (rules 6 and 7). They are with the author to define.
 
@@ -29,7 +30,7 @@ Recorded by the builder, 2026-11-14, from the lead's brief of that day. The team
 
 **What is accepted (the lead's, 2026-11-14):**
 
-- A member who has not moved is renamed whenever their room becomes a different room: an even split, being left behind by the majority, a return after timing out.
+- A member who has not moved is renamed whenever their room becomes a different room other than by a merge: the half of an even split that gets the new room, being left behind by the majority, a return after timing out.
 - A member key stays the same in every room for as long as the server runs, so a modified app can tell that two nicknames in two rooms are one person.
 - One change of nickname sends the whole room to every member of it.
 - A sentence from an earlier request can stay on screen beside a new nickname, when the app was offline past `ACTIVE_WINDOW` and the reply that would have told it "no room" was lost: the app never saw the stay end.
