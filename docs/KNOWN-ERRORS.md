@@ -37,4 +37,19 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** both are typed `any`. A JSDoc `@type` naming a specific type on the assignment does not stop the rule: it sees an `any` assigned to a typed variable.
 - **Fix:** annotate the variable `/** @type {unknown} */`, then narrow it with a check, or cast it with `/** @type {T} */ (value)` only where it has just been validated (a lint rule's options are validated against its `meta.schema`).
 
+### Symptom: two copies of React after adding Expo: `node_modules/react` 19.3.1 and `apps/mobile/node_modules/react` 19.3.0
+- **Where:** `npm install expo@~58.0.25 -w @proximity/mobile`, then `npx expo install react react-dom react-native ...` in `apps/mobile`. Seen with `npm ls react` and by reading each copy's `package.json`.
+- **Cause:** installing `expo` alone made npm hoist a `react` to satisfy `expo`'s peer range `*`, at the newest version. `expo install` then pinned the app to the SDK's exact `19.3.0`, which npm placed inside the app's own `node_modules`. Two Reacts break the app at run time.
+- **Fix:** `npm dedupe` at the root, then confirm one copy each of `react`, `react-dom`, `react-native` and `scheduler` under `node_modules`, and none under `apps/mobile/node_modules`.
+
+### error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'PayloadOut<R>'.
+- **Where:** `npm run check`, type check of `apps/server/src/feature.ts`, in a function generic over `R extends RequestDefinition` that called `request.payload.safeParse(raw)`.
+- **Cause:** inside the generic, zod resolves `R["payload"]` to its constraint, `ZodType`, whose output is `unknown`; the deferred `PayloadOut<R>` does not match it.
+- **Fix:** make the function generic over the schemas themselves (`RequestDefinition<Name, Payload, Data, Code>`), and check with the protocol's `checkPayload(schema, raw)`, which returns `SchemaOutput<S>`.
+
+### error TS2345: Argument of type '(raw: unknown) => void' is not assignable to parameter of type 'FallbackToUntypedListener<N extends "connect" | "connect_error" | "disconnect" ? SocketReservedEvents[N] : ...>'.
+- **Where:** `npm run check`, type check of `apps/mobile/src/lib/socketClient.ts`, on `socket.on(name, handler)` where `name` is a generic `N extends EventName`.
+- **Cause:** socket.io-client's listener type is conditional on the event name; with a generic name it cannot be resolved.
+- **Fix:** widen the name first: `const eventName: string = name;` then `socket.on(eventName, handler)`.
+
 ## Devices and networks
