@@ -46,6 +46,7 @@ Add a line when something is decided. Say who, the date, and whether it holds fo
 - **A room follows its people, for now:** people who walk off together keep their room, and can take over the room of people already standing where they arrive. To be revisited with the rules for movement (the evening of 2026-11-13).
 - An idea, not yet a decision to build: a global leaderboard of the longest-lasting rooms, as a reason to open the app.
 - The lead may commit docs-only changes straight to `main`, from now on (2026-11-13, in answer to the lead's question). Markdown is outside the gate, so such a commit cannot fail a build.
+- Spec 001 and spec 002 may land (2026-11-14, said once, for those two). Both landed that day. Nothing had run on a phone or an emulator when they did.
 - Messages to the owner are short, with a few questions at a time. The lead keeps its own queue of what it needs to ask, under "Open" below, and asks from the top.
 - The owner's global rules apply here as everywhere, including the model floor for every agent and review by a different, stronger model. They are not defaults and no teammate's request changes them.
 
@@ -99,6 +100,7 @@ Add a line when something is decided. Say who, the date, and whether it holds fo
 - `npm run setup` is registered with T3 Code as this project's script that runs when a worktree is created (the lead, 2026-11-14, as the foundation's spec asks). How T3 Code runs it, and what it does when it fails, has not been seen yet: the first worktree made after that date shows it. A builder still runs `npm run setup` on arrival, which does nothing when it has already run.
 - The foundation's emulator parts are not built: handing out emulator serials, and starting the app on a chosen emulator. Nothing on this machine could run them. They are built once the Android SDK is installed.
 - A run of the gate that dies with the Node 24.15.0 fault is run again, by hand, and nothing in the gate or the land script retries or tolerates it (2026-11-14, until the owner updates Node).
+- What a review leaves recorded and unfixed is built afterwards as small branches of its own, each through the pipeline, and lands after its review under the owner's rule for a minor change and a fix (2026-11-14). The lead told the owner it would spend the night of 2026-11-14 on these, there being no third spec; the owner had gone to sleep and had not answered, so this is not the owner's decision.
 
 **Left out of the translation, on purpose**
 
@@ -121,12 +123,10 @@ From the owner's NoDriver and Chromium rules, these were not carried over, becau
 **For the owner.** This is the lead's queue. It asks from the top, a few at a time, and removes a line when it is answered.
 
 1. Updating Node on this machine from 24.15.0 to the newest 24 release. 24.15.0 crashes now and then on Windows when a program connects to itself, which failed the gate a few runs in a hundred with the foundation's tests and about one run in three with spec 002's (`docs/PLATFORM.md`, `docs/KNOWN-ERRORS.md`). Each failure costs a rerun of several minutes, in every worktree and at every landing. It is system software, so it needs the owner. Asked 2026-11-14.
-2. Spec 001: approval to land. It is built, reviewed and staged. Asked 2026-11-13.
-3. Spec 002: approval to land, after spec 001, which it is built on. It is built and reviewed, and tried in a browser as several users; nothing has run on a phone. Asked 2026-11-14.
-4. Spec 002's open question: should the room that survives a merge be the one with more live members, as now, or the older one?
-5. Installing Android Studio and the emulator on this machine, and turning on agent device access in T3 Code. The owner said on 2026-11-13 that they could do it later that night; the steps are in `docs/ANDROID-SETUP.md`. It needs a restart, which the owner announces to the lead first. Whether the lead may then create the two emulators is asked there.
-6. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
-7. Does anyone on the team already have a paid Apple Developer membership? Only that makes push notifications on an iPhone possible.
+2. Spec 002's open question: should the room that survives a merge be the one with more live members, as now, or the older one?
+3. Installing Android Studio and the emulator on this machine, and turning on agent device access in T3 Code. The owner said on 2026-11-13 that they could do it later that night; the steps are in `docs/ANDROID-SETUP.md`. It needs a restart, which the owner announces to the lead first. Whether the lead may then create the two emulators is asked there.
+4. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
+5. Does anyone on the team already have a paid Apple Developer membership? Only that makes push notifications on an iPhone possible.
 
 **For whoever specifies them**
 

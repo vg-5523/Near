@@ -26,6 +26,12 @@ Decided by the owner, except the two distances, which are starting guesses that 
 2. Every user is in exactly one room, or in none.
 3. Members of a room can send text messages, and the other members get them live.
 
+These three are built and running (the lead, 2026-11-14). What is built with them, which your feature may also count on:
+
+4. Each member of a room has a name, two random words the app makes up, and is shown as live or away. Nobody can choose or change a name yet.
+5. Every phone in a room is already told who arrived, who left, and that another room merged into it. The screen does not show any of that yet.
+6. A room knows when it began. Nothing said before you arrived is shown to you, and nothing is kept when the server restarts.
+
 Assume nothing else exists.
 
 ## What follows from that
