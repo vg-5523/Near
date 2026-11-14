@@ -7,7 +7,7 @@
  * its protocol without touching them.
  */
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   defineRequest,
@@ -470,17 +470,21 @@ describe("connection hooks", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const slow: FeatureFactory = () => ({
-      name: "slow",
-      requests: [],
-      async onUserConnected() {
-        await gate;
-        order.push("slow:connected");
-      },
-      onUserDisconnected() {
-        order.push("slow:disconnected");
-      },
-    });
+    let slowStart: FeatureContext | null = null;
+    const slow: FeatureFactory = (startContext) => {
+      slowStart = startContext;
+      return {
+        name: "slow",
+        requests: [],
+        async onUserConnected() {
+          await gate;
+          order.push("slow:connected");
+        },
+        onUserDisconnected() {
+          order.push("slow:disconnected");
+        },
+      };
+    };
     const quick: FeatureFactory = () => ({
       name: "quick",
       requests: [],
@@ -494,7 +498,10 @@ describe("connection hooks", () => {
     const harness = await start([slow, quick]);
     const a = await harness.connect("user-a");
     const disconnected = a.disconnect();
-    await a.closed();
+    // The server has seen the disconnect while the slow connect hook still waits.
+    await vi.waitFor(() => {
+      expect(slowStart?.isConnected("user-a")).toBe(false);
+    });
     release();
     await disconnected;
     expect(order).toEqual([
