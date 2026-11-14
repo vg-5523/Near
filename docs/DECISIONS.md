@@ -50,6 +50,16 @@ Add a line when something is decided. Say who, the date, and whether it holds fo
 - Messages to the owner are short, with a few questions at a time. The lead keeps its own queue of what it needs to ask, under "Open" below, and asks from the top.
 - The owner's global rules apply here as everywhere, including the model floor for every agent and review by a different, stronger model. They are not defaults and no teammate's request changes them.
 
+## The owner's (2026-11-14)
+
+Said in the lead's thread, about three specs a teammate, Vrishin, handed in through the owner.
+
+- **Who the app is for:** people of 14 to 22, people in school. Nothing in it should turn them off.
+- **The summary of unread messages by an AI is dropped** from "Room welcome and activity summary". The welcome half is built.
+- **Generated names are approved to build** from "Room-only member labels": a name the server gives, unique in the room, new in each room. Its custom names, its automatic moderation and its flagging are not built; the lead sends them back to Vrishin to define (the lead's reading of "generated labels is solid").
+- **A phone may be told how far its user is from the farthest member of their room,** as a rough number with no direction. In the app it is framed as the size of the room, so that people read it as that and not as one person's distance.
+- Not a decision: what to tell Vrishin about his first spec, "No-room status and automatic room update", which asks for what spec 002 already does. The lead recommended telling him it is built and asking him to try it.
+
 ## Carried on from (2026-11-13)
 
 - The order of priorities: the reach limit, then the activity minimum, then proximity.
@@ -102,6 +112,12 @@ Add a line when something is decided. Say who, the date, and whether it holds fo
 - A run of the gate that dies with the Node 24.15.0 fault is run again, by hand, and nothing in the gate or the land script retries or tolerates it (2026-11-14, until the owner updates Node).
 - What a review leaves recorded and unfixed is built afterwards as small branches of its own, each through the pipeline, and lands after its review under the owner's rule for a minor change and a fix (2026-11-14). The lead told the owner it would spend the night of 2026-11-14 on these, there being no third spec; the owner had gone to sleep and had not answered, so this is not the owner's decision.
 
+**The teammate's specs** (the lead's defaults, 2026-11-14, each open to the owner and to Vrishin as their author)
+
+- The rough distance is rounded up to the next 50 m, counts every member of the room, live or not, and is refreshed with each room state a phone already receives, so it is at most one report interval old.
+- A generated name is two words, an adjective and an animal, with a number added only when no free pair is found. A member may ask for another name three times in one room. The word lists follow the rules in the name research the owner asked for: adjectives of mood and energy only, no colours, nothing about looks, body, brains, age, gender or money, no slang; animals that are well known and are not used as insults. The owner has read the recommendation and has not yet said yes or no to it.
+- The wire and the code keep the word "nickname" for what Vrishin's spec calls a label.
+
 **Left out of the translation, on purpose**
 
 From the owner's NoDriver and Chromium rules, these were not carried over, because they answer problems a one-day, new, single-repository project does not have:
@@ -127,6 +143,8 @@ From the owner's NoDriver and Chromium rules, these were not carried over, becau
 3. Installing Android Studio and the emulator on this machine, and turning on agent device access in T3 Code. The owner said on 2026-11-13 that they could do it later that night; the steps are in `docs/ANDROID-SETUP.md`. It needs a restart, which the owner announces to the lead first. Whether the lead may then create the two emulators is asked there.
 4. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
 5. Does anyone on the team already have a paid Apple Developer membership? Only that makes push notifications on an iPhone possible.
+6. What to tell Vrishin about his first spec, which asks for what spec 002 already does. Asked 2026-11-14, with the lead's recommendation: that it is built, and to try it.
+7. The two word lists for generated names, for a person of the app's own age range to strike words from. The lead writes them to a file when the names are built.
 
 **For whoever specifies them**
 
