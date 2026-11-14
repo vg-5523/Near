@@ -12,6 +12,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { positionAt } from "@proximity/shared";
 import { STARTING_ROOM_CONFIG } from "../config.ts";
+import { SEND_LIMIT_FORGOT } from "../rooms/sendLimitStore.ts";
 import {
   FAR_AWAY,
   ORIGIN,
@@ -109,6 +110,42 @@ async function textsSince(
   return found;
 }
 
+/**
+ * `name` asks the room a poll, which goes through the polls feature's own
+ * request and never through the message check; returns the reply.
+ */
+function askPoll(scene: RoomScene, name: string, roomId: string) {
+  const question = `${name} asks pizza or tacos`;
+  const answers = ["pizza slice", "taco plate"];
+  scene.keepText(question);
+  for (const answer of answers) {
+    scene.keepText(answer);
+  }
+  return scene
+    .client(name)
+    .request("poll:create", { roomId, question, answers });
+}
+
+/** The counts of every line the server logged as forgetting users, in order. */
+function forgetLines(
+  scene: RoomScene,
+): { forgotten: unknown; kept: unknown }[] {
+  const found: { forgotten: unknown; kept: unknown }[] = [];
+  for (const raw of scene.server.logLines) {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "msg" in parsed &&
+      parsed.msg === SEND_LIMIT_FORGOT
+    ) {
+      const fields = parsed as Record<string, unknown>;
+      found.push({ forgotten: fields["forgotten"], kept: fields["kept"] });
+    }
+  }
+  return found;
+}
+
 /** Every one of `names` received exactly `texts`. */
 function everyone(names: readonly string[], texts: readonly string[]) {
   return Object.fromEntries(names.map((name) => [name, texts]));
@@ -192,6 +229,17 @@ describe("spec 007: send limit", () => {
       const scene = await start();
       const pair = ["Ana", "Ben"];
       const { roomId, clock, ten } = await caseOne(scene, pair);
+      // Too fast for a message is not too fast for a poll, nor for a vote on it.
+      const poll = await askPoll(scene, "Ana", roomId);
+      expect.soft(poll.ok).toBe(true);
+      const pollId = poll.ok ? poll.data.pollId : "";
+      expect
+        .soft(
+          await scene
+            .client("Ben")
+            .request("poll:vote", { roomId, pollId, answer: 0 }),
+        )
+        .toEqual(DELIVERED);
       await clock.at(13);
       const since = await scene.mark();
       expect
@@ -328,6 +376,15 @@ describe("spec 007: send limit", () => {
           .soft(await scene.send("Ana", roomId, "a".repeat(501)), String(i))
           .toEqual({ ok: false, code: "TOO_LONG" });
       }
+      // Opening and closing a poll is not a message, and counts toward nothing.
+      const poll = await askPoll(scene, "Ana", roomId);
+      expect.soft(poll.ok).toBe(true);
+      const pollId = poll.ok ? poll.data.pollId : "";
+      expect
+        .soft(
+          await scene.client("Ana").request("poll:close", { roomId, pollId }),
+        )
+        .toEqual(DELIVERED);
       await clock.at(9.5);
       expect
         .soft(await scene.send("Ana", roomId, line("Ana", 10)))
@@ -451,6 +508,37 @@ describe("spec 007: send limit", () => {
       expect
         .soft(await scene.send("Ana", roomId, line("Ana", 31)))
         .toEqual(TOO_FAST);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    "spec 007: a tick forgets a person who stopped sending, once their window has passed",
+    async () => {
+      const scene = await start();
+      const pair = ["Ana", "Ben"];
+      const formed = await scene.roomAt(pair, ORIGIN);
+      const roomId = formed.room?.id ?? "";
+      const clock = await caseClock(scene);
+      // Second 0 is 1.5 s past a tick, so ticks fall at seconds 3.5, 8.5 and
+      // so on. No message follows Ben's, so only a tick can forget anyone.
+      expect
+        .soft(await scene.send("Ana", roomId, line("Ana", 0)))
+        .toEqual(DELIVERED);
+      await clock.at(10);
+      expect
+        .soft(await scene.send("Ben", roomId, line("Ben", 10)))
+        .toEqual(DELIVERED);
+      await clock.at(33);
+      expect.soft(forgetLines(scene)).toEqual([]);
+      await clock.at(34);
+      expect.soft(forgetLines(scene)).toEqual([{ forgotten: 1, kept: 1 }]);
+      await clock.at(44);
+      expect.soft(forgetLines(scene)).toEqual([
+        { forgotten: 1, kept: 1 },
+        { forgotten: 1, kept: 0 },
+      ]);
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,

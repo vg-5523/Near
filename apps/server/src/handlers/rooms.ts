@@ -48,7 +48,7 @@ import { changeNickname } from "../rooms/nicknameChange.ts";
 import { RoomStore } from "../rooms/roomStore.ts";
 import { createRoomView } from "../rooms/roomView.ts";
 import { createRoomsOffer } from "../rooms/roomsOffer.ts";
-import { SendLimitStore } from "../rooms/sendLimitStore.ts";
+import { SEND_LIMIT_FORGOT, SendLimitStore } from "../rooms/sendLimitStore.ts";
 
 /** Answers `position:report`, `message:send` and `nickname:another`, recalculates the rooms every `RECALC_INTERVAL`, and offers the rooms to every later feature. */
 export const roomsFeature: FeatureFactory = (start) => {
@@ -115,7 +115,10 @@ export const roomsFeature: FeatureFactory = (start) => {
   }
 
   start.scheduler.every(settings.recalcIntervalMs, () => {
-    sendLimit.forgetExpired(start.clock.now());
+    const forgotten = sendLimit.forgetExpired(start.clock.now());
+    if (forgotten > 0) {
+      log.debug(SEND_LIMIT_FORGOT, { forgotten, kept: sendLimit.userCount });
+    }
     recalculate();
     return Promise.resolve();
   });

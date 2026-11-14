@@ -86,7 +86,7 @@ No.
 ## Accepted for now
 
 - One person with several identities has a limit for each. *[The lead, 2026-11-14.]*
-- A member can still open and close polls in a loop, with no pause, once Room polls lands: a poll is not a message, and this limit does not touch it. *[The lead, 2026-11-14, from the reviewer's finding.]*
+- A member can still open and close polls in a loop, with no pause. Opening and closing a poll is not a message and is not counted: Room polls (`docs/specs/005-room-polls.md`) has its own requests, which never pass through the message check. So each round still makes every phone in the room receive three sends (the new poll, the final count, the poll gone), and spec 005 sets no limit on it. Likewise a vote neither counts toward this limit nor is refused by it. *[The lead, 2026-11-14, from the reviewer's finding; read against spec 005 as it landed.]*
 - An honest fast typist can be refused: ten short lines in 30 seconds is a burst some people send. The numbers are tuned at the first trial with people. *[The reviewer's finding, 2026-11-14.]*
 
 ## Cut line

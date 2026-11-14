@@ -47,9 +47,9 @@ describe("SendLimitStore", () => {
     store.recordDelivery("usr_a", 1_000);
     store.recordDelivery("usr_b", 2_000);
     store.recordDelivery("usr_a", 3_000);
-    store.forgetExpired(8_999);
+    expect(store.forgetExpired(8_999)).toBe(0);
     expect(store.userCount).toBe(2);
-    store.forgetExpired(9_000);
+    expect(store.forgetExpired(9_000)).toBe(1);
     // usr_b's newest, at 2 s, has passed; usr_a's, at 3 s, has not.
     expect(store.userCount).toBe(1);
     store.forgetExpired(9_999);

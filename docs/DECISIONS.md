@@ -236,7 +236,7 @@ From the owner's NoDriver and Chromium rules, these were not carried over, becau
 - A message written while the connection is down is held on the phone for 10 seconds and then dropped, and the person is told it "may or may not have been delivered", though it was never sent. Waits for the redesign, which gives a failed message a way to try again.
 - A location question left unanswered is told as "could not find its position" and then as "permission was refused". Waits for the redesign's first screen.
 - A message of only spaces is sent as a message. The lead's, as spec 002's author: left as it is for now.
-- Nothing limits how often a person may send. For whoever specifies it.
+- How often a person may send: a member can have 10 messages delivered in any 30 seconds, and one more is refused as too fast (`docs/specs/007-send-limit.md`, built to its cut line: the refusal does not yet say how long to wait). It limits messages only; opening and closing polls is not limited.
 
 **For whoever specifies them**
 

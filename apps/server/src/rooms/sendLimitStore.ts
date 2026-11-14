@@ -17,6 +17,9 @@
  * until the users in front of them are dropped.
  */
 
+/** What the rooms feature logs when a tick has forgotten users, with how many it forgot and how many it keeps. */
+export const SEND_LIMIT_FORGOT = "send limit forgot users";
+
 /** The send limit's two settings. */
 export interface SendLimitSettings {
   /** `SEND_LIMIT`: the most messages of one user delivered within the window. */
@@ -60,18 +63,21 @@ export class SendLimitStore {
     this.#deliveries.set(userId, times);
   }
 
-  /** Forgets every user whose newest delivery was `SEND_WINDOW` or more before `nowMs`. */
-  forgetExpired(nowMs: number): void {
+  /** Forgets every user whose newest delivery was `SEND_WINDOW` or more before `nowMs`; returns how many it forgot. */
+  forgetExpired(nowMs: number): number {
+    let forgotten = 0;
     for (const [userId, times] of this.#deliveries) {
       const newest = times.at(-1);
       if (
         newest !== undefined &&
         nowMs - newest < this.#settings.sendWindowMs
       ) {
-        return;
+        return forgotten;
       }
       this.#deliveries.delete(userId);
+      forgotten += 1;
     }
+    return forgotten;
   }
 
   /** How many users the store holds times for. */
