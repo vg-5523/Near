@@ -6,13 +6,22 @@
  * The log follows the room through one action, made from a room state by
  * `roomAction`, which carries the room id and the reader's member key
  * together. A room id other than the one held is a different room: the log is
- * emptied, except for the app's own lines still waiting for their answer in
- * the room left. Those are carried, at the head of the new log, until their
- * answer: a refusal or "not delivered" marks them as in any room, and
- * acceptance removes them, since the message went to a conversation the app no
- * longer shows. A carried line goes at the next change of room, whatever its
- * state, and nothing is sent again. A delivered message whose room id is not
- * the current one is dropped, a carried line's own copy included.
+ * emptied, except for the app's own lines of the room left that are still
+ * waiting for their answer or were refused because the room had changed
+ * (`WRONG_ROOM`, `NO_ROOM`). Those are carried to the head of the new log. A
+ * waiting one is marked by its answer as in any room, except that acceptance
+ * removes it, since the message went to a conversation the app no longer
+ * shows. A carried line goes at the next change of room, whatever its state,
+ * and nothing is sent again. A delivered message whose room id is not the
+ * current one is dropped, a carried line's own copy included.
+ *
+ * Both kinds come from orders the log cannot choose. A refusal for the room
+ * left can arrive after the room state that left it (the server's order when
+ * it moves a user it can reach) or before it (after a reconnection, when the
+ * message written offline goes before the report that tells the app its room).
+ * A send can also name a room other than the log's: the log follows a pushed
+ * room state before the screen that calls `send` does. Such a send is added as
+ * a carried line, so its answer has a line to mark.
  *
  * A delivered message is the user's own exactly when its member key is the
  * reader's, which the server says; while no room state has named the reader,
@@ -68,7 +77,7 @@ export type LogEntry =
       readonly text: string;
     };
 
-type PendingEntry = Extract<LogEntry, { kind: "pending" }>;
+type OwnEntry = Exclude<LogEntry, { kind: "delivered" }>;
 
 /** The log of one room. */
 export interface MessageLog {
@@ -155,19 +164,25 @@ function replacePending(
   };
 }
 
-/**
- * The log of the room `roomId`, read by `you`, holding only the lines of the
- * room left that wait for their answer and were not themselves carried into it.
- */
+/** Whether `entry` is carried at a change of room: the app's own, waiting or refused because the room had changed, and not itself carried already. */
+function isCarried(log: MessageLog, entry: LogEntry): entry is OwnEntry {
+  if (entry.kind === "delivered" || log.carriedTokens.has(entry.token)) {
+    return false;
+  }
+  return (
+    entry.kind === "pending" ||
+    (entry.kind === "refused" &&
+      (entry.code === "WRONG_ROOM" || entry.code === "NO_ROOM"))
+  );
+}
+
+/** The log of the room `roomId`, read by `you`, holding only the lines of the room left that `isCarried` keeps. */
 function changedRoom(
   log: MessageLog,
   roomId: string | null,
   you: string | null,
 ): MessageLog {
-  const carried = log.entries.filter(
-    (entry): entry is PendingEntry =>
-      entry.kind === "pending" && !log.carriedTokens.has(entry.token),
-  );
+  const carried = log.entries.filter((entry) => isCarried(log, entry));
   return {
     roomId,
     you,
@@ -232,7 +247,16 @@ export function messageLogReducer(
       return delivered(log, action.message);
     case "sent": {
       if (action.roomId !== log.roomId) {
-        return log;
+        const carriedTokens = new Set(log.carriedTokens);
+        carriedTokens.add(action.token);
+        return {
+          ...log,
+          carriedTokens,
+          entries: newest([
+            ...log.entries,
+            { kind: "pending", token: action.token, text: action.text },
+          ]),
+        };
       }
       const ownTokens = new Set(log.ownTokens);
       ownTokens.add(action.token);

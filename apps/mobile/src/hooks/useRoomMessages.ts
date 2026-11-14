@@ -7,6 +7,14 @@
  * comes right after its room state is not dropped while the screen catches up.
  * Both go through `roomAction`, so the room id and the reader's member key
  * reach the log together.
+ *
+ * The pushed room state is dispatched by the listener here, not left to the
+ * screen, whose state reaches the log a render later. No test holds the
+ * listener: with it removed every test passes. Without it, a message for the
+ * new room right behind its room state is dropped, and a waiting line meets
+ * its refusal before the change instead of after, which the log carries all
+ * the same. The same gap means a `send` can name the room the log has just
+ * left; the log keeps that line as carried.
  * The rules of the log are `messageLog.ts`'s; whether a text goes, and as
  * what, is `sendChoice.ts`'s.
  *

@@ -333,14 +333,40 @@ describe("messageLogReducer", () => {
     });
   });
 
-  it("ignores a send for a room other than the current one", () => {
-    const log = run(IN_ROOM, {
+  it("adds a send for a room other than the current one as a carried line, marked by its refusal, removed by its acceptance, and gone at the next change of room", () => {
+    const late: MessageLogAction = {
       type: "sent",
       roomId: "1-8",
       token: "a",
       text: "late",
-    });
-    expect(log.entries).toEqual([]);
+    };
+    const log = run(IN_ROOM, late);
+    expect(log.entries).toEqual([
+      { kind: "pending", token: "a", text: "late" },
+    ]);
+    expect(log.ownTokens).toEqual(new Set());
+    expect(log.carriedTokens).toEqual(new Set(["a"]));
+    expect(
+      messageLogReducer(log, {
+        type: "refused",
+        token: "a",
+        code: "WRONG_ROOM",
+      }).entries,
+    ).toEqual([
+      { kind: "refused", token: "a", text: "late", code: "WRONG_ROOM" },
+    ]);
+    expect(
+      messageLogReducer(log, { type: "accepted", token: "a" }).entries,
+    ).toEqual([]);
+    expect(
+      run(IN_ROOM, late, {
+        type: "delivered",
+        message: mine({ roomId: "1-8", token: "a", text: "late" }),
+      }).entries,
+    ).toEqual([{ kind: "pending", token: "a", text: "late" }]);
+    expect(run(IN_ROOM, late, roomAction(roomState("1-9"))).entries).toEqual(
+      [],
+    );
   });
 });
 
@@ -498,11 +524,38 @@ describe("a change of room while the app's own line waits for its answer", () =>
     },
   );
 
-  it("lets the line go when its refusal arrives before the room state", () => {
+  it.each([
+    ["another room", "1-9", "WRONG_ROOM"],
+    ["no room", null, "NO_ROOM"],
+  ] as const)(
+    "carries a line refused because the room changed when the refusal arrives before the change to %s, as after a reconnection",
+    (_, roomId, code) => {
+      const log = run(
+        IN_ROOM,
+        { type: "delivered", message: delivered() },
+        { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+        { type: "refused", token: "mine", code },
+        roomAction(roomState(roomId)),
+      );
+      expect(log.entries).toEqual([
+        { kind: "refused", token: "mine", text: "hi", code },
+      ]);
+      expect(log.carriedTokens).toEqual(new Set(["mine"]));
+      expect(
+        messageLogReducer(log, roomAction(roomState("1-5"))).entries,
+      ).toEqual([]);
+    },
+  );
+
+  it("lets a line refused for another reason go at the change of room", () => {
     const log = run(
       IN_ROOM,
-      { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
-      { type: "refused", token: "mine", code: "WRONG_ROOM" },
+      { type: "sent", roomId: "1-7", token: "a", text: "one" },
+      { type: "sent", roomId: "1-7", token: "b", text: "two" },
+      { type: "sent", roomId: "1-7", token: "c", text: "three" },
+      { type: "refused", token: "a", code: "TOO_LONG" },
+      { type: "refused", token: "b", code: "EMPTY" },
+      { type: "refused", token: "c", code: "INTERNAL" },
       roomAction(roomState("1-9")),
     );
     expect(log.entries).toEqual([]);
