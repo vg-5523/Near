@@ -190,7 +190,12 @@ export function processState(
     : "reused";
 }
 
-function requireWindows(action: string): void {
+/**
+ * Refuses on any system but Windows, where every process tool works.
+ *
+ * @throws ToolError naming the action and the system.
+ */
+export function requireWindows(action: string): void {
   if (process.platform !== "win32") {
     throw new ToolError(
       `${action} works on Windows only, and this is ${process.platform}.`,
