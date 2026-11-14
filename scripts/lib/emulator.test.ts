@@ -159,7 +159,10 @@ describe("opening the app", () => {
   const LISTED = ok("package:host.exp.exponent\n");
   const VERSION = ok("    versionName=58.0.4\n");
 
-  it("starts Expo Go and opens the slot's address at the emulator's host loopback, every command by serial", () => {
+  const OPEN =
+    "-s emulator-5554 shell am start -a android.intent.action.VIEW -d 'exp://127.0.0.1:8101?__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1'";
+
+  it("reverses the slot's two ports on that emulator alone and opens the app through its loopback, every command by serial", () => {
     const { adb, calls } = fakeAdb({
       "-s emulator-5554 shell pm list packages": LISTED,
       "-s emulator-5554 shell dumpsys": VERSION,
@@ -168,23 +171,52 @@ describe("opening the app", () => {
     const url = openOnEmulator({
       serial: "emulator-5554",
       appPort: 8101,
+      serverPort: 3101,
       expoGoApk: null,
       adb,
       log: (line) => lines.push(line),
     });
-    expect(url).toBe("exp://10.0.2.2:8101");
+    expect(url).toBe(
+      "exp://127.0.0.1:8101?__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1",
+    );
     expect(calls).toEqual([
       "-s emulator-5554 shell pm list packages host.exp.exponent",
       "-s emulator-5554 shell dumpsys package host.exp.exponent",
+      "-s emulator-5554 reverse tcp:8101 tcp:8101",
+      "-s emulator-5554 reverse tcp:3101 tcp:3101",
       "-s emulator-5554 shell am start -n host.exp.exponent/.experience.HomeActivity",
-      "-s emulator-5554 shell am start -a android.intent.action.VIEW -d exp://10.0.2.2:8101",
+      OPEN,
     ]);
     expect(lines.join("\n")).toMatch(/Expo Go 58\.0\.4 is installed/u);
     expect(
       calls.some((c) =>
-        /uninstall|reverse|kill-server|emu kill|pm clear/u.test(c),
+        /uninstall|--remove-all|kill-server|start-server|emu kill|pm clear/u.test(
+          c,
+        ),
       ),
     ).toBe(false);
+  });
+
+  it("stops before opening when a reverse fails", () => {
+    const { adb, calls } = fakeAdb({
+      "-s emulator-5554 shell pm list packages": LISTED,
+      "-s emulator-5554 reverse tcp:3101": {
+        status: 1,
+        stdout: "",
+        stderr: "adb: error: cannot bind listener",
+      },
+    });
+    expect(() =>
+      openOnEmulator({
+        serial: "emulator-5554",
+        appPort: 8101,
+        serverPort: 3101,
+        expoGoApk: null,
+        adb,
+        log: () => undefined,
+      }),
+    ).toThrow(/Reversing port 3101 on emulator-5554 failed: adb: error/u);
+    expect(calls.some((c) => c.includes("am start"))).toBe(false);
   });
 
   it("refuses when Expo Go is missing and no APK is given, opening nothing", () => {
@@ -195,6 +227,7 @@ describe("opening the app", () => {
       openOnEmulator({
         serial: "emulator-5554",
         appPort: 8101,
+        serverPort: 3101,
         expoGoApk: null,
         adb,
         log: () => undefined,
@@ -217,6 +250,7 @@ describe("opening the app", () => {
       openOnEmulator({
         serial: "emulator-5554",
         appPort: 8101,
+        serverPort: 3101,
         expoGoApk: null,
         adb,
         log: () => undefined,
@@ -234,14 +268,13 @@ describe("opening the app", () => {
     openOnEmulator({
       serial: "emulator-5554",
       appPort: 8101,
+      serverPort: 3101,
       expoGoApk: apk,
       adb,
       log: () => undefined,
     });
     expect(calls[1]).toBe(`-s emulator-5554 install -r -d ${apk}`);
-    expect(calls.at(-1)).toBe(
-      "-s emulator-5554 shell am start -a android.intent.action.VIEW -d exp://10.0.2.2:8101",
-    );
+    expect(calls.at(-1)).toBe(OPEN);
   });
 
   it("refuses an APK that is not there", () => {
@@ -252,6 +285,7 @@ describe("opening the app", () => {
       openOnEmulator({
         serial: "emulator-5554",
         appPort: 8101,
+        serverPort: 3101,
         expoGoApk: join(folder, "missing.apk"),
         adb,
         log: () => undefined,
@@ -271,6 +305,7 @@ describe("opening the app", () => {
       openOnEmulator({
         serial: "emulator-5554",
         appPort: 8101,
+        serverPort: 3101,
         expoGoApk: null,
         adb,
         log: () => undefined,

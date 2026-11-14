@@ -8,10 +8,22 @@
  * not Expo's tool itself: that one reverses the dev server's port on every
  * attached device, chooses a device itself when none is named, and, run without
  * a terminal, uninstalls an Expo Go whose version it does not expect, which
- * clears its data. Here every command names its serial with `-s`, nothing is
- * uninstalled or cleared, and no port is reversed: the app is opened at
- * `10.0.2.2`, the address at which an emulator reaches its host's loopback,
- * so it works whether the services serve this machine only or the network.
+ * clears its data. Here every command names its serial with `-s`, and nothing
+ * is uninstalled or cleared.
+ *
+ * The app's dev server port and the server port are reversed on that one
+ * emulator (`adb -s <serial> reverse`), and the app is opened at
+ * `exp://127.0.0.1:<port>`: the manifest then names `127.0.0.1`, so the app
+ * finds its server through the second reverse. `10.0.2.2`, the emulator's
+ * alias for the host's loopback, answers `adb shell` but not Expo Go: an
+ * app's traffic goes over the emulator's Wi-Fi network, where a connection to
+ * it never completes. A reverse lasts until the emulator or the adb server
+ * restarts, and points at this slot's ports.
+ *
+ * The address carries the launch parameters Expo's own tool adds when no
+ * terminal is attached, which keep Expo Go's floating developer button and
+ * its developer menu introduction off; the button would otherwise sit over
+ * the app's top-right corner.
  *
  * It never starts or stops an emulator, never runs `adb kill-server`, and acts
  * on nothing that is not an emulator: a phone attached over USB is a person's
@@ -29,8 +41,12 @@ import { ToolError } from "./git.ts";
 /** Expo Go's application id on Android, as Expo's tool names it. */
 export const EXPO_GO_PACKAGE = "host.exp.exponent";
 
-/** The address an Android emulator reaches its host's `127.0.0.1` at. */
-export const EMULATOR_HOST_LOOPBACK = "10.0.2.2";
+/**
+ * The launch parameters Expo's tool adds to the address when no terminal is
+ * attached (`NO_DEV_MENU_LAUNCH_QUERY` in `@expo/cli`'s `UrlCreator`).
+ */
+export const NO_DEV_MENU_QUERY =
+  "__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1";
 
 /** The most emulators this machine runs at once (`docs/PARALLEL.md`). */
 export const MAX_EMULATORS = 2;
@@ -197,6 +213,8 @@ export interface OpenInput {
   readonly serial: string;
   /** The app's dev server port, this slot's. */
   readonly appPort: number;
+  /** The server's port, this slot's. */
+  readonly serverPort: number;
   /** An Expo Go APK to install when Expo Go is missing, or null. */
   readonly expoGoApk: string | null;
   readonly adb: AdbRunner;
@@ -277,7 +295,14 @@ export function openOnEmulator(input: OpenInput): string {
   input.log(
     `${serial}: Expo Go ${expoGoVersion(input) ?? "(version not read)"} is installed`,
   );
-  const url = `exp://${EMULATOR_HOST_LOOPBACK}:${String(input.appPort)}`;
+  for (const port of [input.appPort, input.serverPort]) {
+    run(
+      input,
+      ["-s", serial, "reverse", `tcp:${String(port)}`, `tcp:${String(port)}`],
+      `Reversing port ${String(port)}`,
+    );
+  }
+  const url = `exp://127.0.0.1:${String(input.appPort)}?${NO_DEV_MENU_QUERY}`;
   run(
     input,
     [
@@ -302,7 +327,8 @@ export function openOnEmulator(input: OpenInput): string {
       "-a",
       "android.intent.action.VIEW",
       "-d",
-      url,
+      // The device's shell reads this line: quoted, so `&` stays in the address.
+      `'${url}'`,
     ],
     "Opening the app",
   );

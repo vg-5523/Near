@@ -114,12 +114,22 @@ Each says how it is known. None of it has run on a phone.
 - The manifest's `hostUri` is the host the request came in on, unless `REACT_NATIVE_PACKAGER_HOSTNAME` is set, which replaces it for every request. `Constants.expoConfig` is the manifest's `extra.expoClient`. Read in `UrlCreator`, `ManifestMiddleware` and `expo-constants`; seen from this machine: asked the way Expo Go asks, phone mode's manifest gave `192.168.1.87:8101`, and with `Host: 10.0.2.2:8101` and no override it gave `10.0.2.2:8101`.
 - Expo's own open on Android runs `adb reverse` on every attached device, and its Expo Go installer, run without a terminal, uninstalls a copy of another version without asking, then downloads one from Expo's servers. Read in `adbReverse.js` and `ExpoGoInstaller.js`. The emulator command uses neither.
 
+## Seen on an Android emulator (2026-11-14)
+
+The first run anywhere but a browser: two emulators of a Pixel 9 with Android 37 (Google APIs and Play Store image), Expo Go 58.0.5, this machine's slot 1. Screenshots are in `C:\Users\leofo\plans\proximity-chat\phones\`. Nothing here is a phone.
+
+- Expo Go reads the dev server's host from `Constants.expoConfig.hostUri`: the debug screen showed it, `127.0.0.1:8101`. Seen.
+- socket.io connects from inside Expo Go: "Connected to the server", and the debug screen named this checkout's server process. Seen.
+- `10.0.2.2` does not reach this machine from Expo Go, though it does from `adb shell`; `adb reverse` with `127.0.0.1` does (`docs/zones/tools.md`). Seen.
+- Android asks for location for **Expo Go**, not the app, with Precise or Approximate and "While using the app". Opening the same project at a new address asks again, through Expo Go's own dialog, worded "coarse location". Seen.
+- The first position read raised Google's "Location Accuracy" dialog, whose "Turn on" agrees to Google processing wireless data: it was answered No thanks. After that the device's position never reached the app ("The device could not find its position"), though Android's location service held the fix set with `adb emu geo fix` (`gps 45.500998,-73.566998`). Not confirmed why; the made-up position on the Debug screen works.
+- Two emulators with made-up positions 3 m apart were put in one room of 2 within one recalculation, each with a nickname, and a message reached the other at once. Seen.
+- Unlike the web build: with the keyboard open, the composer and the focused Debug field sit just above the keyboard, fully visible. The latitude and longitude fields open a letter keyboard, not a numeric one. Expo Go adds a floating developer button over the top-right corner, covering the end of the made-up position banner, and a developer-menu introduction sheet on first open; the emulator command's launch parameters keep both off. Nothing was cut off at 1080 by 2424 in the screens seen (main, room, debug); text sizes were not compared side by side with the web build. Seen.
+
 ## Not confirmed
 
 - Whether the newest Expo Go on Google Play supports the pinned SDK.
 - Which tunnel `expo start --tunnel` uses on this SDK, and how well it holds on a restrictive network.
-- Which of Expo's constants holds the dev server's host inside Expo Go. The installed source says `expoConfig.hostUri`, as `<host>:<port>`; it has run on no phone. The app's debug screen shows the raw value and the property it came from.
-- Whether socket.io connects from inside Expo Go. Only the web build has been seen to.
-- That an emulator reaches this machine's `127.0.0.1` at `10.0.2.2`, which the emulator command relies on. It is Android's documented emulator network; not seen here.
+- Whether the device's own position reaches the app on an emulator. It did not on 2026-11-14 (below, "Seen on an Android emulator"); why is not confirmed.
 - Faking an iPhone's position from Windows over USB. Tools exist (reported), but the in-app override makes them unnecessary.
 - Prices and minimum terms for rented Macs, which matter only if the recommendation above is rejected.

@@ -102,6 +102,7 @@ void runTool("dev:start", async () => {
     const url = openOnEmulator({
       serial: args.emulator,
       appPort: env.APP_PORT,
+      serverPort: env.SERVER_PORT,
       expoGoApk: args.expoGoApk,
       adb,
       log: (line) => {
@@ -111,6 +112,11 @@ void runTool("dev:start", async () => {
     console.log(
       `${args.emulator}: asked Expo Go to open ${url}. The app's debug screen on the emulator should name this worktree and slot ${String(env.SLOT)}.`,
     );
+    if (reach.kind === "network") {
+      console.log(
+        `${args.emulator}: in phone mode the dev server tells every app, the emulator's too, to load from ${reach.address}; whether an emulator reaches that address has not been seen. Without --phone it loads through 127.0.0.1, which has.`,
+      );
+    }
   }
   return true;
 });
