@@ -25,7 +25,7 @@ export type { ReportStatus } from "../lib/positionKeeper";
 
 /** Reports the position as rule 1 says, and returns how the last report went. */
 export function usePositionKeeper(replies: RoomStateReplies): ReportStatus {
-  const { client, positions, nickname } = useAppServices();
+  const { client, positions } = useAppServices();
   const [status, setStatus] = useState<ReportStatus>(
     client === null ? { kind: "notConfigured" } : { kind: "starting" },
   );
@@ -38,7 +38,7 @@ export function usePositionKeeper(replies: RoomStateReplies): ReportStatus {
       send: (position) =>
         client === null
           ? Promise.resolve({ isDelivered: false })
-          : client.request("position:report", { position, nickname }),
+          : client.request("position:report", { position }),
       connectionState: () => (client === null ? null : client.snapshot().state),
       requestSent: replies.requestSent,
       replied: replies.replied,
@@ -72,7 +72,7 @@ export function usePositionKeeper(replies: RoomStateReplies): ReportStatus {
       opened.close();
       keeper.current = null;
     };
-  }, [client, positions, nickname, replies]);
+  }, [client, positions, replies]);
 
   useAppReturnedToFront(() => {
     keeper.current?.returnedToFront();

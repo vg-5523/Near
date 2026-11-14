@@ -7,17 +7,17 @@
  *
  * A calculation runs from the skip test to its last send without an `await`, so
  * no request is handled in the middle of one, and every room state it sends
- * goes out before any message that follows it. So does a change of nickname,
- * from its check to its reply, so two requests at once cannot both pass the
- * check. Every reply and every message is built from the last calculation's
+ * goes out before any message that follows it. A change of nickname likewise
+ * runs from its check to its reply without one (`nicknameChange.ts`). Every
+ * reply and every message is built from the last calculation's
  * rooms and liveness, with the nicknames as they are when it is built.
  *
  * Owns: wiring the store, the room step and the transport together, and
  * replacing the view whenever what it shows changes.
  * Delegates: every rule about rooms, to `advanceRooms` and `needsCalculation`
- * in `@proximity/shared`; refusals of a member's message, to `messageRefusal`,
- * and of a request for another nickname, to `nicknameRefusal`; nicknames, to
- * the store; what a phone sees, to `roomView.ts`.
+ * in `@proximity/shared`; refusals of a member's message, to `messageRefusal`;
+ * a request for another nickname, to `changeNickname`; nicknames, to the
+ * store; what a phone sees, to `roomView.ts`.
  * Invariants: this feature logs room ids and counts only. The step's state and
  * its changes hold user ids as values and as keys, and the logger drops fields
  * by name only, so neither is ever logged. A nickname is never logged either.
@@ -27,7 +27,6 @@ import {
   advanceRooms,
   needsCalculation,
   roomOfUser,
-  type RoomRecord,
   type RoomStepInput,
 } from "@proximity/shared";
 import {
@@ -38,7 +37,7 @@ import {
 import { checkRoomConfig } from "../config.ts";
 import { handle, type FeatureFactory } from "../feature.ts";
 import { messageRefusal } from "../rooms/messageRefusal.ts";
-import { nicknameRefusal } from "../rooms/nicknameRefusal.ts";
+import { changeNickname } from "../rooms/nicknameChange.ts";
 import { RoomStore } from "../rooms/roomStore.ts";
 import { RoomViewError, createRoomView } from "../rooms/roomView.ts";
 
@@ -91,41 +90,6 @@ export const roomsFeature: FeatureFactory = (start) => {
     log.debug("rooms recalculated", {
       rooms: result.state.rooms.length,
       changes: result.changes.length,
-      sent,
-      failed,
-    });
-  }
-
-  /** Sends every connected member of `room` their room state after a member's nickname changed, each with their own `you`. */
-  function tellNicknameChanged(room: RoomRecord): void {
-    const change = {
-      kind: "members",
-      roomId: room.id,
-      arrivedIds: [],
-      leftIds: [],
-      roomsEndedInto: 0,
-    } as const;
-    let sent = 0;
-    let failed = 0;
-    for (const memberId of room.memberIds) {
-      if (!start.isConnected(memberId)) {
-        continue;
-      }
-      try {
-        start.sendToUser(
-          memberId,
-          "room:state",
-          view.changedRoomState(memberId, change),
-        );
-        sent += 1;
-      } catch (error: unknown) {
-        failed += 1;
-        log.error("room state could not be sent", { roomId: room.id, error });
-      }
-    }
-    log.debug("nickname changed", {
-      roomId: room.id,
-      members: room.memberIds.length,
       sent,
       failed,
     });
@@ -201,32 +165,18 @@ export const roomsFeature: FeatureFactory = (start) => {
         });
         return { ok: true, data: {} };
       }),
-      handle(nicknameAnother, (context, payload) => {
-        const room = roomOfUser(store.stepState(), context.userId);
-        const code = nicknameRefusal({
-          askerRoomId: room?.id ?? null,
-          roomId: payload.roomId,
-          changesMade:
-            room === null
-              ? 0
-              : store.nicknameChangesOf(context.userId, room.id),
+      handle(nicknameAnother, (context, payload) =>
+        changeNickname({
+          context,
+          store,
           changesAllowed: settings.nicknameChangesPerRoom,
-        });
-        if (code !== null) {
-          context.log.debug("nickname change refused", { code });
-          return { ok: false, code };
-        }
-        // nicknameRefusal answers NO_ROOM for a member with no room.
-        if (
-          room === null ||
-          store.giveAnotherNickname(context.userId) === null
-        ) {
-          throw new RoomViewError("A room member has no nickname.");
-        }
-        view = createRoomView(store, store.stepState());
-        tellNicknameChanged(room);
-        return { ok: true, data: {} };
-      }),
+          roomId: payload.roomId,
+          renewView: () => {
+            view = createRoomView(store, store.stepState());
+            return view;
+          },
+        }),
+      ),
     ],
   };
 };

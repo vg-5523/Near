@@ -191,10 +191,54 @@ async function eventsSince(
     .map((entry) => (entry.kind === "event" ? entry.payload : null));
 }
 
-/** Starts a server for a scene, and moves one second past its start. */
-export async function startScene(
-  options: SceneOptions = {},
-): Promise<RoomScene> {
+/** The scene's ways to find a user by the member key the server gave them, over its users. */
+function memberLookups(
+  actors: ReadonlyMap<string, Actor>,
+  actor: (name: string) => Actor,
+): Pick<RoomScene, "keyOf" | "keyIn" | "nicknameIn" | "namesIn" | "nameOf"> {
+  function keyOf(name: string): string {
+    const key = actor(name).memberKey;
+    if (key === null) {
+      throw new Error(
+        `${name} has had no report answered, so has no member key.`,
+      );
+    }
+    return key;
+  }
+
+  function memberIn(
+    state: { readonly room: Room | null },
+    name: string,
+  ): RoomMember {
+    const key = keyOf(name);
+    const member = state.room?.members.find((m) => m.memberKey === key);
+    if (member === undefined) {
+      throw new Error(`${name} (${key}) is not in this room state.`);
+    }
+    return member;
+  }
+
+  function nameOf(memberKey: string): string {
+    for (const each of actors.values()) {
+      if (each.memberKey === memberKey) {
+        return each.name;
+      }
+    }
+    return `?${memberKey}`;
+  }
+
+  return {
+    keyOf,
+    keyIn: (state, name) => memberIn(state, name).memberKey,
+    nicknameIn: (state, name) => memberIn(state, name).nickname,
+    namesIn: (state) =>
+      state.room?.members.map((member) => nameOf(member.memberKey)) ?? null,
+    nameOf,
+  };
+}
+
+/** Starts a scene's server with its settings, refusing a tick every report would land on, and moves one second past its start. */
+async function startSceneServer(options: SceneOptions) {
   const rooms = options.rooms ?? STARTING_ROOM_CONFIG;
   const tickMs = rooms.recalcIntervalMs;
   if (OFF_TICK_MS % tickMs === 0) {
@@ -208,6 +252,14 @@ export async function startScene(
     ...(options.random === undefined ? {} : { random: options.random }),
   });
   await server.clock.advance(OFF_TICK_MS);
+  return { server, rooms, tickMs };
+}
+
+/** Starts a server for a scene, and moves one second past its start. */
+export async function startScene(
+  options: SceneOptions = {},
+): Promise<RoomScene> {
+  const { server, rooms, tickMs } = await startSceneServer(options);
   const prefixes = prefixesAgainst(options.idsAgainstArrival ?? []);
   const actors = new Map<string, Actor>();
   const clients: TestClient[] = [];
@@ -259,36 +311,7 @@ export async function startScene(
     return reply.data;
   }
 
-  function keyOf(name: string): string {
-    const key = actor(name).memberKey;
-    if (key === null) {
-      throw new Error(
-        `${name} has had no report answered, so has no member key.`,
-      );
-    }
-    return key;
-  }
-
-  function memberIn(
-    state: { readonly room: Room | null },
-    name: string,
-  ): RoomMember {
-    const key = keyOf(name);
-    const member = state.room?.members.find((m) => m.memberKey === key);
-    if (member === undefined) {
-      throw new Error(`${name} (${key}) is not in this room state.`);
-    }
-    return member;
-  }
-
-  function nameOf(memberKey: string): string {
-    for (const each of actors.values()) {
-      if (each.memberKey === memberKey) {
-        return each.name;
-      }
-    }
-    return `?${memberKey}`;
-  }
+  const lookups = memberLookups(actors, actor);
 
   async function open(name: string): Promise<TestClient> {
     const who = actor(name);
@@ -323,12 +346,7 @@ export async function startScene(
     rooms,
     now,
     userIdOf: (name) => actor(name).userId,
-    keyOf,
-    keyIn: (state, name) => memberIn(state, name).memberKey,
-    nicknameIn: (state, name) => memberIn(state, name).nickname,
-    namesIn: (state) =>
-      state.room?.members.map((member) => nameOf(member.memberKey)) ?? null,
-    nameOf,
+    ...lookups,
     askAnother: (name, roomId) =>
       client(name).request("nickname:another", { roomId }),
     client,

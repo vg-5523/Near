@@ -49,7 +49,7 @@ function Section({ title }: { title: string }) {
 
 /** The debug screen. */
 export function DebugScreen() {
-  const { config, identity, nickname, addressParams } = useAppServices();
+  const { config, identity, addressParams } = useAppServices();
   const connection = useConnection();
   const whoami = useWhoami();
   const madeUp = useMadeUpPosition();
@@ -115,7 +115,6 @@ export function DebugScreen() {
         label={say("debug.userIdSource")}
         value={say(`source.${identity.source}`)}
       />
-      <Row label={say("debug.nickname")} value={nickname} />
 
       <Section title={say("debug.section.position")} />
       <Row

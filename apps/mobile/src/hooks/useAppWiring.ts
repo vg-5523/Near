@@ -1,7 +1,6 @@
 /**
  * Builds the app's services once, for the root layout: reads the page address,
- * the identity, the nickname and the saved position, and opens the socket
- * client.
+ * the identity and the saved position, and opens the socket client.
  *
  * A start that fails is thrown from the root layout's render, so the error
  * boundary shows it, rather than leaving the loading frame on screen for ever.
@@ -15,7 +14,6 @@ import { readAddressParams } from "../lib/address";
 import { appConfig } from "../lib/config";
 import { loadIdentity } from "../lib/identity";
 import { log as rootLog } from "../lib/log";
-import { loadNickname, tabNickname } from "../lib/nicknameStore";
 import { loadPositionStore } from "../lib/position";
 import { createSocketClient } from "../lib/socketClient";
 import type { AppServices } from "./appServices";
@@ -30,9 +28,8 @@ export type Wiring =
 
 async function build(): Promise<AppServices> {
   const addressParams = readAddressParams();
-  const [identity, nickname, positions] = await Promise.all([
+  const [identity, positions] = await Promise.all([
     loadIdentity(addressParams.userId),
-    addressParams.userId === null ? loadNickname() : tabNickname(),
     loadPositionStore(addressParams),
   ]);
   const server = appConfig.server;
@@ -46,7 +43,6 @@ async function build(): Promise<AppServices> {
   return {
     config: appConfig,
     identity,
-    nickname,
     addressParams,
     positions,
     client,

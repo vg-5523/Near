@@ -63,8 +63,16 @@ describe("spec 002: arriving", () => {
     expect.soft(stateA.room?.id).toBe(`${String(TEST_START_MS)}-1`);
     expect.soft(stateA.room?.beganAtMs).toBe(TEST_START_MS + scene.tickMs);
     expect.soft(stateA.room?.members).toEqual([
-      { memberKey: "m1", nickname: expect.any(String), isLive: true },
-      { memberKey: "m2", nickname: expect.any(String), isLive: true },
+      {
+        memberKey: "m1",
+        nickname: scene.nicknameIn(stateA, "Ada"),
+        isLive: true,
+      },
+      {
+        memberKey: "m2",
+        nickname: scene.nicknameIn(stateA, "Ben"),
+        isLive: true,
+      },
     ]);
     expect.soft(scene.namesIn(stateA)).toEqual(["Ada", "Ben"]);
     expect.soft(stateA.arrived).toEqual([]);
@@ -101,7 +109,7 @@ describe("spec 002: arriving", () => {
         nickname: scene.nicknameIn(stateA, "Ben"),
         isLive: true,
       },
-      { memberKey: "m3", nickname: expect.any(String), isLive: true },
+      { memberKey: "m3", nickname: scene.nicknameIn(dee, "Dee"), isLive: true },
     ]);
     for (const name of ["Ada", "Ben"]) {
       expect
