@@ -30,6 +30,9 @@ describe("parseConfig", () => {
     expect(STARTING_ROOM_CONFIG).toEqual({
       recalcIntervalMs: 5_000,
       maxMessageLength: 500,
+      reachStepM: 50,
+      privacyCellM: 100,
+      reachCapM: 1_000,
       activeWindowMs: 1_800_000,
       liveWindowMs: 60_000,
       roomHoldMs: 60_000,
@@ -55,9 +58,15 @@ describe("parseConfig", () => {
         LINK_DISTANCE_M: "75.5",
         REACH_LIMIT_M: "1500",
         WIDEN_FACTOR: "1.5",
+        REACH_STEP_M: "25",
+        PRIVACY_CELL_M: "250",
+        REACH_CAP_M: "2000",
       }).rooms,
     ).toEqual({
       recalcIntervalMs: 1_000,
+      reachStepM: 25,
+      privacyCellM: 250,
+      reachCapM: 2_000,
       roomHoldMs: 30_000,
       liveWindowMs: 45_000,
       activeWindowMs: 600_000,
@@ -96,7 +105,42 @@ describe("parseConfig", () => {
       },
       ["60000", "30000", "31000", "61000"],
     ],
-  ])("refuses %s, naming both values", (_label, env, values) => {
+    [
+      "a reach step of 0",
+      { SERVER_PORT: "0", REACH_STEP_M: "0" },
+      ["REACH_STEP_M", "0"],
+    ],
+    [
+      "a fractional reach step",
+      { SERVER_PORT: "0", REACH_STEP_M: "2.5" },
+      ["REACH_STEP_M", "2.5"],
+    ],
+    [
+      "a privacy square of 0",
+      { SERVER_PORT: "0", PRIVACY_CELL_M: "0" },
+      ["PRIVACY_CELL_M", "0"],
+    ],
+    [
+      "a fractional privacy square",
+      { SERVER_PORT: "0", PRIVACY_CELL_M: "12.5" },
+      ["PRIVACY_CELL_M", "12.5"],
+    ],
+    [
+      "a reach cap that is not a multiple of the step",
+      { SERVER_PORT: "0", REACH_CAP_M: "1020" },
+      ["REACH_CAP_M", "1020", "50"],
+    ],
+    [
+      "a reach cap that the step makes no multiple",
+      { SERVER_PORT: "0", REACH_STEP_M: "300" },
+      ["REACH_CAP_M", "1000", "300"],
+    ],
+    [
+      "a reach cap of 0",
+      { SERVER_PORT: "0", REACH_CAP_M: "0" },
+      ["REACH_CAP_M", "0"],
+    ],
+  ])("refuses %s, naming the values", (_label, env, values) => {
     expect(() => parseConfig(env)).toThrow(ConfigError);
     try {
       parseConfig(env);
@@ -125,6 +169,14 @@ describe("parseConfig", () => {
       parseConfig({ SERVER_PORT: "0", LIVE_WINDOW_MS: "35000" }).rooms
         .liveWindowMs,
     ).toBe(35_000);
+    expect(
+      parseConfig({
+        SERVER_PORT: "0",
+        REACH_STEP_M: "1",
+        PRIVACY_CELL_M: "1",
+        REACH_CAP_M: "1",
+      }).rooms,
+    ).toMatchObject({ reachStepM: 1, privacyCellM: 1, reachCapM: 1 });
   });
 
   it.each([

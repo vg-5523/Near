@@ -16,6 +16,9 @@
  *   `MAX_MESSAGE_LENGTH`, `MIN_ROOM_SIZE`, `LINK_DISTANCE_M`, `REACH_LIMIT_M` and
  *   `WIDEN_FACTOR`. They are checked here, so a bad value stops the start
  *   instead of failing every calculation.
+ * - The reach settings of the room welcome spec, each optional with its
+ *   starting value from the protocol: `REACH_STEP_M`, `PRIVACY_CELL_M` and
+ *   `REACH_CAP_M`, checked with the others.
  *
  * Owns: the environment names and how each is validated.
  */
@@ -24,16 +27,20 @@ import {
   InvalidParameterError,
   STARTING_ROOM_SETTINGS,
   checkRoomSettings,
+  type ReachSettings,
   type RoomSettings,
 } from "@proximity/shared";
 import {
   MAX_TEXT_TRANSPORT_LENGTH,
+  PRIVACY_CELL_M,
+  REACH_CAP_M,
+  REACH_STEP_M,
   REPORT_INTERVAL_MS,
 } from "@proximity/shared/protocol";
 import { LOG_LEVELS, type LogLevel } from "./log.ts";
 
 /** The rooms feature's settings: one calculation's, and the server's own around it. */
-export interface RoomConfig extends RoomSettings {
+export interface RoomConfig extends RoomSettings, ReachSettings {
   /** `RECALC_INTERVAL`: the tick on which rooms are recalculated. */
   readonly recalcIntervalMs: number;
   /** `MAX_MESSAGE_LENGTH`: the longest message, in code points. */
@@ -45,6 +52,9 @@ export const STARTING_ROOM_CONFIG: RoomConfig = Object.freeze({
   ...STARTING_ROOM_SETTINGS,
   recalcIntervalMs: 5_000,
   maxMessageLength: 500,
+  reachStepM: REACH_STEP_M,
+  privacyCellM: PRIVACY_CELL_M,
+  reachCapM: REACH_CAP_M,
 });
 
 /** The server's settings. */
@@ -159,6 +169,9 @@ function parseRoomConfig(
       start.maxMessageLength,
     ),
     activeWindowMs: numberOr(env, "ACTIVE_WINDOW_MS", start.activeWindowMs),
+    reachStepM: numberOr(env, "REACH_STEP_M", start.reachStepM),
+    privacyCellM: numberOr(env, "PRIVACY_CELL_M", start.privacyCellM),
+    reachCapM: numberOr(env, "REACH_CAP_M", start.reachCapM),
     liveWindowMs: numberOr(env, "LIVE_WINDOW_MS", start.liveWindowMs),
     roomHoldMs: numberOr(env, "ROOM_HOLD_MS", start.roomHoldMs),
     groupParameters: {
@@ -218,6 +231,7 @@ export function checkRoomConfig(rooms: RoomConfig): void {
       `MAX_MESSAGE_LENGTH is ${String(rooms.maxMessageLength)}, above the protocol's transport bound for a text, ${String(MAX_TEXT_TRANSPORT_LENGTH)} code points; a text between the two would be refused as INVALID_PAYLOAD.`,
     );
   }
+  checkReachConfig(rooms);
   try {
     checkRoomSettings(rooms);
   } catch (error: unknown) {
@@ -230,6 +244,34 @@ export function checkRoomConfig(rooms: RoomConfig): void {
   if (rooms.liveWindowMs < shortestLiveWindowMs) {
     throw new ConfigError(
       `LIVE_WINDOW_MS is ${String(rooms.liveWindowMs)}, below REPORT_INTERVAL (${String(REPORT_INTERVAL_MS)}) plus RECALC_INTERVAL_MS (${String(rooms.recalcIntervalMs)}), ${String(shortestLiveWindowMs)}; an open app would keep turning not live between its reports.`,
+    );
+  }
+}
+
+/**
+ * Checks the reach settings: the step and the square are whole numbers of
+ * metres, 1 or more, and the cap is a whole multiple of the step.
+ *
+ * @throws ConfigError naming the first setting outside its valid range.
+ */
+function checkReachConfig(reach: ReachSettings): void {
+  if (!Number.isInteger(reach.reachStepM) || reach.reachStepM < 1) {
+    throw new ConfigError(
+      `REACH_STEP_M must be a whole number of metres, 1 or more (got ${String(reach.reachStepM)}).`,
+    );
+  }
+  if (!Number.isInteger(reach.privacyCellM) || reach.privacyCellM < 1) {
+    throw new ConfigError(
+      `PRIVACY_CELL_M must be a whole number of metres, 1 or more (got ${String(reach.privacyCellM)}).`,
+    );
+  }
+  if (
+    !Number.isInteger(reach.reachCapM) ||
+    reach.reachCapM < reach.reachStepM ||
+    reach.reachCapM % reach.reachStepM !== 0
+  ) {
+    throw new ConfigError(
+      `REACH_CAP_M must be a whole multiple of REACH_STEP_M (${String(reach.reachStepM)}), at least one step (got ${String(reach.reachCapM)}).`,
     );
   }
 }

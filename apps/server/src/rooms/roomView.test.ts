@@ -1,0 +1,89 @@
+/**
+ * Tests of the room view's reach: a room of 200 worked out without sockets,
+ * and a member with no calculated position.
+ */
+
+import { describe, expect, it } from "vitest";
+import {
+  initialRoomState,
+  positionAt,
+  roomReachM,
+  type Position,
+  type RoomStepState,
+} from "@proximity/shared";
+import { STARTING_ROOM_CONFIG } from "../config.ts";
+import { RoomStore } from "./roomStore.ts";
+import { RoomViewError, createRoomView } from "./roomView.ts";
+
+const HERE: Position = { lat: 48.8566, lng: 2.3522 };
+
+/** A state with one room of `memberIds`, all eligible and live. */
+function oneRoom(memberIds: readonly string[]): RoomStepState {
+  return {
+    ...initialRoomState(),
+    rooms: [{ id: "1-1", counter: 1, beganAtMs: 1, memberIds }],
+    eligibleIds: new Set(memberIds),
+    liveIds: new Set(memberIds),
+  };
+}
+
+describe("the room view's reach", () => {
+  it("room welcome case 2: a room of 200 tells each member their own reach and 200 members", () => {
+    const store = new RoomStore(1);
+    const ids = Array.from({ length: 200 }, (_, i) => `u-${String(i)}`);
+    const positions = new Map(
+      ids.map((id, i) => [id, positionAt(HERE, 3 * i, (i * 53) % 360)]),
+    );
+    for (const id of ids) {
+      store.setReport(id, positions.get(id) ?? HERE, `Member ${id}`, 10);
+    }
+    const state = oneRoom(ids);
+    store.setStepState(state);
+    const room = state.rooms[0] ?? null;
+    const view = createRoomView(store, state, STARTING_ROOM_CONFIG);
+
+    const told = new Set<number | null>();
+    for (const id of ids) {
+      const roomState = view.plainRoomState(id, room, "reply");
+      const others = ids
+        .filter((other) => other !== id)
+        .map((other) => positions.get(other) ?? HERE);
+      expect(roomState.room?.members).toHaveLength(200);
+      expect(roomState.reachM).toBe(
+        roomReachM(positions.get(id) ?? HERE, others, STARTING_ROOM_CONFIG),
+      );
+      told.add(roomState.reachM);
+    }
+    // The number is each reader's own: a room-wide one would be one value.
+    expect(told.size).toBeGreaterThan(2);
+  });
+
+  it("throws for a room member with no calculated position, never skips them", () => {
+    const store = new RoomStore(1);
+    store.setReport("u-alpha", HERE, "Kind Owl", 10);
+    store.setReport("u-beta", positionAt(HERE, 500, 0), "Bold Lynx", 10);
+    // Only u-alpha was eligible, so u-beta's position is not kept.
+    const state = {
+      ...oneRoom(["u-alpha", "u-beta"]),
+      eligibleIds: new Set(["u-alpha"]),
+    };
+    store.setStepState(state);
+    store.setReport("u-beta", positionAt(HERE, 500, 0), "Bold Lynx", 20);
+    const view = createRoomView(store, state, STARTING_ROOM_CONFIG);
+    expect(() =>
+      view.plainRoomState("u-alpha", state.rooms[0] ?? null, "reply"),
+    ).toThrow(RoomViewError);
+  });
+
+  it("tells no reach with no room", () => {
+    const store = new RoomStore(1);
+    store.setReport("u-alpha", HERE, "Kind Owl", 10);
+    const state = oneRoom(["u-alpha"]);
+    store.setStepState(state);
+    const view = createRoomView(store, state, STARTING_ROOM_CONFIG);
+    expect(view.plainRoomState("u-alpha", null, "reply").reachM).toBeNull();
+    expect(
+      view.plainRoomState("u-alpha", state.rooms[0] ?? null, "reply").reachM,
+    ).toBeNull();
+  });
+});

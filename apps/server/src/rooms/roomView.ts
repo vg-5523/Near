@@ -10,9 +10,21 @@
  * member list once, however many members are told: each recipient's own
  * member key, `you`, goes beside that shared room in their own state, never
  * inside it.
+ *
+ * Each recipient's reach, `reachM`, goes beside the room too, since it is
+ * measured from them. It is worked out from the positions the last
+ * calculation used, and from another member's position only through the
+ * centre of its privacy square, which `roomReachM` alone does.
  */
 
-import type { RoomChange, RoomRecord, RoomStepState } from "@proximity/shared";
+import {
+  roomReachM,
+  type Position,
+  type ReachSettings,
+  type RoomChange,
+  type RoomRecord,
+  type RoomStepState,
+} from "@proximity/shared";
 import type {
   Room,
   RoomState,
@@ -20,7 +32,7 @@ import type {
 } from "@proximity/shared/protocol";
 import type { MemberKey, RoomStore } from "./roomStore.ts";
 
-/** A room member, or a user told their room state, has no member key or nickname, though each has reported. Never expected. */
+/** A room member, or a user told their room state, has no member key, nickname or calculated position, though each has reported. Never expected. */
 export class RoomViewError extends Error {
   override name = "RoomViewError";
 }
@@ -85,10 +97,44 @@ function buildRoom(
   };
 }
 
-/** The view of `state`, the result of the last calculation, with `store`'s keys and nicknames. */
+/** The position a room member had at the last calculation; throws when there is none, which a room member always has. */
+function requireCalculatedPosition(store: RoomStore, userId: string): Position {
+  const position = store.calculatedPositionOf(userId);
+  if (position === null) {
+    throw new RoomViewError("A room member has no calculated position.");
+  }
+  return position;
+}
+
+/**
+ * How far `room` reaches from `readerId`, over every other member, live or
+ * not; `null` with no room or no other member. The reader is left out by
+ * user id, never by having an equal position.
+ */
+function reachOf(
+  store: RoomStore,
+  reach: ReachSettings,
+  readerId: string,
+  room: RoomRecord | null,
+): number | null {
+  if (room === null) {
+    return null;
+  }
+  const others = room.memberIds
+    .filter((userId) => userId !== readerId)
+    .map((userId) => requireCalculatedPosition(store, userId));
+  return roomReachM(
+    requireCalculatedPosition(store, readerId),
+    others,
+    reach,
+  );
+}
+
+/** The view of `state`, the result of the last calculation, with `store`'s keys, nicknames and positions, and `reach`'s settings. */
 export function createRoomView(
   store: RoomStore,
   state: RoomStepState,
+  reach: ReachSettings,
 ): RoomView {
   const built = new Map<string, Room>();
 
@@ -118,6 +164,7 @@ export function createRoomView(
       reason,
       you: requireMemberKey(store, userId).key,
       room: room === null ? null : roomFor(room),
+      reachM: reachOf(store, reach, userId, room),
       arrived: [],
       left: [],
       roomsEndedInto: 0,
@@ -132,15 +179,18 @@ export function createRoomView(
           return plainRoomState(userId, null, "left");
         case "entered":
           return plainRoomState(userId, recordOf(change.roomId), "entered");
-        case "members":
+        case "members": {
+          const room = recordOf(change.roomId);
           return {
             reason: "members",
             you: requireMemberKey(store, userId).key,
-            room: roomFor(recordOf(change.roomId)),
+            room: roomFor(room),
+            reachM: reachOf(store, reach, userId, room),
             arrived: keysInOrder(store, change.arrivedIds),
             left: keysInOrder(store, change.leftIds),
             roomsEndedInto: change.roomsEndedInto,
           };
+        }
       }
     },
   };

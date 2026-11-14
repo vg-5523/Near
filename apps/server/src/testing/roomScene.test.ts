@@ -1,7 +1,8 @@
 /**
  * Tests of the case scene itself: it refuses a tick that would put every
- * report on a tick, and its check of case 26 finds a room state that names
- * another user as its reader.
+ * report on a tick, its check of case 26 finds a room state that names
+ * another user as its reader, and its reach check finds each kind of wrong
+ * reach.
  */
 
 import { describe, expect, it } from "vitest";
@@ -10,9 +11,11 @@ import {
   OFF_TICK_MS,
   ORIGIN,
   noRoomReply,
+  reachProblems,
   readerProblems,
   startScene,
   withoutReader,
+  type ReachScan,
   type ReaderScan,
 } from "./roomScene.ts";
 
@@ -181,5 +184,139 @@ describe("readerProblems", () => {
         ],
       }),
     ).toEqual(["no room state to check whose reader it names"]);
+  });
+});
+
+describe("reachProblems", () => {
+  /** A room state for m1 in a room of `size`, told `reachM`. */
+  function inRoom(size: number, reachM: number | null) {
+    return {
+      ...noRoomReply("m1"),
+      reason: "entered",
+      room: {
+        id: "1767225600000-1",
+        beganAtMs: 1_767_225_605_000,
+        members: Array.from({ length: size }, (_, i) => ({
+          memberKey: `m${String(i + 1)}`,
+          nickname: `Member ${String(i + 1)}`,
+          isLive: true,
+        })),
+      },
+      reachM,
+    };
+  }
+
+  /** One client answered a report with no room and was pushed a room of 2 at 150 m and a room of 3 at the cap. */
+  function cleanScan(): ReachScan {
+    return {
+      transcripts: [
+        [
+          {
+            kind: "reply",
+            name: "position:report",
+            reply: { ok: true, data: noRoomReply("m1") },
+          },
+          { kind: "event", name: "room:state", payload: inRoom(2, 150) },
+          { kind: "event", name: "room:state", payload: inRoom(3, 1_000) },
+        ],
+      ],
+      reachStepM: 50,
+      reachCapM: 1_000,
+    };
+  }
+
+  /** The clean scan with one more pushed state. */
+  function planted(payload: unknown): ReachScan {
+    const scan = cleanScan();
+    return {
+      ...scan,
+      transcripts: [
+        ...scan.transcripts,
+        [{ kind: "event", name: "room:state", payload }],
+      ],
+    };
+  }
+
+  it("finds nothing in whole steps within the cap, and null for no room", () => {
+    expect(reachProblems(cleanScan())).toEqual([]);
+  });
+
+  it.each([
+    [
+      "a reach that is not a multiple of the step",
+      inRoom(2, 120),
+      ["client 1 was told a reach of 120, not a multiple of 50"],
+    ],
+    [
+      "a reach above the cap",
+      inRoom(2, 1_050),
+      ["client 1 was told a reach of 1050, outside 50 to 1000"],
+    ],
+    [
+      "a reach below one step",
+      inRoom(2, 25),
+      [
+        "client 1 was told a reach of 25, not a multiple of 50",
+        "client 1 was told a reach of 25, outside 50 to 1000",
+      ],
+    ],
+    [
+      "no reach in a room of 2",
+      inRoom(2, null),
+      ["client 1 was told no reach in a room of 2"],
+    ],
+    [
+      "a reach in a room of one",
+      inRoom(1, 50),
+      ["client 1 was told a reach of 50 with a room of one"],
+    ],
+    [
+      "a reach with no room",
+      { ...noRoomReply("m1"), reachM: 50 },
+      ["client 1 was told a reach of 50 with no room"],
+    ],
+  ])("finds %s", (_label, payload, expected) => {
+    expect(reachProblems(planted(payload))).toEqual(expected);
+  });
+
+  it("finds a wrong reach in the answer to a report as well as in a push", () => {
+    const scan = cleanScan();
+    expect(
+      reachProblems({
+        ...scan,
+        transcripts: [
+          [
+            {
+              kind: "reply",
+              name: "position:report",
+              reply: { ok: true, data: inRoom(2, 75) },
+            },
+          ],
+        ],
+      }),
+    ).toEqual(["client 0 was told a reach of 75, not a multiple of 50"]);
+  });
+
+  it("checks against the step and cap it is given", () => {
+    expect(reachProblems({ ...cleanScan(), reachStepM: 100 })).toEqual([
+      "client 0 was told a reach of 150, not a multiple of 100",
+    ]);
+    expect(reachProblems({ ...cleanScan(), reachCapM: 500 })).toEqual([
+      "client 0 was told a reach of 1000, outside 50 to 500",
+    ]);
+  });
+
+  it("fails when it was given no room state to look at", () => {
+    expect(reachProblems({ ...cleanScan(), transcripts: [] })).toEqual([
+      "no room state to check the reach of",
+    ]);
+    expect(
+      reachProblems({
+        ...cleanScan(),
+        transcripts: [
+          [{ kind: "event", name: "connection:welcome", payload: {} }],
+        ],
+      }),
+    ).toEqual(["no room state to check the reach of"]);
   });
 });
