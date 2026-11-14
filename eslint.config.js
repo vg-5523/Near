@@ -20,7 +20,12 @@ import { TSCONFIGS } from "./workspaces.js";
 
 const EXTENSIONS = "{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
 const CODE_FILES = [`**/*.${EXTENSIONS}`];
-const TEST_FILES = [`**/*.test.${EXTENSIONS}`];
+const TEST_FILES = ["**/*.test.ts", "**/*.test.tsx"];
+/** The one logging module of each app, the only app code that writes to the console. */
+const LOGGING_MODULES = [
+  "apps/server/src/log.ts",
+  "apps/mobile/src/lib/log.ts",
+];
 
 export default defineConfig(
   { ignores: ["**/dist/", "**/coverage/"] },
@@ -93,7 +98,7 @@ export default defineConfig(
     rules: { "no-console": "off", "max-lines-per-function": "off" },
   },
   {
-    files: [`scripts/**/*.${EXTENSIONS}`],
+    files: [`scripts/**/*.${EXTENSIONS}`, ...LOGGING_MODULES],
     rules: { "no-console": "off" },
   },
 );

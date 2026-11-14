@@ -11,6 +11,7 @@
 
 export * from "./common.ts";
 export type * from "./registry.ts";
+export * from "./whoami.ts";
 
 // The features, one line each.
 export * from "./connection.ts";

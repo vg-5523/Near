@@ -114,6 +114,12 @@ export function defineEvent<
   return { kind: "event", ...definition };
 }
 
+/** Any schema of the protocol's schema library. */
+export type SchemaType = z.ZodType;
+
+/** The value a schema yields once it has accepted a raw value. */
+export type SchemaOutput<S extends z.ZodType> = z.output<S>;
+
 /** What the sender of a request passes as its payload. */
 export type PayloadIn<R extends RequestDefinition> = z.input<R["payload"]>;
 
@@ -128,3 +134,25 @@ export type ReplyTo<R extends RequestDefinition> = Reply<
 
 /** The payload an event carries. */
 export type EventPayloadOf<E extends EventDefinition> = z.output<E["payload"]>;
+
+/**
+ * The envelope every reply arrives in, checked without the request's own data
+ * schema: `ok` with any `data`, or a refusal with a code string.
+ */
+export const replyEnvelopeSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), data: z.unknown() }),
+  z.object({ ok: z.literal(false), code: z.string() }),
+]);
+
+/** The outcome of checking a payload against its schema. */
+export type PayloadCheck<P> =
+  { readonly ok: true; readonly payload: P } | { readonly ok: false };
+
+/** Checks a raw payload against a schema, such as a request's `payload`. */
+export function checkPayload<S extends z.ZodType>(
+  schema: S,
+  raw: unknown,
+): PayloadCheck<SchemaOutput<S>> {
+  const parsed = z.safeParse(schema, raw);
+  return parsed.success ? { ok: true, payload: parsed.data } : { ok: false };
+}

@@ -7,7 +7,7 @@
  */
 
 import { z } from "zod";
-import { defineEvent } from "./common.ts";
+import { defineEvent, userIdSchema } from "./common.ts";
 
 /**
  * Sent once to each accepted connection, as soon as it is accepted, with the
@@ -26,3 +26,18 @@ export const connectionReplaced = defineEvent({
   name: "connection:replaced",
   payload: z.object({}).readonly(),
 });
+
+/**
+ * What a connection gives when it opens, as socket.io's `auth`. A connection
+ * whose `auth` fails this is refused at the handshake with
+ * `HANDSHAKE_REFUSED_CODE`.
+ */
+export const handshakeAuthSchema = z
+  .object({ userId: userIdSchema })
+  .readonly();
+
+/** The handshake's `auth`, as the app gives it. */
+export type HandshakeAuth = z.input<typeof handshakeAuthSchema>;
+
+/** The message a refused handshake carries: the `auth` did not hold a valid user id. */
+export const HANDSHAKE_REFUSED_CODE = "INVALID_USER_ID";
