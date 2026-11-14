@@ -12,7 +12,10 @@
  * panel's text, to `summary.ts`; the parameter inputs, to `parameter-form.ts`;
  * canvas geometry, to `viewport.ts`.
  * Invariants: one gesture at a time, owned by the pointer that started it; every
- * other pointer, and a right-click during a gesture, is ignored until it ends.
+ * other pointer, and a right-click during a gesture, is ignored until it ends. A
+ * right press that began while a gesture existed never removes a user, even when
+ * it is released after the gesture ended. A dragged dot's centre stays inside the
+ * drawing area.
  */
 
 import "./style.css";
@@ -28,8 +31,9 @@ import {
   findParameterForm,
   readParameters,
 } from "./parameter-form.ts";
-import { drawScene, type Dot, type Outcome } from "./scene.ts";
-import { writeSummary } from "./summary.ts";
+import { ResultMismatchError, forgetGroupColours } from "./group-look.ts";
+import { drawBlank, drawScene, type Dot, type Outcome } from "./scene.ts";
+import { writeFailure, writeSummary } from "./summary.ts";
 import {
   panBy,
   toCanvas,
@@ -96,6 +100,8 @@ let outcome: Outcome = {
 };
 let isCalculationDue = true;
 let isFrameRequested = false;
+/** Whether the right button's latest press began while a gesture was in progress. */
+let isRightPressFromGesture = false;
 
 /** Runs calculation 2 over the dots, turning a refusal into the outcome the page shows. */
 function calculate(): Outcome {
@@ -122,14 +128,22 @@ function render(): void {
     calculationMs = performance.now() - startedAt;
     isCalculationDue = false;
   }
-  const drawStartedAt = performance.now();
-  drawScene(context, viewport, dots, outcome, showIds.checked);
-  const drawingMs = performance.now() - drawStartedAt;
-  if (calculationMs !== null) {
-    writeSummary(summaryElements, dots.length, outcome, {
-      calculationMs,
-      drawingMs,
-    });
+  try {
+    const drawStartedAt = performance.now();
+    drawScene(context, viewport, dots, outcome, showIds.checked);
+    const drawingMs = performance.now() - drawStartedAt;
+    if (calculationMs !== null) {
+      writeSummary(summaryElements, dots.length, outcome, {
+        calculationMs,
+        drawingMs,
+      });
+    }
+  } catch (error) {
+    if (!(error instanceof ResultMismatchError)) {
+      throw error;
+    }
+    drawBlank(context, viewport);
+    writeFailure(summaryElements, dots.length, error.message);
   }
 }
 
@@ -182,6 +196,21 @@ function pointOf(event: MouseEvent): CanvasPoint {
   return { x: event.offsetX, y: event.offsetY };
 }
 
+/**
+ * Notes whether a right press began during a gesture. A right press while another
+ * button is held arrives as a `pointermove` with `button` 2, a lone one as a
+ * `pointerdown`.
+ */
+function noteRightPress(event: PointerEvent): void {
+  if (event.button === 2) {
+    isRightPressFromGesture = gesture !== null;
+  }
+}
+
+function clamp(value: number, low: number, high: number): number {
+  return Math.min(high, Math.max(low, value));
+}
+
 function startGesture(event: PointerEvent): void {
   if (gesture !== null || event.button !== 0) {
     return;
@@ -228,8 +257,8 @@ function moveGesture(event: PointerEvent): void {
     dots[index] = {
       userId,
       position: toPosition(viewport, {
-        x: point.x + grabOffset.x,
-        y: point.y + grabOffset.y,
+        x: clamp(point.x + grabOffset.x, 0, viewport.widthPx),
+        y: clamp(point.y + grabOffset.y, 0, viewport.heightPx),
       }),
     };
     recalculateSoon();
@@ -258,17 +287,29 @@ function endGesture(event: PointerEvent): void {
   if (gesture === null || event.pointerId !== gesture.pointerId) {
     return;
   }
-  if (
-    event.type === "pointerup" &&
-    gesture.kind === "pan" &&
-    !gesture.isMoved
-  ) {
-    addDot(pointOf(event));
+  if (event.type === "pointerup" && gesture.kind === "pan") {
+    const point = pointOf(event);
+    const fromStartPx = Math.hypot(
+      point.x - gesture.start.x,
+      point.y - gesture.start.y,
+    );
+    if (!gesture.isMoved && fromStartPx <= CLICK_SLOP_PX) {
+      addDot(point);
+    } else {
+      viewport = panBy(
+        viewport,
+        point.x - gesture.last.x,
+        point.y - gesture.last.y,
+      );
+      redrawSoon();
+    }
   }
   gesture = null;
 }
 
 function wireCanvas(): void {
+  canvas.addEventListener("pointerdown", noteRightPress);
+  canvas.addEventListener("pointermove", noteRightPress);
   canvas.addEventListener("pointerdown", startGesture);
   canvas.addEventListener("pointermove", moveGesture);
   canvas.addEventListener("pointerup", endGesture);
@@ -277,7 +318,9 @@ function wireCanvas(): void {
 
   canvas.addEventListener("contextmenu", (event) => {
     event.preventDefault();
-    if (gesture !== null) {
+    const isFromGesture = isRightPressFromGesture;
+    isRightPressFromGesture = false;
+    if (gesture !== null || isFromGesture) {
       return;
     }
     const hit = dotAt(pointOf(event));
@@ -344,6 +387,7 @@ function wireControls(): void {
   });
   findElement("clear", HTMLButtonElement).addEventListener("click", () => {
     dots.length = 0;
+    forgetGroupColours();
     recalculateSoon();
   });
   const centre = (): CanvasPoint => ({

@@ -87,6 +87,24 @@ describe("zoomAt", () => {
     expect(zoomed.centreNorthM).toBeCloseTo(0, 9);
   });
 
+  it("keeps the ground under an anchor above the centre where it is", () => {
+    // The anchor is 100 px above the centre, over 200 m north. At 4 m per px that
+    // ground is 100 px above a centre 200 m south: 200 - 100 x 4 = -200.
+    const zoomed = zoomAt(VIEW, { x: 400, y: 200 }, 2);
+    expect(zoomed.metresPerPx).toBe(4);
+    expect(zoomed.centreEastM).toBeCloseTo(0, 9);
+    expect(zoomed.centreNorthM).toBeCloseTo(-200, 9);
+  });
+
+  it("keeps the centre at its bound when a zoom would carry it past", () => {
+    // At the eastern bound, zooming in to 1 m per px about a point 100 px east of
+    // the centre would move the centre 100 m further east: 20,100 m.
+    const atBound: Viewport = { ...VIEW, centreEastM: 20_000 };
+    const zoomed = zoomAt(atBound, { x: 500, y: 300 }, 0.5);
+    expect(zoomed.metresPerPx).toBe(1);
+    expect(zoomed.centreEastM).toBe(20_000);
+  });
+
   it("stops at the coarsest and the finest scale", () => {
     expect(zoomAt(VIEW, { x: 400, y: 300 }, 1000).metresPerPx).toBe(50);
     expect(zoomAt(VIEW, { x: 400, y: 300 }, 0.0001).metresPerPx).toBe(0.02);
@@ -98,6 +116,14 @@ describe("panBy", () => {
     const panned = panBy(VIEW, 10, -5);
     expect(panned.centreEastM).toBe(-20);
     expect(panned.centreNorthM).toBe(-10);
+  });
+
+  it("keeps the ground under the pointer as the pointer moves", () => {
+    const before = toPosition(VIEW, { x: 450, y: 250 });
+    const panned = panBy(VIEW, 30, -40);
+    const after = toPosition(panned, { x: 480, y: 210 });
+    expect(after.lat).toBeCloseTo(before.lat, 12);
+    expect(after.lng).toBeCloseTo(before.lng, 12);
   });
 
   it("stops the centre 20 km from the origin", () => {

@@ -283,6 +283,15 @@ describe("calculation 2: the groups", () => {
     expect(result).toStrictEqual({ groups: [], unplacedUserIds: ["a", "b"] });
   });
 
+  // Not a numbered case: unplaced users are listed by id whatever the input order.
+  it("lists unplaced users by id when the input is in reverse", () => {
+    const result = formGroups(
+      [user("b", onLine(1100)), user("a", onLine(0))],
+      SPEC_PARAMETERS,
+    );
+    expect(result).toStrictEqual({ groups: [], unplacedUserIds: ["a", "b"] });
+  });
+
   it("spec 001 case 10: alone", () => {
     const result = formGroups([user("a", ORIGIN)], SPEC_PARAMETERS);
     expect(result).toStrictEqual({ groups: [], unplacedUserIds: ["a"] });
@@ -405,8 +414,9 @@ describe("calculation 2: parameters", () => {
   /**
    * Asserts a refusal on an empty input, which shows the check comes before the
    * users are read, and then on two users. A calculation that skipped the check
-   * would not fail here: for a refused `WIDEN_FACTOR` or `LINK_DISTANCE` it would
-   * loop while building its search distances, and the test would hang.
+   * would loop while building its search distances for two of case 16's values,
+   * `WIDEN_FACTOR` 1 and `LINK_DISTANCE` 0, and the test would hang. For the other
+   * four it would return normally, and the first assertion would fail.
    */
   function expectRefused(parameters: GroupParameters): void {
     expect(() => formGroups([], parameters)).toThrow(InvalidParameterError);
@@ -434,6 +444,25 @@ describe("calculation 2: parameters", () => {
         SPEC_PARAMETERS,
       ),
     ).toThrow(RepeatedUserError);
+  });
+
+  // Not a numbered case: a user id is kept out of an error's message (docs/CONVENTIONS.md, section 6).
+  it("keeps the repeated user id out of the message and in the field", () => {
+    const secretId = "user-id-7f3a";
+    let caught: unknown = null;
+    try {
+      formGroups(
+        [user(secretId, ORIGIN), user(secretId, onLine(10))],
+        SPEC_PARAMETERS,
+      );
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(RepeatedUserError);
+    if (caught instanceof RepeatedUserError) {
+      expect(caught.message).not.toContain(secretId);
+      expect(caught.userId).toBe(secretId);
+    }
   });
 
   it("spec 001 case 17: first search capped", () => {

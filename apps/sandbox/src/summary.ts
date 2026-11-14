@@ -34,6 +34,22 @@ function count(n: number, one: string, many: string): string {
   return `${String(n)} ${n === 1 ? one : many}`;
 }
 
+/**
+ * Rewrites the panel to say the page could not show the last result, with
+ * `reason`, where a refusal is written, and clears the rest of the account.
+ */
+export function writeFailure(
+  elements: SummaryElements,
+  dotCount: number,
+  reason: string,
+): void {
+  elements.refusal.hidden = false;
+  elements.refusal.textContent = `The page could not show the calculation's result: ${reason} The ground is blank until the next change.`;
+  elements.status.textContent = `${count(dotCount, "user", "users")}, not shown.`;
+  elements.groups.replaceChildren();
+  elements.unplaced.textContent = "";
+}
+
 /** Rewrites the panel for `outcome`, which was calculated over `dotCount` users. */
 export function writeSummary(
   elements: SummaryElements,

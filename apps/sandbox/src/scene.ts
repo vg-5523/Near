@@ -108,8 +108,7 @@ export function drawScene(
   outcome: Outcome,
   isShowingIds: boolean,
 ): void {
-  context.fillStyle = BACKGROUND_COLOUR;
-  context.fillRect(0, 0, viewport.widthPx, viewport.heightPx);
+  drawBlank(context, viewport);
 
   const { looks, labels } =
     outcome.kind === "grouped"
@@ -159,6 +158,15 @@ export function drawScene(
   }
 
   drawScaleBar(context, viewport);
+}
+
+/** Clears the ground to its background, with no dots and no scale bar. */
+export function drawBlank(
+  context: CanvasRenderingContext2D,
+  viewport: Viewport,
+): void {
+  context.fillStyle = BACKGROUND_COLOUR;
+  context.fillRect(0, 0, viewport.widthPx, viewport.heightPx);
 }
 
 function drawUser(

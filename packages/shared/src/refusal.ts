@@ -20,7 +20,7 @@ export class InvalidParameterError extends Error {
 
 /** The same user id appears more than once in the eligible users given to calculation 2. */
 export class RepeatedUserError extends Error {
-  /** The id that appears more than once. Never written into the message: a user id is kept out of messages and logs. */
+  /** The id that appears more than once. Never written into the message: a user id is a secret (`docs/CONVENTIONS.md`, section 6). */
   readonly userId: string;
 
   constructor(userId: string) {
