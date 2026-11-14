@@ -11,9 +11,20 @@
  * (`WRONG_ROOM`, `NO_ROOM`). Those are carried to the head of the new log. A
  * waiting one is marked by its answer as in any room, except that acceptance
  * removes it, since the message went to a conversation the app no longer
- * shows. A carried line goes at the next change of room, whatever its state,
- * and nothing is sent again. A delivered message whose room id is not the
- * current one is dropped, a carried line's own copy included.
+ * shows. Leaving a room drops every carried line, whatever its state;
+ * leaving the page with no room drops none. So a line lives at most from the
+ * room it was sent in, through no room, to the end of the next room, and
+ * nothing is sent again. A delivered message whose room id is not the current
+ * one is dropped, a carried line's own copy included.
+ *
+ * A room action that keeps the room id marks every line refused as
+ * `WRONG_ROOM` or `NO_ROOM` as carried, so that one whose change of room never
+ * came goes at the next change instead of heading a later conversation. That
+ * is safe only because no room action for the room left comes between such a
+ * refusal and its change: a room state naming that room was made before the
+ * refusal was, and the screen dispatches only when its room id or reader
+ * changes. A screen that dispatched on every reply would mark the line
+ * before its change and lose it.
  *
  * Both kinds come from orders the log cannot choose. A refusal for the room
  * left can arrive after the room state that left it (the server's order when
@@ -164,16 +175,27 @@ function replacePending(
   };
 }
 
-/** Whether `entry` is carried at a change of room: the app's own, waiting or refused because the room had changed, and not itself carried already. */
+/** Whether `entry` is a line refused because the room had changed. */
+function isRoomRefusal(entry: LogEntry): boolean {
+  return (
+    entry.kind === "refused" &&
+    (entry.code === "WRONG_ROOM" || entry.code === "NO_ROOM")
+  );
+}
+
+/**
+ * Whether `entry` is carried at a change of room: the app's own, waiting or
+ * refused because the room had changed, and not carried already; or carried
+ * already, when the change leaves the page with no room.
+ */
 function isCarried(log: MessageLog, entry: LogEntry): entry is OwnEntry {
-  if (entry.kind === "delivered" || log.carriedTokens.has(entry.token)) {
+  if (entry.kind === "delivered") {
     return false;
   }
-  return (
-    entry.kind === "pending" ||
-    (entry.kind === "refused" &&
-      (entry.code === "WRONG_ROOM" || entry.code === "NO_ROOM"))
-  );
+  if (log.carriedTokens.has(entry.token)) {
+    return log.roomId === null;
+  }
+  return entry.kind === "pending" || isRoomRefusal(entry);
 }
 
 /** The log of the room `roomId`, read by `you`, holding only the lines of the room left that `isCarried` keeps. */
@@ -189,6 +211,27 @@ function changedRoom(
     entries: carried,
     ownTokens: new Set(),
     carriedTokens: new Set(carried.map((entry) => entry.token)),
+  };
+}
+
+/** The log after a room action that keeps the room id: `you` stored, and every line refused because the room had changed marked as carried. */
+function sameRoom(log: MessageLog, you: string | null): MessageLog {
+  const stale = log.entries.filter(
+    (entry): entry is OwnEntry =>
+      isRoomRefusal(entry) &&
+      entry.kind !== "delivered" &&
+      !log.carriedTokens.has(entry.token),
+  );
+  if (stale.length === 0) {
+    return you === log.you ? log : { ...log, you };
+  }
+  return {
+    ...log,
+    you,
+    carriedTokens: new Set([
+      ...log.carriedTokens,
+      ...stale.map((entry) => entry.token),
+    ]),
   };
 }
 
@@ -242,7 +285,7 @@ export function messageLogReducer(
       if (action.roomId !== log.roomId) {
         return changedRoom(log, action.roomId, action.you);
       }
-      return action.you === log.you ? log : { ...log, you: action.you };
+      return sameRoom(log, action.you);
     case "delivered":
       return delivered(log, action.message);
     case "sent": {

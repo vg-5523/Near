@@ -6,15 +6,16 @@
  * Connected, the message is sent before the calculation that moves its sender
  * runs, so the sender cannot have seen the move; the server handles it after,
  * and the room state arrives before the refusal. After a reconnection the
- * order is the other way: socket.io-client sends what was written while
+ * order can be the other way: socket.io-client sends what was written while
  * disconnected before it reports the connection, and the server pushes no room
- * state at connect, so the refusal arrives before the reply to the report that
- * tells the app its room. The app's message log is built for both
+ * state at connect, so a message written offline is refused before the reply
+ * to a report sent once connected tells the app its room. A report written
+ * offline too is held in the same buffer, and is answered first if it was
+ * written first. The app's message log is built for both
  * (`apps/mobile/src/lib/messageLog.ts`).
  */
 
 import { afterEach, describe, expect, it } from "vitest";
-import { io } from "socket.io-client";
 import {
   connectionWelcome,
   messageSend,
@@ -141,61 +142,31 @@ describe("a message written as its sender is moved", () => {
       }
       expect(await hasLeft()).toBe(true);
 
-      // A raw socket, as the app's: what is emitted while disconnected is
-      // buffered, and the report goes from the "connect" listener.
-      const socket = io(scene.server.url, {
-        auth: { userId: scene.userIdOf("Ada") },
-        transports: ["websocket"],
-        reconnection: false,
-        forceNew: true,
-        autoConnect: false,
-      });
-      const received: string[] = [];
-      const replies = new Map<string, unknown>();
-      socket.onAny((name: string) => {
-        received.push(`event:${name}`);
-      });
-      const ackFor =
-        (name: string, resolve: () => void) =>
-        (reply: unknown): void => {
-          received.push(`reply:${name}`);
-          replies.set(name, reply);
-          resolve();
-        };
-      const refused = new Promise<void>((resolve) => {
-        socket.emit(
-          messageSend.name,
-          { roomId: oldRoomId, text: "written offline", token: "tokAda" },
-          ackFor(messageSend.name, resolve),
-        );
-      });
-      const reported = new Promise<void>((resolve) => {
-        socket.on("connect", () => {
-          socket.emit(
-            positionReport.name,
-            { position: ORIGIN },
-            ackFor(positionReport.name, resolve),
-          );
-        });
-      });
-      socket.connect();
-      await Promise.all([refused, reported]);
-      socket.disconnect();
+      // The message is written while reconnecting; the report goes once the
+      // connection is reported, as the scene's report after `openSending`.
+      const { reply } = await scene.openSending(
+        "Ada",
+        oldRoomId,
+        "written offline",
+      );
+      const answer = await scene.report("Ada", ORIGIN);
 
+      expect.soft(await reply).toEqual({ ok: false, code: "NO_ROOM" });
+      expect.soft(answer.reason).toBe("reply");
+      expect.soft(answer.room).toBeNull();
       expect
-        .soft(received)
+        .soft(
+          scene
+            .client("Ada")
+            .transcript()
+            .map((entry) => `${entry.kind}:${entry.name}`),
+        )
         .toEqual([
           `event:${connectionWelcome.name}`,
           `reply:${messageSend.name}`,
           `reply:${positionReport.name}`,
         ]);
-      expect
-        .soft(replies.get(messageSend.name))
-        .toEqual({ ok: false, code: "NO_ROOM" });
-      expect.soft(replies.get(positionReport.name)).toMatchObject({
-        ok: true,
-        data: { reason: "reply", room: null },
-      });
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     LONG_CASE_MS,
   );

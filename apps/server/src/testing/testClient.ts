@@ -212,6 +212,11 @@ function withinTestWait(
  * accepted it. `serverSawDisconnect` resolves when the server has finished with
  * this user's disconnect.
  *
+ * `queueBeforeConnect`, when given, is handed the client before it connects:
+ * requests it sends then are held by socket.io-client and sent as the
+ * connection opens, before "connect" is reported, as an app's are when it
+ * reconnects. The promise of each resolves to its reply as usual.
+ *
  * @throws HandshakeRefusedError when the server refuses it; the message is the
  *   server's refusal code.
  * @throws ServerUnreachableError when nothing answers at `url`.
@@ -220,6 +225,7 @@ export function connectTestClient(
   url: string,
   userId: string,
   serverSawDisconnect: () => Promise<void>,
+  queueBeforeConnect?: (client: TestClient) => void,
 ): Promise<TestClient> {
   const socket: Socket = io(url, {
     auth: { userId },
@@ -335,6 +341,7 @@ export function connectTestClient(
     },
   };
 
+  queueBeforeConnect?.(client);
   return new Promise((resolve, reject) => {
     socket.once("connect", () => {
       resolve(client);

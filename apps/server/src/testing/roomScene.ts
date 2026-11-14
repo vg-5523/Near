@@ -108,6 +108,18 @@ export interface RoomScene {
   client(name: string): TestClient;
   /** Opens the user's app: a new connection as their user id, which replaces any older one. */
   open(name: string): Promise<TestClient>;
+  /**
+   * Opens the user's app with a message written before it connected, as one
+   * written while reconnecting: socket.io-client sends it as the connection
+   * opens, before anything the app sends once told it is connected. Keeps the
+   * text for the privacy scan, and resolves once connected, with the reply to
+   * come.
+   */
+  openSending(
+    name: string,
+    roomId: string,
+    text: string,
+  ): Promise<{ readonly reply: Promise<RequestReply<"message:send">> }>;
   /** Opens each user's app and reports their position, in the order given. */
   arrive(places: Readonly<Record<string, Position>>): Promise<void>;
   /** Reports the user's position (and keeps it as theirs), and returns the reply's room state. */
@@ -339,9 +351,12 @@ export async function startScene(
 
   const lookups = memberLookups(actors, actor);
 
-  async function open(name: string): Promise<TestClient> {
+  async function open(
+    name: string,
+    queueBeforeConnect?: (client: TestClient) => void,
+  ): Promise<TestClient> {
     const who = actor(name);
-    const opened = await server.connect(who.userId);
+    const opened = await server.connect(who.userId, queueBeforeConnect);
     clients.push(opened);
     owners.set(opened, name);
     who.client = opened;
@@ -377,7 +392,9 @@ export async function startScene(
     askAnother: (name, roomId) =>
       client(name).request("nickname:another", { roomId }),
     client,
-    open,
+    open: (name) => open(name),
+    openSending: (name, roomId, text) =>
+      openSending(open, texts, { name, roomId, text }),
     report,
     async arrive(places) {
       for (const [name, position] of Object.entries(places)) {
@@ -422,6 +439,36 @@ export async function startScene(
     stop: () => server.close(),
   };
   return { ...scene, roomAt: (names, at) => formRoom(scene, names, at) };
+}
+
+/** Opens `message.name`'s app through `open` with `message` queued before it connects, and keeps its text in `texts`. */
+async function openSending(
+  open: (
+    name: string,
+    queueBeforeConnect: (client: TestClient) => void,
+  ) => Promise<TestClient>,
+  texts: string[],
+  message: {
+    readonly name: string;
+    readonly roomId: string;
+    readonly text: string;
+  },
+): Promise<{ readonly reply: Promise<RequestReply<"message:send">> }> {
+  const { name, roomId, text } = message;
+  texts.push(text);
+  const queued: { reply?: Promise<RequestReply<"message:send">> } = {};
+  await open(name, (client) => {
+    queued.reply = client.request(messageSend.name, {
+      roomId,
+      text,
+      token: `tok${name}`,
+    });
+  });
+  const { reply } = queued;
+  if (reply === undefined) {
+    throw new Error(`${name}'s message was not queued.`);
+  }
+  return { reply };
 }
 
 /** `names` arrive in a row at `at` and get a room at the next tick; returns the room state the first of them was pushed. */
