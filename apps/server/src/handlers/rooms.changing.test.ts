@@ -4,9 +4,9 @@
  *
  * "For `ROOM_HOLD`" is the hold measured from the calculation after the change:
  * the change's reports land between two ticks, the next calculation starts the
- * holds, and the calculation `ROOM_HOLD` after it frees them. In cases 14 and
- * 15 the users' ids sort against the order they arrive in, so a list in user-id
- * order fails where member-key order is asked for.
+ * holds, and the calculation `ROOM_HOLD` after it frees them. In cases 13, 14
+ * and 15 the users' ids sort against the order they arrive in, so a list in
+ * user-id order fails where member-key order is asked for.
  */
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -397,6 +397,10 @@ describe("spec 002: rooms that change", () => {
           .soft(state.left)
           .toEqual(stayers.map((n) => keyIn(roomOfNine, n)));
         expect.soft(state.roomsEndedInto).toBe(1);
+        // Member keys are ordered as numbers: m10 comes after m5, not after m1.
+        expect
+          .soft(state.room?.members.map((member) => member.memberKey))
+          .toEqual(["m1", "m2", "m3", "m4", "m5", "m10", "m11", "m12"]);
       }
       for (const name of there) {
         const state = single(await scene.statesSince(name, since), "state");

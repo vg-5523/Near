@@ -112,6 +112,11 @@ describe("spec 002: throughout", () => {
         { logLines: ['{"msg":"Ben has no member key"}'] },
       ],
       ["a nickname in a line that is not JSON", { logLines: ["Ben left"] }],
+      ["a nickname as a key", { logLines: ['{"Ben":3}'] }],
+      [
+        "a text as a key one level down",
+        { logLines: ['{"counts":{"a secret plan":1}}'] },
+      ],
       [
         "a text inside a logged sentence",
         { logLines: ['{"msg":"it said a secret plan, then"}'] },
@@ -136,7 +141,7 @@ describe("spec 002: throughout", () => {
       scanForPrivateData({
         ...cleanScan(),
         texts: ["a secret plan", ""],
-        logLines: ['{"msg":"Benches counted","rooms":1}'],
+        logLines: ['{"msg":"Benches counted.","note":"","rooms":1}'],
       }),
     ).toEqual([]);
     for (const [label, plant] of planted) {

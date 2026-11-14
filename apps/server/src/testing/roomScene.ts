@@ -17,6 +17,9 @@ import { positionAt, type Position } from "@proximity/shared";
 import {
   REPORT_INTERVAL_MS,
   messageDelivered,
+  messageSend,
+  positionReport,
+  roomStateEvent,
   roomStateSchema,
   type EventPayload,
   type RequestReply,
@@ -163,17 +166,16 @@ export async function startScene(
   options: SceneOptions = {},
 ): Promise<RoomScene> {
   const rooms = options.rooms ?? STARTING_ROOM_CONFIG;
-  const server = await startTestServer({
-    startMs: options.startMs ?? TEST_START_MS,
-    config: { rooms },
-  });
   const tickMs = rooms.recalcIntervalMs;
   if (OFF_TICK_MS % tickMs === 0) {
-    await server.close();
     throw new Error(
       `A scene's tick of ${String(tickMs)} ms divides ${String(OFF_TICK_MS)} ms, so every report would land on a tick.`,
     );
   }
+  const server = await startTestServer({
+    startMs: options.startMs ?? TEST_START_MS,
+    config: { rooms },
+  });
   await server.clock.advance(OFF_TICK_MS);
   const prefixes = prefixesAgainst(options.idsAgainstArrival ?? []);
   const actors = new Map<string, Actor>();
@@ -350,10 +352,10 @@ export interface Scanned {
 
 /** The events and replies the rooms feature itself sends. */
 const FEATURE_MESSAGES: ReadonlySet<string> = new Set([
-  "room:state",
-  "message:delivered",
-  "position:report",
-  "message:send",
+  roomStateEvent.name,
+  messageDelivered.name,
+  positionReport.name,
+  messageSend.name,
 ]);
 
 /** How many entries of `transcripts` are replies to `request`. */
@@ -380,7 +382,7 @@ function isEntry(
   );
 }
 
-/** Every string anywhere in `value`. */
+/** Every string anywhere in `value`, its keys included. */
 function stringsIn(value: unknown): string[] {
   if (typeof value === "string") {
     return [value];
@@ -389,12 +391,15 @@ function stringsIn(value: unknown): string[] {
     return (value as unknown[]).flatMap(stringsIn);
   }
   if (typeof value === "object" && value !== null) {
-    return Object.values(value).flatMap(stringsIn);
+    return Object.entries(value).flatMap(([key, item]) => [
+      key,
+      ...stringsIn(item),
+    ]);
   }
   return [];
 }
 
-/** The strings of one log line: its values when it is JSON, else the line itself. */
+/** The strings of one log line: its keys and values when it is JSON, else the line itself. */
 function logStrings(line: string): string[] {
   try {
     return stringsIn(JSON.parse(line));
@@ -437,10 +442,12 @@ function handoverProblems(seen: Scanned): string[] {
   if (seen.nicknames.length < seen.userIds.length) {
     problems.push("fewer nicknames than users to search for");
   }
-  if (seen.positions.length < repliesTo(seen.transcripts, "position:report")) {
+  if (
+    seen.positions.length < repliesTo(seen.transcripts, positionReport.name)
+  ) {
     problems.push("fewer positions than answered reports to search for");
   }
-  if (seen.texts.length < repliesTo(seen.transcripts, "message:send")) {
+  if (seen.texts.length < repliesTo(seen.transcripts, messageSend.name)) {
     problems.push("fewer texts than answered messages to search for");
   }
   if (seen.logLines.length === 0) {
