@@ -105,3 +105,43 @@ export function storedOrNewNickname(
   }
   return { nickname: makeNickname(fillRandom), isNew: true };
 }
+
+/** The stored nickname, as a loader finds it. */
+export interface StoredNickname {
+  readonly nickname: string;
+  readonly isNew: boolean;
+  /** Whether a new nickname was written to storage; `true` for one already stored. */
+  readonly isStored: boolean;
+}
+
+/**
+ * A loader of the stored nickname that makes and stores a new one the first
+ * time, with its storage and randomness handed in.
+ *
+ * Callers that ask while a load is in flight share it, so two starts at first
+ * open get one nickname, not two. Once a load has finished, the next call
+ * reads storage again.
+ */
+export function createStoredNicknameLoader(sources: {
+  readonly read: () => Promise<string | null>;
+  readonly write: (nickname: string) => Promise<boolean>;
+  readonly fillRandom: FillRandom;
+}): () => Promise<StoredNickname> {
+  let inFlight: Promise<StoredNickname> | null = null;
+
+  async function load(): Promise<StoredNickname> {
+    const { nickname, isNew } = storedOrNewNickname(
+      await sources.read(),
+      sources.fillRandom,
+    );
+    const isStored = isNew ? await sources.write(nickname) : true;
+    return { nickname, isNew, isStored };
+  }
+
+  return () => {
+    inFlight ??= load().finally(() => {
+      inFlight = null;
+    });
+    return inFlight;
+  };
+}

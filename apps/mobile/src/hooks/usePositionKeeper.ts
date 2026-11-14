@@ -1,135 +1,81 @@
 /**
- * Keeps the user's position reported while the chat screen is open
- * (`docs/specs/002-core-loop.md`, rules 1 to 3): when it opens, when the app
- * returns to the front, when the connection comes back, and every
- * `REPORT_INTERVAL` after that.
+ * Keeps the user's position reported while the chat screen is open, by
+ * wiring `positionKeeper.ts`'s triggers to the app: the screen's mount, the
+ * connection's state, the app's return to the front, and a timer.
  *
- * Only the report on open may ask for the location permission; every other
- * report reads the position without asking, so no prompt ever appears unasked.
- * An app with no position sends no report. A report asked for while another is
- * in flight is skipped. Each reply goes to the room state through `replies`,
- * which drops one that is older than a pushed room state.
- *
- * Lifecycle: the interval, the return listener and the connection subscription
- * end when the screen unmounts, and nothing is set after that.
+ * Lifecycle: the keeper is opened when the screen mounts and closed when it
+ * unmounts, after which no reply is applied and no status is set.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { REPORT_INTERVAL_MS } from "@proximity/shared/protocol";
 import { log as rootLog } from "../lib/log";
-import type { PositionChoice } from "../lib/positionSource";
-import { useAppServices, type AppServices } from "./appServices";
+import {
+  createPositionKeeper,
+  type PositionKeeper,
+  type ReportStatus,
+} from "../lib/positionKeeper";
+import { useAppServices } from "./appServices";
 import { useAppReturnedToFront } from "./useAppReturnedToFront";
 import type { RoomStateReplies } from "./useRoomState";
 
 const log = rootLog.child({ module: "positionKeeper" });
 
-/** How the last report went. */
-export type ReportStatus =
-  | { readonly kind: "starting" }
-  | { readonly kind: "reported" }
-  | { readonly kind: "permissionRefused" }
-  | { readonly kind: "unavailable" }
-  | { readonly kind: "notDelivered" }
-  | { readonly kind: "refused" }
-  | { readonly kind: "notConfigured" };
-
-/** Chooses the position to report, with or without asking for the permission. */
-type Chooser = () => Promise<PositionChoice>;
-
-/** Sends one report with the position `choose` gives, and hands its reply to `replies`. */
-async function sendReport(
-  services: AppServices,
-  choose: Chooser,
-  replies: RoomStateReplies,
-): Promise<ReportStatus> {
-  const { client, nickname } = services;
-  if (client === null) {
-    return { kind: "notConfigured" };
-  }
-  const choice = await choose();
-  if (choice.kind !== "position") {
-    return choice;
-  }
-  const ticket = replies.requestSent();
-  const sent = await client.request("position:report", {
-    position: choice.position,
-    nickname,
-  });
-  if (!sent.isDelivered) {
-    return { kind: "notDelivered" };
-  }
-  if (!sent.reply.ok) {
-    log.warn("position report refused", { code: sent.reply.code });
-    return { kind: "refused" };
-  }
-  replies.replied(ticket, sent.reply.data);
-  return { kind: "reported" };
-}
+export type { ReportStatus } from "../lib/positionKeeper";
 
 /** Reports the position as rule 1 says, and returns how the last report went. */
 export function usePositionKeeper(replies: RoomStateReplies): ReportStatus {
-  const services = useAppServices();
-  const { client, positions } = services;
+  const { client, positions, nickname } = useAppServices();
   const [status, setStatus] = useState<ReportStatus>(
     client === null ? { kind: "notConfigured" } : { kind: "starting" },
   );
-  const isMounted = useRef(true);
-  const isReporting = useRef(false);
+  const keeper = useRef<PositionKeeper | null>(null);
 
-  const latest = useRef({ services, replies });
   useEffect(() => {
-    latest.current = { services, replies };
-  });
-
-  /** Reports with `choose`, unless a report is in flight, with the newest services and replies. */
-  const report = useCallback((choose: Chooser): void => {
-    if (isReporting.current) {
-      return;
-    }
-    isReporting.current = true;
-    void sendReport(latest.current.services, choose, latest.current.replies)
-      .catch((error: unknown): ReportStatus => {
-        log.error("position report failed", { error });
-        return { kind: "unavailable" };
-      })
-      .then((next) => {
-        isReporting.current = false;
-        if (isMounted.current) {
-          setStatus(next);
+    const opened = createPositionKeeper({
+      chooseAsking: () => positions.choose(),
+      chooseWithoutAsking: () => positions.chooseWithoutAsking(),
+      send: (position) =>
+        client === null
+          ? Promise.resolve({ isDelivered: false })
+          : client.request("position:report", { position, nickname }),
+      connectionState: () => (client === null ? null : client.snapshot().state),
+      requestSent: replies.requestSent,
+      replied: replies.replied,
+      every: (intervalMs, task) => {
+        const timer = setInterval(task, intervalMs);
+        return () => {
+          clearInterval(timer);
+        };
+      },
+      intervalMs: REPORT_INTERVAL_MS,
+      onStatus: (next) => {
+        if (next.kind === "refused") {
+          log.warn("position report refused");
         }
-      });
-  }, []);
-
-  useEffect(() => {
-    isMounted.current = true;
-    report(() => positions.choose());
-    const timer = setInterval(() => {
-      report(() => positions.chooseWithoutAsking());
-    }, REPORT_INTERVAL_MS);
-    return () => {
-      isMounted.current = false;
-      clearInterval(timer);
-    };
-    // Once per screen: the report on open is the only one that may ask.
-  }, [positions, report]);
-
-  useEffect(() => {
-    if (client === null) {
-      return undefined;
-    }
-    let wasConnected = client.snapshot().state === "connected";
-    return client.subscribe(() => {
-      const isConnected = client.snapshot().state === "connected";
-      if (isConnected && !wasConnected) {
-        report(() => positions.chooseWithoutAsking());
-      }
-      wasConnected = isConnected;
+        setStatus(next);
+      },
+      onFailure: (error) => {
+        log.error("position report failed", { error });
+      },
     });
-  }, [client, positions, report]);
+    keeper.current = opened;
+    const stopListening =
+      client === null
+        ? () => undefined
+        : client.subscribe(() => {
+            opened.connectionChanged();
+          });
+    opened.open();
+    return () => {
+      stopListening();
+      opened.close();
+      keeper.current = null;
+    };
+  }, [client, positions, nickname, replies]);
 
   useAppReturnedToFront(() => {
-    report(() => positions.chooseWithoutAsking());
+    keeper.current?.returnedToFront();
   });
 
   return status;

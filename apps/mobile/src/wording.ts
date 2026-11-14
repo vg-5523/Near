@@ -53,6 +53,8 @@ const SENTENCES = {
   "chat.title": () => "Proximity chat",
   "chat.debug": () => "Debug",
   "chat.waiting": () => "Finding out which room you are in…",
+  "chat.unknownRoom": () =>
+    "Which room you are in is not known: the app has not been able to report your position.",
   "chat.noRoom": () =>
     "You are not in a room. A room forms when someone else with the app is near you.",
   "chat.room": (values: { beganAtMs: number; memberCount: number }) =>
@@ -68,6 +70,7 @@ const SENTENCES = {
   }) =>
     `${values.nickname}${values.isOwn ? " (you)" : ""} · ${formatTime(values.sentAtMs)}`,
   "chat.pending": () => "Sending…",
+  "chat.sent": () => "Sent.",
   "chat.notDelivered": () =>
     "The server did not answer in time. The message may or may not have been delivered.",
   "chat.refused.NO_ROOM": () => "Not sent: you are not in a room.",
@@ -92,7 +95,7 @@ const SENTENCES = {
   "report.permissionRefused": () =>
     "Location permission was refused, so there is no position to report. Set a made-up position on the debug screen.",
   "report.unavailable": () =>
-    "The device could not find its position. Try again, or set a made-up position on the debug screen.",
+    "The device could not find its position. The app tries again by itself; a made-up position can be set on the debug screen.",
   "report.notConfigured": () =>
     "There is no server to report to: the app does not know where its server is.",
 

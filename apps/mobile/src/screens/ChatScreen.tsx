@@ -1,15 +1,20 @@
 /**
  * The chat screen: the connection, how the position report went, the user's
- * room with its members, the room's messages, and a box to write one.
+ * room with when it began and its members, live or away, the room's messages
+ * with how each of the user's own is going, and a box to write one.
  *
- * It is function only: the plainest screen that shows everything spec 002
- * gives a user. It holds no logic of its own; the hooks hold it.
+ * It is function only, the plainest screen that shows those. It does not
+ * announce who arrived or left, or that a room merged in. It holds no logic of
+ * its own; the hooks hold it.
  */
 
 import { useRef, useState, type ComponentRef } from "react";
 import { FlatList, ScrollView, StyleSheet, View } from "react-native";
 import { countCodePoints } from "@proximity/shared";
-import type { RoomState } from "@proximity/shared/protocol";
+import {
+  MAX_TEXT_TRANSPORT_LENGTH,
+  type RoomState,
+} from "@proximity/shared/protocol";
 import { AppButton } from "../components/AppButton";
 import { AppText } from "../components/AppText";
 import { AppTextField } from "../components/AppTextField";
@@ -49,12 +54,31 @@ function reportWords(status: ReportStatus): string | null {
       return say("report.refused");
     case "notConfigured":
       return say("report.notConfigured");
+    case "stopped":
+      // The connection's own line says why nothing can be sent.
+      return null;
   }
 }
 
-function RoomHeader({ roomState }: { readonly roomState: RoomState | null }) {
+/** Whether a report is on its way, or can still go, so that a room state may come. */
+function isRoomStateComing(status: ReportStatus): boolean {
+  return (
+    status.kind === "starting" ||
+    status.kind === "reported" ||
+    status.kind === "notDelivered"
+  );
+}
+
+function RoomHeader({
+  roomState,
+  noStateText,
+}: {
+  readonly roomState: RoomState | null;
+  /** What to say before any room state has come. */
+  readonly noStateText: string;
+}) {
   if (roomState === null) {
-    return <AppText testID="room-summary">{say("chat.waiting")}</AppText>;
+    return <AppText testID="room-summary">{noStateText}</AppText>;
   }
   const { room } = roomState;
   if (room === null) {
@@ -105,6 +129,9 @@ function Entry({ entry }: { readonly entry: LogEntry }) {
       {entry.kind === "pending" ? (
         <AppText variant="caption">{say("chat.pending")}</AppText>
       ) : null}
+      {entry.kind === "sent" ? (
+        <AppText variant="caption">{say("chat.sent")}</AppText>
+      ) : null}
       {entry.kind === "notDelivered" ? (
         <AppText variant="warning">{say("chat.notDelivered")}</AppText>
       ) : null}
@@ -131,7 +158,16 @@ export function ChatScreen() {
   const list = useRef<ComponentRef<typeof FlatList<LogEntry>>>(null);
   const status = connectionWords(connection);
   const reportText = reportWords(reportStatus);
-  const canSend = roomId !== null && countCodePoints(draft) > 0;
+  const isStopped =
+    connection?.state === "replaced" || connection?.state === "stopped";
+  const canSend = !isStopped && roomId !== null && countCodePoints(draft) > 0;
+  const noStateText =
+    !isStopped && isRoomStateComing(reportStatus)
+      ? say("chat.waiting")
+      : say("chat.unknownRoom");
+  const scrollToNewest = () => {
+    list.current?.scrollToEnd({ animated: false });
+  };
 
   const submit = () => {
     if (canSend) {
@@ -159,7 +195,7 @@ export function ChatScreen() {
           testID="debug-link"
         />
       </View>
-      <RoomHeader roomState={roomState} />
+      <RoomHeader roomState={roomState} noStateText={noStateText} />
       <FlatList
         style={styles.messages}
         data={entries}
@@ -171,9 +207,8 @@ export function ChatScreen() {
           )
         }
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => {
-          list.current?.scrollToEnd({ animated: false });
-        }}
+        onContentSizeChange={scrollToNewest}
+        onLayout={scrollToNewest}
         ref={list}
         testID="messages"
       />
@@ -184,6 +219,7 @@ export function ChatScreen() {
             value={draft}
             onChangeText={setDraft}
             isMultiline
+            maxLength={MAX_TEXT_TRANSPORT_LENGTH}
             autoCapitalize="sentences"
             isAutoCorrected
             testID="composer"
