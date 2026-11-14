@@ -174,7 +174,7 @@ From the owner's NoDriver and Chromium rules, these were not carried over, becau
 
 **Found by reading the code against the inventory** (a reviewer's reading on 2026-11-14, at `a5b93f4`; none seen to happen; the full text is in `C:\Users\leofo\plans\proximity-chat\ui\phase1\inventory.md`)
 
-- A message sent as the room changes can vanish without a word. A fix is being built, confirmed by a test first.
+- A message sent as the room changes could vanish without a word. Fixed and landed the same day (`e800fe2`), as a fix, after two tests showed the fault and three reviews: the person's own line now stays, marked "Not sent", until the end of the next room (`docs/specs/002-core-loop.md`, rule 10). It ran in tests only; the race cannot be hit by hand. One root is left for the rebuilt page: a room learnt from a reply reaches the message list one render late (`docs/zones/rooms.md`).
 - The app asks the phone for a position good to about 100 m, and two people share a room when they are within 50 m. People standing together may land in different rooms. Not changed: a sharper fix can take longer than the 10 seconds the app waits, and only a phone shows which is worse. To settle at the first trial on phones; the lead would try the sharper setting there.
 - A message written while the connection is down is held on the phone for 10 seconds and then dropped, and the person is told it "may or may not have been delivered", though it was never sent. Waits for the redesign, which gives a failed message a way to try again.
 - A location question left unanswered is told as "could not find its position" and then as "permission was refused". Waits for the redesign's first screen.
