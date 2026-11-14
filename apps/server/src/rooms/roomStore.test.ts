@@ -24,6 +24,7 @@ import {
   createWalkRandom,
 } from "../testing/testRandom.ts";
 import { ADJECTIVES, ANIMALS } from "./nicknameWords.ts";
+import { NicknameError } from "./nicknameStore.ts";
 import { RoomStore } from "./roomStore.ts";
 
 const HERE = { lat: 48.8566, lng: 2.3522 };
@@ -105,16 +106,16 @@ describe("RoomStore reports", () => {
   });
 });
 
-describe("RoomStore lineage", () => {
-  const merged = (
-    userId: string,
-    roomId: string,
-    fromRoomId: string,
-  ): UserRoomChange => ({
-    userId,
-    change: { kind: "merged", roomId, fromRoomId },
-  });
+const merged = (
+  userId: string,
+  roomId: string,
+  fromRoomId: string,
+): UserRoomChange => ({
+  userId,
+  change: { kind: "merged", roomId, fromRoomId },
+});
 
+describe("RoomStore lineage", () => {
   it("keeps the newest MAX_MERGED_FROM rooms merged out of, oldest first, so that a state built from them passes its schema", () => {
     const store = storeWith();
     store.setReport("a", HERE, 1);
@@ -167,6 +168,159 @@ describe("RoomStore lineage", () => {
     ]);
     store.setStepState(stateWith({ "1-1": ["a"] }), [left("b")]);
     expect(store.mergedFromOf("b")).toEqual([]);
+  });
+});
+
+describe("RoomStore nicknames through a merge", () => {
+  const first = `${ADJECTIVES[0] ?? ""} ${ANIMALS[0] ?? ""}`;
+  const second = `${ADJECTIVES[1] ?? ""} ${ANIMALS[1] ?? ""}`;
+
+  it("keeps every name when none clashes", () => {
+    const store = storeWith();
+    store.setStepState(stateWith({ r1: ["a", "b"], r2: ["c", "d"] }), [
+      entered("a", "r1"),
+      entered("b", "r1"),
+      entered("c", "r2"),
+      entered("d", "r2"),
+    ]);
+    const before = nicknames(store, ["a", "b", "c", "d"]);
+    expect(new Set(before).size).toBe(4);
+    store.setStepState(stateWith({ r1: ["a", "b", "c", "d"] }), [
+      members("a", "r1"),
+      members("b", "r1"),
+      merged("c", "r1", "r2"),
+      merged("d", "r1", "r2"),
+    ]);
+    expect(nicknames(store, ["a", "b", "c", "d"])).toEqual(before);
+  });
+
+  it("renames only the crosser on a clash, to a name never given in the room, and spends none of their changes", () => {
+    // Every draw is the first pair, so each room's second member is "<first> 2".
+    const store = storeWith(createRepeatingRandom([0]), 1);
+    store.setStepState(stateWith({ r1: ["a", "b"], r2: ["c", "d"] }), [
+      entered("a", "r1"),
+      entered("b", "r1"),
+      entered("c", "r2"),
+      entered("d", "r2"),
+    ]);
+    expect(store.giveAnotherNickname("c")).toBe(`${first} 3`);
+    expect(store.nicknameChangesOf("c", "r2")).toBe(1);
+    // c holds "<first> 3", which r1 never gave; d holds "<first> 2", which b holds.
+    store.setStepState(stateWith({ r1: ["a", "b", "c", "d"] }), [
+      members("a", "r1"),
+      members("b", "r1"),
+      merged("c", "r1", "r2"),
+      merged("d", "r1", "r2"),
+    ]);
+    // r2's released "<first>" (c's first name) is reserved in r1 too.
+    expect(nicknames(store, ["a", "b", "c", "d"])).toEqual([
+      first,
+      `${first} 2`,
+      `${first} 3`,
+      `${first} 4`,
+    ]);
+    expect(store.nicknameChangesOf("c", "r1")).toBe(1);
+    expect(store.nicknameChangesOf("d", "r1")).toBe(0);
+  });
+
+  it("renames a crosser whose name the room has already released", () => {
+    const store = storeWith(createRepeatingRandom([0, 0, 1, 1, 1, 1]), 1);
+    store.setStepState(stateWith({ r1: ["a", "b"] }), [
+      entered("a", "r1"),
+      entered("b", "r1"),
+    ]);
+    expect(nicknames(store, ["a", "b"])).toEqual([first, second]);
+    store.setStepState(stateWith({ r1: ["a"] }, ["b"]), [left("b")]);
+    store.setStepState(stateWith({ r1: ["a"], r2: ["c"] }), [
+      entered("c", "r2"),
+    ]);
+    // The source repeats: c draws the pair b held in r1.
+    expect(store.nicknameOf("c")).toBe(second);
+    store.setStepState(stateWith({ r1: ["a", "c"] }), [
+      members("a", "r1"),
+      merged("c", "r1", "r2"),
+    ]);
+    expect(store.nicknameOf("c")).not.toBe(second);
+    expect(store.nicknameOf("c")).not.toBe(first);
+  });
+
+  it("never gives a name released in the absorbed room to anyone in the merged room", () => {
+    const store = storeWith(createRepeatingRandom([0]), 1);
+    store.setStepState(stateWith({ r1: ["a"], r2: ["c", "d", "e"] }), [
+      entered("a", "r1"),
+      entered("c", "r2"),
+      entered("d", "r2"),
+      entered("e", "r2"),
+    ]);
+    expect(store.nicknameOf("e")).toBe(`${first} 3`);
+    store.setStepState(stateWith({ r1: ["a"], r2: ["c", "d"] }, ["e"]), [
+      left("e"),
+    ]);
+    store.setStepState(stateWith({ r1: ["a", "c", "d", "f"] }), [
+      members("a", "r1"),
+      merged("c", "r1", "r2"),
+      merged("d", "r1", "r2"),
+      entered("f", "r1"),
+    ]);
+    // c clashes with a and is renamed, to none d brings; d keeps
+    // "<first> 2"; "<first> 3" is e's, released.
+    const now = nicknames(store, ["a", "c", "d", "f"]);
+    expect(now).not.toContain(`${first} 3`);
+    expect(store.nicknameOf("d")).toBe(`${first} 2`);
+    expect(new Set(now).size).toBe(4);
+  });
+
+  it("names a newcomer after the crossers, so that a crosser keeps a name the newcomer would draw first", () => {
+    // a draws the first pair, x the second; at the merge the newcomer n, whose
+    // id sorts before x's, draws the second pair first.
+    const store = storeWith(createRepeatingRandom([0, 0, 1, 1, 1, 1, 0, 0]), 1);
+    store.setStepState(stateWith({ r1: ["a"], r2: ["x"] }), [
+      entered("a", "r1"),
+      entered("x", "r2"),
+    ]);
+    expect(store.nicknameOf("x")).toBe(second);
+    store.setStepState(stateWith({ r1: ["a", "n", "x"] }), [
+      members("a", "r1"),
+      entered("n", "r1"),
+      merged("x", "r1", "r2"),
+    ]);
+    expect(store.nicknameOf("x")).toBe(second);
+    expect(store.nicknameOf("n")).not.toBe(second);
+  });
+
+  it("leaves one holder of a name two absorbed rooms brought", () => {
+    const store = storeWith(createRepeatingRandom([0, 0, 1, 1, 1, 1]), 1);
+    store.setStepState(stateWith({ r1: ["a"], r2: ["x"], r3: ["y"] }), [
+      entered("a", "r1"),
+      entered("x", "r2"),
+      entered("y", "r3"),
+    ]);
+    expect(nicknames(store, ["x", "y"])).toEqual([second, second]);
+    store.setStepState(stateWith({ r1: ["a", "x", "y"] }), [
+      members("a", "r1"),
+      merged("x", "r1", "r2"),
+      merged("y", "r1", "r3"),
+    ]);
+    expect(store.nicknameOf("x")).toBe(second);
+    expect(nicknames(store, ["a", "x", "y"])).toHaveLength(3);
+    expect(new Set(nicknames(store, ["a", "x", "y"])).size).toBe(3);
+  });
+
+  it("keeps nothing of a merge whose crosser has no name", () => {
+    const store = storeWith();
+    store.setStepState(stateWith({ r1: ["a"], r2: ["c"] }), [
+      entered("a", "r1"),
+      entered("c", "r2"),
+    ]);
+    const before = nicknames(store, ["a", "c"]);
+    expect(() => {
+      store.setStepState(stateWith({ r1: ["a", "c", "z"] }), [
+        merged("c", "r1", "r2"),
+        merged("z", "r1", "r2"),
+      ]);
+    }).toThrow(NicknameError);
+    expect(nicknames(store, ["a", "c"])).toEqual(before);
+    expect(store.mergedFromOf("c")).toEqual([]);
   });
 });
 

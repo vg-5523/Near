@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import type { RoomState } from "@proximity/shared/protocol";
+import { roomStateOf, type RoomState } from "@proximity/shared/protocol";
 import { STARTING_ROOM_CONFIG } from "../config.ts";
 import {
   OFF_TICK_MS,
@@ -123,6 +123,43 @@ describe("readerProblems", () => {
     };
     expect(readerProblems(planted)).toEqual([
       "Ada was told they are m2, not m1",
+    ]);
+  });
+
+  it("finds a room with two members of one nickname", () => {
+    const member = { nickname: "Calm Heron", isLive: true };
+    const room = {
+      id: "1767225600000-1",
+      beganAtMs: 1_767_225_600_000,
+      members: [
+        { ...member, memberKey: "m1" },
+        { ...member, memberKey: "m2" },
+      ],
+    };
+    const scan = cleanScan();
+    const planted: ReaderScan = {
+      ...scan,
+      received: [
+        ...scan.received,
+        {
+          owner: "Ada",
+          transcript: [
+            {
+              kind: "event",
+              name: "room:state",
+              payload: roomStateOf({
+                reason: "members",
+                you: "m1",
+                room,
+                reachM: 50,
+              }),
+            },
+          ],
+        },
+      ],
+    };
+    expect(readerProblems(planted)).toEqual([
+      "Ada was shown a room with two members of one nickname",
     ]);
   });
 

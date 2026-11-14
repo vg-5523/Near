@@ -100,6 +100,9 @@ describe("spec 002: a merge joins conversations", () => {
             expect.soft(state.reason).toBe("merged");
             expect.soft(state.room?.id).toBe(older.room?.id);
             expect.soft(state.mergedFrom).toEqual([fourId]);
+            expect
+              .soft(scene.nicknameIn(state, name))
+              .toBe(scene.nicknameIn(roomOfFour, name));
           }
           for (const name of stayers) {
             const state = await onlyState(scene, name, since);
@@ -116,6 +119,9 @@ describe("spec 002: a merge joins conversations", () => {
             expect.soft(state.reason).toBe("entered");
             expect.soft(state.room?.id).toBe(older.room?.id);
             expect.soft(state.mergedFrom).toEqual([]);
+            expect
+              .soft(scene.nicknameIn(state, name))
+              .not.toBe(scene.nicknameIn(roomOfFour, name));
           }
           for (const name of stayers) {
             const state = await onlyState(scene, name, since);
@@ -160,6 +166,9 @@ describe("spec 002: a merge joins conversations", () => {
           expect
             .soft(state.mergedFrom, "a walker keeps no old conversation")
             .toEqual([]);
+          expect
+            .soft(scene.nicknameIn(state, name))
+            .not.toBe(scene.nicknameIn(fives, name));
         }
         const told = await onlyState(scene, "Ada", since);
         expect.soft(told.arrived).toHaveLength(2);
@@ -190,6 +199,9 @@ describe("spec 002: a merge joins conversations", () => {
       expect
         .soft(dee.mergedFrom, "a walker keeps no old conversation")
         .toEqual([]);
+      expect
+        .soft(scene.nicknameIn(dee, "Dee"))
+        .not.toBe(scene.nicknameIn(three, "Dee"));
       expect.soft((await onlyState(scene, "Ada", since)).joined).toEqual([]);
       for (const name of ["Eve", "Fay"]) {
         await scene.open(name);
@@ -222,6 +234,9 @@ describe("spec 002: a merge joins conversations", () => {
       expect.soft(dee.reason).toBe("merged");
       expect.soft(dee.room?.id).toBe(older.room?.id);
       expect.soft(dee.mergedFrom).toEqual([threeId]);
+      expect
+        .soft(scene.nicknameIn(dee, "Dee"))
+        .toBe(scene.nicknameIn(three, "Dee"));
       for (const name of OLD) {
         const state = await onlyState(scene, name, since);
         expect.soft(state.joined).toEqual([{ fromRoomId: threeId, count: 3 }]);
@@ -231,6 +246,9 @@ describe("spec 002: a merge joins conversations", () => {
         const reply = await scene.report(name);
         expect.soft(reply.room?.id).toBe(older.room?.id);
         expect.soft(reply.mergedFrom).toEqual([threeId]);
+        expect
+          .soft(scene.nicknameIn(reply, name))
+          .toBe(scene.nicknameIn(three, name));
       }
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
@@ -271,6 +289,12 @@ describe("spec 002: a merge joins conversations", () => {
       expect.soft(fay.reason, "a conversation is not emptied").toBe("merged");
       expect.soft(fay.room?.id).toBe(older.room?.id);
       expect.soft(fay.mergedFrom).toEqual([threeId]);
+      expect
+        .soft(
+          scene.nicknameIn(fay, "Fay"),
+          "the second crosser keeps their name",
+        )
+        .toBe(scene.nicknameIn(three, "Fay"));
       expect
         .soft((await onlyState(scene, "Ada", second)).joined)
         .toEqual([{ fromRoomId: threeId, count: 1 }]);
@@ -350,6 +374,7 @@ describe("spec 002: a merge joins conversations", () => {
       five,
       three,
       roomOfFive,
+      roomOfThree,
       threeId: roomOfThree.room?.id ?? "",
       async walk(away: readonly string[] = []) {
         const since = await scene.mark();
@@ -407,6 +432,9 @@ describe("spec 002: a merge joins conversations", () => {
         .soft(reply.mergedFrom, "a conversation is not emptied")
         .toEqual([merge.threeId]);
       expect.soft(reply.joined).toEqual([]);
+      expect
+        .soft(scene.nicknameIn(reply, "Hal"))
+        .toBe(scene.nicknameIn(merge.roomOfThree, "Hal"));
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,

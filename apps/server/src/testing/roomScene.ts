@@ -903,8 +903,9 @@ function roomStateCarried(entry: unknown): unknown {
 /**
  * What case 26 finds wrong, one line per find: a room state, pushed or the
  * answer to a report, that is not a room state or whose `you` is not the member
- * key of the user whose connection received it; and no room state at all to
- * check, since a check of nothing proves nothing.
+ * key of the user whose connection received it; a room state whose room has
+ * two members with one nickname (spec 004's "must not happen"); and no room
+ * state at all to check, since a check of nothing proves nothing.
  */
 export function readerProblems(seen: ReaderScan): string[] {
   const problems: string[] = [];
@@ -927,6 +928,12 @@ export function readerProblems(seen: ReaderScan): string[] {
       } else if (parsed.data.you !== expected) {
         problems.push(
           `${owner} was told they are ${parsed.data.you}, not ${expected}`,
+        );
+      }
+      const members = parsed.success ? (parsed.data.room?.members ?? []) : [];
+      if (new Set(members.map((m) => m.nickname)).size < members.length) {
+        problems.push(
+          `${owner} was shown a room with two members of one nickname`,
         );
       }
     }

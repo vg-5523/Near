@@ -291,7 +291,7 @@ describe("spec 002: rooms that change", () => {
     async () => {
       const scene = await start({ idsAgainstArrival: [...FIVE, ...THREE] });
       expect.soft(scene.userIdOf("Hal") < scene.userIdOf("Fay")).toBe(true);
-      const { five, three, fiveId, threeId, roomOfFive, since } =
+      const { five, three, fiveId, threeId, roomOfFive, roomOfThree, since } =
         await aMerge(scene);
 
       // Nobody is sent `entered`: the three are merged and keep their conversation.
@@ -301,6 +301,12 @@ describe("spec 002: rooms that change", () => {
         expect.soft(state.room?.id).toBe(fiveId);
         expect.soft(state.room?.beganAtMs).toBe(roomOfFive.room?.beganAtMs);
         expect.soft(state.mergedFrom).toEqual([threeId]);
+        expect
+          .soft(three.map((n) => scene.nicknameIn(state, n)))
+          .toEqual(three.map((n) => scene.nicknameIn(roomOfThree, n)));
+        expect
+          .soft(five.map((n) => scene.nicknameIn(state, n)))
+          .toEqual(five.map((n) => scene.nicknameIn(roomOfFive, n)));
         expect
           .soft(state.room?.members.map((m) => m.memberKey))
           .toEqual(["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"]);
