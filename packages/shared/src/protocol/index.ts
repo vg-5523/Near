@@ -18,3 +18,5 @@ export * from "./whoami.ts";
 // The features, one line each.
 export * from "./connection.ts";
 export * from "./position.ts";
+export * from "./rooms.ts";
+export * from "./messages.ts";

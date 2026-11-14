@@ -27,3 +27,4 @@ export {
   type Member,
 } from "./groups.ts";
 export { InvalidParameterError, RepeatedUserError } from "./refusal.ts";
+export { countCodePoints } from "./code-points.ts";
