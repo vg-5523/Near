@@ -6,12 +6,14 @@
  *
  * A calculation runs from the skip test to its last send without an `await`, so
  * no request is handled in the middle of one, and every room state it sends
- * goes out before any message that follows it.
+ * goes out before any message that follows it. Every reply and every message
+ * is built from the last calculation: its rooms, its liveness and its
+ * nicknames.
  *
  * Owns: wiring the store, the room step and the transport together.
  * Delegates: every rule about rooms, to `advanceRooms` and `needsCalculation`
- * in `@proximity/shared`; refusals of messages, to `messageRefusal`; what a
- * phone sees, to `roomView.ts`.
+ * in `@proximity/shared`; refusals of a member's message, to `messageRefusal`;
+ * what a phone sees, to `roomView.ts`.
  * Invariants: this feature logs room ids and counts only. The step's state and
  * its changes hold user ids as values and as keys, and the logger drops fields
  * by name only, so neither is ever logged.
@@ -28,11 +30,7 @@ import { checkRoomConfig } from "../config.ts";
 import { handle, type FeatureFactory } from "../feature.ts";
 import { messageRefusal } from "../rooms/messageRefusal.ts";
 import { RoomStore } from "../rooms/roomStore.ts";
-import {
-  RoomViewError,
-  changedRoomState,
-  plainRoomState,
-} from "../rooms/roomView.ts";
+import { RoomViewError, createRoomView } from "../rooms/roomView.ts";
 
 /** Answers `position:report` and `message:send`, and recalculates the rooms every `RECALC_INTERVAL`. */
 export const roomsFeature: FeatureFactory = (start) => {
@@ -40,6 +38,7 @@ export const roomsFeature: FeatureFactory = (start) => {
   checkRoomConfig(settings);
   const store = new RoomStore(start.clock.now());
   const log = start.log.child({ feature: "rooms" });
+  let view = createRoomView(store, store.stepState());
 
   function recalculate(): void {
     const input: RoomStepInput = {
@@ -54,6 +53,7 @@ export const roomsFeature: FeatureFactory = (start) => {
     }
     const result = advanceRooms(before, input);
     store.setStepState(result.state);
+    view = createRoomView(store, result.state);
     let sent = 0;
     let failed = 0;
     for (const { userId, change } of result.changes) {
@@ -61,11 +61,7 @@ export const roomsFeature: FeatureFactory = (start) => {
         continue;
       }
       try {
-        start.sendToUser(
-          userId,
-          "room:state",
-          changedRoomState(store, result.state, change),
-        );
+        start.sendToUser(userId, "room:state", view.changedRoomState(change));
         sent += 1;
       } catch (error: unknown) {
         failed += 1;
@@ -98,31 +94,32 @@ export const roomsFeature: FeatureFactory = (start) => {
           payload.nickname,
           context.clock.now(),
         );
-        const state = store.stepState();
         return {
           ok: true,
-          data: plainRoomState(
-            store,
-            state,
-            roomOfUser(state, context.userId),
+          data: view.plainRoomState(
+            roomOfUser(store.stepState(), context.userId),
             "reply",
           ),
         };
       }),
       handle(messageSend, (context, payload) => {
         const room = roomOfUser(store.stepState(), context.userId);
+        if (room === null) {
+          context.log.debug("message refused", { code: "NO_ROOM" });
+          return { ok: false, code: "NO_ROOM" };
+        }
         const code = messageRefusal({
-          senderRoomId: room?.id ?? null,
+          senderRoomId: room.id,
           roomId: payload.roomId,
           text: payload.text,
           maxLength: settings.maxMessageLength,
         });
+        if (code !== null) {
+          context.log.debug("message refused", { code });
+          return { ok: false, code };
+        }
         const memberKey = store.memberKeyOf(context.userId);
         const nickname = store.nicknameOf(context.userId);
-        if (code !== null || room === null) {
-          context.log.debug("message refused", { code });
-          return { ok: false, code: code ?? "NO_ROOM" };
-        }
         if (memberKey === null || nickname === null) {
           throw new RoomViewError(
             "A room member has no member key or nickname.",
@@ -132,7 +129,7 @@ export const roomsFeature: FeatureFactory = (start) => {
           id: store.takeMessageId(),
           sentAtMs: context.clock.now(),
           roomId: room.id,
-          memberKey,
+          memberKey: memberKey.key,
           nickname,
           text: payload.text,
           token: payload.token,

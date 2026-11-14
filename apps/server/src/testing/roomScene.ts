@@ -4,13 +4,13 @@
  * app does, with time moved only by the test clock.
  *
  * Time starts one second after the server's start, and moves a whole number of
- * ticks at a time, so every report lands between two ticks and never on one.
- * While a user is open and has a position, `advance` reports again for them
- * every `REPORT_INTERVAL`, as their app would (rule 1).
+ * the scene's ticks at a time, so every report lands between two ticks and
+ * never on one. While a user is open and has a position, `advance` reports
+ * again for them every `REPORT_INTERVAL`, as their app would (rule 1).
  *
- * Every client a scene ever opened, and every position it ever reported, are
- * kept, so that `privacyProblems` can read everything the server sent for any
- * user id or coordinate (case 24).
+ * Every client a scene ever opened, every position it reported and every text
+ * it sent are kept, so that `privacyProblems` can read everything the server
+ * sent and logged (case 24).
  */
 
 import { positionAt, type Position } from "@proximity/shared";
@@ -19,6 +19,7 @@ import {
   messageDelivered,
   roomStateSchema,
   type EventPayload,
+  type RequestReply,
   type RoomState,
 } from "@proximity/shared/protocol";
 import { STARTING_ROOM_CONFIG, type RoomConfig } from "../config.ts";
@@ -29,9 +30,6 @@ import {
   type TestServer,
 } from "./testServer.ts";
 
-/** The tick the scene's server recalculates on. */
-export const TICK_MS = STARTING_ROOM_CONFIG.recalcIntervalMs;
-
 /** How far after a tick the scene's time sits, so that no report lands on one. */
 export const OFF_TICK_MS = 1_000;
 
@@ -41,16 +39,76 @@ export const ORIGIN: Position = { lat: 48.8566, lng: 2.3522 };
 /** A delivered message, as a client received it. */
 export type Delivered = EventPayload<"message:delivered">;
 
-/**
- * A spot `distanceM` from `ORIGIN` at `bearingDeg`. Spots used as separate
- * places in one case are at least 300 m apart.
- */
+/** A spot `distanceM` from `ORIGIN` at `bearingDeg`. How far apart two spots are is each case's own. */
 export function spot(distanceM: number, bearingDeg: number): Position {
   return positionAt(ORIGIN, distanceM, bearingDeg);
 }
 
 /** The spot a hundred kilometres away, out of everyone's reach. */
 export const FAR_AWAY = spot(100_000, 135);
+
+/** Where each client's transcript stood, so a test reads only what arrived after. */
+export type Mark = ReadonlyMap<TestClient, number>;
+
+/** What a scene is started with. */
+export interface SceneOptions {
+  readonly startMs?: number;
+  /** The room settings, the specs' starting values when not given. */
+  readonly rooms?: RoomConfig;
+  /**
+   * Names in the order they will arrive, whose user ids are made to sort the
+   * other way, so that arrival order, member-key order and user-id order
+   * differ.
+   */
+  readonly idsAgainstArrival?: readonly string[];
+}
+
+/** The scene's users and their server. */
+export interface RoomScene {
+  readonly server: TestServer;
+  /** The tick the scene's server recalculates on, from its settings. */
+  readonly tickMs: number;
+  /** The scene's room settings. */
+  readonly rooms: RoomConfig;
+  /** The time now, by the scene's clock. */
+  now(): number;
+  /** The user id this scene gives the user of this name: long and distinctive, so a leak is found by searching for it. */
+  userIdOf(name: string): string;
+  /** The user's open connection. */
+  client(name: string): TestClient;
+  /** Opens the user's app: a new connection as their user id, which replaces any older one. */
+  open(name: string): Promise<TestClient>;
+  /** Opens each user's app and reports their position, in the order given. */
+  arrive(places: Readonly<Record<string, Position>>): Promise<void>;
+  /** Reports the user's position (and keeps it as theirs), and returns the reply's room state. */
+  report(name: string, position?: Position): Promise<RoomState>;
+  /** Moves each user and reports: `places` maps a name to where they now are. */
+  move(places: Readonly<Record<string, Position>>): Promise<void>;
+  /** Sends a message from the user, keeping its text for the privacy scan. */
+  send(
+    name: string,
+    roomId: string,
+    text: string,
+  ): Promise<RequestReply<"message:send">>;
+  /** Closes the user's app: their connection closes and they report no more. */
+  close(name: string): Promise<void>;
+  /** Moves time on by `ms`, a whole number of ticks, one tick at a time, reporting for open users as their apps would. */
+  advance(ms: number): Promise<void>;
+  /** Moves time on by one tick. */
+  tick(): Promise<void>;
+  /** Where every client's transcript stands, once everything already sent has arrived. */
+  mark(): Promise<Mark>;
+  /** The room states pushed to the user's open connection since `since`, or since it opened. */
+  statesSince(name: string, since: Mark | null): Promise<RoomState[]>;
+  /** The messages delivered to the user's open connection since `since`, or since it opened. */
+  messagesSince(name: string, since: Mark | null): Promise<Delivered[]>;
+  /** Waits until everything the server has sent to every open connection has arrived. */
+  settle(): Promise<void>;
+  /** What case 24 finds wrong in everything this scene received and its server logged; none is the answer it wants. */
+  privacyProblems(): Promise<string[]>;
+  /** Closes the server and every connection. */
+  stop(): Promise<void>;
+}
 
 interface Actor {
   readonly name: string;
@@ -61,97 +119,95 @@ interface Actor {
   lastReportMs: number | null;
 }
 
-/** Where each client's transcript stood, so a test reads only what arrived after. */
-export type Mark = ReadonlyMap<TestClient, number>;
-
-/** The user id a scene gives the user of this name: long and distinctive, so a leak is found by searching for it. */
-export function userIdOf(name: string): string {
-  return `usr_${name}_q7Zx9Lm2Pw4Rt6Vb8Nc3`;
+/** The user id of `name`, with `prefix` placed to set how it sorts. */
+function makeUserId(name: string, prefix: string): string {
+  return `usr_${prefix}${name}_q7Zx9Lm2Pw4Rt6Vb8Nc3`;
 }
 
-/** The scene's users and their server. */
-export class RoomScene {
-  readonly server: TestServer;
-  private readonly actors = new Map<string, Actor>();
-  private readonly clients: TestClient[] = [];
-  private readonly reported: Position[] = [];
+/** A user of a scene, not yet connected. */
+function newActor(name: string, idPrefix: string): Actor {
+  return {
+    name,
+    userId: makeUserId(name, idPrefix),
+    nickname: name,
+    client: null,
+    position: null,
+    lastReportMs: null,
+  };
+}
 
-  private constructor(server: TestServer) {
-    this.server = server;
+/** The prefix that makes the ids of `names`, in arrival order, sort the other way. */
+function prefixesAgainst(names: readonly string[]): Map<string, string> {
+  return new Map(
+    names.map((name, i) => [name, String.fromCharCode("z".charCodeAt(0) - i)]),
+  );
+}
+
+/** The payloads of the events of this name that `open` received since `since`, or since it opened, once all sent has arrived. */
+async function eventsSince(
+  open: TestClient,
+  event: string,
+  since: Mark | null,
+): Promise<unknown[]> {
+  await open.settled();
+  const from = since?.get(open) ?? 0;
+  return open
+    .transcript()
+    .slice(from)
+    .filter((entry) => entry.kind === "event" && entry.name === event)
+    .map((entry) => (entry.kind === "event" ? entry.payload : null));
+}
+
+/** Starts a server for a scene, and moves one second past its start. */
+export async function startScene(
+  options: SceneOptions = {},
+): Promise<RoomScene> {
+  const rooms = options.rooms ?? STARTING_ROOM_CONFIG;
+  const server = await startTestServer({
+    startMs: options.startMs ?? TEST_START_MS,
+    config: { rooms },
+  });
+  await server.clock.advance(OFF_TICK_MS);
+  const tickMs = rooms.recalcIntervalMs;
+  const prefixes = prefixesAgainst(options.idsAgainstArrival ?? []);
+  const actors = new Map<string, Actor>();
+  const clients: TestClient[] = [];
+  const reported: Position[] = [];
+  const texts: string[] = [];
+  const now = () => server.clock.now();
+
+  function actor(name: string): Actor {
+    const found = actors.get(name) ?? newActor(name, prefixes.get(name) ?? "");
+    actors.set(name, found);
+    return found;
   }
 
-  /** Starts a server for the scene, at `startMs`, and moves one second past its start. */
-  static async start(
-    options: { readonly startMs?: number; readonly rooms?: RoomConfig } = {},
-  ): Promise<RoomScene> {
-    const server = await startTestServer({
-      startMs: options.startMs ?? TEST_START_MS,
-      config: { rooms: options.rooms ?? STARTING_ROOM_CONFIG },
-    });
-    await server.clock.advance(OFF_TICK_MS);
-    return new RoomScene(server);
-  }
-
-  /** The time now, by the scene's clock. */
-  now(): number {
-    return this.server.clock.now();
-  }
-
-  private actor(name: string): Actor {
-    let actor = this.actors.get(name);
-    if (actor === undefined) {
-      actor = {
-        name,
-        userId: userIdOf(name),
-        nickname: name,
-        client: null,
-        position: null,
-        lastReportMs: null,
-      };
-      this.actors.set(name, actor);
-    }
-    return actor;
-  }
-
-  /** The user's open connection. */
-  client(name: string): TestClient {
-    const { client } = this.actor(name);
-    if (client === null) {
+  function client(name: string): TestClient {
+    const open = actor(name).client;
+    if (open === null) {
       throw new Error(`${name} has no open connection.`);
     }
-    return client;
+    return open;
   }
 
-  /** Opens the user's app: a new connection as their user id, which replaces any older one. */
-  async open(name: string): Promise<TestClient> {
-    const actor = this.actor(name);
-    const client = await this.server.connect(actor.userId);
-    this.clients.push(client);
-    actor.client = client;
-    return client;
-  }
-
-  /** Opens each user's app and reports their position: `places` maps a name to where they are. */
-  async arrive(places: Readonly<Record<string, Position>>): Promise<void> {
-    for (const [name, position] of Object.entries(places)) {
-      await this.open(name);
-      await this.report(name, position);
+  async function settle(): Promise<void> {
+    for (const each of actors.values()) {
+      await each.client?.settled();
     }
   }
 
-  /** Reports the user's position (and keeps it as theirs), and returns the reply's room state. */
-  async report(name: string, position?: Position): Promise<RoomState> {
-    const actor = this.actor(name);
-    const at = position ?? actor.position;
+  async function report(name: string, position?: Position) {
+    const who = actor(name);
+    const at = position ?? who.position;
     if (at === null) {
       throw new Error(`${name} has no position to report.`);
     }
-    actor.position = at;
-    actor.lastReportMs = this.now();
-    this.reported.push(at);
-    const reply = await this.client(name).request("position:report", {
+    who.position = at;
+    who.lastReportMs = now();
+    reported.push(at);
+    const reply = await client(name).request("position:report", {
       position: at,
-      nickname: actor.nickname,
+      nickname: who.nickname,
     });
     if (!reply.ok) {
       throw new Error(`${name}'s report was refused with ${reply.code}.`);
@@ -159,127 +215,186 @@ export class RoomScene {
     return reply.data;
   }
 
-  /** Moves each user and reports: `places` maps a name to where they now are. */
-  async move(places: Readonly<Record<string, Position>>): Promise<void> {
-    for (const [name, position] of Object.entries(places)) {
-      await this.report(name, position);
-    }
+  async function open(name: string): Promise<TestClient> {
+    const who = actor(name);
+    const opened = await server.connect(who.userId);
+    clients.push(opened);
+    who.client = opened;
+    return opened;
   }
 
-  /** Closes the user's app: their connection closes and they report no more. */
-  async close(name: string): Promise<void> {
-    const actor = this.actor(name);
-    await actor.client?.disconnect();
-    actor.client = null;
-  }
-
-  /**
-   * Moves time on by `ms`, a whole number of ticks, one tick at a time; after
-   * each, every open user with a position whose last report is
-   * `REPORT_INTERVAL` old reports again from where they are.
-   */
-  async advance(ms: number): Promise<void> {
-    if (ms % TICK_MS !== 0) {
-      throw new Error(`advance takes whole ticks of ${String(TICK_MS)} ms.`);
+  async function advance(ms: number): Promise<void> {
+    if (ms % tickMs !== 0) {
+      throw new Error(`advance takes whole ticks of ${String(tickMs)} ms.`);
     }
-    for (let done = 0; done < ms; done += TICK_MS) {
-      await this.server.clock.advance(TICK_MS);
-      for (const actor of this.actors.values()) {
+    for (let done = 0; done < ms; done += tickMs) {
+      await server.clock.advance(tickMs);
+      for (const each of actors.values()) {
         if (
-          actor.client !== null &&
-          actor.lastReportMs !== null &&
-          this.now() - actor.lastReportMs >= REPORT_INTERVAL_MS
+          each.client !== null &&
+          each.lastReportMs !== null &&
+          now() - each.lastReportMs >= REPORT_INTERVAL_MS
         ) {
-          await this.report(actor.name);
+          await report(each.name);
         }
       }
     }
   }
 
-  /** Moves time on by one tick. */
-  tick(): Promise<void> {
-    return this.advance(TICK_MS);
-  }
+  return {
+    server,
+    tickMs,
+    rooms,
+    now,
+    userIdOf: (name) => actor(name).userId,
+    client,
+    open,
+    report,
+    async arrive(places) {
+      for (const [name, position] of Object.entries(places)) {
+        await open(name);
+        await report(name, position);
+      }
+    },
+    async move(places) {
+      for (const [name, position] of Object.entries(places)) {
+        await report(name, position);
+      }
+    },
+    send(name, roomId, text) {
+      texts.push(text);
+      return client(name).request("message:send", {
+        roomId,
+        text,
+        token: `tok${name}`,
+      });
+    },
+    async close(name) {
+      const who = actor(name);
+      await who.client?.disconnect();
+      who.client = null;
+    },
+    advance,
+    tick: () => advance(tickMs),
+    async mark() {
+      await settle();
+      return new Map(clients.map((c) => [c, c.transcript().length]));
+    },
+    async statesSince(name, since) {
+      const raw = await eventsSince(client(name), "room:state", since);
+      return raw.map((payload) => roomStateSchema.parse(payload));
+    },
+    async messagesSince(name, since) {
+      const raw = await eventsSince(client(name), "message:delivered", since);
+      return raw.map((payload) => messageDelivered.payload.parse(payload));
+    },
+    settle,
+    async privacyProblems() {
+      await settle();
+      return scanForPrivateData({
+        transcripts: clients.map((c) => c.transcript()),
+        logLines: server.logLines,
+        userIds: [...actors.values()].map((each) => each.userId),
+        positions: reported,
+        nicknames: [...actors.values()].map((each) => each.nickname),
+        texts,
+      });
+    },
+    stop: () => server.close(),
+  };
+}
 
-  /** Where every client's transcript stands, once everything already sent has arrived. */
-  async mark(): Promise<Mark> {
-    await this.settle();
-    return new Map(this.clients.map((c) => [c, c.transcript().length]));
-  }
+/** Field names that carry a secret or a position, which nothing sent to a phone may hold. */
+const PRIVATE_KEYS: ReadonlySet<string> = new Set([
+  "lat",
+  "lng",
+  "position",
+  "userid",
+]);
 
-  private async eventsSince(
-    name: string,
-    event: string,
-    since: Mark | null,
-  ): Promise<unknown[]> {
-    const client = this.client(name);
-    await client.settled();
-    const from = since?.get(client) ?? 0;
-    return client
-      .transcript()
-      .slice(from)
-      .filter((entry) => entry.kind === "event" && entry.name === event)
-      .map((entry) => (entry.kind === "event" ? entry.payload : null));
-  }
-
-  /** The room states pushed to the user's open connection since `since`, or since it opened. */
-  async statesSince(name: string, since: Mark | null): Promise<RoomState[]> {
-    const raw = await this.eventsSince(name, "room:state", since);
-    return raw.map((payload) => roomStateSchema.parse(payload));
-  }
-
-  /** The messages delivered to the user's open connection since `since`, or since it opened. */
-  async messagesSince(name: string, since: Mark | null): Promise<Delivered[]> {
-    const raw = await this.eventsSince(name, "message:delivered", since);
-    return raw.map((payload) => messageDelivered.payload.parse(payload));
-  }
-
-  /** Waits until everything the server has sent to every open connection has arrived. */
-  async settle(): Promise<void> {
-    for (const actor of this.actors.values()) {
-      await actor.client?.settled();
+/** Every key and every number anywhere in `value`. */
+function walk(
+  value: unknown,
+  onKey: (key: string) => void,
+  onNumber: (number: number) => void,
+): void {
+  if (typeof value === "number") {
+    onNumber(value);
+  } else if (Array.isArray(value)) {
+    for (const item of value as unknown[]) {
+      walk(item, onKey, onNumber);
     }
-  }
-
-  /**
-   * Everything any connection of this scene received, and every server log
-   * line, searched for every user id and for either coordinate of every
-   * position any user reported. Returns one line per find; none is the answer
-   * case 24 wants.
-   */
-  async privacyProblems(): Promise<string[]> {
-    await this.settle();
-    const secrets = [
-      ...[...this.actors.values()].map((actor) => actor.userId),
-      ...this.reported.flatMap((p) => [String(p.lat), String(p.lng)]),
-    ];
-    const texts = [
-      ...this.clients.map((c, i) => ({
-        where: `client ${String(i)}`,
-        text: JSON.stringify(c.transcript()),
-      })),
-      { where: "server log", text: this.server.logLines.join("\n") },
-    ];
-    return findSecrets(texts, secrets);
-  }
-
-  /** Closes the server and every connection. */
-  stop(): Promise<void> {
-    return this.server.close();
+  } else if (typeof value === "object" && value !== null) {
+    for (const [key, item] of Object.entries(value)) {
+      onKey(key);
+      walk(item, onKey, onNumber);
+    }
   }
 }
 
-/** The finds of any of `secrets` in any of `texts`, one line each. */
-export function findSecrets(
-  texts: readonly { readonly where: string; readonly text: string }[],
-  secrets: readonly string[],
-): string[] {
+/**
+ * What case 24 finds wrong, one line per find:
+ * - in the transcripts: a user id; either coordinate of a reported position,
+ *   in full or to four decimals; a number that is not whole, since nothing a
+ *   phone is sent is a fraction; a key named `lat`, `lng`, `position` or
+ *   `userId`; and a transcript with nothing in it to scan;
+ * - in the log: a user id, a coordinate, and a nickname or a message's text
+ *   as a whole JSON string.
+ */
+export function scanForPrivateData(seen: {
+  readonly transcripts: readonly (readonly unknown[])[];
+  readonly logLines: readonly string[];
+  readonly userIds: readonly string[];
+  readonly positions: readonly Position[];
+  readonly nicknames: readonly string[];
+  readonly texts: readonly string[];
+}): string[] {
   const problems: string[] = [];
-  for (const { where, text } of texts) {
-    for (const secret of new Set(secrets)) {
+  const coordinates = seen.positions.flatMap((p) => [
+    String(p.lat),
+    String(p.lng),
+    p.lat.toFixed(4),
+    p.lng.toFixed(4),
+  ]);
+  const secrets = [...new Set([...seen.userIds, ...coordinates])];
+  if (seen.transcripts.length === 0) {
+    problems.push("no transcript to scan");
+  }
+  seen.transcripts.forEach((transcript, i) => {
+    const where = `client ${String(i)}`;
+    if (transcript.length === 0) {
+      problems.push(`${where} received nothing to scan`);
+    }
+    const text = JSON.stringify(transcript);
+    for (const secret of secrets) {
       if (text.includes(secret)) {
         problems.push(`${where} holds ${secret}`);
       }
+    }
+    walk(
+      transcript,
+      (key) => {
+        if (PRIVATE_KEYS.has(key.toLowerCase())) {
+          problems.push(`${where} holds a key named ${key}`);
+        }
+      },
+      (number) => {
+        if (!Number.isInteger(number)) {
+          problems.push(`${where} holds the fraction ${String(number)}`);
+        }
+      },
+    );
+  });
+  if (seen.logLines.length === 0) {
+    problems.push("no log line to scan");
+  }
+  const log = seen.logLines.join("\n");
+  const quoted = [...new Set([...seen.nicknames, ...seen.texts])].map((s) =>
+    JSON.stringify(s),
+  );
+  for (const secret of [...secrets, ...quoted]) {
+    if (log.includes(secret)) {
+      problems.push(`the server log holds ${secret}`);
     }
   }
   return problems;

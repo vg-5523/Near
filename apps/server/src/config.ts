@@ -26,6 +26,10 @@ import {
   checkRoomSettings,
   type RoomSettings,
 } from "@proximity/shared";
+import {
+  MAX_TEXT_TRANSPORT_LENGTH,
+  REPORT_INTERVAL_MS,
+} from "@proximity/shared/protocol";
 import { LOG_LEVELS, type LogLevel } from "./log.ts";
 
 /** The rooms feature's settings: one calculation's, and the server's own around it. */
@@ -111,6 +115,9 @@ export function parseConfig(
   return { port, slot, logLevel: rawLevel, rooms: parseRoomConfig(env) };
 }
 
+/** The longest interval a Node timer takes, in milliseconds. */
+const MAX_TIMER_MS = 2_147_483_647;
+
 /** A number given in the environment: digits, with an optional fraction. */
 const NUMBER_PATTERN = /^[0-9]+(\.[0-9]+)?$/u;
 
@@ -182,7 +189,8 @@ function parseRoomConfig(
 }
 
 /**
- * Checks the room settings, as the server does before it starts.
+ * Checks the room settings, as the server does before it starts: each on its
+ * own, and the ones that only work together.
  *
  * @throws ConfigError naming the first setting outside its valid range.
  */
@@ -195,9 +203,19 @@ export function checkRoomConfig(rooms: RoomConfig): void {
       `RECALC_INTERVAL_MS must be a whole number of milliseconds above 0 (got ${String(rooms.recalcIntervalMs)}).`,
     );
   }
+  if (rooms.recalcIntervalMs > MAX_TIMER_MS) {
+    throw new ConfigError(
+      `RECALC_INTERVAL_MS is ${String(rooms.recalcIntervalMs)}, above ${String(MAX_TIMER_MS)}, the longest interval a Node timer takes; a longer one fires every millisecond.`,
+    );
+  }
   if (!Number.isInteger(rooms.maxMessageLength) || rooms.maxMessageLength < 1) {
     throw new ConfigError(
       `MAX_MESSAGE_LENGTH must be a whole number, 1 or more (got ${String(rooms.maxMessageLength)}).`,
+    );
+  }
+  if (rooms.maxMessageLength > MAX_TEXT_TRANSPORT_LENGTH) {
+    throw new ConfigError(
+      `MAX_MESSAGE_LENGTH is ${String(rooms.maxMessageLength)}, above the protocol's transport bound for a text, ${String(MAX_TEXT_TRANSPORT_LENGTH)} code points; a text between the two would be refused as INVALID_PAYLOAD.`,
     );
   }
   try {
@@ -207,6 +225,12 @@ export function checkRoomConfig(rooms: RoomConfig): void {
       throw new ConfigError(error.message, { cause: error });
     }
     throw error;
+  }
+  const shortestLiveWindowMs = REPORT_INTERVAL_MS + rooms.recalcIntervalMs;
+  if (rooms.liveWindowMs < shortestLiveWindowMs) {
+    throw new ConfigError(
+      `LIVE_WINDOW_MS is ${String(rooms.liveWindowMs)}, below REPORT_INTERVAL (${String(REPORT_INTERVAL_MS)}) plus RECALC_INTERVAL_MS (${String(rooms.recalcIntervalMs)}), ${String(shortestLiveWindowMs)}; an open app would keep turning not live between its reports.`,
+    );
   }
 }
 

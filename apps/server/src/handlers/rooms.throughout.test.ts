@@ -7,24 +7,22 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Position } from "@proximity/shared";
 import type { RoomState } from "@proximity/shared/protocol";
-import { STARTING_ROOM_CONFIG } from "../config.ts";
 import {
   FAR_AWAY,
   ORIGIN,
-  RoomScene,
-  findSecrets,
   placesInRow,
+  scanForPrivateData,
   spot,
-  userIdOf,
+  startScene,
+  type RoomScene,
 } from "../testing/roomScene.ts";
 
-const { roomHoldMs, liveWindowMs } = STARTING_ROOM_CONFIG;
 const CASE_MS = 30_000;
 
 let scenes: RoomScene[] = [];
 
 async function start(): Promise<RoomScene> {
-  const scene = await RoomScene.start();
+  const scene = await startScene();
   scenes.push(scene);
   return scene;
 }
@@ -36,6 +34,21 @@ afterEach(async () => {
   scenes = [];
 });
 
+/** What the privacy scan reads. */
+type Scanned = Parameters<typeof scanForPrivateData>[0];
+
+/** What a clean scan is given, to plant one thing in at a time. */
+function cleanScan(): Scanned {
+  return {
+    transcripts: [[{ kind: "event", name: "room:state", payload: { a: 1 } }]],
+    logLines: ['{"msg":"rooms recalculated","rooms":1}'],
+    userIds: ["usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3"],
+    positions: [spot(300, 0)],
+    nicknames: ["Ben"],
+    texts: ["a secret plan"],
+  };
+}
+
 describe("spec 002: throughout", () => {
   it(
     "spec 002 case 24: private",
@@ -46,20 +59,12 @@ describe("spec 002: throughout", () => {
       await scene.arrive({ Fay: FAR_AWAY });
       await scene.tick();
       const room = (await scene.report("Ada")).room?.id ?? "";
-      await scene.client("Ada").request("message:send", {
-        roomId: room,
-        text: "hello",
-        token: "tok24",
-      });
-      await scene.client("Fay").request("message:send", {
-        roomId: room,
-        text: "hello?",
-        token: "tok24b",
-      });
+      await scene.send("Ada", room, "hello");
+      await scene.send("Fay", room, "hello?");
       await scene.close("Cy");
-      await scene.advance(liveWindowMs + 5_000);
+      await scene.advance(scene.rooms.liveWindowMs + scene.tickMs);
       await scene.move(placesInRow(["Dee", "Eve"], spot(20, 0)));
-      await scene.advance(roomHoldMs + 5_000);
+      await scene.advance(scene.rooms.roomHoldMs + scene.tickMs);
       await scene.open("Cy");
       await scene.report("Cy");
       await scene.open("Ben");
@@ -68,24 +73,45 @@ describe("spec 002: throughout", () => {
       // The check reads real traffic: other users' member keys and nicknames reached Ada.
       const adaHeard = JSON.stringify(scene.client("Ada").transcript());
       for (const nickname of ["Ben", "Cy", "Dee", "Eve"]) {
-        expect(adaHeard).toContain(`"nickname":"${nickname}"`);
+        expect.soft(adaHeard).toContain(`"nickname":"${nickname}"`);
       }
-      expect(await scene.privacyProblems()).toEqual([]);
-
-      // And it finds a user id or a coordinate wherever one appears.
-      const leak = JSON.stringify({ memberKey: userIdOf("Ben") });
-      expect(
-        findSecrets([{ where: "a leak", text: leak }], [userIdOf("Ben")]),
-      ).toEqual([`a leak holds ${userIdOf("Ben")}`]);
-      expect(
-        findSecrets(
-          [{ where: "a leak", text: JSON.stringify(spot(300, 0)) }],
-          [String(spot(300, 0).lat)],
-        ),
-      ).toHaveLength(1);
+      expect.soft(await scene.privacyProblems()).toEqual([]);
     },
     CASE_MS,
   );
+
+  it("spec 002 case 24: the check finds each kind of leak it looks for", () => {
+    const at = spot(300, 0);
+    expect(scanForPrivateData(cleanScan())).toEqual([]);
+    const planted: [string, Partial<Scanned>][] = [
+      [
+        "a user id",
+        {
+          transcripts: [[{ payload: { key: "usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3" } }]],
+        },
+      ],
+      ["a coordinate in full", { transcripts: [[{ text: String(at.lat) }]] }],
+      [
+        "a coordinate to four decimals",
+        { transcripts: [[{ text: at.lng.toFixed(4) }]] },
+      ],
+      ["a fraction", { transcripts: [[{ payload: { x: 1.5 } }]] }],
+      ["a key named lat", { transcripts: [[{ payload: { lat: 1 } }]] }],
+      ["a key named userId", { transcripts: [[{ payload: { userId: 1 } }]] }],
+      ["a key named position", { transcripts: [[{ position: 1 }]] }],
+      ["an empty transcript", { transcripts: [[]] }],
+      ["no transcript", { transcripts: [] }],
+      ["no log line", { logLines: [] }],
+      ["a nickname in the log", { logLines: ['{"name":"Ben"}'] }],
+      ["a text in the log", { logLines: ['{"t":"a secret plan"}'] }],
+      ["a user id in the log", { logLines: ["usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3"] }],
+    ];
+    for (const [label, plant] of planted) {
+      expect
+        .soft(scanForPrivateData({ ...cleanScan(), ...plant }), label)
+        .not.toEqual([]);
+    }
+  });
 
   it(
     "spec 002 case 25: order does not matter",
@@ -117,9 +143,9 @@ describe("spec 002: throughout", () => {
         for (const name of order) {
           await scene.report(name, later[name]);
         }
-        await scene.advance(roomHoldMs + 5_000);
+        await scene.advance(scene.rooms.roomHoldMs + scene.tickMs);
         const second = await outcome(scene);
-        expect(await scene.privacyProblems()).toEqual([]);
+        expect.soft(await scene.privacyProblems()).toEqual([]);
         return { first, second };
       }
 
@@ -138,10 +164,10 @@ describe("spec 002: throughout", () => {
 
       const inOrder = await rooms(names);
       const reversed = await rooms([...names].reverse());
-      expect(reversed).toEqual(inOrder);
-      expect(inOrder.first["Ada"]?.with).toEqual(["Ada", "Ben", "Cy"]);
-      expect(inOrder.first["Hal"]?.id).toBeNull();
-      expect(inOrder.second["Hal"]?.with).toEqual(["Fay", "Gus", "Hal"]);
+      expect.soft(reversed).toEqual(inOrder);
+      expect.soft(inOrder.first["Ada"]?.with).toEqual(["Ada", "Ben", "Cy"]);
+      expect.soft(inOrder.first["Hal"]?.id).toBeNull();
+      expect.soft(inOrder.second["Hal"]?.with).toEqual(["Fay", "Gus", "Hal"]);
     },
     CASE_MS,
   );

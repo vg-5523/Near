@@ -1,5 +1,5 @@
 /**
- * Tests of the order in which a message's refusals apply.
+ * Tests of the order in which a member's message is refused.
  */
 
 import { describe, expect, it } from "vitest";
@@ -8,48 +8,15 @@ import { messageRefusal } from "./messageRefusal.ts";
 const EMOJI = String.fromCodePoint(0x1f600);
 
 describe("messageRefusal", () => {
-  it("refuses in the spec's order: NO_ROOM, WRONG_ROOM, EMPTY, TOO_LONG", () => {
+  it("refuses in the spec's order after NO_ROOM: WRONG_ROOM, EMPTY, TOO_LONG", () => {
     const long = "a".repeat(11);
-    expect(
-      messageRefusal({
-        senderRoomId: null,
-        roomId: "x",
-        text: "",
-        maxLength: 10,
-      }),
-    ).toBe("NO_ROOM");
-    expect(
-      messageRefusal({
-        senderRoomId: "1-1",
-        roomId: "1-2",
-        text: "",
-        maxLength: 10,
-      }),
-    ).toBe("WRONG_ROOM");
-    expect(
-      messageRefusal({
-        senderRoomId: "1-1",
-        roomId: "1-1",
-        text: "",
-        maxLength: 10,
-      }),
-    ).toBe("EMPTY");
-    expect(
-      messageRefusal({
-        senderRoomId: "1-1",
-        roomId: "1-1",
-        text: long,
-        maxLength: 10,
-      }),
-    ).toBe("TOO_LONG");
-    expect(
-      messageRefusal({
-        senderRoomId: "1-1",
-        roomId: "1-1",
-        text: "hi",
-        maxLength: 10,
-      }),
-    ).toBeNull();
+    const refusal = (roomId: string, text: string) =>
+      messageRefusal({ senderRoomId: "1-1", roomId, text, maxLength: 10 });
+    expect(refusal("1-2", "")).toBe("WRONG_ROOM");
+    expect(refusal("1-2", long)).toBe("WRONG_ROOM");
+    expect(refusal("1-1", "")).toBe("EMPTY");
+    expect(refusal("1-1", long)).toBe("TOO_LONG");
+    expect(refusal("1-1", "hi")).toBeNull();
   });
 
   it("counts the length in code points", () => {

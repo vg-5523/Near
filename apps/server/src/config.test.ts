@@ -72,6 +72,62 @@ describe("parseConfig", () => {
   });
 
   it.each([
+    [
+      "a recalculation interval above the longest a timer takes",
+      { SERVER_PORT: "0", RECALC_INTERVAL_MS: "2147483648" },
+      ["2147483648", "2147483647"],
+    ],
+    [
+      "a message length above the transport bound",
+      { SERVER_PORT: "0", MAX_MESSAGE_LENGTH: "2501" },
+      ["2501", "2500"],
+    ],
+    [
+      "a live window shorter than a report interval and a tick",
+      { SERVER_PORT: "0", LIVE_WINDOW_MS: "34999" },
+      ["34999", "30000", "5000", "35000"],
+    ],
+    [
+      "a live window that a longer tick makes too short",
+      {
+        SERVER_PORT: "0",
+        LIVE_WINDOW_MS: "60000",
+        RECALC_INTERVAL_MS: "31000",
+      },
+      ["60000", "30000", "31000", "61000"],
+    ],
+  ])("refuses %s, naming both values", (_label, env, values) => {
+    expect(() => parseConfig(env)).toThrow(ConfigError);
+    try {
+      parseConfig(env);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "";
+      for (const value of values) {
+        expect(message).toContain(value);
+      }
+    }
+  });
+
+  it("takes each setting at the bound it is checked against", () => {
+    expect(
+      parseConfig({
+        SERVER_PORT: "0",
+        RECALC_INTERVAL_MS: "2147483647",
+        LIVE_WINDOW_MS: "2147513647",
+        MAX_MESSAGE_LENGTH: "2500",
+      }).rooms,
+    ).toMatchObject({
+      recalcIntervalMs: 2_147_483_647,
+      liveWindowMs: 2_147_513_647,
+      maxMessageLength: 2_500,
+    });
+    expect(
+      parseConfig({ SERVER_PORT: "0", LIVE_WINDOW_MS: "35000" }).rooms
+        .liveWindowMs,
+    ).toBe(35_000);
+  });
+
+  it.each([
     ["a missing port", {}],
     ["an empty port", { SERVER_PORT: "" }],
     ["a port with a sign", { SERVER_PORT: "-1" }],

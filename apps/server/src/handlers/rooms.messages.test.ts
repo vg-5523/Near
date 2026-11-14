@@ -7,17 +7,18 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   FAR_AWAY,
   ORIGIN,
-  RoomScene,
   keyIn,
   placesInRow,
   single,
   spot,
+  startScene,
+  type RoomScene,
 } from "../testing/roomScene.ts";
 
 let scenes: RoomScene[] = [];
 
 async function start(): Promise<RoomScene> {
-  const scene = await RoomScene.start();
+  const scene = await startScene();
   scenes.push(scene);
   return scene;
 }
@@ -38,7 +39,8 @@ async function twoRooms(scene: RoomScene) {
   const eve = single(await scene.statesSince("Eve", null), "room state");
   const roomId = ada.room?.id ?? "";
   const otherRoomId = eve.room?.id ?? "";
-  expect(roomId).not.toBe("");
+  expect(roomId).toMatch(/^[0-9]+-[0-9]+$/u);
+  expect(otherRoomId).toMatch(/^[0-9]+-[0-9]+$/u);
   expect(otherRoomId).not.toBe(roomId);
   return { ada, roomId, otherRoomId };
 }
@@ -47,32 +49,28 @@ describe("spec 002: messages", () => {
   it("spec 002 case 5: a message", async () => {
     const scene = await start();
     const { ada, roomId } = await twoRooms(scene);
-    await scene.advance(10_000);
+    await scene.advance(2 * scene.tickMs);
     const since = await scene.mark();
     const sentAtMs = scene.now();
 
-    const reply = await scene.client("Ada").request("message:send", {
-      roomId,
-      text: "hello",
-      token: "tokAda1",
-    });
+    const reply = await scene.send("Ada", roomId, "hello");
 
-    expect(reply).toEqual({ ok: true, data: {} });
+    expect.soft(reply).toEqual({ ok: true, data: {} });
     const toAda = single(await scene.messagesSince("Ada", since), "message");
     const toBen = single(await scene.messagesSince("Ben", since), "message");
-    expect(toAda).toEqual(toBen);
-    expect(toAda).toEqual({
+    expect.soft(toAda).toEqual(toBen);
+    expect.soft(toAda).toEqual({
       id: toAda.id,
       sentAtMs,
       roomId,
       memberKey: keyIn(ada, "Ada"),
       nickname: "Ada",
       text: "hello",
-      token: "tokAda1",
+      token: "tokAda",
     });
-    expect(toAda.id).toMatch(/^[0-9]+-[0-9]+$/u);
-    expect(await scene.messagesSince("Eve", since)).toEqual([]);
-    expect(await scene.privacyProblems()).toEqual([]);
+    expect.soft(toAda.id).toMatch(/^[0-9]+-[0-9]+$/u);
+    expect.soft(await scene.messagesSince("Eve", since)).toEqual([]);
+    expect.soft(await scene.privacyProblems()).toEqual([]);
   });
 
   it("spec 002 case 6: refused", async () => {
@@ -81,55 +79,43 @@ describe("spec 002: messages", () => {
     await scene.arrive({ Cy: FAR_AWAY });
     await scene.tick();
     const since = await scene.mark();
-    const send = (name: string, room: string, text: string) =>
-      scene
-        .client(name)
-        .request("message:send", { roomId: room, text, token: "tok6" });
-
-    expect(await send("Cy", roomId, "hi")).toEqual({
-      ok: false,
-      code: "NO_ROOM",
-    });
-    expect(await send("Cy", "made-up", "")).toEqual({
-      ok: false,
-      code: "NO_ROOM",
-    });
-    expect(await send("Ada", otherRoomId, "hi")).toEqual({
-      ok: false,
-      code: "WRONG_ROOM",
-    });
-    expect(await send("Ada", otherRoomId, "")).toEqual({
-      ok: false,
-      code: "WRONG_ROOM",
-    });
-    expect(await send("Ada", roomId, "")).toEqual({
-      ok: false,
-      code: "EMPTY",
-    });
-    expect(await send("Ada", roomId, "a".repeat(501))).toEqual({
-      ok: false,
-      code: "TOO_LONG",
-    });
+    const tooLong = "a".repeat(501);
+    const refusals: [string, string, string, string][] = [
+      ["Cy", roomId, "hi", "NO_ROOM"],
+      ["Cy", "made-up", "", "NO_ROOM"],
+      ["Cy", otherRoomId, tooLong, "NO_ROOM"],
+      ["Ada", otherRoomId, "hi", "WRONG_ROOM"],
+      ["Ada", otherRoomId, "", "WRONG_ROOM"],
+      ["Ada", otherRoomId, tooLong, "WRONG_ROOM"],
+      ["Ada", roomId, "", "EMPTY"],
+      ["Ada", roomId, tooLong, "TOO_LONG"],
+    ];
+    for (const [name, room, text, code] of refusals) {
+      expect
+        .soft(await scene.send(name, room, text), `${name}, ${code}`)
+        .toEqual({ ok: false, code });
+    }
     for (const name of ["Ada", "Ben", "Cy", "Eve", "Fay"]) {
-      expect(await scene.messagesSince(name, since)).toEqual([]);
+      expect.soft(await scene.messagesSince(name, since)).toEqual([]);
     }
 
     const emoji = String.fromCodePoint(0x1f600).repeat(300);
-    expect(emoji.length).toBe(600);
-    expect(await send("Ada", roomId, emoji)).toEqual({ ok: true, data: {} });
-    expect(await send("Ada", roomId, "a".repeat(500))).toEqual({
-      ok: true,
-      data: {},
-    });
+    expect.soft(emoji.length).toBe(600);
+    expect
+      .soft(await scene.send("Ada", roomId, emoji))
+      .toEqual({ ok: true, data: {} });
+    expect
+      .soft(await scene.send("Ada", roomId, "a".repeat(500)))
+      .toEqual({ ok: true, data: {} });
     for (const name of ["Ada", "Ben"]) {
-      expect(
-        (await scene.messagesSince(name, since)).map((m) => m.text),
-      ).toEqual([emoji, "a".repeat(500)]);
+      expect
+        .soft((await scene.messagesSince(name, since)).map((m) => m.text))
+        .toEqual([emoji, "a".repeat(500)]);
     }
     for (const name of ["Cy", "Eve", "Fay"]) {
-      expect(await scene.messagesSince(name, since)).toEqual([]);
+      expect.soft(await scene.messagesSince(name, since)).toEqual([]);
     }
-    expect(await scene.privacyProblems()).toEqual([]);
+    expect.soft(await scene.privacyProblems()).toEqual([]);
   });
 
   it("spec 002 case 7: never across rooms", async () => {
@@ -137,31 +123,21 @@ describe("spec 002: messages", () => {
     const { roomId, otherRoomId } = await twoRooms(scene);
     const since = await scene.mark();
 
-    await scene
-      .client("Ada")
-      .request("message:send", { roomId, text: "to ours", token: "tokA" });
-    await scene.client("Eve").request("message:send", {
-      roomId: otherRoomId,
-      text: "to theirs",
-      token: "tokE",
-    });
+    await scene.send("Ada", roomId, "to ours");
+    await scene.send("Eve", otherRoomId, "to theirs");
     // A user who names the other room is refused, so nothing crosses that way either.
-    await scene.client("Fay").request("message:send", {
-      roomId,
-      text: "across",
-      token: "tokF",
-    });
+    await scene.send("Fay", roomId, "across");
 
     for (const name of ["Ada", "Ben"]) {
-      expect(
-        (await scene.messagesSince(name, since)).map((m) => m.text),
-      ).toEqual(["to ours"]);
+      expect
+        .soft((await scene.messagesSince(name, since)).map((m) => m.text))
+        .toEqual(["to ours"]);
     }
     for (const name of ["Eve", "Fay"]) {
-      expect(
-        (await scene.messagesSince(name, since)).map((m) => m.text),
-      ).toEqual(["to theirs"]);
+      expect
+        .soft((await scene.messagesSince(name, since)).map((m) => m.text))
+        .toEqual(["to theirs"]);
     }
-    expect(await scene.privacyProblems()).toEqual([]);
+    expect.soft(await scene.privacyProblems()).toEqual([]);
   });
 });
