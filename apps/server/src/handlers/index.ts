@@ -7,7 +7,8 @@
  */
 
 import type { FeatureFactory } from "../feature.ts";
+import { pollsFeature } from "./polls.ts";
 import { roomsFeature } from "./rooms.ts";
 
 /** Every feature, in the order their hooks run. */
-export const FEATURES: readonly FeatureFactory[] = [roomsFeature];
+export const FEATURES: readonly FeatureFactory[] = [roomsFeature, pollsFeature];
