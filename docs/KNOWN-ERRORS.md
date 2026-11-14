@@ -30,6 +30,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 ### error TS2345: Argument of type '{ files: string[]; rules: { "no-restricted-imports": (string | { patterns: object[]; })[]; }; }' is not assignable to parameter of type 'InfiniteArray<ConfigWithExtends>'.
 - **Where:** `npm run check`, type check of `eslint.config.js`, which is type-checked as JavaScript (`checkJs` in the root `tsconfig.json`).
 - **Cause:** a config object returned from a helper function has no contextual type, so `["error", { ... }]` is inferred as an array, not the `[severity, ...options]` tuple ESLint's types require.
-- **Fix:** give the helper `@returns {import("eslint").Linter.Config}` in its JSDoc, as `workspaceImports` in `eslint.config.js` has.
+- **Fix:** give the helper `@returns {import("eslint").Linter.Config}` in its JSDoc, or write the config object inline in the `defineConfig(...)` call, where it is typed by context.
+
+### Unsafe assignment of an `any` value  @typescript-eslint/no-unsafe-assignment
+- **Where:** `npm run check`, lint of a JavaScript file in the root program (`workspaces.js` and `lint/workspace-imports.js`), on `JSON.parse(...)` and on `context.options[0]` in a lint rule.
+- **Cause:** both are typed `any`. A JSDoc `@type` naming a specific type on the assignment does not stop the rule: it sees an `any` assigned to a typed variable.
+- **Fix:** annotate the variable `/** @type {unknown} */`, then narrow it with a check, or cast it with `/** @type {T} */ (value)` only where it has just been validated (a lint rule's options are validated against its `meta.schema`).
 
 ## Devices and networks
