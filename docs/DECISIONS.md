@@ -62,6 +62,8 @@ Said in the lead's thread, about three specs a teammate, Vrishin, handed in thro
 - **Node may be updated by the lead** ("You can update. If it needs me I can too.", 2026-11-14, said once, for this update). What the lead did with it is under its defaults below.
 - **Whether positions are snapped to the privacy grid before rooms are formed, and the size of the privacy square, are left to the lead** (2026-11-14: "Still your call either way" and "Your call. Whichever you think makes the app better"). The lead's two calls are under its defaults below.
 - **The Chromaphore plugin's browser is an installed one and ready to use** (2026-11-14), so the lead's browser trials use it, and the rule about a browser started from the Chromium out directory does not apply to it.
+- **Spec 003 and spec 004 may land** ("Land em and I'll test them after I get back from the dining hall", 2026-11-14, said once, for those two). Both landed that day. When they did, neither the owner nor Vrishin, their author, had tried them, nothing had run on a phone or an emulator, and the word lists of spec 004 had not been read by a person of the app's age range.
+- **The app's look is redesigned by the process of the owner's NoDriver redesign** (2026-11-14: "start improving the UI", "look at the early transcripts of [that thread] to see how I decided on a good UI for NoDriver. We'll use the same process here"). As the lead reads that thread and the owner's `ui-work` skill: a design brief and an inventory of what a person can do come first; then the structure; then the landing page in two or three directions with made-up data, shown as pictures, of which the owner picks one, mixes them or stops; then a foundation and the real page. Each phase ends with the owner, and today's screen is not a design reference. Its documents are in `C:\Users\leofo\plans\proximity-chat\ui\`.
 - Not a decision: what to tell Vrishin about his first spec, "No-room status and automatic room update", which asks for what spec 002 already does. The lead recommended telling him it is built and asking him to try it.
 
 ## Carried on from (2026-11-13)
@@ -149,20 +151,20 @@ From the owner's NoDriver and Chromium rules, these were not carried over, becau
 **For the owner.** This is the lead's queue. It asks from the top, a few at a time, and removes a line when it is answered.
 
 1. Replacing the system's Node, 24.15.0, with the newest 24 release, at a quiet moment: it needs an administrator and every Node program closed, so the lead stops its own servers first and other sessions must be idle. Run the installer for v24.22.3 or later from nodejs.org, then tell the lead, which removes its second copy (`C:\Users\leofo\tools`). Not urgent since 2026-11-14: this project's gate already runs on the second copy, where the crash is gone. Other projects on this machine still run 24.15.0.
-2. Spec 003, the room's rough size: approval to land, and Vrishin's word that it is what he meant. It is built and reviewed; nothing has run on a phone. Asked 2026-11-14.
-3. Spec 004, names the server gives: approval to land, after spec 003, which its branch holds. Built and reviewed; nothing has run on a phone. It waits also on the word lists being read. Asked 2026-11-14.
+2. Trying specs 003 and 004, which landed on the owner's word before anyone had tried them: the owner's own trial, and Vrishin's word that each is what he meant. What either wants changed is a minor change and lands after its review.
+3. For the app's look, only the owner can say: which apps they love using on a phone, for the research to study; and whether anything is fixed, a colour, a name or a logo. Until then the research studies the lead's list and nothing is fixed. Asked 2026-11-14.
 4. Spec 002's open question: should the room that survives a merge be the one with more live members, as now, or the older one?
 5. Installing Android Studio and the emulator on this machine, and turning on agent device access in T3 Code. The owner said on 2026-11-13 that they could do it later that night; the steps are in `docs/ANDROID-SETUP.md`. It needs a restart, which the owner announces to the lead first. Whether the lead may then create the two emulators is asked there.
 6. A group can end up wider than the reach limit, and a user can be left out with a member in reach (`docs/specs/001-room-clustering.md`, "Accepted trade-offs"). Is either worth a rule?
 7. Does anyone on the team already have a paid Apple Developer membership? Only that makes push notifications on an iPhone possible.
 8. What to tell Vrishin about his first spec, which asks for what spec 002 already does. Asked 2026-11-14, with the lead's recommendation: that it is built, and to try it.
-9. The two word lists for generated names, for a person of the app's own age range to strike words from: `apps/server/src/rooms/nicknameWords.ts` on the branch `t3/server-assigned-room-nicknames`, 93 adjectives and 103 animals, one a line. Reviewers struck eleven; what they called matters of taste is left for this reader (among them Chirpy, Peppy, Zippy, Merry, Breezy, Quiet, Wandering, Pony, Otter, Panda, Bison, Yak, and little-known animals such as Ermine, Stoat, Okapi and Ibex). Asked 2026-11-14.
+9. The two word lists for generated names, for a person of the app's own age range to strike words from: `apps/server/src/rooms/nicknameWords.ts` 93 adjectives and 103 animals, one a line. Reviewers struck eleven; what they called matters of taste is left for this reader (among them Chirpy, Peppy, Zippy, Merry, Breezy, Quiet, Wandering, Pony, Otter, Panda, Bison, Yak, and little-known animals such as Ermine, Stoat, Okapi and Ibex). Asked 2026-11-14.
 
 **Before the app has real users** (the lead's list, 2026-11-14)
 
 - Where a member is can be worked out from who shares a room (see "Left to the lead by the owner"). Settle how rooms are formed from positions that do not give a person away.
 - The made-up-position screen and the `?lat=&lng=` address are in every build. Take them out of a release build.
-- A member key stays the same in every room for as long as the server runs, so a modified app can tell that two names in two rooms are one person (`docs/specs/004-room-names.md`, on its branch until it lands).
+- A member key stays the same in every room for as long as the server runs, so a modified app can tell that two names in two rooms are one person (`docs/specs/004-room-names.md`).
 
 **For whoever specifies them**
 
