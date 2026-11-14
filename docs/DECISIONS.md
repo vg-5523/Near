@@ -126,9 +126,15 @@ Said in the lead's thread, about three specs a teammate, Vrishin, handed in thro
 
 **The teammate's specs** (the lead's defaults, 2026-11-14, each open to the owner and to Vrishin as their author)
 
-- The rough distance is rounded up to the next 50 m, counts every member of the room, live or not, and is refreshed with each room state a phone already receives, so it is at most one report interval old.
+- The rough distance is rounded up to the next 50 m, counts every member of the room, live or not, and is refreshed with each room state a phone already receives. It can be about a minute behind a person's own walking: up to two report intervals and a tick (`docs/specs/003-room-welcome.md`, "How fresh the number is").
 - A generated name is two words, an adjective and an animal, with a number added only when no free pair is found. A member may ask for another name three times in one room. The word lists follow the rules in the name research the owner asked for: adjectives of mood and energy only, no colours, nothing about looks, body, brains, age, gender or money, no slang; animals that are well known and are not used as insults. The owner has read the recommendation and has not yet said yes or no to it.
 - The wire and the code keep the word "nickname" for what Vrishin's spec calls a label.
+
+**The app's look** (the lead's, 2026-11-14, each open to the owner)
+
+- The three directions of the redesign's third phase are drawn as plain web pages outside this repository, in `C:\Users\leofo\plans\proximity-chat\ui\phase3\mockups\`, limited to what React Native can draw. A gallery inside the app was designed first and checked: it would have taken an afternoon before a designer could start. The direction the owner picks is built for real in the app afterwards.
+- All three directions use one set of words. The app's own sentences are drawn as they are; states the app has no sentence for use the lead's list in `C:\Users\leofo\plans\proximity-chat\ui\phase3\words.md`, written for the pictures only. The wording is rewritten once a direction is chosen.
+- The lead's other calls on the look (light and dark following the phone, the system's typeface, silence, no emoji in the app's own words) are in `C:\Users\leofo\plans\proximity-chat\ui\phase1\brief.md`, under "Calls the lead made".
 
 **Left out of the translation, on purpose**
 

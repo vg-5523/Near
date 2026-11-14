@@ -36,9 +36,9 @@ Read this list, and try the app, before you write anything. The first spec hande
 
 Built:
 
-- **Being told you have no room.** The screen says so, and changes within seconds when you are placed in a room, moved to another, or left without one. With no room you cannot send a message.
+- **Being told you have no room.** The screen says so, and changes by itself: within seconds when you are first placed in a room, and after about a minute when you are moved to another or left without one. With no room you cannot send a message.
 - **How many people are in your room,** and each member shown as live or away.
-- **Every phone in a room is told who arrived, who left, and that another room merged into it.** The screen does not show any of that yet: showing it could be a feature.
+- **Every phone in a room is told who arrived and who left, and, when another room merges into theirs, that one did.** A person who is moved into a room by a merge or a split is told only that this is their room now. The screen does not show any of that yet: showing it could be a feature.
 - **A room knows when it began.** Nothing said before you arrived is shown to you, and nothing is kept when the server restarts.
 - **Roughly how big your room is,** from where you stand.
 - **Names the app gives:** two words, different from everyone else's in the room, new in every room, and you can ask for another one a few times. Nobody types a name.
