@@ -214,8 +214,9 @@ function withinTestWait(
  *
  * `queueBeforeConnect`, when given, is handed the client before it connects:
  * requests it sends then are held by socket.io-client and sent as the
- * connection opens, before "connect" is reported, as an app's are when it
- * reconnects. The promise of each resolves to its reply as usual.
+ * connection opens, as an app's are when it reconnects. The promise of each
+ * resolves to its reply as usual. That they go before "connect" is reported
+ * rests on reading socket.io-client 4.8.4; nothing here observes it.
  *
  * @throws HandshakeRefusedError when the server refuses it; the message is the
  *   server's refusal code.

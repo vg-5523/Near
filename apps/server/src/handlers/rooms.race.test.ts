@@ -6,10 +6,13 @@
  * Connected, the message is sent before the calculation that moves its sender
  * runs, so the sender cannot have seen the move; the server handles it after,
  * and the room state arrives before the refusal. After a reconnection the
- * order can be the other way: socket.io-client sends what was written while
- * disconnected before it reports the connection, and the server pushes no room
- * state at connect, so a message written offline is refused before the reply
- * to a report sent once connected tells the app its room. A report written
+ * order can be the other way. The reconnection case holds that a message
+ * queued before the connection opens goes as it opens, is refused `NO_ROOM`,
+ * and that no room state is pushed at connect, so the refusal comes before the
+ * reply to a report sent once the opening has resolved. That socket.io-client
+ * sends a queued message before it reports the connection, so before a report
+ * an app sends from its "connect" listener, rests on reading socket.io-client
+ * 4.8.4 (`emitBuffered` before `connect` in `onconnect`). A report written
  * offline too is held in the same buffer, and is answered first if it was
  * written first. The app's message log is built for both
  * (`apps/mobile/src/lib/messageLog.ts`).

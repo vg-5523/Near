@@ -116,11 +116,20 @@ describe("followRoomPushes", () => {
     ]);
   });
 
-  it("dispatches nothing once stopped", () => {
+  it("dispatches nothing once stopped, neither a room state nor a message", () => {
     const { pushes, stop, log } = followedLog();
     const before = log();
     stop();
     pushes.push("room:state", roomState("1-9"));
+    pushes.push("message:delivered", {
+      id: "1-1",
+      sentAtMs: 5,
+      roomId: "1-7",
+      memberKey: "m2",
+      nickname: "Kind Owl",
+      text: "too late",
+      token: "theirToken",
+    });
     expect(log()).toBe(before);
   });
 });

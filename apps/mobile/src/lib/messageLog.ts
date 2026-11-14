@@ -20,11 +20,17 @@
  * A room action that keeps the room id marks every line refused as
  * `WRONG_ROOM` or `NO_ROOM` as carried, so that one whose change of room never
  * came goes at the next change instead of heading a later conversation. That
- * is safe only because no room action for the room left comes between such a
- * refusal and its change: a room state naming that room was made before the
- * refusal was, and the screen dispatches only when its room id or reader
- * changes. A screen that dispatched on every reply would mark the line
- * before its change and lose it.
+ * is safe only while no room action for the room left comes between such a
+ * refusal and its change. The screen dispatches only when its room id or
+ * reader changes, so a reply naming the room it already shows marks nothing.
+ * The server can push a room state for that room after the refusal when it
+ * puts the user back into it (spec 002 case 11, or a bounce). Alone that is
+ * harmless: the line is marked and stays for the rest of that stay. In one
+ * window it loses the line: a reply's room has been rendered but the
+ * screen's effect has not yet dispatched it, the push marks the line, and the
+ * waiting effect then moves the log away and back, dropping it. The root is
+ * that effect, which dispatches a room learnt from a reply a render late
+ * (`docs/zones/rooms.md`).
  *
  * Both kinds come from orders the log cannot choose. A refusal for the room
  * left can arrive after the room state that left it (the server's order when

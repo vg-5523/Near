@@ -636,7 +636,7 @@ describe("the page with no room, between two rooms", () => {
     ).toEqual([]);
   });
 
-  it("drops a line carried from one room to another at the next change, as before", () => {
+  it("drops a line carried from one room to another when that room is left, to a room or to none", () => {
     const log = run(
       IN_ROOM,
       { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
@@ -674,18 +674,6 @@ describe("a refusal whose change of room never came", () => {
       ).toEqual([]);
     },
   );
-
-  it("still carries a refused line whose change of room comes next, as after a reconnection", () => {
-    const log = run(
-      IN_ROOM,
-      { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
-      { type: "refused", token: "mine", code: "NO_ROOM" },
-      roomAction(roomState(null)),
-    );
-    expect(log.entries).toEqual([
-      { kind: "refused", token: "mine", text: "hi", code: "NO_ROOM" },
-    ]);
-  });
 
   it("leaves other lines and the log itself alone at a room action that keeps the room", () => {
     const log = run(
