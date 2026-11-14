@@ -5,8 +5,8 @@
  * into words. A screen writes `say("connection.offline")`, never a sentence of
  * its own, so all wording can be read and changed here.
  *
- * Times and positions are written here too, by `format.ts`, since how a number
- * reads is wording.
+ * Times, positions and distances are written here too, by `format.ts`, since
+ * how a number reads is wording.
  *
  * Owns: the app's wording.
  *

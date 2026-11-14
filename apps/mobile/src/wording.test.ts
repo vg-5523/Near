@@ -25,6 +25,12 @@ describe("chat.room", () => {
     );
   });
 
+  it("says a number above the cap as the cap or more", () => {
+    expect(roomLine(1_500)).toMatch(
+      /^In a room of 12 that reaches 1 km or more from you, since /u,
+    );
+  });
+
   it("says nothing about size with no number", () => {
     expect(roomLine(null)).toMatch(/^In a room of 12 since /u);
     expect(roomLine(null)).not.toMatch(/reach|m from/u);

@@ -1,11 +1,12 @@
 /**
- * The room welcome's cases: each member is told how far their room reaches
- * from them, as `reachM` in every room state, on the real server with
- * scripted clients and a clock the test drives.
+ * Spec 003's cases (`docs/specs/003-room-welcome.md`): each member is told how
+ * far their room reaches from them, as `reachM` in every room state, on the
+ * real server with scripted clients and a clock the test drives.
  *
  * The cases numbered 1, 5 and 6 are the spec's own; case 2, the room of 200,
  * is a test of the room view in `apps/server/src/rooms/roomView.test.ts`. The
- * lettered cases are the lead's, from the brief the feature was built to.
+ * lettered cases are not the spec's: they hold what its rules leave to the
+ * build, such as which members count and where the number is measured from.
  * Every expected number comes from `roomReachM` over the positions the scene
  * reported, through `expectedReachM`; where a layout was chosen for its
  * numbers, the numbers are written out as well, so a layout that stopped
@@ -75,8 +76,8 @@ function northRow(names: readonly string[], gapM: number) {
   );
 }
 
-describe("the room welcome", () => {
-  it("room welcome case 1: in a room of 2, each is told the number the pure function gives", async () => {
+describe("spec 003: the room welcome", () => {
+  it("spec 003 case 1: in a room of 2, each is told the number the pure function gives", async () => {
     const scene = await start();
     const states = await meet(scene, {
       Ada: ORIGIN,
@@ -96,7 +97,7 @@ describe("the room welcome", () => {
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
-  it("room welcome case A: three members of one room are told three different numbers", async () => {
+  it("spec 003 case A: three members of one room are told three different numbers", async () => {
     // Five in a row going north, 40 m apart. Ada, at the south end, is
     // farthest from the square of the north end: 250 m. Ben, one along, is
     // nearer both ends: 200 m. Cy, in the middle, is nearest the farthest
@@ -117,7 +118,7 @@ describe("the room welcome", () => {
   });
 
   it(
-    "room welcome case 5: a member whose room changes is told the new room's number in the state that names it",
+    "spec 003 case 5: a member whose room changes is told the new room's number in the state that names it",
     async () => {
       const scene = await start();
       const first = await meet(scene, {
@@ -152,7 +153,7 @@ describe("the room welcome", () => {
   );
 
   it(
-    "room welcome case 6: a user with no room is told none, and a member left alone in a room is told none",
+    "spec 003 case 6: a user with no room is told none, and a member left alone in a room is told none",
     async () => {
       const rooms = { ...STARTING_ROOM_CONFIG, activeWindowMs: 120_000 };
       const scene = await start({ rooms });
@@ -190,7 +191,7 @@ describe("the room welcome", () => {
   );
 
   it(
-    "room welcome case B: an away member still counts",
+    "spec 003 case B: an away member still counts",
     async () => {
       const names = ["Ada", "Ben", "Cy"];
       const scene = await start();
@@ -217,7 +218,7 @@ describe("the room welcome", () => {
   );
 
   it(
-    "room welcome case C: a member leaves, and the push the others get carries their new number",
+    "spec 003 case C: a member leaves, and the push the others get carries their new number",
     async () => {
       const names = ["Ada", "Ben", "Cy"];
       const scene = await start();
@@ -246,7 +247,7 @@ describe("the room welcome", () => {
     CASE_MS,
   );
 
-  it("room welcome case D: a move inside one square changes nobody's number, and a move to another square changes the reader's at their next report", async () => {
+  it("spec 003 case D: a move inside one square changes nobody's number, and a move to another square changes the reader's at their next report", async () => {
     const scene = await start();
     const firstSpot = positionAt(ORIGIN, 40, 45);
     const sameSquare = positionAt(ORIGIN, 45, 60);
@@ -273,7 +274,7 @@ describe("the room welcome", () => {
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
-  it("room welcome case E: two members at the same coordinates are told one step, not zero", async () => {
+  it("spec 003 case E: two members at the same coordinates are told one step, not zero", async () => {
     const scene = await start();
     const centre = cellCentre(ORIGIN, scene.rooms.privacyCellM);
     const formed = await meet(scene, { Ada: centre, Ben: centre });
@@ -283,7 +284,7 @@ describe("the room welcome", () => {
     expect.soft(await scene.endOfCaseProblems()).toEqual([]);
   });
 
-  it("room welcome case F: the server measures with its own step and square settings", async () => {
+  it("spec 003 case F: the server measures with its own step and square settings", async () => {
     const rooms = {
       ...STARTING_ROOM_CONFIG,
       reachStepM: 25,

@@ -60,13 +60,12 @@ describe("parseConfig", () => {
         WIDEN_FACTOR: "1.5",
         REACH_STEP_M: "25",
         PRIVACY_CELL_M: "250",
-        REACH_CAP_M: "2000",
       }).rooms,
     ).toEqual({
       recalcIntervalMs: 1_000,
       reachStepM: 25,
       privacyCellM: 250,
-      reachCapM: 2_000,
+      reachCapM: 1_000,
       roomHoldMs: 30_000,
       liveWindowMs: 45_000,
       activeWindowMs: 600_000,
@@ -126,19 +125,24 @@ describe("parseConfig", () => {
       ["PRIVACY_CELL_M", "12.5"],
     ],
     [
-      "a reach cap that is not a multiple of the step",
-      { SERVER_PORT: "0", REACH_CAP_M: "1020" },
-      ["REACH_CAP_M", "1020", "50"],
+      "a reach step above the largest safe whole number",
+      { SERVER_PORT: "0", REACH_STEP_M: "9007199254740993" },
+      ["REACH_STEP_M", "9007199254740992"],
     ],
     [
-      "a reach cap that the step makes no multiple",
+      "a privacy square above the largest safe whole number",
+      { SERVER_PORT: "0", PRIVACY_CELL_M: "9007199254740993" },
+      ["PRIVACY_CELL_M", "9007199254740992"],
+    ],
+    [
+      "a reach step that does not divide the cap",
       { SERVER_PORT: "0", REACH_STEP_M: "300" },
-      ["REACH_CAP_M", "1000", "300"],
+      ["REACH_STEP_M", "300", "1000"],
     ],
     [
-      "a reach cap of 0",
-      { SERVER_PORT: "0", REACH_CAP_M: "0" },
-      ["REACH_CAP_M", "0"],
+      "a privacy square larger than the cap",
+      { SERVER_PORT: "0", PRIVACY_CELL_M: "1001" },
+      ["PRIVACY_CELL_M", "1001", "1000"],
     ],
   ])("refuses %s, naming the values", (_label, env, values) => {
     expect(() => parseConfig(env)).toThrow(ConfigError);
@@ -170,13 +174,22 @@ describe("parseConfig", () => {
         .liveWindowMs,
     ).toBe(35_000);
     expect(
+      parseConfig({ SERVER_PORT: "0", REACH_STEP_M: "1", PRIVACY_CELL_M: "1" })
+        .rooms,
+    ).toMatchObject({ reachStepM: 1, privacyCellM: 1 });
+    expect(
       parseConfig({
         SERVER_PORT: "0",
-        REACH_STEP_M: "1",
-        PRIVACY_CELL_M: "1",
-        REACH_CAP_M: "1",
+        REACH_STEP_M: "1000",
+        PRIVACY_CELL_M: "1000",
       }).rooms,
-    ).toMatchObject({ reachStepM: 1, privacyCellM: 1, reachCapM: 1 });
+    ).toMatchObject({ reachStepM: 1_000, privacyCellM: 1_000 });
+  });
+
+  it("takes the reach cap from the protocol, never from the environment", () => {
+    expect(
+      parseConfig({ SERVER_PORT: "0", REACH_CAP_M: "2000" }).rooms.reachCapM,
+    ).toBe(1_000);
   });
 
   it.each([

@@ -12,11 +12,14 @@ export function formatPosition(position: Position): string {
   return `${position.lat.toFixed(COORDINATE_DECIMALS)}, ${position.lng.toFixed(COORDINATE_DECIMALS)}`;
 }
 
-/** A whole number of metres as `150 m`, or from 1,000 m on as kilometres: `1 km`, `1.5 km`. */
+/** How many metres a kilometre is. */
+const METRES_PER_KM = 1_000;
+
+/** A whole number of metres as `150 m`, or from a kilometre on as kilometres: `1 km`, `1.5 km`. */
 export function formatDistance(metres: number): string {
-  return metres < 1_000
+  return metres < METRES_PER_KM
     ? `${String(metres)} m`
-    : `${String(metres / 1_000)} km`;
+    : `${String(metres / METRES_PER_KM)} km`;
 }
 
 /** An epoch time as the local time of day, with seconds. */

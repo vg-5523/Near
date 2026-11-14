@@ -9,6 +9,12 @@ Written by the builder, 2026-11-14, from the lead's brief. Vrishin's spec follow
 - The member count is the room's member list, which spec 002 already sends (rule 1).
 - There is no welcome message and no new push. The number rides on the room states a phone already receives, so a member whose room changes is told the new room's number in the state that names the new room (rule 7), and one whose room's members change is told the new number in that push (rule 6).
 
+**What is accepted:**
+
+- A member standing at the edge of a square whose reported position wobbles across it flips between two squares for as long as they stand there, and that places them within the wobble of the edge. A rule with memory, which kept a member in their square until they had moved well past its edge, would remove it; it is not built.
+- Who is in a room is still worked out from true positions, and changes at exact distances. That belongs to spec 002's core, and is with the owner.
+- The number is rough. Measured to a square's centre, it can be under the true distance to the farthest member by up to about 70 m (half a square's diagonal), and over it by about that plus one step.
+
 **How fresh the number is:** it is the last calculation's. It trails a member's own movement by up to two report intervals and a tick. An away member counts, and their position can be as old as `ACTIVE_WINDOW`. A member who has walked off counts, from where they now are, until their hold ends. When another member moves within the room and nobody's membership or liveness changes, nobody is pushed: the reader learns the new number in the answer to their next report.
 
 **Not built:** rules 3, 4 and 5, the summary of unread messages, and cases 3, 4 and 7, which test it. The owner dropped it (2026-11-14): it needs an AI service and kept messages, and messages are not kept.

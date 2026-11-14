@@ -28,7 +28,7 @@ function oneRoom(memberIds: readonly string[]): RoomStepState {
 }
 
 describe("the room view's reach", () => {
-  it("room welcome case 2: a room of 200 tells each member their own reach and 200 members", () => {
+  it("spec 003 case 2: a room of 200 tells each member their own reach and 200 members", () => {
     const store = new RoomStore(1);
     const ids = Array.from({ length: 200 }, (_, i) => `u-${String(i)}`);
     const positions = new Map(
@@ -74,6 +74,25 @@ describe("the room view's reach", () => {
     expect(() =>
       view.plainRoomState("u-alpha", state.rooms[0] ?? null, "reply"),
     ).toThrow(new RoomViewError("A room member has no calculated position."));
+  });
+
+  it("leaves the reader out of their own room's list", () => {
+    // The reader stands near the top of their 250 m square, and the other
+    // member just across it: the reader's own square centre is farther from
+    // them than the other's, so counting the reader would tell 200 m.
+    const store = new RoomStore(1);
+    const reader = positionAt(HERE, 98, 0);
+    store.setReport("u-alpha", reader, "Kind Owl", 10);
+    store.setReport("u-beta", positionAt(reader, 3, 0), "Bold Lynx", 10);
+    const state = oneRoom(["u-alpha", "u-beta"]);
+    store.setStepState(state);
+    const view = createRoomView(store, state, {
+      ...STARTING_ROOM_CONFIG,
+      privacyCellM: 250,
+    });
+    expect(
+      view.plainRoomState("u-alpha", state.rooms[0] ?? null, "reply").reachM,
+    ).toBe(150);
   });
 
   it("tells no reach with no room", () => {

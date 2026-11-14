@@ -12,7 +12,7 @@
  * position it reported and every text it sent are kept, so that
  * `endOfCaseProblems` can read everything the server sent and logged (case 24),
  * and every room state each user's connections received (case 26), and checks
- * every reach a room state carries (the room welcome spec). The scene knows
+ * every reach a room state carries (spec 003). The scene knows
  * each user's member key without asking the server: the nth user whose report
  * is answered first is `m<n>`.
  */
@@ -356,7 +356,7 @@ interface SceneRecord {
   readonly rooms: RoomConfig;
 }
 
-/** What cases 24 and 26, and the room welcome's reach check, find wrong in a scene's record. */
+/** What cases 24 and 26, and spec 003's reach check, find wrong in a scene's record. */
 function endOfCase(record: SceneRecord): string[] {
   const { server, actors, clients, owners } = record;
   const keys = new Map<string, string>();
@@ -669,11 +669,15 @@ export interface ReachScan {
 }
 
 /**
- * What the room welcome's reach check finds wrong, one line per find, in every
+ * What spec 003's reach check finds wrong, one line per find, in every
  * room state a transcript holds, pushed or the answer to a report: a reach
  * that is not a whole multiple of the step, or is below one step or above the
  * cap; a reach where the state has no room or a room of one member; no reach
  * where it has a room of more; and no room state at all to check.
+ *
+ * A state that fails its schema is skipped and not counted, so a reach of 0,
+ * a fraction or a missing field is found by `readerProblems`, which reports
+ * such a state as not a room state, and not here.
  */
 export function reachProblems(seen: ReachScan): string[] {
   const problems: string[] = [];
