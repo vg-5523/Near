@@ -3,8 +3,9 @@
  * nicknames and whether each member is live (`docs/specs/002-core-loop.md`,
  * rules 3, 4 and 8 to 9).
  *
- * Every room state the server sends is built here, so this is the one place a
- * user id becomes a member key. Liveness and nicknames are the last
+ * Every room state the server sends is built here; the one other place a user
+ * id becomes a member key is the rooms handler, which gives a delivered message
+ * its sender's key from the store. Liveness and nicknames are the last
  * calculation's. A view is made once per calculation, and builds each room's
  * member list once, however many members are told.
  */
@@ -30,7 +31,8 @@ export interface RoomView {
   changedRoomState(change: RoomChange): RoomState;
 }
 
-function memberKeyOf(store: RoomStore, userId: string): MemberKey {
+/** The user's member key; throws when they have none, which a room member always has. */
+function requireMemberKey(store: RoomStore, userId: string): MemberKey {
   const memberKey = store.memberKeyOf(userId);
   if (memberKey === null) {
     throw new RoomViewError("A room member has no member key.");
@@ -40,7 +42,7 @@ function memberKeyOf(store: RoomStore, userId: string): MemberKey {
 
 function keysInOrder(store: RoomStore, userIds: readonly string[]): string[] {
   return userIds
-    .map((userId) => memberKeyOf(store, userId))
+    .map((userId) => requireMemberKey(store, userId))
     .sort((a, b) => a.number - b.number)
     .map((memberKey) => memberKey.key);
 }
@@ -56,7 +58,7 @@ function buildRoom(
       throw new RoomViewError("A room member has no nickname.");
     }
     return {
-      memberKey: memberKeyOf(store, userId),
+      memberKey: requireMemberKey(store, userId),
       nickname,
       isLive: state.liveIds.has(userId),
     };
@@ -80,12 +82,12 @@ export function createRoomView(
   const built = new Map<string, Room>();
 
   function roomFor(room: RoomRecord): Room {
-    let view = built.get(room.id);
-    if (view === undefined) {
-      view = buildRoom(store, state, room);
-      built.set(room.id, view);
+    let cached = built.get(room.id);
+    if (cached === undefined) {
+      cached = buildRoom(store, state, room);
+      built.set(room.id, cached);
     }
-    return view;
+    return cached;
   }
 
   function recordOf(roomId: string): RoomRecord {

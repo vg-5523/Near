@@ -167,8 +167,14 @@ export async function startScene(
     startMs: options.startMs ?? TEST_START_MS,
     config: { rooms },
   });
-  await server.clock.advance(OFF_TICK_MS);
   const tickMs = rooms.recalcIntervalMs;
+  if (OFF_TICK_MS % tickMs === 0) {
+    await server.close();
+    throw new Error(
+      `A scene's tick of ${String(tickMs)} ms divides ${String(OFF_TICK_MS)} ms, so every report would land on a tick.`,
+    );
+  }
+  await server.clock.advance(OFF_TICK_MS);
   const prefixes = prefixesAgainst(options.idsAgainstArrival ?? []);
   const actors = new Map<string, Actor>();
   const clients: TestClient[] = [];
@@ -332,24 +338,130 @@ function walk(
   }
 }
 
-/**
- * What case 24 finds wrong, one line per find:
- * - in the transcripts: a user id; either coordinate of a reported position,
- *   in full or to four decimals; a number that is not whole, since nothing a
- *   phone is sent is a fraction; a key named `lat`, `lng`, `position` or
- *   `userId`; and a transcript with nothing in it to scan;
- * - in the log: a user id, a coordinate, and a nickname or a message's text
- *   as a whole JSON string.
- */
-export function scanForPrivateData(seen: {
+/** What a scene hands the privacy scan: everything it received and logged, and what is private in it. */
+export interface Scanned {
   readonly transcripts: readonly (readonly unknown[])[];
   readonly logLines: readonly string[];
   readonly userIds: readonly string[];
   readonly positions: readonly Position[];
   readonly nicknames: readonly string[];
   readonly texts: readonly string[];
-}): string[] {
+}
+
+/** The events and replies the rooms feature itself sends. */
+const FEATURE_MESSAGES: ReadonlySet<string> = new Set([
+  "room:state",
+  "message:delivered",
+  "position:report",
+  "message:send",
+]);
+
+/** How many entries of `transcripts` are replies to `request`. */
+function repliesTo(
+  transcripts: readonly (readonly unknown[])[],
+  request: string,
+): number {
+  return transcripts
+    .flat()
+    .filter(
+      (entry) =>
+        isEntry(entry) && entry.kind === "reply" && entry.name === request,
+    ).length;
+}
+
+function isEntry(
+  entry: unknown,
+): entry is { readonly kind: unknown; readonly name: unknown } {
+  return (
+    typeof entry === "object" &&
+    entry !== null &&
+    "kind" in entry &&
+    "name" in entry
+  );
+}
+
+/** Every string anywhere in `value`. */
+function stringsIn(value: unknown): string[] {
+  if (typeof value === "string") {
+    return [value];
+  }
+  if (Array.isArray(value)) {
+    return (value as unknown[]).flatMap(stringsIn);
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.values(value).flatMap(stringsIn);
+  }
+  return [];
+}
+
+/** The strings of one log line: its values when it is JSON, else the line itself. */
+function logStrings(line: string): string[] {
+  try {
+    return stringsIn(JSON.parse(line));
+  } catch {
+    return [line];
+  }
+}
+
+/** Whether `word` stands in `text` as a whole word: not inside a longer run of letters, digits or underscores. */
+function holdsWord(text: string, word: string): boolean {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`,
+    "u",
+  ).test(text);
+}
+
+/** What is wrong with what a scene handed over, before anything is searched. */
+function handoverProblems(seen: Scanned): string[] {
   const problems: string[] = [];
+  if (seen.transcripts.length === 0) {
+    problems.push("no transcript to scan");
+  }
+  const featureEntries = seen.transcripts
+    .flat()
+    .filter(
+      (entry) =>
+        isEntry(entry) &&
+        typeof entry.name === "string" &&
+        FEATURE_MESSAGES.has(entry.name),
+    );
+  if (featureEntries.length === 0) {
+    problems.push(
+      "no room state, message or reply of the rooms feature to scan",
+    );
+  }
+  if (seen.userIds.length === 0) {
+    problems.push("no user id to search for");
+  }
+  if (seen.nicknames.length < seen.userIds.length) {
+    problems.push("fewer nicknames than users to search for");
+  }
+  if (seen.positions.length < repliesTo(seen.transcripts, "position:report")) {
+    problems.push("fewer positions than answered reports to search for");
+  }
+  if (seen.texts.length < repliesTo(seen.transcripts, "message:send")) {
+    problems.push("fewer texts than answered messages to search for");
+  }
+  if (seen.logLines.length === 0) {
+    problems.push("no log line to scan");
+  }
+  return problems;
+}
+
+/**
+ * What case 24 finds wrong, one line per find:
+ * - in what was handed over: no feature message to scan, and fewer user ids,
+ *   nicknames, positions or texts than the transcripts show were used;
+ * - in the transcripts: a user id; either coordinate of a reported position,
+ *   in full or to four decimals; a number that is not whole, since nothing a
+ *   phone is sent is a fraction; and a key named `lat`, `lng`, `position` or
+ *   `userId`;
+ * - in the log: a user id, a coordinate, and, in any string a line holds, a
+ *   nickname or a message's text as a whole word.
+ */
+export function scanForPrivateData(seen: Scanned): string[] {
+  const problems = handoverProblems(seen);
   const coordinates = seen.positions.flatMap((p) => [
     String(p.lat),
     String(p.lng),
@@ -357,14 +469,8 @@ export function scanForPrivateData(seen: {
     p.lng.toFixed(4),
   ]);
   const secrets = [...new Set([...seen.userIds, ...coordinates])];
-  if (seen.transcripts.length === 0) {
-    problems.push("no transcript to scan");
-  }
   seen.transcripts.forEach((transcript, i) => {
     const where = `client ${String(i)}`;
-    if (transcript.length === 0) {
-      problems.push(`${where} received nothing to scan`);
-    }
     const text = JSON.stringify(transcript);
     for (const secret of secrets) {
       if (text.includes(secret)) {
@@ -385,16 +491,19 @@ export function scanForPrivateData(seen: {
       },
     );
   });
-  if (seen.logLines.length === 0) {
-    problems.push("no log line to scan");
-  }
   const log = seen.logLines.join("\n");
-  const quoted = [...new Set([...seen.nicknames, ...seen.texts])].map((s) =>
-    JSON.stringify(s),
-  );
-  for (const secret of [...secrets, ...quoted]) {
+  for (const secret of secrets) {
     if (log.includes(secret)) {
       problems.push(`the server log holds ${secret}`);
+    }
+  }
+  const words = [...new Set([...seen.nicknames, ...seen.texts])].filter(
+    (word) => word !== "",
+  );
+  const strings = seen.logLines.flatMap(logStrings);
+  for (const word of words) {
+    if (strings.some((text) => holdsWord(text, word))) {
+      problems.push(`the server log holds ${JSON.stringify(word)}`);
     }
   }
   return problems;

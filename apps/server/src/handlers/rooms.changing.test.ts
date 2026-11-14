@@ -100,8 +100,9 @@ describe("spec 002: rooms that change", () => {
   it(
     "spec 002 case 13: an uneven split",
     async () => {
-      const scene = await start();
       const names = ["Ada", "Ben", "Cy", "Dee", "Eve"];
+      const scene = await start({ idsAgainstArrival: names });
+      expect(scene.userIdOf("Eve") < scene.userIdOf("Dee")).toBe(true);
       const formed = await roomAt(scene, names, P1);
       const roomId = formed.room?.id ?? "";
       const since = await scene.mark();
@@ -138,9 +139,7 @@ describe("spec 002: rooms that change", () => {
         expect.soft(state.reason).toBe("members");
         expect.soft(state.room?.id).toBe(roomId);
         expect.soft(state.arrived).toEqual([]);
-        expect
-          .soft(state.left)
-          .toEqual([keyIn(formed, "Dee"), keyIn(formed, "Eve")]);
+        expect.soft(state.left).toEqual(["m4", "m5"]);
         expect.soft(state.roomsEndedInto).toBe(0);
         expect.soft(nicknamesIn(state)).toEqual(["Ada", "Ben", "Cy"]);
       }
@@ -351,7 +350,13 @@ describe("spec 002: rooms that change", () => {
       for (const name of four) {
         const state = single(await scene.statesSince(name, since), "state");
         expect.soft(state.roomsEndedInto).toBe(2);
-        expect.soft(state.arrived).toHaveLength(5);
+        expect.soft(state.arrived).toEqual(["m1", "m2", "m3", "m4", "m5"]);
+        expect
+          .soft(state.arrived)
+          .toEqual([
+            ...two.map((n) => keyIn(roomOfTwo, n)),
+            ...three.map((n) => keyIn(roomOfThree, n)),
+          ]);
       }
       for (const ended of [roomOfThree, roomOfTwo]) {
         expect.soft(ended.room?.id).not.toBe(roomOfFour.room?.id);
@@ -429,6 +434,7 @@ describe("spec 002: rooms that change", () => {
 
       await scene.move(placesInRow(open, spot(80, 0)));
       await untilJustBeforeFree(scene);
+      await expectNothingChanged(scene, since, inRoom(open, formed));
       await scene.tick();
 
       for (const name of open) {
@@ -469,6 +475,7 @@ describe("spec 002: rooms that change", () => {
       // The three stand among the four.
       await scene.move(placesInRow(walkers, spot(5, 0)));
       await untilJustBeforeFree(scene);
+      await expectNothingChanged(scene, since, inRoom(walkers, roomOfThree));
       await scene.tick();
 
       for (const name of walkers) {

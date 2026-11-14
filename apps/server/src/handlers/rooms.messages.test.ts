@@ -126,7 +126,9 @@ describe("spec 002: messages", () => {
     await scene.send("Ada", roomId, "to ours");
     await scene.send("Eve", otherRoomId, "to theirs");
     // A user who names the other room is refused, so nothing crosses that way either.
-    await scene.send("Fay", roomId, "across");
+    expect
+      .soft(await scene.send("Fay", roomId, "across"))
+      .toEqual({ ok: false, code: "WRONG_ROOM" });
 
     for (const name of ["Ada", "Ben"]) {
       expect

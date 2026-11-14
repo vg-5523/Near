@@ -13,6 +13,7 @@ import {
   placesInRow,
   scanForPrivateData,
   spot,
+  type Scanned,
   startScene,
   type RoomScene,
 } from "../testing/roomScene.ts";
@@ -34,13 +35,16 @@ afterEach(async () => {
   scenes = [];
 });
 
-/** What the privacy scan reads. */
-type Scanned = Parameters<typeof scanForPrivateData>[0];
-
 /** What a clean scan is given, to plant one thing in at a time. */
 function cleanScan(): Scanned {
   return {
-    transcripts: [[{ kind: "event", name: "room:state", payload: { a: 1 } }]],
+    transcripts: [
+      [
+        { kind: "event", name: "room:state", payload: { a: 1 } },
+        { kind: "reply", name: "position:report", reply: { ok: true } },
+        { kind: "reply", name: "message:send", reply: { ok: true } },
+      ],
+    ],
     logLines: ['{"msg":"rooms recalculated","rooms":1}'],
     userIds: ["usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3"],
     positions: [spot(300, 0)],
@@ -103,9 +107,38 @@ describe("spec 002: throughout", () => {
       ["no transcript", { transcripts: [] }],
       ["no log line", { logLines: [] }],
       ["a nickname in the log", { logLines: ['{"name":"Ben"}'] }],
+      [
+        "a nickname inside a logged sentence",
+        { logLines: ['{"msg":"Ben has no member key"}'] },
+      ],
+      ["a nickname in a line that is not JSON", { logLines: ["Ben left"] }],
+      [
+        "a text inside a logged sentence",
+        { logLines: ['{"msg":"it said a secret plan, then"}'] },
+      ],
+      [
+        "nothing of the rooms feature to scan",
+        {
+          transcripts: [
+            [{ kind: "event", name: "connection:welcome", payload: {} }],
+          ],
+        },
+      ],
+      ["no user id handed over", { userIds: [] }],
+      ["no nickname handed over", { nicknames: [] }],
+      ["no position handed over for an answered report", { positions: [] }],
+      ["no text handed over for an answered message", { texts: [] }],
       ["a text in the log", { logLines: ['{"t":"a secret plan"}'] }],
       ["a user id in the log", { logLines: ["usr_Ben_q7Zx9Lm2Pw4Rt6Vb8Nc3"] }],
     ];
+    // A nickname inside a longer word, and an empty text, are not finds.
+    expect(
+      scanForPrivateData({
+        ...cleanScan(),
+        texts: ["a secret plan", ""],
+        logLines: ['{"msg":"Benches counted","rooms":1}'],
+      }),
+    ).toEqual([]);
     for (const [label, plant] of planted) {
       expect
         .soft(scanForPrivateData({ ...cleanScan(), ...plant }), label)
