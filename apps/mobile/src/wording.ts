@@ -95,6 +95,11 @@ const SENTENCES = {
     isOwn: boolean;
   }) =>
     `${values.nickname}${values.isOwn ? READER_MARK : ""} · ${formatTime(values.sentAtMs)}`,
+  "chat.merge.joinedOlder": () => "Your room joined an older room.",
+  "chat.merge.joinedOlderRenamed": () =>
+    "Your room joined an older room. Someone there already had your nickname, so you have a new one.",
+  "chat.merge.roomJoined": (values: { count: number }) =>
+    `A room of ${String(values.count)} joined yours.`,
   "chat.pending": () => "Sending…",
   "chat.sent": () => "Sent.",
   "chat.notDelivered": () =>

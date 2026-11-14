@@ -11,6 +11,7 @@ import {
   memberChips,
   readerNickname,
   rememberNicknames,
+  type SeenNicknames,
   senderNickname,
 } from "./memberList";
 
@@ -74,9 +75,40 @@ describe("senderNickname", () => {
       member.memberKey === "m1" ? { ...member, nickname } : member,
     ),
   });
-  /** What is seen after each room state of `rooms`, in turn. */
+  /** What is seen after each room state of `rooms`, in turn, none of them reached by a merge. */
   const after = (...rooms: (Room | null)[]) =>
-    rooms.reduce(rememberNicknames, NO_NICKNAMES_SEEN);
+    rooms.reduce(
+      (seen: SeenNicknames, room) => rememberNicknames(seen, room, []),
+      NO_NICKNAMES_SEEN,
+    );
+
+  it("shows an old line under its sender's new name across a merge", () => {
+    // m1 is renamed as the reader's room 1-7 is merged into the older 1-3.
+    const merged: Room = { ...renamed("Merged Name"), id: "1-3" };
+    const seen = rememberNicknames(after(ROOM), merged, ["1-7"]);
+    expect(senderNickname(message, seen)).toBe("Merged Name");
+    expect(senderNickname({ ...message, roomId: "1-3" }, seen)).toBe(
+      "Merged Name",
+    );
+  });
+
+  it("shows a sender who stayed behind at a merge under the last nickname seen", () => {
+    const merged: Room = {
+      ...ROOM,
+      id: "1-3",
+      members: ROOM.members.filter((member) => member.memberKey !== "m1"),
+    };
+    const seen = rememberNicknames(after(renamed("Last Seen")), merged, [
+      "1-7",
+    ]);
+    expect(senderNickname(message, seen)).toBe("Last Seen");
+  });
+
+  it("starts again at a room reached other than by a merge out of the room seen", () => {
+    const other: Room = { ...renamed("Elsewhere"), id: "1-3" };
+    const seen = rememberNicknames(after(ROOM), other, ["1-5"]);
+    expect(senderNickname(message, seen)).toBe("Old Name");
+  });
 
   it("shows a member's message under their nickname as it is now", () => {
     const seen = after(ROOM, renamed("New Name"));

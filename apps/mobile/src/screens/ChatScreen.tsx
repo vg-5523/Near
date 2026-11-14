@@ -29,7 +29,7 @@ import {
   senderNickname,
   type SeenNicknames,
 } from "../lib/memberList";
-import type { LogEntry } from "../lib/messageLog";
+import type { LogEntry, MergeMarker } from "../lib/messageLog";
 import { resultTone } from "../lib/nicknameChoice";
 import { canPressSend, chooseSend } from "../lib/sendChoice";
 import { isConnectionStopped } from "../lib/socketClient";
@@ -165,12 +165,27 @@ function RoomHeader({
   );
 }
 
+/** A line that marks a merge, among the messages. */
+function MarkerLine({ marker }: { readonly marker: MergeMarker }) {
+  return (
+    <AppText variant="caption" testID="merge-marker">
+      {marker.code === "roomJoined"
+        ? say("chat.merge.roomJoined", { count: marker.count })
+        : say(
+            marker.isRenamed
+              ? "chat.merge.joinedOlderRenamed"
+              : "chat.merge.joinedOlder",
+          )}
+    </AppText>
+  );
+}
+
 function Entry({
   entry,
   seen,
   hide,
 }: {
-  readonly entry: LogEntry;
+  readonly entry: Exclude<LogEntry, { kind: "marker" }>;
   readonly hide: CussFilter["hide"];
   /** The last nickname seen for each member of the reader's room. */
   readonly seen: SeenNicknames;
@@ -212,7 +227,14 @@ function Entry({
 }
 
 function entryKey(entry: LogEntry): string {
-  return entry.kind === "delivered" ? entry.message.id : entry.token;
+  switch (entry.kind) {
+    case "delivered":
+      return entry.message.id;
+    case "marker":
+      return entry.key;
+    default:
+      return entry.token;
+  }
 }
 
 /** The chat screen. */
@@ -223,7 +245,7 @@ export function ChatScreen() {
   const roomId = roomState?.room?.id ?? null;
   const { entries, send } = useRoomMessages(roomState);
   const another = useAnotherNickname(roomId);
-  const seen = useSeenNicknames(roomState?.room ?? null);
+  const seen = useSeenNicknames(roomState);
   const cussFilter = useCussFilter();
   const openDebug = useOpenDebug();
   const [draft, setDraft] = useState("");
@@ -283,9 +305,13 @@ export function ChatScreen() {
         style={styles.messages}
         data={entries}
         keyExtractor={entryKey}
-        renderItem={({ item }) => (
-          <Entry entry={item} seen={seen} hide={cussFilter.hide} />
-        )}
+        renderItem={({ item }) =>
+          item.kind === "marker" ? (
+            <MarkerLine marker={item.marker} />
+          ) : (
+            <Entry entry={item} seen={seen} hide={cussFilter.hide} />
+          )
+        }
         extraData={seen}
         ListEmptyComponent={
           roomId === null ? undefined : (
