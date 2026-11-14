@@ -52,7 +52,7 @@ export function distanceM(a: Position, b: Position): number {
 }
 
 /**
- * The position reached by travelling `distanceM` metres from `origin` along a great
+ * The position reached by travelling `travelM` metres from `origin` along a great
  * circle that starts at `bearingDeg` degrees clockwise from north.
  *
  * It exists to build test fixtures and sandbox layouts. Read back with `distanceM`,
@@ -61,13 +61,13 @@ export function distanceM(a: Position, b: Position): number {
  */
 export function positionAt(
   origin: Position,
-  distanceM: number,
+  travelM: number,
   bearingDeg: number,
 ): Position {
   const lat1 = toRadians(origin.lat);
   const lng1 = toRadians(origin.lng);
   const bearing = toRadians(bearingDeg);
-  const angular = distanceM / EARTH_RADIUS_M;
+  const angular = travelM / EARTH_RADIUS_M;
   const sinLat2 =
     Math.sin(lat1) * Math.cos(angular) +
     Math.cos(lat1) * Math.sin(angular) * Math.cos(bearing);

@@ -15,12 +15,19 @@ const NULL_ISLAND: Position = { lat: 0, lng: 0 };
 /**
  * The largest round-trip error allowed, in metres.
  *
- * Measured: over the origins, distances (1 m to 2.5 km) and bearings below, the
- * worst error was 7.7e-9 m, at the origin beside the antimeridian. The tolerance
- * sits two orders above that and eight below the 1 m margin spec 001 keeps
- * between every fixture and any threshold.
+ * Measured over exactly the set the round-trip test runs: 7 origins (one beside
+ * the antimeridian), 16 distances from 1 m to 2.5 km, and 48 bearings every 7.5°.
+ * The worst error was 7.7e-9 m, 1,100 m from the origin beside the antimeridian.
+ * The tolerance sits two orders above that and six below the 1 m margin spec 001
+ * keeps between every fixture and any threshold.
  */
 const ROUND_TRIP_TOLERANCE_M = 1e-6;
+
+describe("EARTH_RADIUS_M", () => {
+  it("is 6,371,000 m, as spec 001 defines distance", () => {
+    expect(EARTH_RADIUS_M).toBe(6_371_000);
+  });
+});
 
 describe("distanceM", () => {
   it("is zero between a position and itself", () => {
@@ -29,24 +36,25 @@ describe("distanceM", () => {
     ).toBe(0);
   });
 
-  it("measures one degree of latitude as a 360th of the circumference", () => {
-    const expected = (2 * Math.PI * EARTH_RADIUS_M) / 360;
-    expect(distanceM(NULL_ISLAND, { lat: 1, lng: 0 })).toBeCloseTo(expected, 6);
+  it("measures one degree of latitude as 111,194.9266 m", () => {
+    expect(distanceM(NULL_ISLAND, { lat: 1, lng: 0 })).toBeCloseTo(
+      111_194.9266,
+      4,
+    );
     expect(distanceM({ lat: 40, lng: 7 }, { lat: 41, lng: 7 })).toBeCloseTo(
-      expected,
-      6,
+      111_194.9266,
+      4,
     );
   });
 
-  it("measures a quarter of the equator as a quarter of the circumference", () => {
-    const expected = (Math.PI * EARTH_RADIUS_M) / 2;
+  it("measures a quarter of the equator as 10,007,543.398 m", () => {
     expect(distanceM(NULL_ISLAND, { lat: 0, lng: 90 })).toBeCloseTo(
-      expected,
-      6,
+      10_007_543.398,
+      3,
     );
     expect(distanceM(NULL_ISLAND, { lat: 90, lng: 0 })).toBeCloseTo(
-      expected,
-      6,
+      10_007_543.398,
+      3,
     );
   });
 
@@ -85,6 +93,24 @@ describe("positionAt", () => {
       }
     }
     expect(worstErrorM).toBeLessThan(ROUND_TRIP_TOLERANCE_M);
+  });
+
+  it("goes north at bearing 0: a higher latitude, the same longitude", () => {
+    const placed = positionAt(NULL_ISLAND, 100, 0);
+    expect(placed.lat).toBeGreaterThan(0);
+    expect(placed.lng).toBe(0);
+  });
+
+  it("goes east at bearing 90: a higher longitude", () => {
+    expect(positionAt(NULL_ISLAND, 100, 90).lng).toBeGreaterThan(0);
+  });
+
+  it("goes south at bearing 180: a lower latitude", () => {
+    expect(positionAt(NULL_ISLAND, 100, 180).lat).toBeLessThan(0);
+  });
+
+  it("goes west at bearing 270: a lower longitude", () => {
+    expect(positionAt(NULL_ISLAND, 100, 270).lng).toBeLessThan(0);
   });
 
   it("places 220 m due east and due west of latitude 0, longitude 0 at the identical distance", () => {

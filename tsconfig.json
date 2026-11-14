@@ -1,9 +1,11 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
     "types": ["node"],
     "allowJs": true,
     "checkJs": true
   },
-  "include": ["*.ts", "*.js", "scripts", "apps/sandbox/vite.config.ts"]
+  "include": ["*.ts", "*.js", "lint", "scripts", "apps/sandbox/vite.config.ts"]
 }

@@ -1,7 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
     "types": ["node"]
   },
-  "include": ["src/index.ts", "src/**/*.test.ts"]
+  "include": ["src/index.ts", "src/**/*.test.ts", "src/**/*.test.tsx"]
 }

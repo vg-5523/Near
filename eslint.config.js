@@ -1,86 +1,26 @@
 /**
- * The linter configuration for every workspace: typescript-eslint's strict
- * type-checked preset, plus the rules `docs/CONVENTIONS.md` marks as checked.
+ * The linter configuration for every workspace: ESLint's recommended rules and
+ * typescript-eslint's strict type-checked preset, plus the rules
+ * `docs/CONVENTIONS.md` marks as checked.
  *
- * Invariants: `no-restricted-imports` is set once per workspace, because a later
- * config object replaces a rule's options rather than merging them.
+ * Every block matches `CODE_FILES`, every script extension, so a file of any of
+ * them is linted with type information and fails loudly when no tsconfig in
+ * `TSCONFIGS` includes it.
  *
- * Extend: a workspace's import rules go in `workspaceImports`; a rule for every
- * file goes in the shared rules block.
+ * Delegates: the workspace folders and tsconfig list, to `workspaces.js`; the
+ * import layers, to `lint/workspace-imports.js`.
  */
 
-import { builtinModules } from "node:module";
+import js from "@eslint/js";
 import comments from "@eslint-community/eslint-plugin-eslint-comments/configs";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
+import { plugin } from "./lint/workspace-imports.js";
+import { TSCONFIGS } from "./workspaces.js";
 
-const WORKSPACE_FOLDERS = ["shared", "server", "mobile", "sandbox"];
-
-/**
- * The import patterns forbidden in one app workspace: another app by package
- * name, and any relative path that climbs into another workspace's folder.
- *
- * @param {string} self the workspace's folder name
- */
-function appImports(self) {
-  const others = WORKSPACE_FOLDERS.filter((folder) => folder !== self).join(
-    "|",
-  );
-  return [
-    {
-      regex: "^@proximity/(server|mobile|sandbox)(/|$)",
-      message:
-        "An app never imports another app (docs/CONVENTIONS.md, section 1).",
-    },
-    {
-      regex: `^(\\.\\./)+((apps|packages)/)?(${others})(/|$)|^(\\.\\./)+(apps|packages)(/|$)`,
-      message:
-        "A relative import never leaves its workspace. Import @proximity/shared by its package name; never import another app.",
-    },
-  ];
-}
-
-const sharedImports = [
-  {
-    regex: "^node:",
-    message:
-      "packages/shared imports no platform (docs/CONVENTIONS.md, section 1).",
-  },
-  {
-    regex: `^(${builtinModules.join("|")})(/|$)`,
-    message:
-      "packages/shared imports no platform (docs/CONVENTIONS.md, section 1).",
-  },
-  {
-    regex:
-      "^(react|react-dom|react-native|expo|socket\\.io|socket\\.io-client|ws)([-/].*)?$|^@(expo|react-native|react-native-community)/",
-    message:
-      "packages/shared imports no platform (docs/CONVENTIONS.md, section 1).",
-  },
-  {
-    regex: "^@proximity/",
-    message: "packages/shared is the bottom layer and imports nothing of ours.",
-  },
-  {
-    regex:
-      "^(\\.\\./)+((apps|packages)/)?(server|mobile|sandbox)(/|$)|^(\\.\\./)+(apps|packages)(/|$)",
-    message: "A relative import never leaves its workspace.",
-  },
-];
-
-/**
- * One config object per workspace, setting its forbidden imports.
- *
- * @param {string} folder the workspace's folder, from the repository root
- * @param {{ regex: string, message: string }[]} patterns the forbidden import patterns
- * @returns {import("eslint").Linter.Config}
- */
-function workspaceImports(folder, patterns) {
-  return {
-    files: [`${folder}/**/*.ts`],
-    rules: { "no-restricted-imports": ["error", { patterns }] },
-  };
-}
+const EXTENSIONS = "{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
+const CODE_FILES = [`**/*.${EXTENSIONS}`];
+const TEST_FILES = [`**/*.test.${EXTENSIONS}`];
 
 export default defineConfig(
   { ignores: ["**/dist/", "**/coverage/"] },
@@ -91,18 +31,16 @@ export default defineConfig(
     },
   },
   {
-    files: ["**/*.ts", "**/*.js"],
-    extends: [tseslint.configs.strictTypeChecked, comments.recommended],
+    files: CODE_FILES,
+    extends: [
+      js.configs.recommended,
+      tseslint.configs.strictTypeChecked,
+      comments.recommended,
+    ],
+    plugins: { proximity: plugin },
     languageOptions: {
       parserOptions: {
-        project: [
-          "./tsconfig.json",
-          "./packages/shared/tsconfig.json",
-          "./packages/shared/tsconfig.test.json",
-          "./apps/server/tsconfig.json",
-          "./apps/mobile/tsconfig.json",
-          "./apps/sandbox/tsconfig.json",
-        ],
+        project: TSCONFIGS.map((tsconfig) => `./${tsconfig}`),
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -119,20 +57,25 @@ export default defineConfig(
       ],
       "max-lines-per-function": ["error", { max: 150 }],
       "no-console": "error",
+      "proximity/workspace-imports": [
+        "error",
+        { packageAllowed: [], packageTestAllowed: ["vitest"] },
+      ],
     },
   },
-  workspaceImports("packages/shared", sharedImports),
-  workspaceImports("apps/server", appImports("server")),
-  workspaceImports("apps/mobile", appImports("mobile")),
-  workspaceImports("apps/sandbox", appImports("sandbox")),
   {
-    files: ["packages/shared/**/*.ts"],
+    files: [`packages/shared/**/*.${EXTENSIONS}`],
     rules: {
       "no-restricted-globals": [
         "error",
         {
           name: "Date",
           message: "packages/shared reads no clock: the time is handed to it.",
+        },
+        {
+          name: "globalThis",
+          message:
+            "packages/shared reaches no global through globalThis: it reads no clock and uses no randomness.",
         },
       ],
       "no-restricted-properties": [
@@ -146,7 +89,11 @@ export default defineConfig(
     },
   },
   {
-    files: ["**/*.test.ts", "scripts/**/*.ts"],
+    files: TEST_FILES,
+    rules: { "no-console": "off", "max-lines-per-function": "off" },
+  },
+  {
+    files: [`scripts/**/*.${EXTENSIONS}`],
     rules: { "no-console": "off" },
   },
 );

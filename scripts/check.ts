@@ -1,10 +1,11 @@
 /**
- * `npm run check`: the one gate. It runs the type check, the linter, the format
- * check and the tests over the whole repository, and fails if any of them fails.
+ * `npm run check`: the one gate. It runs each step in `STEPS` over the whole
+ * repository, and fails if any of them fails.
  *
  * It refuses every argument, so the gate can never be narrowed to fewer files or
- * fewer tests. Every step runs even after one fails, so one run reports every
- * failure. Each step is an npm script in the root `package.json`.
+ * fewer tests. Every step runs even after another fails, and each step reports
+ * every failure it finds, so one run reports them all. Each step is an npm script
+ * in the root `package.json`.
  *
  * Extend: add the step's npm script to `package.json` and its name to `STEPS`.
  */
@@ -42,4 +43,4 @@ if (failed.length > 0) {
   console.error(`\ncheck failed: ${failed.join(", ")}`);
   process.exit(1);
 }
-console.log("\ncheck passed: types, lint, format, tests");
+console.log(`\ncheck passed: ${STEPS.join(", ")}`);
