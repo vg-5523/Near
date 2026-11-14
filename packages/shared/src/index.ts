@@ -13,3 +13,19 @@ export {
   positionAt,
   type Position,
 } from "./position.ts";
+export {
+  eligibleUsers,
+  type EligibleUser,
+  type PositionReport,
+} from "./eligibility.ts";
+export {
+  STARTING_GROUP_PARAMETERS,
+  checkGroupParameters,
+  formGroups,
+  type Group,
+  type GroupParameters,
+  type GroupsResult,
+  type Member,
+} from "./groups.ts";
+export { InvalidParameterError, RepeatedUserError } from "./refusal.ts";
+export { compareUserIds } from "./user-order.ts";
