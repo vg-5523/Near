@@ -7,11 +7,33 @@
  * never through `npm`, `npx` or a `.cmd` wrapper, so the recorded id is the
  * service's own.
  *
+ * The `app` row never sets `CI`, which would turn the dev server's reloading
+ * off; it sets `EXPO_NO_TYPESCRIPT_SETUP` so Expo writes no tsconfig or type
+ * file, and keeps Expo off the network and its reporting off.
+ *
  * Extend: add a row to the list `devServices` returns. Nothing else changes.
  */
 
+import { createRequire } from "node:module";
 import { join } from "node:path";
+import { displayPath, gitResult } from "./lib/git.ts";
 import type { PortKey, SlotEnv } from "./lib/slots.ts";
+
+/**
+ * How long the app's dev server may take to answer `/status`. Measured: a first
+ * start of Expo here answered in about 12 s, and a start under load can take
+ * several times that; Metro builds nothing before it answers.
+ */
+const APP_PROOF_TIMEOUT_MS = 90_000;
+
+/** How long the server may take to answer `/whoami`; it starts in a second or two. */
+const SERVER_PROOF_TIMEOUT_MS = 30_000;
+
+/** The worktree's checked-out branch, or "" when its HEAD is detached. */
+function branchOf(root: string): string {
+  const head = gitResult(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  return head.status === 0 ? head.stdout.trim() : "";
+}
 
 /**
  * How a started service proves it is up and is this worktree's, checked on
@@ -58,7 +80,49 @@ export interface DevService {
 
 /** The services of the worktree at `root`. */
 export function devServices(root: string): readonly DevService[] {
+  const appFolder = join(root, "apps", "mobile");
   return [
+    {
+      name: "server",
+      entry: join(root, "apps", "server", "src", "main.ts"),
+      args: () => [],
+      cwd: root,
+      env: (slot) => ({
+        SERVER_PORT: String(slot.SERVER_PORT),
+        DEV_SLOT: String(slot.SLOT),
+      }),
+      portKey: "SERVER_PORT",
+      proof: { kind: "whoami" },
+      proofTimeoutMs: SERVER_PROOF_TIMEOUT_MS,
+      startsByDefault: true,
+    },
+    {
+      name: "app",
+      entry: createRequire(join(appFolder, "package.json")).resolve(
+        "expo/bin/cli",
+      ),
+      args: (slot) => ["start", "--port", String(slot.APP_PORT)],
+      cwd: appFolder,
+      env: (slot) => ({
+        EXPO_PUBLIC_SERVER_PORT: String(slot.SERVER_PORT),
+        EXPO_PUBLIC_DEV_WORKTREE: displayPath(root),
+        EXPO_PUBLIC_DEV_SLOT: String(slot.SLOT),
+        EXPO_PUBLIC_DEV_BRANCH: branchOf(root),
+        EXPO_NO_TYPESCRIPT_SETUP: "1",
+        EXPO_NO_TELEMETRY: "1",
+        EXPO_OFFLINE: "1",
+      }),
+      portKey: "APP_PORT",
+      // The dev server names its project folder, with backslashes on Windows.
+      proof: {
+        kind: "header",
+        path: "/status",
+        header: "X-React-Native-Project-Root",
+        value: appFolder,
+      },
+      proofTimeoutMs: APP_PROOF_TIMEOUT_MS,
+      startsByDefault: true,
+    },
     {
       name: "sandbox",
       entry: join(root, "node_modules", "vite", "bin", "vite.js"),
