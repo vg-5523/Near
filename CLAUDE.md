@@ -2,7 +2,7 @@
 
 A mobile chat app that puts each user in a room with the people physically around them. It is built in one day at a hackathon, mostly by agents, from feature specs that human teammates submit. "proximity-chat" is a working name (the lead's, 2026-11-13); the product has no name yet.
 
-**The foundation has landed, except its tools for parallel work** (`docs/specs/000-foundation.md`): the four workspaces and the gate `npm run check`; the wire protocol, the server skeleton and its test harness; the app skeleton with its connection, identity, position override, theme and wording. The slot tool, `npm run dev:start` and the land script land separately, and until they do `docs/PARALLEL.md` says what is done by hand. Nothing has run on a phone or an emulator yet. `docs/DECISIONS.md` lists what the owner still has to settle.
+**The foundation has landed** (`docs/specs/000-foundation.md`): the four workspaces and the gate `npm run check`; the wire protocol, the server skeleton and its test harness; the app skeleton with its connection, identity, position override, theme and wording; and the tools for parallel work, `npm run setup`, `npm run dev:start`, `npm run dev:stop` and `npm run land`. Two parts wait: nothing has run on a phone or an emulator yet, and starting the app on a chosen emulator is not built, because the Android SDK is not installed. `docs/DECISIONS.md` lists what the owner still has to settle.
 
 ## Who is who
 
