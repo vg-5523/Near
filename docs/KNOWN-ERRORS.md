@@ -154,3 +154,8 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Fix:** hand the function in, `watchChoice(() => choose())`, so the mark is taken before anything runs.
 
 ## Devices and networks
+
+### Symptom: `adb devices` prints nothing and does not end
+- **Where:** `C:\Users\leofo\AppData\Local\Android\Sdk\platform-tools\adb.exe devices` from the Bash tool in a builder's worktree, run under `timeout 30`, at about 17:38 on 2026-11-14. It was the only adb command that builder sent. The server was process 33772, the project's own, started at 17:19: alive, reported as responding by Windows, and the one listening on 5037. A TCP connection to 5037 opened, but `host:version` got no reply within 10 s, twice, a minute apart (the second at 17:39:50). The server before it, 28524, hung the same way at about 16:54 (`docs/ANDROID-SETUP.md`).
+- **Cause:** not confirmed. Twice in one day, a server that had been serving two emulators stopped answering. What the other sessions sent it just before is not known.
+- **Fix:** none here. Give every adb command a time limit. Before sending anything, ask the server its version over TCP, which starts nothing; the emulator tool does the same (`scripts/lib/emulator.ts`). Stopping or restarting the server is for whoever started it, with the owner's word. Tell the lead the last command sent.
