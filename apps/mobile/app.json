@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "proximity-chat",
+    "slug": "proximity-chat",
+    "scheme": "proximitychat",
+    "web": {
+      "output": "single"
+    },
+    "plugins": ["expo-router"],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

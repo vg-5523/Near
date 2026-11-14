@@ -1,0 +1,38 @@
+# The server and the protocol
+
+`apps/server` is a small Node server on socket.io that holds its state in memory. `packages/shared/src/protocol/` is the contract both it and the app compile against. A feature adds one protocol file, one handler file and a line in each index.
+
+## What it covers
+
+Folders: `apps/server`, `packages/shared/src/protocol`.
+
+Not here: the room calculations, which are pure code in `packages/shared`. The app's side of the connection is in `apps/mobile/src/lib/socketClient.ts`.
+
+## Invariants and contracts
+
+- **A reply is sent exactly once, by the wrapper.** A handler returns its reply and never sees the acknowledgement. socket.io's own acknowledgement ignores a second call, so no test can observe a double reply: this holds by construction. Proof: none possible; the harness tests cover each path that replies.
+- **A refusal with its own code is decided in the handler, never in the payload's schema.** A payload that fails its schema is answered `INVALID_PAYLOAD` before the handler runs, so a rule written into the schema makes its own code unreachable. Proof: none.
+- **Everything the server sends is parsed through its schema first,** replies and events alike, so an undeclared field is stripped. That is what keeps a user id out of a payload built by spreading a record. A payload that fails its schema makes `sendToUser` throw: a loop that sends to many users guards each send, or one failure leaves the rest untold. Proof: the "strips an undeclared field" tests in `apps/server/src/testing/harness.test.ts`.
+- **A user id is a secret.** It is never sent to another user and never in a log line or an error's message. A log line names a connection by the server's own connection id. The logger drops a list of field names, but only by name: an id carried as a value under another key, or as an object's key, would print. Never log a payload or a piece of state that holds ids. Proof: the log tests, for the names only.
+- **One connection per user id.** A newer connection replaces the older, which is sent `connection:replaced` and closed. No connect or disconnect hook fires for a replacement. Proof: harness tests.
+- **A feature is made by a factory, once per server.** Nothing that changes lives at module level, or two servers in one test file would share it. Proof: the test that two servers share no state.
+- **The time comes from the clock that is handed in, and a timer from the scheduler.** Nothing reads the time or sets a timer any other way, or a test cannot drive it. A recurring task never overlaps itself. Proof: `apps/server/src/clock.test.ts` and the harness tests.
+- **A hook must settle.** One user's hooks run one after another, so a hook that never finishes stalls that user for good and keeps `close()` from returning. Proof: none; a warning is logged for a slow one.
+- **`sendToUser` answering true does not mean delivered.** A phone that has gone is noticed up to 45 seconds late.
+- **`DEBUG=socket.io*` prints every user id, position and message.** Do not set it where a log is kept.
+
+## What has gone wrong
+
+- One request, `GET //`, stopped the whole server: `new URL` throws on it, inside a listener nothing guards. A path taken from a request is never given to a parser that can throw.
+- The test client's transcript recorded a reply after an event that had arrived later, because the reply was noted in a promise continuation. An order that a test asserts is recorded where the message is received.
+- A test of hook order passed without the code it tested, because it let the hook finish before the server had seen the disconnect. A test of an order is seen to fail with the order broken.
+- The gate failed a few runs in a hundred with a worker dying natively. The cause was Node 24.15.0 itself (`docs/KNOWN-ERRORS.md`), found by running the tests under a debugger. A crash with no text is taken to a debugger, not guessed at.
+
+## Reuse
+
+- `apps/server/src/testing/`: `startTestServer` (with config values and features a test passes), and a scripted client with `request`, `next`, `settled()`, `transcript()`, `discard()`, `closed()` and `disconnect()`.
+- `packages/shared/src/protocol/lookup.ts` for a message's definition by its name at run time.
+
+## How to verify
+
+`npm run check`. To assert that nothing arrived, `await client.settled()` first. On a client that was replaced, use `closed()`. For "nothing sent to anyone holds another user's id or a position", read every client's `transcript()`. Only a real run under Node catches a relative import without `.ts`; `apps/server/src/testing/main.test.ts` is that run.

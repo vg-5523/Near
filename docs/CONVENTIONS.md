@@ -9,13 +9,13 @@ Each rule ends in a mark that says what holds it:
 - `[checked: <check>]` means `npm run check` fails a violation, through the named compiler option, lint rule or test-runner setting.
 - `[convention]` means nothing enforces it: keep to it by hand, and a reviewer reads for it.
 
-The checked set is kept small on purpose: the build has one day, and each check has to be wired and seen to fail on a planted violation before it counts. The marks below were proven that way when the first part of `docs/specs/000-foundation.md` landed (2026-11-13). Three wait for its second part, and until then nothing checks them: the colour rule in section 2, the wire spelling in section 3, and the web bundle in section 10.
+The checked set is kept small on purpose: the build has one day, and each check has to be wired and seen to fail on a planted violation before it counts. The marks below were proven that way as `docs/specs/000-foundation.md` landed (2026-11-13 and 14). A mark says exactly what its check covers, and what it leaves to a reviewer.
 
 ## 1. Layers and imports
 
 - Imports point only downward: `packages/shared` at the bottom, the three apps above it, and no app imports another. A relative import never leaves its own workspace. [checked: the repository's own lint rule, `proximity/workspace-imports`. A workspace's declared dependencies check nothing: npm links every workspace at the root, so each resolves from anywhere.]
 - `packages/shared` is pure. It imports no platform and does no I/O: no Node, React, React Native, Expo or socket library. It reads no clock and uses no randomness: the time is handed to it. [checked: its `tsconfig` has no DOM or Node types; `proximity/workspace-imports`, which fails every library that is not on that workspace's allow-list in `eslint.config.js`; `no-restricted-globals` for `Date` and `globalThis` and `no-restricted-properties` for `Math.random` in that workspace]
-- A relative import carries its `.ts` extension in `packages/shared`, `apps/server` and `scripts/`, because Node loads those as source and accepts nothing else. In `apps/mobile` a relative import carries no extension: Metro returns an exact path before it looks for a platform variant, so `./x.ts` would load the native file in the web build. **(lead)** [checked: the compiler's `nodenext` resolution in the first three; convention in `apps/mobile`]
+- A relative import carries its `.ts` extension in `packages/shared`, `apps/server` and `scripts/`, because Node loads those as source and accepts nothing else. In `apps/mobile` a relative import carries no extension: Metro returns an exact path before it looks for a platform variant, so `./x.ts` would load one file on every platform. A module with platform variants is `x.native.ts` and `x.web.ts`, with no bare `x.ts`. **(lead)** [checked: the compiler's `nodenext` resolution in the first three, and `proximity/workspace-imports` for the `./x.js` the compiler would accept; in `apps/mobile` a missing variant fails the type check, since one tsconfig resolves `.native` and another `.web`, and the rest is convention]
 - Inside the mobile app the order is: route files in `app/`, then feature components, then hooks, then `src/lib` (the socket client, config, log, storage), then `packages/shared`. [convention]
 - A lower module never reaches up for a running instance. `apps/server/src/main.ts` and the app's root layout build the shared instances and hand them down. Nothing imports from `main.ts`. [convention]
 - When lower code must trigger something higher, it takes a callback or declares the type it needs, and the higher code supplies it. [convention]
@@ -27,7 +27,7 @@ The checked set is kept small on purpose: the build has one day, and each check 
 
 The table is in `CLAUDE.md`. For each kind of addition there is one place it goes and a named place it must not, so that parallel agents put the same kind of thing in the same spot. [convention]
 
-- A colour is written only in `apps/mobile/src/theme/tokens.ts`. [checked: `react-native/no-color-literals`]
+- A colour is written only in `apps/mobile/src/theme/tokens.ts`. [checked: a `no-restricted-syntax` rule in `eslint.config.js`, for a string that is a hex colour or an `rgb(`, `rgba(`, `hsl(` or `hsla(` value, in `apps/mobile` outside that file. A named colour, a colour inside a longer string and one built from parts are not caught: a reviewer reads for them. The plugin first named here does not support the installed linter.]
 - Each feature has its own protocol file and its own handler file, and each screen its own route file, so that two features do not edit the same file. **(lead)** [convention]
 
 ## 3. Naming
@@ -79,7 +79,7 @@ The table is in `CLAUDE.md`. For each kind of addition there is one place it goe
 - A failure the code survives is `warn` with the one-line cause; a failure a person must act on is `error` with the error object, so its stack prints. [convention]
 - A message is a constant string that says what happened, and the details are fields beside it. Never a template string, never a bracketed prefix. The reader is an agent searching the log. [convention]
 - Lines about one connection or one room carry its id. [convention]
-- Nothing outside the logging modules, `scripts/` and tests writes to the console. [checked: `no-console`]
+- Nothing outside the logging modules, `scripts/` and tests writes to the console. [checked: `no-console`, with each app's one logging module, the root `scripts/` and test files exempt]
 - A log line, an error message and an agent's report never carry a secret, a user's precise position, or the text of a message. Log ids, counts and sizes. Never log a whole payload. The logger also drops a named list of fields as a second guard, which is not a check. **(lead, for positions and message text)** [convention]
 - A user id is a secret: `docs/specs/002-core-loop.md` defines it so. It is never sent to another user, never printed in a log line and never put in an error's message. An error that concerns one user carries the id as a field, not in its text, and a log line names a connection by the server's own connection id. "Log ids" above means the ids of connections and rooms. (Recorded by the lead, 2026-11-13, from the owner's spec.) [convention]
 - Screenshots and fixtures use made-up users and made-up positions, never a teammate's real ones. [convention]
@@ -133,6 +133,6 @@ This section replaces the owner's threading rules, which have no direct counterp
 
 ## 10. Enforcement
 
-- `npm run check` is the one gate: the type check, the linter, the format check, the tests, and a web bundle of the app. It takes no arguments: given one, it refuses to run. The land script runs it.
+- `npm run check` is the one gate: the type check, the linter, the format check, the tests, the sandbox's bundle, the app's web bundle, and Expo's own dependency check. It takes no arguments: given one, it refuses to run. The land script runs it. It builds no bundle for a phone, so code that only a phone loads is type-checked and linted and never bundled.
 - Line endings are LF, fixed by `.gitattributes`. The formatter covers code and config from the foundation's first change on, so that no later change rewrites every line of a file. It does not cover Markdown: docs are edited by people and by sessions that do not run the gate, and a doc edit must never be able to fail it (the lead's call, 2026-11-13). [checked: the format check]
 - A new check is proven on a planted violation before its mark says `[checked]`: it fails on the violation, then passes without it.

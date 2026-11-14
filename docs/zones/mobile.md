@@ -1,0 +1,40 @@
+# The app
+
+`apps/mobile` is the Expo app: it runs inside Expo Go on phones and as a web build. A feature adds a thin route file under `app/` and its hooks; the connection, identity, position, storage, theme and wording are shared.
+
+## What it covers
+
+Folders: `apps/mobile`.
+
+Not here: the wire types, which are in `packages/shared/src/protocol/`. The gate's steps for the app (the web bundle, Expo's dependency check) are described in `docs/zones/gate.md`.
+
+## Invariants and contracts
+
+- **Nothing here has run on a phone.** Every claim about Expo Go rests on reading the installed packages. The host the app finds its server at comes from one function in `src/lib/config.ts`, and the debug screen shows the raw value and the property it came from, so the first phone settles it. Proof: none.
+- **A module with a platform twin is imported without an extension,** and has no bare file: `address.native.ts` and `address.web.ts`. Metro returns an exact path before it looks for a variant, so `./address.ts` would load one file everywhere. The app's main tsconfig resolves `.native` and `tsconfig.web.json` resolves `.web`, which is what makes a missing or drifted twin fail the type check. Proof: `src/lib/address.test.ts` and the web program.
+- **`window` exists on a phone, and the app's tsconfig has DOM types,** so the type check accepts web globals in code that runs natively. Only a `.web.ts` file touches `window`, `document` or the browser's storage.
+- **`src/lib/config.ts` is the only reader of `process.env.EXPO_PUBLIC_*` and of Expo's constants.** Each value is read with the plain `process.env.NAME` form, which is the only one Expo replaces.
+- **A user id is a secret and a position is private.** Neither is logged. A token the app makes up for a message comes from `makeToken`, never from the user id, because the room sees it.
+- **The connection has five states:** connected, reconnecting, offline, replaced and stopped. In the last two the client never calls `connect()` again until the app is reloaded, or two tabs holding one stored id would take the connection from each other for ever. A lost connection is a state, never a thrown error: a request answers "not delivered" after its wait, and the server may or may not have handled it.
+- **Events pushed before `on` is called are dropped.** A feature subscribes before it sends the request whose result it waits for.
+- **A reply can be applied after a newer event.** Over long-polling both can arrive in one response, and the awaited reply is handled a moment after the event's listener.
+- **Reading the position without asking never prompts,** and passes the option that stops Android's own settings dialog. Only the first read, on open, asks for permission.
+- **The override bar sits outside the navigator.** A native modal covers it.
+- **A screen that throws unmounts the whole layout** and closes the client.
+- **A dependency is added with `npx expo install`,** so its version is the SDK's, and only if Expo Go contains it. Expo's own list says what the SDK supports, not what Expo Go contains: check its page before adding a native library. `npm dedupe` afterwards, then `npm why` for one copy each of `react`, `react-dom` and `react-native`.
+- **No ESLint config of its own, and never `expo lint`, `expo customize`, `expo prebuild` or `expo run`.** They write tracked files. After any Expo command `git status` shows nothing.
+
+## What has gone wrong
+
+- A subscriber that threw on "connected" stopped the subscribers after it from being told, so the screen said "Reconnecting" while connected. A list of listeners is called one by one, each under its own guard.
+- The web address parameters were read with `URLSearchParams.size`, which Safari before 17 lacks: they would have been silently ignored on the phones the web build is the fallback for.
+- A random id from `crypto.randomUUID` works on `localhost` and throws over plain `http` at a LAN address, which is how a phone's browser opens the web build.
+- A test named for one behaviour passed with that behaviour deleted, twice. A test is seen to fail without the thing it names.
+
+## Reuse
+
+`ScreenFrame` and `FixedScreenFrame`, `AppText`, `AppButton`, `AppTextField`; `useConnection`, `useAppReturnedToFront`; `choosePosition` and `choosePositionWithoutAsking`; `makeToken`; the storage module and its list of keys; `src/wording.ts` for every sentence a person reads; `src/theme/tokens.ts` for every colour and size.
+
+## How to verify
+
+`npm run check`, which bundles the web build. Then the web build in a browser, as two users at made-up positions: `/?user=<id>&lat=<lat>&lng=<lng>`, with the debug screen naming the worktree and the server's process. The keyboard, insets, permissions and anything in Expo Go need a phone or an emulator, and are written as "not run" until one has run them.
