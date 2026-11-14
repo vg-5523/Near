@@ -14,8 +14,9 @@
  * Invariants: one gesture at a time, owned by the pointer that started it; every
  * other pointer, and a right-click during a gesture, is ignored until it ends. A
  * right press that began while a gesture existed never removes a user, even when
- * it is released after the gesture ended. A dragged dot's centre stays inside the
- * drawing area.
+ * it is released after the gesture ended. A gesture ends as soon as its left
+ * button is up, even while another button stays down. A dragged dot's centre
+ * stays inside the drawing area.
  */
 
 import "./style.css";
@@ -31,7 +32,12 @@ import {
   findParameterForm,
   readParameters,
 } from "./parameter-form.ts";
-import { ResultMismatchError, forgetGroupColours } from "./group-look.ts";
+import {
+  ResultMismatchError,
+  forgetGroupColours,
+  keepGroupColours,
+  lowestFoundingMemberId,
+} from "./group-look.ts";
 import { drawBlank, drawScene, type Dot, type Outcome } from "./scene.ts";
 import { writeFailure, writeSummary } from "./summary.ts";
 import {
@@ -129,6 +135,9 @@ function render(): void {
     isCalculationDue = false;
   }
   try {
+    if (calculationMs !== null && outcome.kind === "grouped") {
+      keepGroupColours(outcome.result.groups.map(lowestFoundingMemberId));
+    }
     const drawStartedAt = performance.now();
     drawScene(context, viewport, dots, outcome, showIds.checked);
     const drawingMs = performance.now() - drawStartedAt;
@@ -244,6 +253,12 @@ function startGesture(event: PointerEvent): void {
 
 function moveGesture(event: PointerEvent): void {
   if (gesture === null || event.pointerId !== gesture.pointerId) {
+    return;
+  }
+  // The left button let go while another stays down: the gesture ends here, and
+  // the other button's release later does nothing.
+  if ((event.buttons & 1) === 0) {
+    gesture = null;
     return;
   }
   const point = pointOf(event);

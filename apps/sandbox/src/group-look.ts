@@ -3,15 +3,18 @@
  * founding members and its joiners, and how a distance is written.
  *
  * A group's colour is given to the id of its lowest founding member the first
- * time the page sees that id: the next hue a golden angle on from the last, with
- * the lightness alternating between two steps. The page remembers it, so a group
- * keeps its colour for as long as that member stays the same and the page stays
- * open, whatever forms or dissolves around it. A colour is therefore not a pure
- * function of the id: it depends on the order the page met the ids in. Both
- * lightness steps are dark enough for a label in the colour to read at least 3 to
- * 1 against the white ground at every hue.
+ * time the page sees that id, as a number: the lowest number no other id holds.
+ * Number n has the hue n golden angles round, and the lightness alternates between
+ * two steps. After each calculation the page lets go of the ids that lead no group
+ * any more, so the numbers held stay as few as the groups on screen and their hues
+ * stay apart. A group therefore keeps its colour for as long as its lowest founding
+ * member stays the same; one whose lowest founding member changes and changes back
+ * may come back in another colour. A colour is not a pure function of the id: it
+ * depends on the order the page met the ids in. Both lightness steps are dark
+ * enough for a label in the colour to read at least 3 to 1 against the white
+ * ground at every hue.
  *
- * Owns: the colours given so far, and the reading of a group's members.
+ * Owns: the colour numbers held, and the reading of a group's members.
  */
 
 import type { Group } from "@proximity/shared";
@@ -30,37 +33,59 @@ export interface Joiner {
   readonly joinDistanceM: number;
 }
 
-/** Both at most 32%, where even yellow, the palest hue, is 3.2 to 1 against white. */
+/** Both at most 32%, where even yellow, the palest hue, is 3.45 to 1 against white. */
 const LIGHTNESS_STEPS_PCT = [24, 32] as const;
 const SATURATION_PCT = 75;
 const GOLDEN_ANGLE_DEG = 137.508;
 
-/** The colour given to each lowest founding member's id so far. */
-const coloursGiven = new Map<string, string>();
+/** The colour number held by each lowest founding member's id. */
+const numbersHeld = new Map<string, number>();
+
+function colourOfNumber(n: number): string {
+  const hue = (n * GOLDEN_ANGLE_DEG) % 360;
+  const lightness =
+    LIGHTNESS_STEPS_PCT[n % LIGHTNESS_STEPS_PCT.length] ??
+    LIGHTNESS_STEPS_PCT[0];
+  return `hsl(${hue.toFixed(1)} ${String(SATURATION_PCT)}% ${String(lightness)}%)`;
+}
 
 /**
  * The colour of the group whose lowest founding member has the id
- * `lowestFoundingMemberId`: the one already given to that id, or the next in the
- * sequence the first time the id is seen.
+ * `lowestFoundingMemberId`: the one that id holds, or, the first time the id is
+ * seen, the colour of the lowest number no other id holds.
  */
 export function groupColour(lowestFoundingMemberId: string): string {
-  const given = coloursGiven.get(lowestFoundingMemberId);
-  if (given !== undefined) {
-    return given;
+  let n = numbersHeld.get(lowestFoundingMemberId);
+  if (n === undefined) {
+    const taken = new Set(numbersHeld.values());
+    n = 0;
+    while (taken.has(n)) {
+      n += 1;
+    }
+    numbersHeld.set(lowestFoundingMemberId, n);
   }
-  const index = coloursGiven.size;
-  const hue = (index * GOLDEN_ANGLE_DEG) % 360;
-  const lightness =
-    LIGHTNESS_STEPS_PCT[index % LIGHTNESS_STEPS_PCT.length] ??
-    LIGHTNESS_STEPS_PCT[0];
-  const colour = `hsl(${hue.toFixed(1)} ${String(SATURATION_PCT)}% ${String(lightness)}%)`;
-  coloursGiven.set(lowestFoundingMemberId, colour);
-  return colour;
+  return colourOfNumber(n);
 }
 
-/** Forgets every colour given, so the next id seen starts the sequence again. */
+/**
+ * Lets go of every id not in `leadingIds`, the ids that lead a group now, and
+ * gives each of those that holds no number yet the lowest free one.
+ */
+export function keepGroupColours(leadingIds: Iterable<string>): void {
+  const leading = new Set(leadingIds);
+  for (const id of [...numbersHeld.keys()]) {
+    if (!leading.has(id)) {
+      numbersHeld.delete(id);
+    }
+  }
+  for (const id of leading) {
+    groupColour(id);
+  }
+}
+
+/** Lets go of every id, so the next id seen gets number 0 again. */
 export function forgetGroupColours(): void {
-  coloursGiven.clear();
+  numbersHeld.clear();
 }
 
 /**

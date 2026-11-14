@@ -485,8 +485,9 @@ describe("calculation 2: parameters", () => {
     ).toStrictEqual({ groups: [], unplacedUserIds: ["a", "b"] });
   });
 
-  // Not a numbered case: the spec requires every parameter to be finite, and an
-  // infinite reach limit or link distance would never let the widening finish.
+  // Not a numbered case: the spec requires every parameter to be finite. Without
+  // the check an infinite reach limit would still finish, but only after about a
+  // thousand passes, when the doubling search distance overflows to infinity.
   it("refuses a parameter that is not finite", () => {
     expectRefused({
       ...SPEC_PARAMETERS,

@@ -4,7 +4,11 @@
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
-import { forgetGroupColours, groupColour } from "./group-look.ts";
+import {
+  forgetGroupColours,
+  groupColour,
+  keepGroupColours,
+} from "./group-look.ts";
 
 /** A colour of the form `hsl(<hue> <saturation>% <lightness>%)`, read into numbers. */
 function readHsl(colour: string): { hue: number; s: number; l: number } {
@@ -49,6 +53,22 @@ function hueGap(a: number, b: number): number {
 
 const TWELVE_IDS = Array.from({ length: 12 }, (_, i) => `u${String(i + 1)}`);
 
+/** Asserts that the colours of `ids` differ pairwise by 20 degrees of hue or by a lightness step. */
+function expectPairwiseApart(ids: readonly string[]): void {
+  const colours = ids.map((id) => readHsl(groupColour(id)));
+  for (let i = 0; i < colours.length; i++) {
+    for (let j = i + 1; j < colours.length; j++) {
+      const a = colours[i];
+      const b = colours[j];
+      if (a === undefined || b === undefined) {
+        throw new Error("unreachable: both indices are in range");
+      }
+      const isApart = hueGap(a.hue, b.hue) >= 20 || a.l !== b.l;
+      expect(isApart, `${String(ids[i])} and ${String(ids[j])}`).toBe(true);
+    }
+  }
+}
+
 beforeEach(() => {
   forgetGroupColours();
 });
@@ -61,25 +81,28 @@ describe("groupColour", () => {
   });
 
   it("gives the first twelve ids colours at least 20 degrees of hue or a lightness step apart", () => {
-    const colours = TWELVE_IDS.map((id) => readHsl(groupColour(id)));
-    for (let i = 0; i < colours.length; i++) {
-      for (let j = i + 1; j < colours.length; j++) {
-        const a = colours[i];
-        const b = colours[j];
-        if (a === undefined || b === undefined) {
-          throw new Error("unreachable: both indices are in range");
-        }
-        const isApart = hueGap(a.hue, b.hue) >= 20 || a.l !== b.l;
-        expect(
-          isApart,
-          `${String(TWELVE_IDS[i])} and ${String(TWELVE_IDS[j])}`,
-        ).toBe(true);
-      }
+    expectPairwiseApart(TWELVE_IDS);
+  });
+
+  it("keeps the colours of the groups alive apart after many ids have come and gone", () => {
+    // Forty rounds of a window of twelve leading ids that slides by five each
+    // round: 207 ids in all, never more than twelve leading a group at once.
+    for (let round = 0; round < 40; round++) {
+      const alive = Array.from(
+        { length: 12 },
+        (_, k) => `u${String(round * 5 + k)}`,
+      );
+      keepGroupColours(alive);
+      expectPairwiseApart(alive);
     }
   });
 
-  it("gives the first twelve ids colours at least 3 to 1 against the white ground", () => {
-    for (const id of TWELVE_IDS) {
+  it("gives every colour a group can hold at least 3 to 1 against the white ground", () => {
+    // 34 groups on screen at once is as many as the hues keep 20 degrees apart,
+    // and holds the numbers 0 to 33.
+    const ids = Array.from({ length: 34 }, (_, i) => `u${String(i)}`);
+    keepGroupColours(ids);
+    for (const id of ids) {
       const colour = groupColour(id);
       expect(contrastWithWhite(colour), colour).toBeGreaterThanOrEqual(3);
     }
