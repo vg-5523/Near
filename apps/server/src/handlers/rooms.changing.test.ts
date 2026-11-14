@@ -1,5 +1,5 @@
 /**
- * Spec 002's cases 13 to 20a, "Rooms that change", on the real server with
+ * Spec 002's cases 13 to 20b, "Rooms that change", on the real server with
  * scripted clients and a clock the test drives.
  *
  * "For `ROOM_HOLD`" is the hold measured from the calculation after the change:
@@ -196,6 +196,10 @@ describe("spec 002: rooms that change", () => {
     const roomOfThree = await scene.roomAt(three, P2);
     const fiveId = roomOfFive.room?.id ?? "";
     const threeId = roomOfThree.room?.id ?? "";
+    // The room of 5 survives as the older of the two.
+    expect
+      .soft(roomOfFive.room?.beganAtMs)
+      .toBeLessThan(roomOfThree.room?.beganAtMs ?? 0);
     const since = await scene.mark();
     await scene.move(placesInRow([...five, ...three], P1));
 
@@ -308,10 +312,16 @@ describe("spec 002: rooms that change", () => {
       const three = ["Eve", "Fay", "Gus"];
       const two = ["Hal", "Ivy"];
       const roomOfTwo = await scene.roomAt(two, P3);
+      await scene.advance(6 * scene.tickMs);
       const roomOfThree = await scene.roomAt(three, P2);
       await scene.advance(6 * scene.tickMs);
       const roomOfFour = await scene.roomAt(four, P1);
       const everyone = [...four, ...three, ...two];
+      const began = [roomOfTwo, roomOfThree, roomOfFour].map(
+        (state) => state.room?.beganAtMs ?? 0,
+      );
+      expect.soft(began[0]).toBeLessThan(began[1] ?? 0);
+      expect.soft(began[1]).toBeLessThan(began[2] ?? 0);
 
       const since = await scene.mark();
       await scene.move(placesInRow(everyone, P1));
@@ -323,16 +333,24 @@ describe("spec 002: rooms that change", () => {
       });
       await scene.tick();
 
+      // The room of 2 is the oldest; the room of 4, the largest, is the youngest.
       for (const name of everyone) {
-        expect.soft(await roomIdOf(scene, name)).toBe(roomOfFour.room?.id);
+        expect.soft(await roomIdOf(scene, name)).toBe(roomOfTwo.room?.id);
       }
-      for (const name of four) {
+      for (const name of two) {
         const state = single(await scene.statesSince(name, since), "state");
+        expect.soft(state.reason).toBe("members");
         expect.soft(state.roomsEndedInto).toBe(2);
-        expect.soft(state.arrived).toEqual(["m1", "m2", "m3", "m4", "m5"]);
+        expect
+          .soft(state.arrived)
+          .toEqual([...three, ...four].map((n) => scene.keyOf(n)));
       }
-      for (const ended of [roomOfThree, roomOfTwo]) {
-        expect.soft(ended.room?.id).not.toBe(roomOfFour.room?.id);
+      for (const name of [...four, ...three]) {
+        const state = single(await scene.statesSince(name, since), "state");
+        expect.soft(state.reason).toBe("entered");
+      }
+      for (const ended of [roomOfThree, roomOfFour]) {
+        expect.soft(ended.room?.id).not.toBe(roomOfTwo.room?.id);
       }
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
@@ -349,6 +367,10 @@ describe("spec 002: rooms that change", () => {
       const roomOfNine = await scene.roomAt([...walkers, ...stayers], P1);
       const roomOfThree = await scene.roomAt(there, P2);
       const nineId = roomOfNine.room?.id ?? "";
+      // The walkers keep their room because it is the older one (case 19a swaps them).
+      expect
+        .soft(roomOfNine.room?.beganAtMs)
+        .toBeLessThan(roomOfThree.room?.beganAtMs ?? 0);
 
       const since = await scene.mark();
       await scene.move(placesInRow([...walkers, ...there], P2));
@@ -385,6 +407,65 @@ describe("spec 002: rooms that change", () => {
       expect.soft(scene.namesIn(behind)).toEqual(stayers);
       expect
         .soft([nineId, roomOfThree.room?.id])
+        .not.toContain(behind.room?.id);
+      for (const name of stayers) {
+        expect
+          .soft(
+            withoutReader(
+              single(await scene.statesSince(name, since), "state"),
+            ),
+          )
+          .toEqual(withoutReader(behind));
+      }
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    "spec 002 case 19a: the walkers' room is the younger",
+    async () => {
+      const scene = await start();
+      const walkers = ["Ada", "Ben", "Cy", "Dee", "Eve"];
+      const stayers = ["Fay", "Gus", "Hal", "Ivy"];
+      const there = ["Jo", "Kai", "Lu"];
+      const roomOfThree = await scene.roomAt(there, P2);
+      const roomOfNine = await scene.roomAt([...walkers, ...stayers], P1);
+      const threeId = roomOfThree.room?.id ?? "";
+      expect
+        .soft(roomOfThree.room?.beganAtMs)
+        .toBeLessThan(roomOfNine.room?.beganAtMs ?? 0);
+
+      const since = await scene.mark();
+      await scene.move(placesInRow([...walkers, ...there], P2));
+      await untilJustBeforeFree(scene);
+      await expectNothingChanged(scene, since, {
+        ...inRoom([...walkers, ...stayers], roomOfNine),
+        ...inRoom(there, roomOfThree),
+      });
+      await scene.tick();
+
+      for (const name of there) {
+        const state = single(await scene.statesSince(name, since), "state");
+        expect.soft(state.reason).toBe("members");
+        expect.soft(state.room?.id).toBe(threeId);
+        expect
+          .soft(state.arrived)
+          .toEqual(walkers.map((n) => scene.keyIn(roomOfNine, n)));
+        expect.soft(state.left).toEqual([]);
+        expect.soft(state.roomsEndedInto).toBe(1);
+      }
+      for (const name of walkers) {
+        const state = single(await scene.statesSince(name, since), "state");
+        expect.soft(state.reason).toBe("entered");
+        expect.soft(state.room?.id).toBe(threeId);
+        expect.soft(scene.namesIn(state)).toEqual([...there, ...walkers]);
+      }
+      const behind = single(await scene.statesSince("Fay", since), "state");
+      expect.soft(behind.reason).toBe("entered");
+      expect.soft(scene.namesIn(behind)).toEqual(stayers);
+      expect
+        .soft([threeId, roomOfNine.room?.id])
         .not.toContain(behind.room?.id);
       for (const name of stayers) {
         expect
@@ -449,6 +530,10 @@ describe("spec 002: rooms that change", () => {
       const walkers = ["Eve", "Fay", "Gus"];
       const roomOfFour = await scene.roomAt(sleepers, P1);
       const roomOfThree = await scene.roomAt(walkers, P2);
+      // The room with no live member is the older, and still does not survive.
+      expect
+        .soft(roomOfFour.room?.beganAtMs)
+        .toBeLessThan(roomOfThree.room?.beganAtMs ?? 0);
       for (const name of sleepers) {
         await scene.close(name);
       }
@@ -476,6 +561,50 @@ describe("spec 002: rooms that change", () => {
           .soft((await scene.report(name)).room?.id)
           .toBe(roomOfThree.room?.id);
       }
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    "spec 002 case 20b: one live member is enough for the older room to survive",
+    async () => {
+      const scene = await start();
+      const awake = ["Ada"];
+      const sleepers = ["Ben", "Cy", "Dee"];
+      const walkers = ["Eve", "Fay", "Gus"];
+      const roomOfFour = await scene.roomAt([...awake, ...sleepers], P1);
+      const roomOfThree = await scene.roomAt(walkers, P2);
+      expect
+        .soft(roomOfFour.room?.beganAtMs)
+        .toBeLessThan(roomOfThree.room?.beganAtMs ?? 0);
+      for (const name of sleepers) {
+        await scene.close(name);
+      }
+      await scene.advance(scene.rooms.liveWindowMs + scene.tickMs);
+      const since = await scene.mark();
+
+      // The three stand among the four, one of whom is live.
+      await scene.move(placesInRow(walkers, spot(5, 0)));
+      await untilJustBeforeFree(scene);
+      await expectNothingChanged(scene, since, {
+        ...inRoom(walkers, roomOfThree),
+        ...inRoom(awake, roomOfFour),
+      });
+      await scene.tick();
+
+      for (const name of walkers) {
+        const state = single(await scene.statesSince(name, since), "state");
+        expect.soft(state.reason).toBe("entered");
+        expect.soft(state.room?.id).toBe(roomOfFour.room?.id);
+      }
+      const ada = single(await scene.statesSince("Ada", since), "state");
+      expect.soft(ada.reason).toBe("members");
+      expect.soft(ada.room?.id).toBe(roomOfFour.room?.id);
+      expect
+        .soft(ada.arrived)
+        .toEqual(walkers.map((n) => scene.keyIn(roomOfThree, n)));
+      expect.soft(ada.roomsEndedInto).toBe(1);
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,

@@ -303,7 +303,6 @@ function joinRoom(rooms: WorkingRooms, userId: string, roomId: string): void {
 /** What a group shares with one room, for step 6c. */
 interface Share {
   counted: number;
-  live: number;
 }
 
 /**
@@ -322,20 +321,17 @@ function claimFor(
     if (roomId === undefined) {
       continue;
     }
-    const share = shares.get(roomId) ?? { counted: 0, live: 0 };
+    const share = shares.get(roomId) ?? { counted: 0 };
     const isLive = liveIds.has(userId);
     const hasLiveMember = (liveCountOf.get(roomId) ?? 0) > 0;
     // Counted members are the live ones, or all of them if none is live.
     if (isLive || !hasLiveMember) {
       share.counted += 1;
     }
-    if (isLive) {
-      share.live += 1;
-    }
     shares.set(roomId, share);
   }
 
-  let best: { room: WorkingRoom; live: number } | null = null;
+  let best: { room: WorkingRoom; hasLiveMember: boolean } | null = null;
   for (const [roomId, share] of shares) {
     const room = roomById(rooms, roomId);
     const liveCount = liveCountOf.get(roomId) ?? 0;
@@ -344,15 +340,17 @@ function claimFor(
     if (2 * share.counted <= countedSize) {
       continue;
     }
+    const hasLiveMember = liveCount > 0;
+    // A room with a live member before one with none; then the oldest; then the lower counter.
     if (
       best === null ||
-      share.live > best.live ||
-      (share.live === best.live &&
+      (hasLiveMember && !best.hasLiveMember) ||
+      (hasLiveMember === best.hasLiveMember &&
         (room.beganAtMs < best.room.beganAtMs ||
           (room.beganAtMs === best.room.beganAtMs &&
             room.counter < best.room.counter)))
     ) {
-      best = { room, live: share.live };
+      best = { room, hasLiveMember };
     }
   }
   return best === null ? null : best.room;
