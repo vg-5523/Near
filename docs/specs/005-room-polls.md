@@ -14,7 +14,7 @@ The people answering are the people standing around you, so "is the dining hall 
 
 ## Rules
 
-1. When a member creates a poll, it has a question and between 2 and `max_options` answers. The question has at most `question_max` characters and each answer at most `answer_max`. A blank question, a blank answer, or two answers the same, is refused. *[The lengths, blank and repeated: Ethan's answer 1, 2026-11-14. The exact reading is default a.]*
+1. When a member creates a poll, it has a question and between 2 and `max_options` answers. The question has at most `question_max` characters and each answer at most `answer_max`. A blank question, a blank answer, or two answers the same, is refused. A question or an answer that holds a control character (a line break and a tab among them), a line or paragraph separator, or a character that sets the direction of the text around it is refused, as a nickname is. *[Ethan's, approved by the owner, 2026-11-15.]* *[The lengths, blank and repeated: Ethan's answer 1, 2026-11-14. The exact reading is default a.]*
 2. When a room already has `max_open_polls` open polls, no member of it can create another.
 3. When a member votes, they have one vote per poll and can change it until the poll closes.
 4. When a poll has been open for `poll_length`, or its creator closes it, it closes and voting stops. Every member of the room at that moment is told the final count, once. *[The second sentence: the lead's default from the review, open to him.]*
@@ -25,13 +25,13 @@ The people answering are the people standing around you, so "is the dining hall 
 9. When the creator leaves the room, their poll stays open until `poll_length` is up.
 10. When a member has a poll of theirs open in the room, they cannot create another there. *[Ethan's answer 3, 2026-11-14.]*
 11. When one of these rules stops a member creating a poll, they are told which, and how long until it lifts. *[Ethan's reply, 2026-11-14, from his table.]*
-    - The room has `max_open_polls` open polls: that the room is full of polls, and how long until a place is free.
+    - The room has `max_open_polls` open polls: that the room is full of polls, and how long until a place is free. When a poll closes early and frees a place, the wait told updates at once, or goes if a place is now free. *[Ethan's, approved by the owner, 2026-11-15.]*
     - They already have a poll open: that they have one, and how long until it closes.
-    - A question or an answer is too long, blank or repeated, or the answers are too few or too many: which, and the limit. *["Too few or too many": the lead's reading of his general rule.]*
+    - A question or an answer is too long, blank or repeated, or holds a character of rule 1's last sentence, or the answers are too few or too many: which, and the limit. *[The character: Ethan's, approved by the owner, 2026-11-15.]* *["Too few or too many": the lead's reading of his general rule.]*
 
 ## What a person can do, and what they are told
 
-- Can do: create a poll, vote, change their vote, close a poll they created.
+- Can do: create a poll, vote, change their vote, close a poll they created. A second press of "close" while the first is still going is ignored, with no "already closed" message. *[Ethan's, approved by the owner, 2026-11-15.]*
 - Is told: each open poll in their room, with its question, its answers, who created it and its vote count per answer, as it changes; the final count when a poll closes; and, when a rule stops them creating a poll, which rule and how long until it lifts. A member is told the counts whether or not they have voted. *[The last sentence: his lean in "Open questions", taken as his answer.]*
 - A poll's question and answers are covered by the reader's own cuss filter (spec 006, rule 6), open and closed polls alike, the reader's own poll included. *[The lead's note, 2026-11-14, as the second of the two features built.]*
 
@@ -53,6 +53,9 @@ The people answering are the people standing around you, so "is the dining hall 
 13. Given Ben writes a question of 121 characters, then the poll is refused and he is told the question is too long and that the limit is 120. Given he writes the answers "Yes" and "yes", then it is refused and he is told two answers are the same. *[New, rules 1 and 11.]*
 14. Given Ana's poll stands at 4 and 2 in a room of 9, when she closes it at 2:03, then all 9 are told a final count of 4 and 2, and a vote sent at 2:04 is refused. *[New, rule 4.]*
 15. Given Ana creates a poll at 2:00 and leaves the room at 2:01, then the poll stays open, closes at 2:05, and the members then in the room are told its final count. *[New, rule 9.]*
+16. Given Ana presses "close" on her poll twice before the first press is answered, then the poll closes once and she is told nothing more. *[Ethan's, approved by the owner, 2026-11-15.]*
+17. Given Ben writes a question, or an answer, with a line break, a tab or a character that turns the text right to left in it, then the poll is refused and he is told which of the two holds it. *[Ethan's, approved by the owner, 2026-11-15.]*
+18. Given Eli was told the room is full of polls and a place is free in 2 minutes, when Ana closes her poll early and a place is free, then Eli's notice goes at once; if the room is still full after the close, he is told the new wait at once. *[Ethan's, approved by the owner, 2026-11-15.]*
 
 ## Must not happen
 
@@ -105,17 +108,14 @@ Added with the revision:
 
 - Should members see live counts before they vote? Lean yes. *[Taken as his answer: yes.]*
 - With the owner, on the review queue: nothing can take a poll down before its time is up, so a poll about a named person stays in front of the room for `poll_length`. The build does not wait for it.
-- For Ethan, the reviewer's observations of 2026-11-14, with no change made:
-  - Closing has no guard while its request is out, as asking has: a double press on "Close this poll" closes it and then says "The poll had already closed."
-  - A poll's question and answers take control and text-direction characters, which nicknames refuse. Should they be refused, or dropped?
-  - A "room full" wait counts to when a place would free if nobody closed a poll early. If someone closes one early, the wait shown keeps counting down though a place is already free.
+- The reviewer's three observations of 2026-11-14 on closing twice, on control and direction characters, and on the "room full" wait after an early close are settled by rule 1's last sentence, rule 11, "What a person can do" and cases 16 to 18. *[Ethan's, approved by the owner, 2026-11-15.]*
 - For Ethan, the reviewer's observations of 2026-11-14 on polls through the merges and even splits of `docs/specs/002-core-loop.md` rule 6c, with no change made:
   - When the half of an evenly split room that holds the keeper walks into an older room, the poll ends for all four if both halves are freed at one calculation, and is carried into the older room with the walkers' votes if those who stayed were freed a calculation earlier.
   - In a crossing over two calculations, the first to cross lose their votes and see the poll vanish, then get it back when the last one arrives. That shows more now that they keep their conversation through it.
 
 Defaults the lead set so that nothing blocks. Each is open to Ethan.
 
-- **a. Length, blank and the same.** Characters are counted the way the app already counts a message's length (Unicode code points, as the core spec's rule 11 does). Spaces at the start and end of a question or an answer are dropped first. Blank means nothing is left. Two answers are the same when they match after that with capitals ignored, so "Yes" and "yes " are the same. *[The lead's correction, 2026-11-14, after review: when telling blank and same, characters a person cannot see are dropped as well, wherever they are: the soft hyphen (U+00AD), the zero-width space, non-joiner and joiner (U+200B to U+200D), the word joiner (U+2060) and the byte-order mark (U+FEFF). So a question of only those is blank, and "a" and "a" with a zero-width space after it are the same. The text kept and shown is the one sent, with only the spaces at its ends dropped.]*
+- **a. Length, blank and the same.** Characters are counted the way the app already counts a message's length (Unicode code points, as the core spec's rule 11 does). Spaces at the start and end of a question or an answer are dropped first. Tabs and line breaks at the start and end are dropped with them; one left inside the text is refused under rule 1, and a text of only them is blank. *[The lead's call, 2026-11-15: a phone's keyboard can leave a line break at the end, and Ethan's words are about characters in the text.]* Blank means nothing is left. Two answers are the same when they match after that with capitals ignored, so "Yes" and "yes " are the same. *[The lead's correction, 2026-11-14, after review: when telling blank and same, characters a person cannot see are dropped as well, wherever they are: the soft hyphen (U+00AD), the zero-width space, non-joiner and joiner (U+200B to U+200D), the word joiner (U+2060) and the byte-order mark (U+FEFF). So a question of only those is blank, and "a" and "a" with a zero-width space after it are the same. The text kept and shown is the one sent, with only the spaces at its ends dropped.]*
 - **b. Whose vote counts.** A vote counts for as long as its member is a member of the room, app open or closed. So a vote can stay counted for up to 30 minutes after its member closed the app.
 - **c. Changing a vote.** A member can move their vote to another answer. They cannot take it back to no vote.
 - **d. A closed poll.** The final count is told once, to the members in the room when it closes. A person who arrives later is not told closed polls. Nothing of a closed poll is kept on the server. A phone that was told a final count goes on showing it for `poll_length` after the close, until the look says otherwise.
@@ -132,7 +132,7 @@ Defaults the lead set so that nothing blocks. Each is open to Ethan.
 Accepted for now: the lead's notes, 2026-11-14, from the review of the build. Each is how the build behaves; each is open to Ethan.
 
 - Only members whose app is connected when a poll closes are told its final count. A member in the room with the app closed is told nothing of it.
-- The wait in rule 11 ("how long until it lifts") is worked out on the phone, from the open polls it was last told and the server's time in its welcome. It is shown counting down while the notice is on screen, and the notice goes once the wait has passed.
+- The wait in rule 11 ("how long until it lifts") is worked out on the phone, from the open polls it was last told and the server's time in its welcome. It is shown counting down while the notice is on screen, and the notice goes once the wait has passed. It is worked out again each time the phone is told the room's polls, so an early close changes it at once. *[Ethan's, approved by the owner, 2026-11-15.]* It is only ever shortened or dropped: a wait later than the one told means a place was free in between, as when the phone was not told while a poll closed on its timer and another opened, and the notice goes. *[The lead's call, 2026-11-15, from the review.]*
 - A closed poll's final count is shown inside the polls panel, which starts hidden. A member who never opens the panel does not see it.
 - Having no room is refused with the same code as naming the wrong room, so a reply never says whether a room exists (the rooms zone's rule). The phone says "your room changed before the request arrived" for both.
 - A member can open and close polls in a loop with no pause between. Each round costs every member of the room three sends (the new poll, the final count, the poll gone). The spec sets no limit on this.

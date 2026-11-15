@@ -1,9 +1,8 @@
 /**
  * Tests of room polls on the app (spec 005): when a refused poll could be
  * asked and what the member is told (rule 11, cases 5, 12 and 13, default
- * e), which room a notice is shown in and which answer is the newest, the
- * server's clock from the welcome, which final counts are shown (default d),
- * and the state source's catch-up.
+ * e), which room a notice is shown in and which answer is the newest, which
+ * final counts are shown (default d), and the state source's catch-up.
  */
 
 import { describe, expect, it } from "vitest";
@@ -18,13 +17,16 @@ import {
   NO_NOTICE,
   POLLS_SOURCE,
   canAsk,
+  canClose,
+  claimClose,
   closeNotice,
   createNotice,
   fileAnswer,
   keepClosing,
   placeFreeAtMs,
   pollAsShown,
-  serverNowMs,
+  refreshNotice,
+  releaseClose,
   shownClosings,
   shownNotice,
   voteNotice,
@@ -298,14 +300,6 @@ describe("the wording at the edges", () => {
   });
 });
 
-describe("serverNowMs", () => {
-  it("counts from the welcome's server time, not the phone's clock", () => {
-    const welcome = { serverTimeMs: 5_000, receivedAtMs: 100_000 };
-    expect(serverNowMs(welcome, 103_000)).toBe(8_000);
-    expect(serverNowMs(null, 103_000)).toBe(103_000);
-  });
-});
-
 describe("shownClosings (default d)", () => {
   const closed = (roomId: string, pollId: string): ClosedPoll => ({
     roomId,
@@ -402,5 +396,146 @@ describe("pollAsShown: a poll through the reader's cuss filter (spec 006, rule 6
   it("shows the text as told with the filter off", () => {
     const told = poll("m1", MINUTE);
     expect(pollAsShown(told, SHOW_EVERYTHING)).toEqual(told);
+  });
+});
+
+describe("refreshNotice: a wait follows the room's polls as they are told (rule 11)", () => {
+  const three = [
+    poll("m1", 2 * MINUTE),
+    poll("m2", 4 * MINUTE),
+    poll("m3", 5 * MINUTE),
+  ];
+
+  /** A refusal of `poll:create` filed for room 1-1, holding `state` as `you`. */
+  function filed(code: string, state: PollsState, you = "m9") {
+    return fileAnswer(NO_NOTICE, {
+      request: 1,
+      sentRoomId: "1-1",
+      heldRoomId: "1-1",
+      notice: noticeFor(code, state, you),
+    });
+  }
+
+  it("drops a notice whose wait passed while the phone was not told, though the room is full again", () => {
+    // Refused at 2:00 with a place free at 2:02.
+    const book = filed("ROOM_FULL", stateOf(three));
+    expect(told(shownNotice(book, "1-1", NOW))).toContain(
+      "A place is free in 2 minutes.",
+    );
+    // m1's poll closes on its timer at 2:02 and m4's opens at 2:03, closing
+    // at 2:08; the phone is told only at 2:03:30, with the next place free
+    // at 2:04.
+    const later = [poll("m2", 4 * MINUTE), poll("m3", 5 * MINUTE)];
+    const back = refreshNotice(book, {
+      state: stateOf([...later, poll("m4", 8 * MINUTE)]),
+      you: "m9",
+    });
+    expect(shownNotice(back, "1-1", NOW + 3.5 * MINUTE)).toBeNull();
+    expect(back.notice).toBeNull();
+  });
+
+  it("spec 005 case 18: the new wait is shown at once when a poll closes early and the room stays full", () => {
+    const four = [...three, poll("m4", 3 * MINUTE)];
+    const book = filed("ROOM_FULL", stateOf(four));
+    expect(told(shownNotice(book, "1-1", NOW))).toContain(
+      "A place is free in 3 minutes.",
+    );
+    // m4's poll, the one that would free a place first, closes early.
+    const after = refreshNotice(book, { state: stateOf(three), you: "m9" });
+    expect(told(shownNotice(after, "1-1", NOW))).toContain(
+      "A place is free in 2 minutes.",
+    );
+    expect(after.request).toBe(book.request);
+  });
+
+  it("spec 005 case 18: the notice goes at once when a poll closes early and a place is free", () => {
+    const book = filed("ROOM_FULL", stateOf(three));
+    expect(shownNotice(book, "1-1", NOW)).not.toBeNull();
+    const after = refreshNotice(book, {
+      state: stateOf(three.slice(1)),
+      you: "m9",
+    });
+    expect(shownNotice(after, "1-1", NOW)).toBeNull();
+    // A poll opened after that does not bring the notice back.
+    expect(
+      shownNotice(
+        refreshNotice(after, { state: stateOf(three), you: "m9" }),
+        "1-1",
+        NOW,
+      ),
+    ).toBeNull();
+  });
+
+  it('drops an "already open" notice when the reader\'s own poll closes early', () => {
+    const book = filed("ALREADY_OPEN", stateOf(three), "m2");
+    expect(told(shownNotice(book, "1-1", NOW))).toContain(
+      "It closes in 4 minutes.",
+    );
+    const after = refreshNotice(book, {
+      state: stateOf([three[0], three[2]].filter((each) => each !== undefined)),
+      you: "m2",
+    });
+    expect(shownNotice(after, "1-1", NOW)).toBeNull();
+  });
+
+  it("leaves the book as it is for the same wait, another notice, another room's polls or none", () => {
+    const book = filed("ROOM_FULL", stateOf(three));
+    expect(refreshNotice(book, { state: stateOf(three), you: "m9" })).toBe(
+      book,
+    );
+    expect(refreshNotice(book, { state: null, you: "m9" })).toBe(book);
+    const elsewhere = { ...stateOf([]), roomId: "1-2" };
+    expect(refreshNotice(book, { state: elsewhere, you: "m9" })).toBe(book);
+    const tooLong = filed("QUESTION_TOO_LONG", stateOf(three));
+    expect(refreshNotice(tooLong, { state: stateOf([]), you: "m9" })).toBe(
+      tooLong,
+    );
+    expect(refreshNotice(NO_NOTICE, { state: stateOf([]), you: "m9" })).toBe(
+      NO_NOTICE,
+    );
+  });
+});
+
+describe("what a member is told when a poll's text holds a character it may not (rule 1)", () => {
+  it("says which of the question and the answers holds it", () => {
+    expect(told(noticeFor("QUESTION_UNSHOWN_CHARACTER", stateOf([])))).toBe(
+      "Not asked: the question has a line break, a tab or a hidden control character.",
+    );
+    expect(told(noticeFor("ANSWER_UNSHOWN_CHARACTER", stateOf([])))).toBe(
+      "Not asked: an answer has a line break, a tab or a hidden control character.",
+    );
+  });
+});
+
+describe("claimClose and releaseClose: the guard on a second close", () => {
+  it("spec 005 case 16: a second press of close before the first is answered sends nothing", () => {
+    const closing = new Set<string>();
+    const sent: string[] = [];
+    const press = (pollId: string) => {
+      if (claimClose(closing, pollId)) {
+        sent.push(pollId);
+      }
+    };
+    press("1-1.1");
+    press("1-1.1");
+    expect(sent).toEqual(["1-1.1"]);
+    // Another poll's close is its own.
+    press("1-1.2");
+    expect(sent).toEqual(["1-1.1", "1-1.2"]);
+    // Once the first is answered, a close of that poll can be sent again.
+    releaseClose(closing, "1-1.1");
+    press("1-1.1");
+    expect(sent).toEqual(["1-1.1", "1-1.2", "1-1.1"]);
+  });
+});
+
+describe("canClose", () => {
+  it("is off for a poll while the reader's own close of it is out, and for no other", () => {
+    const closing = new Set(["1-1.1"]);
+    expect(canClose({ canSend: true, closing }, "1-1.1")).toBe(false);
+    expect(canClose({ canSend: true, closing }, "1-1.2")).toBe(true);
+    expect(canClose({ canSend: false, closing: new Set() }, "1-1.2")).toBe(
+      false,
+    );
   });
 });

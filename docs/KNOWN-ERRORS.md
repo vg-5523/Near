@@ -95,6 +95,17 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** the compiler narrows a `let` across an `await` and does not see that another call (here `close`) can change it meanwhile; the rule trusts the narrowing. The check is needed.
 - **Fix:** read the variable through a function (`const hasClosed = () => isClosed`), which is not narrowed, and say why beside it. Do not delete the check or disable the rule.
 - **Also seen,** worded "Unnecessary conditional, comparison is always true, since `null === null` is true", in `apps/mobile/src/lib/positionDiagnostics.test.ts`, 2026-11-14: a `let` set to `null` and assigned inside a callback, then checked. The compiler does not see the callback's assignment. The fix there was to push into an array and take its first item.
+- **Also seen** in `apps/mobile/src/lib/roomPage.ts`, 2026-11-15: a constant typed `true` by a compile-time check (`[Missing] extends [never] ? true : never`) was read in a condition so that it counted as used. Here the rule is right: the value cannot be false. The fix was to drop the list the check guarded and compare the two objects' fields with `Object.entries`, which needs no list.
+
+### Error: EPERM, Permission denied: 'C:\Users\leofo\AppData\Local\Temp\dev-test-<random>'
+- **Where:** `npm run check`, test run, in `scripts/lib/dev.test.ts` > "real starts and stops of a stand-in service" > "proves by answers, naming it the weaker proof", at `rmSync(root, …)` in its `afterEach`, 2026-11-15, in a builder's worktree whose change touched nothing in `scripts/`. The test itself had passed its assertions and its `stopLeftovers`.
+- **Cause:** not confirmed. The folder held the stand-in's log and process record; the recorded process (its id from `.dev/processes.json`) was no longer running a few minutes later, and the folder was then removed without an error. The likeliest reading is that Windows had not yet released a handle the stopped stand-in held on its log when the folder was removed.
+- **Fix:** none made. The file passed when run alone straight after, and the gate passed on the next run. If it recurs, the cure belongs in the test's clean-up (a retry of the removal), and the folder it leaves is the run's own to remove once its recorded process is gone.
+
+### 'never' is overridden by other types in this union type  @typescript-eslint/no-redundant-type-constituents
+- **Where:** lint of `apps/mobile/src/lib/roomPage.ts` and `transcriptRows.ts`, 2026-11-15, on fields typed `SomePart | null` where `SomePart` was declared `never`, to leave a place in the room page's model for a part a later task gives its form.
+- **Cause:** `never | null` is `null`; the rule refuses a union member that adds nothing. The check is right.
+- **Fix:** type the place as `null` itself, with a doc comment saying what will stand there (`readonly piles: null;`). The task that gives the part its form widens the field to `PilesPart | null`.
 
 ### Symptom: a `\u` escape written with the Write or Edit tool lands in the file as the character itself
 - **Where:** the Write tool, writing a TypeScript test whose strings held `"\u2028"`, `"\u202E"`, `"\u200F"` and others, and a Python script holding the same escapes inside raw strings. A NUL, a tab and a C0 control written the same way stayed escaped. The Edit tool did the same to this entry when it was first written. Seen again 2026-11-14 with the Edit tool on `apps/server/src/polls/pollRules.ts` and its test (U+00AD, U+200B to U+200D, U+2060, U+FEFF); the lint rule `no-irregular-whitespace` caught two of them in the source.
@@ -206,15 +217,18 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** the scene sits 1 s past a tick; two 2 s elapses land on the next one, which the scene refuses. A delay that ends exactly as an `advance` ends also runs inside it, so a case cannot see the count not yet told.
 - **Fix:** the cases run `count_delay` at 2.5 s (`CASE_POLLS` in `apps/server/src/testing/pollCases.ts`), which keeps the scene 1 s or 3.5 s past a tick.
 
-### FAIL scripts/lib/processes.test.ts > queryCreationTimes > reads this process's creation time the same twice, near its start: Error: Test timed out in 5000ms.
-- **Where:** `npm run check`, the test run, on a branch that did not touch `scripts/lib/processes.ts` (2026-11-14, while other sessions worked on the machine).
-- **Cause:** not confirmed. The test asks the system twice for this process's creation time, and the two asks took longer than the runner's 5 s. Run alone a minute later the file passed, 25 of 25, and the whole gate then passed.
-- **Fix:** run the gate again and read whether this test alone fails. If it fails again on a quiet machine, time `queryCreationTimes` alone before changing any timeout.
+### Error: Test timed out in 5000ms.
+- **Where:** `npm run check`, test step, on `scripts/lib/processes.test.ts > queryCreationTimes > reads this process's creation time the same twice, near its start`, three times in three worktrees' gates by 2026-11-15, none of whose branches had changed the file; the slowest took 6270 ms. It passed when run alone.
+- **Cause:** confirmed by timing it. The test starts PowerShell twice (each `queryCreationTimes` runs `Get-CimInstance Win32_Process` in a new `powershell.exe`), and a start's time grows with the machine's load, most of all for the first start in a test run, while every test file is starting. Measured on 2026-11-15: the file alone, 3080 ms on a cold first run, then 970 and 852 ms; four copies of the file at once, 1036 to 1085 ms; one whole `vitest run`, 2555 ms; two whole `vitest run`s at once, 7275 and 7322 ms. Vitest's default limit per test is 5000 ms, so two gates on the machine at once are enough. The file's other tests that start PowerShell slowed too (the next one took 2006 ms), though less, being later.
+- **Fix:** every test in `scripts/lib/processes.test.ts` that starts PowerShell passes `POWERSHELL_TEST_TIMEOUT_MS` (30 s) as its time limit, and a new test there that starts PowerShell takes the same limit (the lead's brief, 2026-11-15). 30 s is four times the slowest of these tests measured under load, and leaves about 6 s for each of the five or more PowerShell starts in the file's heaviest test. Prettier lays out a test given a named limit over several lines; it keeps the one-line `it("…", () => {` form only for a number literal.
+- **Also seen as:** `FAIL scripts/lib/processes.test.ts > queryCreationTimes > reads this process's creation time the same twice, near its start: Error: Test timed out in 5000ms.`, on 2026-11-14, on a branch that did not touch `scripts/lib/processes.ts`, recorded then with its cause not confirmed.
+- **Also seen:** 2026-11-15, once in three runs of the gate in the room polls fixes worktree, on a branch that did not touch `scripts/`; the runs before and after passed unchanged.
 
 ### Symptom: a heredoc to `python` from the Bash tool never returns
 - **Where:** the Bash tool on this machine, `python - <<'EOF' ... EOF` to edit a file, 2026-11-14; the command sat until the tool's 120 s limit and was stopped.
 - **Cause:** not confirmed. `python` on this machine is likely the Windows Store's stand-in, which waits instead of running the script.
 - **Fix:** edit a file with the Edit or Write tool; for a script, use `py -3 -I` with a file, never bare `python`.
+- **Also seen:** 2026-11-15, `python3 - <<'EOF'` from the Bash tool: Python started its interactive prompt instead, failed with "OSError: [WinError 123]" from `_pyrepl`, and sat until the tool moved it to the background, where it was stopped.
 
 ## Devices and networks
 

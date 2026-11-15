@@ -11,6 +11,7 @@ import {
   anotherResult,
   canAskAnother,
   followRoom,
+  isAskingIn,
   resultTone,
   shownResult,
   startAsking,
@@ -95,6 +96,28 @@ describe("canAskAnother", () => {
 describe("startAsking", () => {
   it("marks a request as on its way, in the stay it is sent in", () => {
     expect(startAsking(NO_REQUEST, IN_A).asking).toBe(IN_A);
+  });
+});
+
+describe("isAskingIn", () => {
+  it("is on in the stay a request was sent in, until its answer", () => {
+    const asking = startAsking(NO_REQUEST, IN_A);
+    expect(isAskingIn(NO_REQUEST, IN_A)).toBe(false);
+    expect(isAskingIn(asking, IN_A)).toBe(true);
+    expect(isAskingIn(afterAnother(asking, IN_A, "NO_MORE"), IN_A)).toBe(false);
+  });
+
+  it("is off in another stay, back in the same room included, while the control stays off", () => {
+    const asking = startAsking(NO_REQUEST, IN_A);
+    expect(isAskingIn(asking, IN_B)).toBe(false);
+    expect(isAskingIn(asking, BACK_IN_A)).toBe(false);
+    expect(
+      canAskAnother({
+        roomId: "1-8",
+        connectionState: "connected",
+        state: asking,
+      }),
+    ).toBe(false);
   });
 });
 
