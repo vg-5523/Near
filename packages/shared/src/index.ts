@@ -21,11 +21,16 @@ export {
 export {
   STARTING_GROUP_PARAMETERS,
   formGroups,
+  formGroupsCounted,
+  formGroupsWith,
   type Group,
   type GroupParameters,
   type GroupsResult,
   type Member,
+  type RoomsNow,
 } from "./groups.ts";
+export { PAIR_TABLE_MAX_USERS } from "./pair-distances.ts";
+export { farthestPair, partedPairs } from "./group-views.ts";
 export { InvalidParameterError, RepeatedUserError } from "./refusal.ts";
 export { countCodePoints } from "./code-points.ts";
 export { holdsUnshownCharacter } from "./shown-text.ts";

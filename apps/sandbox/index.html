@@ -16,8 +16,16 @@
       <p>
         A filled dot is a founding member. A ring is a member who joined, with
         its join distance beside it. A grey cross is an unplaced user. Each
-        group has its own colour, and its formation distance is written by its
-        lowest founding member.
+        group has its own colour, and its room number, its width and its
+        formation distance are written by its lowest founding member. A thin
+        line joins a group's two farthest dots. A dashed line joins two dots
+        within the link distance that share no group. A dot put out for width
+        has a black ring.
+      </p>
+      <p>
+        The page has no hold and no closed apps: what takes about a minute on a
+        phone happens here at once, nobody is ever held, and every dot counts as
+        an open app.
       </p>
 
       <fieldset>
@@ -48,6 +56,24 @@
             step="any"
           />
         </label>
+        <label
+          >ROOM_WIDTH_LIMIT (m)
+          <input
+            id="room-width-limit"
+            type="number"
+            autocomplete="off"
+            step="any"
+          />
+        </label>
+        <label
+          >ROOM_WIDTH_MARGIN (m)
+          <input
+            id="room-width-margin"
+            type="number"
+            autocomplete="off"
+            step="any"
+          />
+        </label>
         <button id="reset-parameters" type="button">
           Back to spec 001's values
         </button>
@@ -61,6 +87,13 @@
         <button id="zoom-out" type="button">Zoom out</button>
       </div>
       <label><input id="show-ids" type="checkbox" /> Show user ids</label>
+      <div class="buttons">
+        <label
+          ><input id="remember-rooms" type="checkbox" checked /> Remember who is
+          together, as the server does</label
+        >
+        <button id="forget-rooms" type="button">Forget who is together</button>
+      </div>
 
       <p id="status"></p>
       <ol id="groups"></ol>

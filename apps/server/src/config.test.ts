@@ -53,6 +53,8 @@ describe("parseConfig", () => {
         linkDistanceM: 50,
         reachLimitM: 1_000,
         widenFactor: 2,
+        roomWidthLimitM: 1_000,
+        roomWidthMarginM: 100,
       },
     });
   });
@@ -74,6 +76,8 @@ describe("parseConfig", () => {
         LINK_DISTANCE_M: "75.5",
         REACH_LIMIT_M: "1500",
         WIDEN_FACTOR: "1.5",
+        ROOM_WIDTH_LIMIT_M: "1200",
+        ROOM_WIDTH_MARGIN_M: "150.5",
         REACH_STEP_M: "25",
         PRIVACY_CELL_M: "250",
       }).rooms,
@@ -96,6 +100,8 @@ describe("parseConfig", () => {
         linkDistanceM: 75.5,
         reachLimitM: 1_500,
         widenFactor: 1.5,
+        roomWidthLimitM: 1_200,
+        roomWidthMarginM: 150.5,
       },
     });
   });
@@ -340,6 +346,18 @@ describe("parseConfig", () => {
     [
       "a reach limit below the link distance",
       { SERVER_PORT: "0", REACH_LIMIT_M: "10" },
+    ],
+    [
+      "a reach limit below the room width limit",
+      { SERVER_PORT: "0", REACH_LIMIT_M: "999" },
+    ],
+    [
+      "a room width limit that is not a number",
+      { SERVER_PORT: "0", ROOM_WIDTH_LIMIT_M: "wide" },
+    ],
+    [
+      "a room width margin that leaves less than the link distance",
+      { SERVER_PORT: "0", ROOM_WIDTH_MARGIN_M: "951" },
     ],
   ])("refuses %s", (_label, env) => {
     expect(() => parseConfig(env)).toThrow(ConfigError);

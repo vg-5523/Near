@@ -4,15 +4,16 @@
  * one destination, holds carrying on into a room that began, counted members
  * when nobody is live, ids compared as numbers, which room survives when a
  * group may claim several, an even split and its keeper, the merge tag and
- * the kept tag with what each tells (`merged` and `joined`), and rule 5's
- * skip test.
+ * the kept tag with what each tells (`merged` and `joined`), rule 5's
+ * skip test, and the room width limit: the hold for width, its start, its
+ * flag, leaving when free, and who keeps a room the limit parts.
  *
  * The spec's own cases run on the real server, in `apps/server`.
  */
 
 import { describe, expect, it } from "vitest";
 import { evenSplitKeeper } from "./even-split.ts";
-import { positionAt, type Position } from "./position.ts";
+import { distanceM, positionAt, type Position } from "./position.ts";
 import { InvalidParameterError } from "./refusal.ts";
 import {
   STARTING_ROOM_SETTINGS,
@@ -20,6 +21,7 @@ import {
   initialRoomState,
   needsCalculation,
   roomOfUser,
+  type Hold,
   type RoomChange,
   type RoomReport,
   type RoomSettings,
@@ -144,6 +146,7 @@ describe("advanceRooms: the hold", () => {
       destination: { kind: "newRoom" },
       startedAtMs: splitMs,
       isMergeKept: false,
+      isForWidth: false,
     });
 
     state = step(state, reports, splitMs + HOLD_MS - 1);
@@ -184,6 +187,7 @@ describe("advanceRooms: the hold", () => {
       destination: { kind: "none" },
       startedAtMs: partMs,
       isMergeKept: false,
+      isForWidth: false,
     });
 
     refresh(reports, splitMs + HOLD_MS - 1_000);
@@ -238,6 +242,7 @@ describe("advanceRooms: the hold", () => {
       destination: { kind: "room", roomId: newRoom },
       startedAtMs: moveMs,
       isMergeKept: false,
+      isForWidth: false,
     });
 
     state = step(state, reports, moveMs + 5_000);
@@ -830,6 +835,7 @@ describe("advanceRooms: a merge", () => {
       destination: { kind: "room", roomId: older },
       startedAtMs: t0,
       isMergeKept: false,
+      isForWidth: false,
     });
     refresh(reports, t0 + HOLD_MS);
     const result = stepResult(state, reports, t0 + HOLD_MS);
@@ -1071,6 +1077,7 @@ describe("advanceRooms: a merge", () => {
       destination: { kind: "room", roomId: older },
       startedAtMs: t1,
       isMergeKept: false,
+      isForWidth: false,
     });
     refresh(reports, t0 + HOLD_MS - 5_000);
     state = step(state, reports, t0 + HOLD_MS - 5_000);
@@ -1083,6 +1090,7 @@ describe("advanceRooms: a merge", () => {
       destination: { kind: "room", roomId: older },
       startedAtMs: t1,
       isMergeKept: true,
+      isForWidth: false,
     });
     // The two who crossed, and the one held whose tag is kept.
     expect(changeOf(first, "h")).toMatchObject({
@@ -1129,6 +1137,7 @@ describe("advanceRooms: a merge", () => {
       destination: { kind: "none" },
       startedAtMs: awayMs,
       isMergeKept: false,
+      isForWidth: false,
     });
     const backMs = awayMs + 5_000;
     refresh(reports, backMs);
@@ -1265,5 +1274,760 @@ describe("needsCalculation (rule 5's skip)", () => {
     expect(needsCalculation(state, input(reports, START_MS + 10_000))).toBe(
       true,
     );
+  });
+});
+
+/** The scales every width case of the step runs at: limit 120 m and margin 15 m, then every distance a quarter longer. */
+const WIDTH_SCALES = [1, 1.25] as const;
+const TICK_MS = 5_000;
+
+/** The step's settings for the width cases: limit 120 m, margin 15 m and the link distance, each times `k`; the reach as at the start. */
+function widthSettings(k: number): RoomSettings {
+  return {
+    ...STARTING_ROOM_SETTINGS,
+    groupParameters: {
+      ...STARTING_ROOM_SETTINGS.groupParameters,
+      linkDistanceM: 50 * k,
+      roomWidthLimitM: 120 * k,
+      roomWidthMarginM: 15 * k,
+    },
+  };
+}
+
+/** One width case of the step: its reports, its state and its clock. */
+interface WidthScene {
+  readonly k: number;
+  readonly settings: RoomSettings;
+  readonly reports: Reports;
+  state: RoomStepState;
+  nowMs: number;
+  /** The place `m` metres east of `ORIGIN` (west when negative) at this scale, or of `from`. */
+  place(m: number, from?: Position): Position;
+  /** The place `m` metres north of `from` (south when negative) at this scale. */
+  north(from: Position, m: number): Position;
+  /** Each user of `places` reports there now, awake; those in `asleep` reported two minutes ago instead. */
+  put(
+    places: Readonly<Record<string, Position>>,
+    asleep?: readonly string[],
+  ): void;
+  /** One calculation now, every awake user reporting again first. */
+  step(): RoomStepResult;
+  /** Calculations every tick until `ms` from now, each checked as `step` checks; returns every result. */
+  advance(ms: number): RoomStepResult[];
+  /** Calculations every tick before `atMs`, then the clock at `atMs` with no calculation yet. */
+  goTo(atMs: number): void;
+}
+
+/**
+ * A width case starting from `rooms`, at `nowMs`, with the seed `seed`. After
+ * every calculation it asserts that each room's members with no hold are
+ * within the limit of each other ("never too wide among those with no hold").
+ */
+function widthScene(
+  k: number,
+  rooms: readonly RoomSpec[],
+  options: {
+    readonly nowMs?: number;
+    readonly seed?: number;
+    readonly settings?: RoomSettings;
+    readonly holds?: ReadonlyMap<string, Hold>;
+  } = {},
+): WidthScene {
+  const settings = options.settings ?? widthSettings(k);
+  const reports = newReports();
+  const awake = new Set<string>();
+  const seed = options.seed ?? SEED;
+  const limitM = settings.groupParameters.roomWidthLimitM;
+  const scene: WidthScene = {
+    k,
+    settings,
+    reports,
+    state:
+      rooms.length === 0
+        ? initialRoomState()
+        : { ...stateWith(rooms), holds: options.holds ?? new Map() },
+    nowMs: options.nowMs ?? START_MS + 60_000,
+    place: (m, from = ORIGIN) =>
+      positionAt(from, Math.abs(m) * k, m >= 0 ? 90 : 270),
+    north: (from, m) => positionAt(from, Math.abs(m) * k, m >= 0 ? 0 : 180),
+    put(places, asleep = []) {
+      for (const [userId, position] of Object.entries(places)) {
+        const isAsleep = asleep.includes(userId);
+        report(
+          reports,
+          userId,
+          position,
+          isAsleep ? scene.nowMs - 120_000 : scene.nowMs,
+        );
+        if (isAsleep) {
+          awake.delete(userId);
+        } else {
+          awake.add(userId);
+        }
+      }
+    },
+    step() {
+      for (const userId of awake) {
+        const last = reports.byUser.get(userId);
+        if (last !== undefined) {
+          report(reports, userId, last.position, scene.nowMs);
+        }
+      }
+      const result = stepResult(
+        scene.state,
+        reports,
+        scene.nowMs,
+        settings,
+        seed,
+      );
+      scene.state = result.state;
+      for (const room of result.state.rooms) {
+        const free = room.memberIds.filter(
+          (userId) => !result.state.holds.has(userId),
+        );
+        for (const a of free) {
+          for (const b of free) {
+            const at = (userId: string) =>
+              reports.byUser.get(userId)?.position ?? ORIGIN;
+            expect
+              .soft(
+                distanceM(at(a), at(b)),
+                `never too wide among those with no hold: ${a} and ${b}`,
+              )
+              .toBeLessThanOrEqual(limitM);
+          }
+        }
+      }
+      return result;
+    },
+    advance(ms) {
+      const results: RoomStepResult[] = [];
+      const untilMs = scene.nowMs + ms;
+      while (scene.nowMs < untilMs) {
+        scene.nowMs += TICK_MS;
+        results.push(scene.step());
+      }
+      return results;
+    },
+    goTo(atMs) {
+      scene.advance(atMs - TICK_MS - scene.nowMs);
+      scene.nowMs = atMs;
+    },
+  };
+  return scene;
+}
+
+/** Runs `body` at both scales. */
+function atBothScales(name: string, body: (k: number) => void): void {
+  for (const k of WIDTH_SCALES) {
+    it(`${name} (distances × ${String(k)})`, () => {
+      body(k);
+    });
+  }
+}
+
+/** The room of five 24 m apart from 0 to 96, its member at 96 with the highest id. */
+const FIVE = ["a0", "b24", "c48", "d72", "e96"] as const;
+const FIVE_AT = [0, 24, 48, 72, 96] as const;
+
+function roomOfFive(k: number, seed?: number): WidthScene {
+  const scene = widthScene(
+    k,
+    [{ counter: 1, beganAtMs: START_MS, memberIds: FIVE }],
+    seed === undefined ? {} : { seed },
+  );
+  scene.put(
+    Object.fromEntries(
+      FIVE.map((userId, i) => [userId, scene.place(FIVE_AT[i] ?? 0)]),
+    ),
+  );
+  return scene;
+}
+
+const ROOM_1 = `${String(START_MS)}-1`;
+
+describe("advanceRooms: the room width limit", () => {
+  atBothScales("a newcomer at the end the sweep starts from", (k) => {
+    const scene = roomOfFive(k);
+    scene.put({ n: scene.place(-40) });
+    for (const result of [scene.step(), ...scene.advance(2 * HOLD_MS)]) {
+      expect.soft(roomIdOf(result.state, "n")).toBeNull();
+      expect.soft(result.state.holds.size).toBe(0);
+      expect
+        .soft(result.state.rooms.map((room) => room.memberIds))
+        .toEqual([[...FIVE]]);
+    }
+  });
+
+  atBothScales("going too far, still linked", (k) => {
+    const t1 = START_MS + 65_000;
+    const outAt = (backM: number | null): WidthScene => {
+      const scene = roomOfFive(k);
+      scene.step();
+      scene.nowMs = t1;
+      scene.put({ e96: scene.place(121) });
+      const first = scene.step();
+      expect(first.state.holds.get("e96")).toEqual({
+        destination: { kind: "none" },
+        startedAtMs: t1,
+        isMergeKept: false,
+        isForWidth: true,
+      });
+      expect(first.changes).toEqual([]);
+      scene.advance(30_000);
+      if (backM !== null) {
+        scene.put({ e96: scene.place(backM) });
+      }
+      return scene;
+    };
+
+    const goes = outAt(null);
+    const before = goes.advance(HOLD_MS - 30_000 - TICK_MS);
+    expect(before.every((each) => each.changes.length === 0)).toBe(true);
+    expect(roomIdOf(goes.state, "e96")).toBe(ROOM_1);
+    const [out] = goes.advance(TICK_MS);
+    expect(goes.nowMs).toBe(t1 + HOLD_MS);
+    expect(out?.changes).toEqual(
+      [
+        ...FIVE.slice(0, 4).map((userId) => ({
+          userId,
+          change: {
+            kind: "members",
+            roomId: ROOM_1,
+            arrivedIds: [],
+            leftIds: ["e96"],
+            joined: [],
+          },
+        })),
+        { userId: "e96", change: { kind: "left" } },
+      ].sort((a, b) => (a.userId < b.userId ? -1 : 1)),
+    );
+
+    const back = outAt(96);
+    const later = back.advance(HOLD_MS);
+    expect(later.every((each) => each.changes.length === 0)).toBe(true);
+    expect(back.state.holds.size).toBe(0);
+    expect(roomIdOf(back.state, "e96")).toBe(ROOM_1);
+
+    const near = outAt(110);
+    const nearResults = near.advance(HOLD_MS - 30_000);
+    expect(near.nowMs).toBe(t1 + HOLD_MS);
+    expect(roomIdOf(near.state, "e96")).toBeNull();
+    expect(
+      nearResults.slice(0, -1).every((each) => each.changes.length === 0),
+    ).toBe(true);
+  });
+
+  atBothScales("a phone either side of the limit", (k) => {
+    const t1 = START_MS + 65_000;
+    // Readings of 117 and 123 by turns: out one hold after the first long reading.
+    const scene = widthScene(k, [
+      { counter: 1, beganAtMs: START_MS, memberIds: ["A", "B", "m"] },
+    ]);
+    scene.put({ A: scene.place(0), m: scene.place(58), B: scene.place(100) });
+    scene.step();
+    scene.nowMs = t1;
+    scene.put({ B: scene.place(121) });
+    scene.step();
+    let isOut = false;
+    for (const [i, m] of [117, 123].entries()) {
+      scene.goTo(t1 + 30_000 * (i + 1));
+      expect(roomIdOf(scene.state, "B")).toBe(ROOM_1);
+      scene.put({ B: scene.place(m) });
+      isOut = roomIdOf(scene.step().state, "B") === null;
+    }
+    expect(scene.nowMs).toBe(t1 + HOLD_MS);
+    expect(isOut).toBe(true);
+
+    // A second reading within the take width clears the hold; the next long one starts another.
+    const cleared = widthScene(k, [
+      { counter: 1, beganAtMs: START_MS, memberIds: ["A", "B", "m"] },
+    ]);
+    cleared.put({
+      A: cleared.place(0),
+      m: cleared.place(58),
+      B: cleared.place(100),
+    });
+    cleared.step();
+    cleared.nowMs = t1;
+    cleared.put({ B: cleared.place(121) });
+    cleared.step();
+    cleared.goTo(t1 + 30_000);
+    cleared.put({ B: cleared.place(104) });
+    cleared.step();
+    expect(cleared.state.holds.has("B")).toBe(false);
+    cleared.goTo(t1 + HOLD_MS);
+    cleared.put({ B: cleared.place(121) });
+    cleared.step();
+    expect(cleared.state.holds.get("B")?.startedAtMs).toBe(t1 + HOLD_MS);
+    expect(roomIdOf(cleared.state, "B")).toBe(ROOM_1);
+  });
+
+  atBothScales("the hold for width keeps its start", (k) => {
+    const t1 = START_MS + 65_000;
+    const scene = roomOfFive(k);
+    scene.step();
+    scene.nowMs = t1;
+    scene.put({ e96: scene.place(121) });
+    scene.step();
+    scene.goTo(t1 + 30_000);
+    scene.put({ n1: scene.place(141), n2: scene.place(146) });
+    scene.step();
+    const newRoom = roomIdOf(scene.state, "n1");
+    expect(newRoom).not.toBeNull();
+    expect(scene.state.holds.get("e96")).toEqual({
+      destination: { kind: "room", roomId: newRoom },
+      startedAtMs: t1,
+      isMergeKept: false,
+      isForWidth: true,
+    });
+    scene.goTo(t1 + 35_000);
+    scene.put({
+      n1: scene.north(scene.place(141), 5_000),
+      n2: scene.north(scene.place(146), 5_000),
+    });
+    scene.step();
+    expect(scene.state.holds.get("e96")).toEqual({
+      destination: { kind: "none" },
+      startedAtMs: t1,
+      isMergeKept: false,
+      isForWidth: true,
+    });
+    scene.goTo(t1 + HOLD_MS);
+    expect(roomIdOf(scene.state, "e96")).toBe(ROOM_1);
+    scene.step();
+    expect(roomIdOf(scene.state, "e96")).toBeNull();
+  });
+
+  atBothScales("walked out of reach, still for width", (k) => {
+    const counted = ["a0", "b24", "c48", "d72"];
+    for (const keepers of [
+      ["a0", "b24"],
+      ["c48", "d72"],
+    ]) {
+      const seed = seedKeeping(ROOM_1, counted, keepers);
+      const scene = roomOfFive(k, seed);
+      scene.step();
+      const t0 = START_MS + 65_000;
+      scene.nowMs = t0;
+      scene.put({ e96: scene.place(121) });
+      scene.step();
+      scene.goTo(t0 + 10_000);
+      scene.put({ n: scene.place(141) });
+      scene.step();
+      expect(scene.state.holds.get("e96")?.destination).toEqual({
+        kind: "newRoom",
+      });
+      scene.goTo(t0 + 20_000);
+      scene.put({ e96: scene.north(scene.place(121), 2_000) });
+      scene.step();
+      expect(scene.state.holds.get("e96")).toEqual({
+        destination: { kind: "none" },
+        startedAtMs: t0,
+        isMergeKept: false,
+        isForWidth: true,
+      });
+      scene.goTo(t0 + 30_000);
+      const south = scene.north(ORIGIN, -2_000);
+      scene.put({ a0: south, b24: scene.place(10, south) });
+      scene.step();
+      const others = counted.filter((userId) => !keepers.includes(userId));
+      expect
+        .soft([...scene.state.holds.keys()].sort())
+        .toEqual([...others, "e96"].sort());
+      scene.goTo(t0 + HOLD_MS);
+      expect(roomIdOf(scene.state, "e96")).toBe(ROOM_1);
+      scene.step();
+      expect(roomIdOf(scene.state, "e96")).toBeNull();
+    }
+  });
+
+  atBothScales("free, and their company is not", (k) => {
+    const scene = widthScene(k, [
+      { counter: 1, beganAtMs: START_MS, memberIds: FIVE },
+      { counter: 2, beganAtMs: START_MS, memberIds: ["o", "r2a", "r2b"] },
+    ]);
+    scene.put(
+      Object.fromEntries(
+        FIVE.map((userId, i) => [userId, scene.place(FIVE_AT[i] ?? 0)]),
+      ),
+    );
+    const far = scene.north(ORIGIN, 5_000);
+    scene.put({ o: far, r2a: scene.place(10, far), r2b: scene.place(20, far) });
+    scene.step();
+    const t1 = START_MS + 65_000;
+    scene.nowMs = t1;
+    scene.put({ e96: scene.place(121) });
+    scene.step();
+    scene.goTo(t1 + 10_000);
+    scene.put({ o: scene.place(141) });
+    scene.step();
+    expect(scene.state.holds.get("o")?.destination).toEqual({
+      kind: "newRoom",
+    });
+    scene.advance(t1 + HOLD_MS - scene.nowMs);
+    expect(roomIdOf(scene.state, "e96")).toBeNull();
+    expect(roomIdOf(scene.state, "o")).toBe(`${String(START_MS)}-2`);
+    scene.advance(10_000);
+    const together = roomIdOf(scene.state, "e96");
+    expect(together).not.toBeNull();
+    expect(roomIdOf(scene.state, "o")).toBe(together);
+  });
+
+  atBothScales("picked first stays picked", (k) => {
+    const scene = widthScene(k, [
+      { counter: 1, beganAtMs: START_MS, memberIds: ["A", "B", "m"] },
+    ]);
+    scene.put({ A: scene.place(0), m: scene.place(58), B: scene.place(100) });
+    scene.step();
+    const t1 = START_MS + 65_000;
+    scene.nowMs = t1;
+    scene.put({ B: scene.place(121) });
+    scene.step();
+    scene.goTo(t1 + 30_000);
+    scene.put({ n: scene.place(66) });
+    const taken = scene.step();
+    expect(roomIdOf(taken.state, "n")).toBe(ROOM_1);
+    const rest = scene.advance(t1 + HOLD_MS - scene.nowMs);
+    for (const result of [taken, ...rest]) {
+      expect.soft(result.state.holds.has("A")).toBe(false);
+    }
+    expect(roomIdOf(scene.state, "B")).toBeNull();
+    expect(roomOfUser(scene.state, "A")?.memberIds).toEqual(["A", "m", "n"]);
+  });
+
+  atBothScales("two rooms and one person between, named", (k) => {
+    const room2 = `${String(START_MS)}-2`;
+    const between = (
+      rooms: readonly RoomSpec[],
+      settings?: RoomSettings,
+    ): WidthScene => {
+      const scene = widthScene(
+        k,
+        rooms,
+        settings === undefined ? {} : { settings },
+      );
+      scene.put({
+        o0: scene.place(0),
+        o24: scene.place(24),
+        o48: scene.place(48),
+        y133: scene.place(133),
+        y157: scene.place(157),
+        y181: scene.place(181),
+        p: scene.place(91),
+      });
+      return scene;
+    };
+    const west = ["o0", "o24", "o48"];
+    const east = ["y133", "y157", "y181"];
+    const olderWest = between([
+      { counter: 1, beganAtMs: START_MS, memberIds: west },
+      { counter: 2, beganAtMs: START_MS + 10_000, memberIds: east },
+    ]);
+    for (const result of [
+      olderWest.step(),
+      ...olderWest.advance(2 * HOLD_MS),
+    ]) {
+      expect.soft(result.state.holds.size).toBe(0);
+      expect.soft(roomIdOf(result.state, "p")).toBe(ROOM_1);
+    }
+    const olderEast = between([
+      { counter: 1, beganAtMs: START_MS + 10_000, memberIds: west },
+      { counter: 2, beganAtMs: START_MS, memberIds: east },
+    ]);
+    for (const result of [
+      olderEast.step(),
+      ...olderEast.advance(2 * HOLD_MS),
+    ]) {
+      expect.soft(result.state.holds.size).toBe(0);
+      expect.soft(roomIdOf(result.state, "p")).toBe(room2);
+    }
+    // The higher counter began earlier: the rank follows when a room began.
+    const counterLater = between([
+      { counter: 1, beganAtMs: START_MS + 10_000, memberIds: east },
+      { counter: 2, beganAtMs: START_MS, memberIds: west },
+    ]);
+    expect(roomIdOf(counterLater.step().state, "p")).toBe(room2);
+
+    const settings = widthSettings(k);
+    const wide = between(
+      [
+        { counter: 1, beganAtMs: START_MS, memberIds: west },
+        { counter: 2, beganAtMs: START_MS + 10_000, memberIds: east },
+      ],
+      {
+        ...settings,
+        groupParameters: {
+          ...settings.groupParameters,
+          roomWidthLimitM: 1000,
+          roomWidthMarginM: 100,
+        },
+      },
+    );
+    const merging = wide.step();
+    for (const userId of east) {
+      expect.soft(merging.state.holds.get(userId)?.destination).toEqual({
+        kind: "room",
+        roomId: ROOM_1,
+      });
+    }
+  });
+});
+
+describe("advanceRooms: who keeps a room the width limit parts", () => {
+  /** One room: 0 and 3 awake, 35 and 80 asleep, 126 and 129 awake. */
+  const STREET = ["w0", "w3", "s35", "s80", "e126", "e129"];
+  const COUNTED = ["w0", "w3", "e126", "e129"];
+
+  function street(
+    k: number,
+    seed: number,
+    extra: readonly RoomSpec[] = [],
+  ): WidthScene {
+    const scene = widthScene(
+      k,
+      [
+        { counter: 2, beganAtMs: START_MS + 10_000, memberIds: STREET },
+        ...extra,
+      ],
+      { seed },
+    );
+    scene.put(
+      {
+        w0: scene.place(0),
+        w3: scene.place(3),
+        s35: scene.place(35),
+        s80: scene.place(80),
+        e126: scene.place(126),
+        e129: scene.place(129),
+      },
+      ["s35", "s80"],
+    );
+    return scene;
+  }
+  const STREET_ROOM = `${String(START_MS)}-2`;
+
+  atBothScales("the limit decides, not the draw", (k) => {
+    for (const keepers of [
+      ["w0", "w3"],
+      ["e126", "e129"],
+    ]) {
+      for (const stepsAway of [false, true]) {
+        const seed = seedKeeping(STREET_ROOM, COUNTED, keepers);
+        const scene = street(k, seed);
+        const t0 = scene.nowMs;
+        scene.step();
+        expect(scene.state.holds.get("e126")?.isForWidth).toBe(true);
+        if (stepsAway) {
+          scene.goTo(t0 + TICK_MS);
+          scene.put({ e126: scene.place(132), e129: scene.place(135) });
+          scene.step();
+        }
+        scene.advance(t0 + HOLD_MS - TICK_MS - scene.nowMs);
+        for (const userId of ["w0", "w3"]) {
+          expect.soft(scene.state.holds.has(userId), userId).toBe(false);
+        }
+        expect(roomIdOf(scene.state, "e126")).toBe(STREET_ROOM);
+        scene.advance(TICK_MS);
+        const kept = roomOfUser(scene.state, "w0");
+        expect(kept?.id).toBe(STREET_ROOM);
+        expect(kept?.beganAtMs).toBe(START_MS + 10_000);
+        expect(kept?.memberIds).toEqual(["s35", "s80", "w0", "w3"]);
+        const moved = roomOfUser(scene.state, "e126");
+        expect(moved?.id).not.toBe(STREET_ROOM);
+        expect(moved?.memberIds).toEqual(["e126", "e129"]);
+      }
+    }
+  });
+
+  atBothScales("already on their way out goes first", (k) => {
+    const counted = ["w0", "w3", "e126", "e129"];
+    const seed = seedKeeping(ROOM_1, counted, ["w0", "w3"]);
+    const scene = widthScene(
+      k,
+      [
+        {
+          counter: 1,
+          beganAtMs: START_MS,
+          memberIds: ["w0", "w3", "e126", "e129", "s132"],
+        },
+      ],
+      { seed },
+    );
+    scene.put(
+      {
+        w0: scene.place(0),
+        w3: scene.place(3),
+        e126: scene.place(126),
+        e129: scene.place(129),
+        s132: scene.place(132),
+      },
+      ["s132"],
+    );
+    const t0 = scene.nowMs;
+    scene.step();
+    for (const userId of ["e126", "e129", "s132"]) {
+      expect.soft(scene.state.holds.get(userId)).toEqual({
+        destination: { kind: "newRoom" },
+        startedAtMs: t0,
+        isMergeKept: false,
+        isForWidth: false,
+      });
+    }
+    scene.goTo(t0 + 20_000);
+    scene.put({
+      x30: scene.place(30),
+      x60: scene.place(60),
+      x90: scene.place(90),
+    });
+    const chained = scene.step();
+    for (const userId of ["e126", "e129", "s132"]) {
+      expect.soft(chained.state.holds.get(userId)?.startedAtMs).toBe(t0);
+      expect.soft(chained.state.holds.get(userId)?.isForWidth).toBe(true);
+    }
+    const rest = scene.advance(t0 + HOLD_MS - scene.nowMs);
+    for (const result of [chained, ...rest]) {
+      expect.soft(roomIdOf(result.state, "w0")).toBe(ROOM_1);
+      expect.soft(result.state.holds.has("w0")).toBe(false);
+    }
+    const newRoom = roomIdOf(scene.state, "e126");
+    expect(newRoom).not.toBe(ROOM_1);
+    expect(newRoom).not.toBeNull();
+    expect(roomIdOf(scene.state, "s132")).toBe(newRoom);
+  });
+
+  atBothScales("open apps keep the room", (k) => {
+    const scene = widthScene(k, [
+      {
+        counter: 1,
+        beganAtMs: START_MS,
+        memberIds: ["a0", "s2", "s4", "e126", "e129"],
+      },
+    ]);
+    scene.put(
+      {
+        a0: scene.place(0),
+        s2: scene.place(2),
+        s4: scene.place(4),
+        e126: scene.place(126),
+        e129: scene.place(129),
+        x30: scene.place(30),
+        x60: scene.place(60),
+        x90: scene.place(90),
+      },
+      ["s2", "s4"],
+    );
+    const t0 = scene.nowMs;
+    scene.step();
+    for (const userId of ["a0", "s2", "s4"]) {
+      expect.soft(scene.state.holds.get(userId)?.isForWidth).toBe(true);
+    }
+    scene.advance(t0 + HOLD_MS - scene.nowMs);
+    const kept = roomOfUser(scene.state, "e126");
+    expect(kept?.id).toBe(ROOM_1);
+    expect(kept?.beganAtMs).toBe(START_MS);
+    expect(kept?.memberIds).toEqual(["e126", "e129"]);
+    const moved = roomIdOf(scene.state, "a0");
+    expect(moved).not.toBeNull();
+    expect(moved).not.toBe(ROOM_1);
+    expect(roomIdOf(scene.state, "s2")).toBe(moved);
+  });
+
+  atBothScales("put out into an older room is moved, not merged", (k) => {
+    const seed = seedKeeping(STREET_ROOM, COUNTED, ["e126", "e129"]);
+    const scene = street(k, seed, [
+      { counter: 1, beganAtMs: START_MS, memberIds: ["o150", "o155"] },
+    ]);
+    scene.put({ o150: scene.place(150), o155: scene.place(155) });
+    const t0 = scene.nowMs;
+    scene.step();
+    expect(scene.state.holds.get("e126")?.destination).toEqual({
+      kind: "room",
+      roomId: ROOM_1,
+    });
+    const crossing = scene.advance(t0 + HOLD_MS - scene.nowMs).at(-1);
+    expect(crossing === undefined ? null : changeOf(crossing, "e126")).toEqual({
+      kind: "entered",
+      roomId: ROOM_1,
+    });
+  });
+
+  atBothScales("only pocketed phones are left", (k) => {
+    const heldSince = START_MS + 55_000;
+    const forWidth: Hold = {
+      destination: { kind: "none" },
+      startedAtMs: heldSince,
+      isMergeKept: false,
+      isForWidth: true,
+    };
+    const scene = widthScene(
+      k,
+      [
+        {
+          counter: 1,
+          beganAtMs: START_MS,
+          memberIds: ["s0", "s3", "aE", "aW"],
+        },
+      ],
+      {
+        holds: new Map([
+          ["aE", forWidth],
+          ["aW", forWidth],
+        ]),
+      },
+    );
+    scene.put(
+      {
+        s0: scene.place(0),
+        s3: scene.place(3),
+        aE: scene.place(121),
+        aW: scene.place(-121),
+      },
+      ["s0", "s3"],
+    );
+    const result = scene.step();
+    expect(result.state.holds.get("aE")).toEqual(forWidth);
+    expect(result.state.holds.get("aW")).toEqual(forWidth);
+    expect(result.state.holds.has("s0")).toBe(false);
+    expect(result.state.holds.has("s3")).toBe(false);
+  });
+
+  atBothScales("a newcomer ends no room", (k) => {
+    const scene = widthScene(k, [
+      { counter: 1, beganAtMs: START_MS, memberIds: ["B", "C"] },
+    ]);
+    scene.put({ B: scene.place(0), C: scene.place(90), A: scene.place(-60) });
+    for (const result of [scene.step(), ...scene.advance(2 * HOLD_MS)]) {
+      expect.soft(result.state.holds.size).toBe(0);
+      expect.soft(roomIdOf(result.state, "A")).toBeNull();
+      expect.soft(roomOfUser(result.state, "B")?.memberIds).toEqual(["B", "C"]);
+    }
+  });
+
+  atBothScales("it settles", (k) => {
+    for (const seed of [1, 2, 3]) {
+      let state = seed >>> 0;
+      const next = () => {
+        state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+        return state / 2 ** 32;
+      };
+      const scene = widthScene(k, []);
+      scene.put(
+        Object.fromEntries(
+          Array.from({ length: 60 }, (_, i) => [
+            `g${String(i).padStart(2, "0")}`,
+            scene.north(scene.place(400 * next()), 400 * next()),
+          ]),
+        ),
+      );
+      scene.step();
+      scene.advance(3 * HOLD_MS);
+      expect.soft(scene.state.holds.size, `seed ${String(seed)}`).toBe(0);
+      const rooms = scene.state.rooms;
+      for (const result of scene.advance(2 * HOLD_MS)) {
+        expect.soft(result.changes, `seed ${String(seed)}`).toEqual([]);
+      }
+      expect.soft(scene.state.rooms).toEqual(rooms);
+    }
   });
 });

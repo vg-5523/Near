@@ -17,9 +17,10 @@
  * - The room settings of `docs/specs/001-room-clustering.md` and
  *   `docs/specs/002-core-loop.md`, each optional with the spec's starting value:
  *   `RECALC_INTERVAL_MS`, `ROOM_HOLD_MS`, `LIVE_WINDOW_MS`, `ACTIVE_WINDOW_MS`,
- *   `MAX_MESSAGE_LENGTH`, `MIN_ROOM_SIZE`, `LINK_DISTANCE_M`, `REACH_LIMIT_M` and
- *   `WIDEN_FACTOR`. They are checked here, so a bad value stops the start
- *   instead of failing every calculation.
+ *   `MAX_MESSAGE_LENGTH`, `MIN_ROOM_SIZE`, `LINK_DISTANCE_M`, `REACH_LIMIT_M`,
+ *   `WIDEN_FACTOR`, `ROOM_WIDTH_LIMIT_M` and `ROOM_WIDTH_MARGIN_M`. They are
+ *   checked here, so a bad value stops the start instead of failing every
+ *   calculation.
  * - The send limit's settings of `docs/specs/007-send-limit.md`, each
  *   optional with its starting value: `SEND_LIMIT` and `SEND_WINDOW_MS`.
  * - The nickname settings of spec 004, each optional with its
@@ -283,6 +284,16 @@ function parseRoomConfig(
         env,
         "WIDEN_FACTOR",
         start.groupParameters.widenFactor,
+      ),
+      roomWidthLimitM: numberOr(
+        env,
+        "ROOM_WIDTH_LIMIT_M",
+        start.groupParameters.roomWidthLimitM,
+      ),
+      roomWidthMarginM: numberOr(
+        env,
+        "ROOM_WIDTH_MARGIN_M",
+        start.groupParameters.roomWidthMarginM,
       ),
     },
   };

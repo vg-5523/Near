@@ -1,16 +1,20 @@
 /**
  * The sandbox page: dots a person adds, drags and removes, grouped by spec 001's
- * calculation 2 on every change, with its four parameters adjustable.
+ * calculation 2 on every change, with its six parameters adjustable.
  *
  * Local only: it talks to no server and knows nothing of real users. Each dot is
  * handed to `formGroups` as a user at a real `Position`, so what the page shows is
- * what that calculation returns.
+ * what that calculation returns. While "Remember who is together" is ticked, the
+ * groups of the last result are handed in as the rooms, as the server hands in
+ * its rooms; "Forget who is together" clears them.
  *
- * Owns: the dots, the gesture in progress, and when the calculation runs (at most
- * once per animation frame, and only after the dots or the parameters change).
- * Delegates: the grouping, to `@proximity/shared`; drawing, to `scene.ts`; the
- * panel's text, to `summary.ts`; the parameter inputs, to `parameter-form.ts`;
- * canvas geometry, to `viewport.ts`.
+ * Owns: the dots, the gesture in progress, the memory of who is together, and
+ * when the calculation runs (at most once per animation frame, and only after
+ * the dots or the parameters change).
+ * Delegates: the grouping, to `@proximity/shared`; the room numbers and the
+ * rooms handed in, to `room-memory.ts`; drawing, to `scene.ts`; the panel's
+ * text, to `summary.ts`; the parameter inputs, to `parameter-form.ts`; canvas
+ * geometry, to `viewport.ts`.
  * Invariants: one gesture at a time, owned by the pointer that started it; every
  * other pointer, and a right-click during a gesture, is ignored until it ends. A
  * right press that began while a gesture existed never removes a user, even when
@@ -38,6 +42,7 @@ import {
   keepGroupColours,
   lowestFoundingMemberId,
 } from "./group-look.ts";
+import { NO_MEMORY, remember, roomsToHand } from "./room-memory.ts";
 import { drawBlank, drawScene, type Dot, type Outcome } from "./scene.ts";
 import { writeFailure, writeSummary } from "./summary.ts";
 import {
@@ -89,6 +94,7 @@ const summaryElements = {
   unplaced: findElement("unplaced", HTMLElement),
 };
 const showIds = findElement("show-ids", HTMLInputElement);
+const rememberRooms = findElement("remember-rooms", HTMLInputElement);
 
 const dots: Dot[] = [];
 let nextUserNumber = 1;
@@ -102,17 +108,38 @@ let viewport: Viewport = {
 let gesture: Gesture | null = null;
 let outcome: Outcome = {
   kind: "grouped",
-  result: { groups: [], unplacedUserIds: [] },
+  result: { groups: [], unplacedUserIds: [], outForWidthUserIds: [] },
+  groupNumbers: [],
+  linkDistanceM: STARTING_GROUP_PARAMETERS.linkDistanceM,
 };
+let memory = NO_MEMORY;
 let isCalculationDue = true;
 let isFrameRequested = false;
 /** Whether the right button's latest press began while a gesture was in progress. */
 let isRightPressFromGesture = false;
 
-/** Runs calculation 2 over the dots, turning a refusal into the outcome the page shows. */
+/**
+ * Runs calculation 2 over the dots, handing in the remembered rooms while the
+ * box is ticked, and remembers who it put together; a refusal becomes the
+ * outcome the page shows and leaves the memory as it was.
+ */
 function calculate(): Outcome {
   try {
-    return { kind: "grouped", result: formGroups(dots, readParameters(form)) };
+    const parameters = readParameters(form);
+    const dotIds = dots.map((dot) => dot.userId);
+    const result = formGroups(
+      dots,
+      parameters,
+      rememberRooms.checked ? roomsToHand(memory, dotIds) : undefined,
+    );
+    const remembered = remember(memory, result, dotIds);
+    memory = remembered.memory;
+    return {
+      kind: "grouped",
+      result,
+      groupNumbers: remembered.groupNumbers,
+      linkDistanceM: parameters.linkDistanceM,
+    };
   } catch (error) {
     if (
       error instanceof InvalidParameterError ||
@@ -142,7 +169,7 @@ function render(): void {
     drawScene(context, viewport, dots, outcome, showIds.checked);
     const drawingMs = performance.now() - drawStartedAt;
     if (calculationMs !== null) {
-      writeSummary(summaryElements, dots.length, outcome, {
+      writeSummary(summaryElements, dots, outcome, {
         calculationMs,
         drawingMs,
       });
@@ -379,6 +406,8 @@ function wireControls(): void {
     form.linkDistanceM,
     form.reachLimitM,
     form.widenFactor,
+    form.roomWidthLimitM,
+    form.roomWidthMarginM,
   ];
   for (const input of inputs) {
     input.addEventListener("input", recalculateSoon);
@@ -403,8 +432,17 @@ function wireControls(): void {
   findElement("clear", HTMLButtonElement).addEventListener("click", () => {
     dots.length = 0;
     forgetGroupColours();
+    memory = NO_MEMORY;
     recalculateSoon();
   });
+  findElement("forget-rooms", HTMLButtonElement).addEventListener(
+    "click",
+    () => {
+      memory = NO_MEMORY;
+      recalculateSoon();
+    },
+  );
+  rememberRooms.addEventListener("change", recalculateSoon);
   const centre = (): CanvasPoint => ({
     x: viewport.widthPx / 2,
     y: viewport.heightPx / 2,

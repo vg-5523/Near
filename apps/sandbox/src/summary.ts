@@ -1,12 +1,14 @@
 /**
  * The side panel's written account of the last calculation: counts, how long it
- * took, the refusal when there was one, each group with its formation distance and
- * its joiners' join distances, and the unplaced users apart from the groups.
+ * took, the refusal when there was one, each group with its room number, its width,
+ * its formation distance and its joiners' join distances, the unplaced users apart
+ * from the groups, and who is out for width.
  *
  * Owns: the panel's text.
  * Delegates: group colours and the reading of a group's members, to `group-look.ts`.
  */
 
+import { farthestPair } from "@proximity/shared";
 import {
   formatMetres,
   foundingMemberCount,
@@ -14,7 +16,7 @@ import {
   joinersOf,
   lowestFoundingMemberId,
 } from "./group-look.ts";
-import type { Outcome } from "./scene.ts";
+import { dotsOf, roomLabel, type Dot, type Outcome } from "./scene.ts";
 
 /** The panel elements the summary writes into. */
 export interface SummaryElements {
@@ -50,13 +52,14 @@ export function writeFailure(
   elements.unplaced.textContent = "";
 }
 
-/** Rewrites the panel for `outcome`, which was calculated over `dotCount` users. */
+/** Rewrites the panel for `outcome`, which was calculated over `dots`. */
 export function writeSummary(
   elements: SummaryElements,
-  dotCount: number,
+  dots: readonly Dot[],
   outcome: Outcome,
   timings: Timings,
 ): void {
+  const dotCount = dots.length;
   if (outcome.kind === "refused") {
     elements.refusal.hidden = false;
     elements.refusal.textContent = `The calculation refused to run: ${outcome.reason} Every dot is grey until the value is fixed.`;
@@ -72,14 +75,22 @@ export function writeSummary(
   const timing = `calculation ${timings.calculationMs.toFixed(1)} ms, drawing ${timings.drawingMs.toFixed(1)} ms`;
   elements.status.textContent = `${count(dotCount, "user", "users")}, ${count(groups.length, "group", "groups")}, ${String(unplacedUserIds.length)} unplaced. Last run: ${timing}.`;
 
-  const items = groups.map((group) => {
+  const items = groups.map((group, place) => {
     const item = document.createElement("li");
     const swatch = document.createElement("span");
     swatch.className = "swatch";
     swatch.style.background = groupColour(lowestFoundingMemberId(group));
     const joiners = joinersOf(group);
     const head = document.createElement("span");
-    head.textContent = `Formed at ${formatMetres(group.formationDistanceM)} m. ${String(group.members.length)} members: ${String(foundingMemberCount(group))} founding, ${String(joiners.length)} joined.`;
+    const widthM =
+      farthestPair(
+        dotsOf(
+          dots,
+          group.members.map((member) => member.userId),
+        ),
+      )?.widthM ?? null;
+    const room = roomLabel(outcome.groupNumbers[place] ?? 0, widthM);
+    head.textContent = `${room}, formed at ${formatMetres(group.formationDistanceM)} m. ${String(group.members.length)} members: ${String(foundingMemberCount(group))} founding, ${String(joiners.length)} joined.`;
     item.append(swatch, head);
     if (joiners.length > 0) {
       const detail = document.createElement("div");
@@ -95,6 +106,13 @@ export function writeSummary(
     return item;
   });
   elements.groups.replaceChildren(...items);
-  elements.unplaced.textContent =
-    unplacedUserIds.length > 0 ? `Unplaced: ${unplacedUserIds.join(", ")}` : "";
+  const { outForWidthUserIds } = outcome.result;
+  elements.unplaced.textContent = [
+    unplacedUserIds.length > 0 ? `Unplaced: ${unplacedUserIds.join(", ")}` : "",
+    outForWidthUserIds.length > 0
+      ? `Out for width: ${outForWidthUserIds.join(", ")}`
+      : "",
+  ]
+    .filter((text) => text !== "")
+    .join(". ");
 }

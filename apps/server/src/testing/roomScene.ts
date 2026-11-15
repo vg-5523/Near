@@ -1053,9 +1053,20 @@ export function nicknamesSeen(
   return [...found];
 }
 
-/** `count` positions 10 m apart in a row going east from `at`: one group under spec 001. */
+/** The most positions `row` puts in one line: past it the row goes on 10 m north, so that a room of any size stays well inside the room width limit. */
+const ROW_LENGTH = 50;
+
+/**
+ * `count` positions 10 m apart in a row going east from `at`, each 50 more
+ * in another row 10 m north of the last: one group under spec 001. The first
+ * row is placed from `at` itself.
+ */
 export function row(at: Position, count: number): Position[] {
-  return Array.from({ length: count }, (_, i) => positionAt(at, 10 * i, 90));
+  return Array.from({ length: count }, (_, i) => {
+    const line = Math.floor(i / ROW_LENGTH);
+    const start = line === 0 ? at : positionAt(at, 10 * line, 0);
+    return positionAt(start, 10 * (i % ROW_LENGTH), 90);
+  });
 }
 
 /** Gives each of `names` a place in a row at `at`, as `arrive` and `move` take them. */

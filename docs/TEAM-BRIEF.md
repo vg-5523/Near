@@ -14,13 +14,14 @@ That is the whole product. The app stays light, and every feature should make th
 
 ## How rooms work
 
-Decided by the owner, except the two distances, which are starting guesses that will be tuned.
+Decided by the owner, except the distances other than the 1 km width, which are starting guesses that will be tuned.
 
 - **Who counts.** You are present if you had the app open in the last 30 minutes, at the last position your phone reported. Nothing happens while the app is closed.
-- **Gatherings become rooms.** People within about 50 m of each other chain together, and any chain of 2 or more is a room. A crowd of 200 is one room. There is no maximum size.
-- **Lone people look further.** Someone with nobody that close searches outward in steps, up to about 1 km. They join the nearest existing room, or pair up with another lone person.
+- **Gatherings become rooms.** People within about 50 m of each other chain together, and any chain of 2 or more is a room. A crowd of 200 is one room. There is no maximum number of people, but a room is never wider than 1 km.
+- **Lone people look further.** Someone with nobody that close searches outward in steps, up to about 1 km, and joins only a room whose people are all within 900 m of them. They join the nearest existing room, or pair up with another lone person within 900 m.
 - **Nobody within reach.** They have no room for now.
-- **Nobody chooses a room,** and nobody is invited to one. For now a room follows the majority of its people: a group that walks off together keeps its chat, and whoever splits off gets a new one. When a room parts into two exact halves, one half, drawn at random, keeps it. When rooms come together the older room survives, whether or not anyone in it has the app open, and the conversations join: everyone keeps what is on their screen and their name, unless someone in the older room already has that name (the owner, 2026-11-14). A person who walks into another room alone, or without most of their own room, is moved: an empty conversation and a new name. A change of room takes about a minute to happen.
+- **Nobody chooses a room,** and nobody is invited to one. For now a room follows the majority of its people: a group that walks off together keeps its chat, and whoever splits off gets a new one. When a room parts into two exact halves, one half, drawn at random, keeps it. A room is never wider than 1 km. When its people spread past that, it parts there, and the side with more than half of the people who have the app open keeps it; when the two sides are exact halves there is no draw, and the half farther from the rest of the room is put out (the owner, 2026-11-14 and 2026-11-15). When rooms come together the older room survives, whether or not anyone in it has the app open, and the conversations join: everyone keeps what is on their screen and their name, unless someone in the older room already has that name (the owner, 2026-11-14). A person who walks into another room alone, or without most of their own room, is moved: an empty conversation and a new name. A change of room takes about a minute to happen.
+- **Old rooms.** An old room can no longer grow past 1 km by absorbing others. Rooms that meet become one only when everyone of one is within 900 m of everyone of the other; otherwise they go on side by side, each with its own age. So at a gathering wider than that the oldest room is not the gathering's one room, a younger room beside it never takes its age, and the oldest room can be the small one in the corner. This follows from the owner's 1 km limit (2026-11-14).
 
 ## What your feature can count on
 
