@@ -342,3 +342,8 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `/gallery?scene=two-hundred` loaded afresh, 2026-11-15: the list stood 56 above its end. Opened from the gallery's own list of scenes it stood at its end.
 - **Cause:** confirmed by the fix. The fact face arrives after the list has gone to its end, and every row grows by about a pixel. The browser keeps the rows in view where they are (scroll anchoring) and sends a scroll event before the list hears of its content's new size; judged against the new size, the view stood 56 short of the end, so the list stopped following it.
 - **Fix:** `useFollowNewest` in `apps/mobile/src/components/Transcript.tsx` counts the view at the end when it reaches the end of the content as last laid out or as it is now. Seen at its end on a fresh load afterwards.
+
+### Symptom: in the web build a press given `accessibilityState={{ expanded: true }}` is not announced as expanded, and its element has no `aria-expanded`
+- **Where:** the top bar's board in the browser, 2026-11-15: an open name key read `aria-expanded` as `null`.
+- **Cause:** confirmed by reading `node_modules/react-native-web/dist/modules/createDOMProps/index.js` and by the fix: react-native-web 0.21 writes `aria-expanded` from the `aria-expanded` or `accessibilityExpanded` prop, and reads `accessibilityState` only for `disabled` (`modules/AccessibilityUtil/isDisabled.js`, and `TouchableWithoutFeedback`).
+- **Fix:** give a press its state with the `aria-*` props (`aria-expanded={isOpen}`), which React Native 0.88 reads too. Seen in the browser afterwards: the open key is listed as expanded.
