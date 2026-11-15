@@ -31,11 +31,11 @@ import {
   keepClosing,
   refreshNotice,
   releaseClose,
-  serverNowMs,
   voteNotice,
   type NoticeBook,
   type PollNotice,
 } from "../lib/polls";
+import { serverNowMs } from "../lib/serverClock";
 import { useAppServices } from "./appServices";
 import { useConnection } from "./useConnection";
 import { useFeatureState } from "./useFeatureState";

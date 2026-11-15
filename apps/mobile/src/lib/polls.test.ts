@@ -1,9 +1,8 @@
 /**
  * Tests of room polls on the app (spec 005): when a refused poll could be
  * asked and what the member is told (rule 11, cases 5, 12 and 13, default
- * e), which room a notice is shown in and which answer is the newest, the
- * server's clock from the welcome, which final counts are shown (default d),
- * and the state source's catch-up.
+ * e), which room a notice is shown in and which answer is the newest, which
+ * final counts are shown (default d), and the state source's catch-up.
  */
 
 import { describe, expect, it } from "vitest";
@@ -28,7 +27,6 @@ import {
   pollAsShown,
   refreshNotice,
   releaseClose,
-  serverNowMs,
   shownClosings,
   shownNotice,
   voteNotice,
@@ -299,14 +297,6 @@ describe("the wording at the edges", () => {
     expect(
       say("polls.by", { nickname: "Warm Magpie", closesInMs: -5_000 }),
     ).toBe("Asked by Warm Magpie · closing now");
-  });
-});
-
-describe("serverNowMs", () => {
-  it("counts from the welcome's server time, not the phone's clock", () => {
-    const welcome = { serverTimeMs: 5_000, receivedAtMs: 100_000 };
-    expect(serverNowMs(welcome, 103_000)).toBe(8_000);
-    expect(serverNowMs(null, 103_000)).toBe(103_000);
   });
 });
 

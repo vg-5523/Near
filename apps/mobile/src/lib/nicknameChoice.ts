@@ -92,6 +92,14 @@ export function canAskAnother(ask: {
   );
 }
 
+/**
+ * Whether a request is on its way in `stay`: one sent in another stay is
+ * not, though it still holds the control off until its answer comes.
+ */
+export function isAskingIn(state: AnotherState, stay: Stay): boolean {
+  return state.asking !== null && state.asking.number === stay.number;
+}
+
 /** The control once a request has been sent in `stay`, marked before it goes out. */
 export function startAsking(state: AnotherState, stay: Stay): AnotherState {
   return { ...state, asking: stay };

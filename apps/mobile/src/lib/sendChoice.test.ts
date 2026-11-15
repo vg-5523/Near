@@ -15,12 +15,28 @@ describe("chooseSend", () => {
     connectionState: "connected" as const,
   };
 
-  it("sends a text in a room over a usable connection", () => {
+  it("sends a text in a room over an open connection", () => {
     expect(chooseSend(base)).toBe("send");
-    expect(chooseSend({ ...base, connectionState: "reconnecting" })).toBe(
-      "send",
-    );
-    expect(chooseSend({ ...base, connectionState: "offline" })).toBe("send");
+    expect(canPressSend(chooseSend(base))).toBe(true);
+  });
+
+  it("sends a text while the connection is reconnecting, its first seconds down", () => {
+    const choice = chooseSend({ ...base, connectionState: "reconnecting" });
+    expect(choice).toBe("send");
+    expect(canPressSend(choice)).toBe(true);
+  });
+
+  it("sends nothing once the connection is offline, and Send is off for any text", () => {
+    const offline = { ...base, connectionState: "offline" as const };
+    expect(chooseSend(offline)).toBe("unavailable");
+    expect(canPressSend(chooseSend(offline))).toBe(false);
+    expect(chooseSend({ ...offline, text: "" })).toBe("unavailable");
+    expect(
+      chooseSend({
+        ...offline,
+        text: "x".repeat(MAX_TEXT_TRANSPORT_LENGTH + 1),
+      }),
+    ).toBe("unavailable");
   });
 
   it.each([

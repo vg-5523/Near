@@ -83,6 +83,9 @@ export function formatShortTime(epochMs: number, form?: TimeForm): string {
 
 const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
+
+/** The age under which `formatAge` reads in whole seconds: a minute. */
+export const AGE_IN_SECONDS_UNDER_MS = SECONDS_PER_MINUTE * SECOND_MS;
 const HOURS_PER_DAY = 24;
 const DAYS_PER_WEEK = 7;
 
@@ -97,7 +100,7 @@ const DAYS_PER_WEEK = 7;
  */
 export function formatAge(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / SECOND_MS));
-  if (seconds < SECONDS_PER_MINUTE) {
+  if (ms < AGE_IN_SECONDS_UNDER_MS) {
     return count(seconds, ...SECONDS);
   }
   const minutes = Math.round(seconds / SECONDS_PER_MINUTE);
