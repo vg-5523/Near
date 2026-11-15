@@ -35,7 +35,13 @@ function boundsDrawnAtStart(rooms: RoomConfig): number[] {
   const clock = createTestClock(TEST_START_MS);
   servers.push(
     createServer({
-      config: { port: 0, slot: null, logLevel: "error", rooms },
+      config: {
+        port: 0,
+        host: "127.0.0.1",
+        slot: null,
+        logLevel: "error",
+        rooms,
+      },
       clock,
       scheduler: clock,
       random,
