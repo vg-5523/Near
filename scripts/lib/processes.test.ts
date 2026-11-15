@@ -41,6 +41,13 @@ const RECORD: ProcessRecord = {
   spawnEndMs: 1_000_050,
 };
 
+/**
+ * The time limit of each test that starts PowerShell. One start takes about
+ * half a second on an idle machine and several seconds while other test runs
+ * share it, and some tests start several; Vitest's default of 5 s is too short.
+ */
+const POWERSHELL_TEST_TIMEOUT_MS = 30_000;
+
 /** Epoch µs for an epoch ms. */
 const us = (ms: number) => ms * 1000;
 
@@ -105,37 +112,57 @@ async function readPidFile(path: string): Promise<number> {
 }
 
 describe("queryCreationTimes", () => {
-  it("reads this process's creation time the same twice, near its start", () => {
-    const startedUs = us(Date.now() - process.uptime() * 1000);
-    const first = queryCreationTimes([process.pid]);
-    const second = queryCreationTimes([process.pid]);
-    expect(first).not.toBe("unknown");
-    expect(second).toEqual(first);
-    const created = first === "unknown" ? null : first.get(process.pid);
-    expect(Number.isSafeInteger(created)).toBe(true);
-    expect(Math.abs(Number(created) - startedUs)).toBeLessThan(us(3000));
-  });
+  it(
+    "reads this process's creation time the same twice, near its start",
+    () => {
+      const startedUs = us(Date.now() - process.uptime() * 1000);
+      const first = queryCreationTimes([process.pid]);
+      const second = queryCreationTimes([process.pid]);
+      expect(first).not.toBe("unknown");
+      expect(second).toEqual(first);
+      const created = first === "unknown" ? null : first.get(process.pid);
+      expect(Number.isSafeInteger(created)).toBe(true);
+      expect(Math.abs(Number(created) - startedUs)).toBeLessThan(us(3000));
+    },
+    POWERSHELL_TEST_TIMEOUT_MS,
+  );
 
-  it("leaves out an id no process has", () => {
-    const times = queryCreationTimes([process.pid, 4_000_000_000]);
-    expect(times === "unknown" ? null : [...times.keys()]).toEqual([
-      process.pid,
-    ]);
-  });
+  it(
+    "leaves out an id no process has",
+    () => {
+      const times = queryCreationTimes([process.pid, 4_000_000_000]);
+      expect(times === "unknown" ? null : [...times.keys()]).toEqual([
+        process.pid,
+      ]);
+    },
+    POWERSHELL_TEST_TIMEOUT_MS,
+  );
 });
 
 describe("processEndedSince", () => {
-  it("says this process has not ended since it started", () => {
-    expect(processEndedSince(process.pid, Date.now())).toBe(false);
-  });
+  it(
+    "says this process has not ended since it started",
+    () => {
+      expect(processEndedSince(process.pid, Date.now())).toBe(false);
+    },
+    POWERSHELL_TEST_TIMEOUT_MS,
+  );
 
-  it("says a process created after the time asked about is not the one meant", () => {
-    expect(processEndedSince(process.pid, 1_000_000)).toBe(true);
-  });
+  it(
+    "says a process created after the time asked about is not the one meant",
+    () => {
+      expect(processEndedSince(process.pid, 1_000_000)).toBe(true);
+    },
+    POWERSHELL_TEST_TIMEOUT_MS,
+  );
 
-  it("says an id no process has has ended", () => {
-    expect(processEndedSince(4_000_000_000, Date.now())).toBe(true);
-  });
+  it(
+    "says an id no process has has ended",
+    () => {
+      expect(processEndedSince(4_000_000_000, Date.now())).toBe(true);
+    },
+    POWERSHELL_TEST_TIMEOUT_MS,
+  );
 });
 
 describe("processState", () => {
@@ -179,40 +206,58 @@ describe("the descendant walk", () => {
     { pid: 800, parent: 100, createdUs: us(1_000_020) },
   ];
 
-  it("accepts the root and each child created after its parent", () => {
-    const selection = selectTreeFromTable(table, RECORD);
-    expect(selection?.verdict).toBe("alive");
-    expect(selection?.accepted.map(({ pid }) => pid)).toEqual([100, 200, 300]);
-  });
+  it(
+    "accepts the root and each child created after its parent",
+    () => {
+      const selection = selectTreeFromTable(table, RECORD);
+      expect(selection?.verdict).toBe("alive");
+      expect(selection?.accepted.map(({ pid }) => pid)).toEqual([
+        100, 200, 300,
+      ]);
+    },
+    POWERSHELL_TEST_TIMEOUT_MS,
+  );
 
-  it("stops nothing when the root's id was reused", () => {
-    const reused = table.map((row) =>
-      row.pid === 100 ? { ...row, createdUs: us(990_000) } : row,
-    );
-    expect(selectTreeFromTable(reused, RECORD)).toEqual({
-      verdict: "reused",
-      accepted: [],
-    });
-  });
+  it(
+    "stops nothing when the root's id was reused",
+    () => {
+      const reused = table.map((row) =>
+        row.pid === 100 ? { ...row, createdUs: us(990_000) } : row,
+      );
+      expect(selectTreeFromTable(reused, RECORD)).toEqual({
+        verdict: "reused",
+        accepted: [],
+      });
+    },
+    POWERSHELL_TEST_TIMEOUT_MS,
+  );
 
-  it("stops nothing when the root is gone", () => {
-    expect(
-      selectTreeFromTable(
-        table.filter(({ pid }) => pid !== 100),
-        RECORD,
-      ),
-    ).toEqual({ verdict: "gone", accepted: [] });
-  });
+  it(
+    "stops nothing when the root is gone",
+    () => {
+      expect(
+        selectTreeFromTable(
+          table.filter(({ pid }) => pid !== 100),
+          RECORD,
+        ),
+      ).toEqual({ verdict: "gone", accepted: [] });
+    },
+    POWERSHELL_TEST_TIMEOUT_MS,
+  );
 
-  it("is unknown, never reused, when the root has no creation time", () => {
-    const timeless = table.map((row) =>
-      row.pid === 100 ? { ...row, createdUs: null } : row,
-    );
-    expect(selectTreeFromTable(timeless, RECORD)).toEqual({
-      verdict: "unknown",
-      accepted: [],
-    });
-  });
+  it(
+    "is unknown, never reused, when the root has no creation time",
+    () => {
+      const timeless = table.map((row) =>
+        row.pid === 100 ? { ...row, createdUs: null } : row,
+      );
+      expect(selectTreeFromTable(timeless, RECORD)).toEqual({
+        verdict: "unknown",
+        accepted: [],
+      });
+    },
+    POWERSHELL_TEST_TIMEOUT_MS,
+  );
 });
 
 describe("the records file", () => {
@@ -267,44 +312,48 @@ describe("the records file", () => {
     }
   }, 30_000);
 
-  it("ends the child and names its id when the record cannot be written", async () => {
-    mkdirSync(`${recordsPath(base)}.${String(process.pid)}.tmp`, {
-      recursive: true,
-    });
-    let error: unknown;
-    const spawnStartMs = Date.now();
-    try {
-      await spawnRecorded(
-        base,
-        "unrecordable",
-        process.execPath,
-        ["-e", "setInterval(() => {}, 1000)"],
-        { stdio: "ignore", windowsHide: true },
-      );
-    } catch (thrown) {
-      error = thrown;
-    }
-    const spawnEndMs = Date.now();
-    expect(error).toBeInstanceOf(ToolError);
-    const message = error instanceof Error ? error.message : "";
-    expect(message).toMatch(
-      /unrecordable \(pid ([0-9]+)\) was started but its record could not be written, so it was ended/u,
-    );
-    const pid = Number(/pid ([0-9]+)/u.exec(message)?.[1]);
-    const record = { service: "test", pid, spawnStartMs, spawnEndMs };
-    try {
-      const deadline = Date.now() + 5000;
-      let state = processState(record, queryCreationTimes([pid]));
-      while (state === "alive" && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        state = processState(record, queryCreationTimes([pid]));
+  it(
+    "ends the child and names its id when the record cannot be written",
+    async () => {
+      mkdirSync(`${recordsPath(base)}.${String(process.pid)}.tmp`, {
+        recursive: true,
+      });
+      let error: unknown;
+      const spawnStartMs = Date.now();
+      try {
+        await spawnRecorded(
+          base,
+          "unrecordable",
+          process.execPath,
+          ["-e", "setInterval(() => {}, 1000)"],
+          { stdio: "ignore", windowsHide: true },
+        );
+      } catch (thrown) {
+        error = thrown;
       }
-      expect(state).not.toBe("unknown");
-      expect(state).not.toBe("alive");
-    } finally {
-      endIfStillOurs(pid, spawnStartMs, spawnEndMs);
-    }
-  }, 30_000);
+      const spawnEndMs = Date.now();
+      expect(error).toBeInstanceOf(ToolError);
+      const message = error instanceof Error ? error.message : "";
+      expect(message).toMatch(
+        /unrecordable \(pid ([0-9]+)\) was started but its record could not be written, so it was ended/u,
+      );
+      const pid = Number(/pid ([0-9]+)/u.exec(message)?.[1]);
+      const record = { service: "test", pid, spawnStartMs, spawnEndMs };
+      try {
+        const deadline = Date.now() + 5000;
+        let state = processState(record, queryCreationTimes([pid]));
+        while (state === "alive" && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          state = processState(record, queryCreationTimes([pid]));
+        }
+        expect(state).not.toBe("unknown");
+        expect(state).not.toBe("alive");
+      } finally {
+        endIfStillOurs(pid, spawnStartMs, spawnEndMs);
+      }
+    },
+    POWERSHELL_TEST_TIMEOUT_MS,
+  );
 
   it("names the reason a spawn gave no process id", async () => {
     await expect(
@@ -383,71 +432,75 @@ describe("readStopOutput", () => {
 });
 
 describe("spawnRecorded and stopRecorded, on processes this test starts", () => {
-  it("records in the same tick, then stops the tree and nothing else", async () => {
-    const childPidFile = join(base, "child.pid");
-    const parentScript = join(base, "parent.mjs");
-    writeFileSync(
-      parentScript,
-      [
-        'import { spawn } from "node:child_process";',
-        'import { writeFileSync } from "node:fs";',
-        'const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });',
-        "writeFileSync(process.argv[2], String(child.pid));",
-        "setInterval(() => {}, 1000);",
-      ].join("\n"),
-    );
-    const bystander = spawn(
-      process.execPath,
-      ["-e", "setInterval(() => {}, 1000)"],
-      { stdio: "ignore" },
-    );
-    let parent: ChildProcess | null = null;
-    let childPid: number | null = null;
-    let childReadMs = Date.now();
-    let stopped = false;
-    const spawnStartMs = Date.now();
-    try {
-      const spawned = await spawnRecorded(
-        base,
-        "tree",
+  it(
+    "records in the same tick, then stops the tree and nothing else",
+    async () => {
+      const childPidFile = join(base, "child.pid");
+      const parentScript = join(base, "parent.mjs");
+      writeFileSync(
+        parentScript,
+        [
+          'import { spawn } from "node:child_process";',
+          'import { writeFileSync } from "node:fs";',
+          'const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });',
+          "writeFileSync(process.argv[2], String(child.pid));",
+          "setInterval(() => {}, 1000);",
+        ].join("\n"),
+      );
+      const bystander = spawn(
         process.execPath,
-        [parentScript, childPidFile],
-        { stdio: "ignore", windowsHide: true },
+        ["-e", "setInterval(() => {}, 1000)"],
+        { stdio: "ignore" },
       );
-      parent = spawned.child;
-      const { record } = spawned;
-      expect(readRecords(base)).toEqual([record]);
-      childPid = await readPidFile(childPidFile);
-      childReadMs = Date.now();
-      expect(processState(record, queryCreationTimes([record.pid]))).toBe(
-        "alive",
-      );
+      let parent: ChildProcess | null = null;
+      let childPid: number | null = null;
+      let childReadMs = Date.now();
+      let stopped = false;
+      const spawnStartMs = Date.now();
+      try {
+        const spawned = await spawnRecorded(
+          base,
+          "tree",
+          process.execPath,
+          [parentScript, childPidFile],
+          { stdio: "ignore", windowsHide: true },
+        );
+        parent = spawned.child;
+        const { record } = spawned;
+        expect(readRecords(base)).toEqual([record]);
+        childPid = await readPidFile(childPidFile);
+        childReadMs = Date.now();
+        expect(processState(record, queryCreationTimes([record.pid]))).toBe(
+          "alive",
+        );
 
-      const report = stopRecorded(record);
-      stopped = true;
-      expect(report.verdict).toBe("stopped");
-      // Windows may add a console host under a process: it is a descendant too.
-      const ids = report.processes.map(({ pid }) => pid);
-      expect(ids[0]).toBe(record.pid);
-      expect(ids).toContain(childPid);
-      expect(
-        report.processes.filter(({ outcome }) => outcome === "failed"),
-      ).toEqual([]);
-      expect(report.processes[0]?.outcome).toBe("stopped");
-      expect(report.unreadLines).toEqual([]);
-      expect(await waitUntilGone(report.processes, 5000)).toEqual([]);
+        const report = stopRecorded(record);
+        stopped = true;
+        expect(report.verdict).toBe("stopped");
+        // Windows may add a console host under a process: it is a descendant too.
+        const ids = report.processes.map(({ pid }) => pid);
+        expect(ids[0]).toBe(record.pid);
+        expect(ids).toContain(childPid);
+        expect(
+          report.processes.filter(({ outcome }) => outcome === "failed"),
+        ).toEqual([]);
+        expect(report.processes[0]?.outcome).toBe("stopped");
+        expect(report.unreadLines).toEqual([]);
+        expect(await waitUntilGone(report.processes, 5000)).toEqual([]);
 
-      const bystanderPid = bystander.pid ?? -1;
-      const times = queryCreationTimes([bystanderPid]);
-      expect(times).not.toBe("unknown");
-      expect(times !== "unknown" && times.has(bystanderPid)).toBe(true);
-      expect(stopRecorded(record).verdict).toBe("gone");
-    } finally {
-      bystander.kill();
-      if (!stopped) {
-        parent?.kill();
-        endIfStillOurs(childPid, spawnStartMs, childReadMs);
+        const bystanderPid = bystander.pid ?? -1;
+        const times = queryCreationTimes([bystanderPid]);
+        expect(times).not.toBe("unknown");
+        expect(times !== "unknown" && times.has(bystanderPid)).toBe(true);
+        expect(stopRecorded(record).verdict).toBe("gone");
+      } finally {
+        bystander.kill();
+        if (!stopped) {
+          parent?.kill();
+          endIfStillOurs(childPid, spawnStartMs, childReadMs);
+        }
       }
-    }
-  }, 30_000);
+    },
+    POWERSHELL_TEST_TIMEOUT_MS,
+  );
 });
