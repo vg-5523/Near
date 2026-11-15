@@ -1,13 +1,15 @@
 /**
- * Tests of Lineage's tokens against its mockup: every colour, every type role,
- * the contrast of each pair of colours a reader must tell apart, the drawings'
- * numbers, and the limits on a press's size and on motion.
+ * Tests of Lineage's tokens against its mockup: every colour in both
+ * appearances, every type role, the contrast of each pair of colours a reader
+ * must tell apart, the few numbers of the page and the drawings named below,
+ * and the limits on a press's size and on motion.
  *
  * Every expected value is typed in here from the mockup (the folder
  * `docs/DECISIONS.md` names under "The look is Lineage"): the ratios are the
  * numbers of its notes' "Contrast of the figure colours" and of the text and
  * mark pairs, the roles and colours are its stylesheet's. Only the ratio of the
- * palette's colours is computed. A changed value fails here.
+ * palette's colours is computed. A changed colour, role or named number fails
+ * here; the other numbers of the page and the drawings are held by nothing.
  *
  * A colour is held as its channel numbers, never as a colour string, which the
  * app's colour rule refuses outside `tokens.ts`.
@@ -274,7 +276,8 @@ describe("the sizes", () => {
       keysLeft: PAGE.keysLeft,
       rowRight: PAGE.rowRight,
       inset: PAGE.inset,
-    }).toEqual({ keysLeft: 32, rowRight: 12, inset: 8 });
+      sheetSide: PAGE.sheetSide,
+    }).toEqual({ keysLeft: 32, rowRight: 12, inset: 8, sheetSide: 24 });
   });
 });
 
@@ -298,6 +301,7 @@ describe("the drawings", () => {
     expect(
       PAGE.lineX + SILENCE.tickFromLineCentre + SILENCE.tickWidthBeforeJoin,
     ).toBe(29);
+    expect(PAGE.olderLineLeft).toBe(31);
   });
 });
 

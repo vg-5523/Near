@@ -156,6 +156,13 @@ export const PALETTES: { readonly light: Palette; readonly dark: Palette } = {
  */
 export type TypeFace = "fact" | "read";
 
+/**
+ * The family name the Overpass font file is loaded under and named by, the
+ * family the file names itself. Every module that loads the font or sets text
+ * in the "fact" face uses this one string.
+ */
+export const FACT_FONT_FAMILY = "Overpass";
+
 /** A weight Lineage sets text in. Overpass is variable; these are the weights it is drawn at. */
 export type TypeWeight = 400 | 500 | 600 | 700 | 800;
 
@@ -177,8 +184,9 @@ export interface TypeRole {
  *
  * There is one role for every `font` the stylesheet declares that the script
  * draws; each comment names the selector it is. The stylesheet also declares
- * `.e-life-text`, `.e-empty-head-ended`, `.e-nearest-dist` and
- * `.e-nearest-count`, which nothing draws, so they have no role. Two roles with
+ * `.e-life-text`, `.e-empty-head-ended`, `.e-nearest-dist`, `.e-nearest-count`
+ * and `.e-rename-new .e-own-name`, which nothing draws, so they have no role.
+ * Two roles with
  * the same numbers are two jobs, kept apart so that one can move without the
  * other.
  */
@@ -311,6 +319,14 @@ export const TEXT_LINE = {
  */
 export const STROKE = { hair: 1, edge: 1.5, line: 2, heavy: 3 } as const;
 
+/*
+ * No dash or dot lengths are held here. The mockup draws its dashed and dotted
+ * lines (a silence's line, the thread before a room, the composer's line, an
+ * off press, a quiet strip, the card's hops) with the browser's own `dashed`
+ * and `dotted` borders, so it gives no lengths, and none are invented here. A
+ * part that needs one asks for its value.
+ */
+
 /**
  * The radius of the one turned corner, in density-independent pixels: `key` a
  * key and a secondary press (`.e-ctl`, `.e-btn2`), `block` a primary press,
@@ -325,6 +341,7 @@ export const TURN = { key: 10, block: 14, card: 16, sheet: 22 } as const;
  * No pressed look is held here: the mockup draws none, and its notes say only
  * that a primary block lightens and an L-key fills with ink as an open key
  * does. A part that needs one asks for its value; none is invented.
+ * `MOTION.press` is a limit on how soon a press is answered, not a look.
  */
 export const PRESS_MIN = 48;
 
@@ -339,10 +356,18 @@ export const PRESS_MIN = 48;
  * Margins: `keysLeft`, where the top bar's keys and the standing strip start
  * (`.e-bar-row`, `.e-strip-band`); `rowRight`, the room's name row and Send
  * from the right edge (`.e-roomline`, `.e-facts`, `.e-agerow`, `.e-send`);
- * `inset`, the keys' row from the right, the strip's band around the strip,
- * and the overlay's padding, its gap, the card from each side and "new
- * messages" from the foot's pile (`.e-bar-row`, `.e-strip-band`, `.e-overlay`,
- * `.e-overlay .e-card`, `.e-overlay .e-below`).
+ * `inset`, the keys' row from the right, the strip's band on its sides and
+ * below the strip (6 above it is the strip's own), and the overlay's padding,
+ * its gap, the card from each side and "new messages" from the foot's pile
+ * (`.e-bar-row`, `.e-strip-band`, `.e-overlay`, `.e-overlay .e-card`,
+ * `.e-overlay .e-below`); `sheetSide`, the side margin of a sheet's head, the
+ * members rows and the name sheet, the right margin of the column on a page
+ * with no room, and the right margin of the first screen's foot (`.e-sheet-head`,
+ * `.e-row`, `.e-name-big`, `.e-name-act`, `.e-empty`, `.e-intro-foot`).
+ *
+ * `olderLineLeft` is the left edge of the older room's brass line, 2 wide,
+ * which rows above the join of an absorbed room draw beside the former room's
+ * line at `lineX` (the script's join rows).
  */
 export const PAGE = {
   gutter: 40,
@@ -354,6 +379,8 @@ export const PAGE = {
   keysLeft: 32,
   rowRight: 12,
   inset: 8,
+  sheetSide: 24,
+  olderLineLeft: 31,
 } as const;
 
 /**
@@ -476,9 +503,13 @@ export const KNOT = { size: 8 } as const;
  * pixels (the notes' "What both share" and the script's `pile()`).
  *
  * A box on a paper backing, `width` wide, `left` in from the gutter's left
- * edge (`.e-pile`). Inside it, top to bottom: `space.top`; the upper pieces
- * (courses, or bars and slabs); `space.underUpper` when there were any; the
- * block of bricks; `space.bottom`. Bricks and slabs are `perRow` to a row;
+ * edge (`.e-pile`). Inside it, top to bottom: `space.top`; the upper pieces,
+ * each kind followed by `space.underUpper` when there were any of it (in the
+ * growing drawing the courses, once; in the exact drawing the bars, then the
+ * slabs, each); the block of bricks, at its full height whenever it holds a
+ * brick (three rows growing, four exact); `space.bottom`. So the fullest exact
+ * pile, 2 bars, 9 slabs and 10 bricks, is 2 + 10 + 1 + 27 + 1 + 20 + 1 = 62
+ * high. Bricks and slabs are `perRow` to a row;
  * a course runs from the box's left edge, from `minLength` to the box's width.
  * `outline` is the one outline of the pile: a slab's, a bar's and a dropped
  * message's empty brick's (`.e-slab`, `.e-hundred`, `.e-brick-dropped`).
@@ -509,6 +540,13 @@ export const MOTION = {
   stream: 240,
   gaugePiece: 200,
 } as const;
+
+/**
+ * The easing of a movement, beside its time in `MOTION`: a brick travelling
+ * between the head and the foot eases out (the notes' "What moves, and when").
+ * The mockup names no easing for any other movement, and none is held for them.
+ */
+export const MOTION_EASING = { brickTravel: "easeOut" } as const;
 
 /** Whether the top bar has a row for the room's reach (the mockup's `options.reach`). */
 export const TOP_BAR_SHOWS_REACH = false;

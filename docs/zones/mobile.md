@@ -38,7 +38,8 @@ Not here: the wire types, which are in `packages/shared/src/protocol/`. The gate
 - **Read a Lineage type role as `TypeRole`, not as its literal type.** `trackingEm` exists on two roles only and `largest` on one, so code that takes a role by its literal type cannot read them on the others.
 - **`FIGURE_SIZES` is keyed by the width drawn,** 14, 17, 20, 23 and 64. The mockup's script is called with 13 and 16 where it draws 14 and 17: a vector taken from it is keyed by the drawn width too.
 - **The mockup's script names two gauge units `quarter` and `ten`;** `GAUGE.units` calls them `sixHours` and `tenMinutes`. Translate when comparing the two.
-- **The app config's appearance is not the page's.** `app.json` sets no `userInterfaceStyle`, which by Expo's config types means light on a phone; it does not reach the web build at all, and it pins nothing. What appearance a screen draws in is the theme's to decide.
+- **The app is light on a phone.** `app.json` sets no `userInterfaceStyle`, which by Expo's config types (`ExpoConfig.d.ts`) defaults to `light`, so the phone's own chrome stays light whatever the phone's setting. Setting it to `automatic` changes `app.json`, a hub file, and belongs to the task that switches the new look on. It does not reach the web build.
+- **The Overpass font is one variable file, not yet checked on a device.** Android may need the weights as separate files. The first task to draw text in the new look checks the five weights, 400 to 800, on an Android emulator.
 
 ## What has gone wrong
 
