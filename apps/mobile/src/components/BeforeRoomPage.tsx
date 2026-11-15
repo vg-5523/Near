@@ -21,13 +21,16 @@
  * page, at a large text or on a small screen, they are scrolled to and never
  * cut, and the mark stays beside them.
  *
+ * Blip's mark heads the column, above the headline at the column's left and
+ * one gap above it, at a place of its own that the words' layout never moves.
+ *
  * Its part's `key` is not drawn: the model names a key only where the
  * platform can open the phone's settings, which no caller says it can, and
  * the key's word has no wording code.
  *
  * Nothing on it is pressable, so nothing lies under the debug corner at the
- * page's top left. It carries `before-room`; its parts carry `thread`,
- * `seek`, `thread-break`, `thread-bar`, `knot`, `state-headline`,
+ * page's top left. It carries `before-room`; its parts carry `blip-mark`,
+ * `thread`, `seek`, `thread-break`, `thread-bar`, `knot`, `state-headline`,
  * `state-sub`, `connection-line` with its `state-square`, and
  * `connection-sentence`.
  */
@@ -44,9 +47,10 @@ import {
   THREAD,
 } from "../theme/parts/beforeRoom";
 import { themedStyles } from "../theme/themedStyles";
-import { PAGE, ROOM_LINE_LEFT, STROKE, TYPE } from "../theme/tokens";
+import { BLIP_MARK, PAGE, ROOM_LINE_LEFT, STROKE, TYPE } from "../theme/tokens";
 import { say } from "../wording";
 import { AppText } from "./AppText";
+import { BlipMark } from "./BlipMark";
 import { EmptyHead } from "./EmptyHead";
 import { Knot } from "./Knot";
 import { LineSegment } from "./LineSegment";
@@ -122,6 +126,12 @@ const useStyles = themedStyles((theme) => ({
     paddingBottom: BEFORE_ROOM_COLUMN.bottom,
     gap: BEFORE_ROOM_COLUMN.gap,
   },
+  // Above the headline by the column's gap, at the words' left edge.
+  brand: {
+    position: "absolute",
+    left: BEFORE_ROOM_COLUMN.left,
+    top: BEFORE_ROOM_COLUMN.top - BEFORE_ROOM_COLUMN.gap - BLIP_MARK.side,
+  },
   connection: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -180,6 +190,9 @@ function BeforeRoomPageView({ beforeRoom }: BeforeRoomPageProps) {
         </View>
       </View>
       <View style={styles.column}>
+        <View style={styles.brand}>
+          <BlipMark />
+        </View>
         <AppText role="stateHeadline" variant="title" testID="state-headline">
           {say(headline)}
         </AppText>
