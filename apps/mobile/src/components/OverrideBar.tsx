@@ -1,8 +1,9 @@
 /**
  * The bar shown above every screen while the position in use is made up, with
  * its coordinates and where it came from, and while the debug screen has
- * chosen the accuracy the app asks for (DIAG(android-position)). It renders
- * nothing otherwise.
+ * chosen the accuracy the app asks the phone for and no made-up position
+ * stands in for the phone (DIAG(android-position)). It renders nothing
+ * otherwise.
  */
 
 import { StyleSheet, View } from "react-native";
@@ -18,7 +19,9 @@ import { AppText } from "./AppText";
 export function OverrideBar() {
   const madeUp = useMadeUpPosition();
   // DIAG(android-position): the accuracy chosen on the debug screen.
-  const chosen = usePositionDiagnostics().accuracy;
+  const choice = usePositionDiagnostics().accuracy;
+  // DIAG(android-position): a made-up position means the phone is not asked.
+  const chosen = madeUp === null ? choice : null;
   if (madeUp === null && chosen === null) {
     return null;
   }
