@@ -1,7 +1,8 @@
 /**
  * DIAG(web-keyboard): the debug screen's record of what the browser reported
  * while the keyboard opened and closed, newest first, with the browser's
- * user agent at its head. The debug screen shows it on the web only.
+ * user agent at its head, each time to the millisecond with its gap from the
+ * sample before. The debug screen shows it on the web only.
  */
 
 import { StyleSheet, View } from "react-native";
@@ -16,15 +17,24 @@ function userAgent(): string {
   return typeof navigator === "undefined" ? "" : navigator.userAgent;
 }
 
-function SampleRow({ sample }: { sample: KeyboardSample }) {
+function SampleRow({
+  sample,
+  previousAtMs,
+}: {
+  sample: KeyboardSample;
+  previousAtMs: number | null;
+}) {
   return (
     <View style={styles.sample}>
       <AppText variant="caption">
-        {say("debug.keyboard.heading", { sample })}
+        {say("debug.keyboard.heading", { sample, previousAtMs })}
       </AppText>
       <AppText isSelectable>{say("debug.keyboard.shown", { sample })}</AppText>
       <AppText isSelectable>{say("debug.keyboard.window", { sample })}</AppText>
       <AppText isSelectable>{say("debug.keyboard.frame", { sample })}</AppText>
+      <AppText isSelectable>
+        {say("debug.keyboard.focused", { sample })}
+      </AppText>
     </View>
   );
 }
@@ -46,6 +56,7 @@ export function KeyboardTraceCard() {
           <SampleRow
             key={`${String(sample.atMs)}-${String(index)}`}
             sample={sample}
+            previousAtMs={samples[index + 1]?.atMs ?? null}
           />
         ))
       )}

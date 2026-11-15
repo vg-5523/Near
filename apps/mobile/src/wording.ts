@@ -55,8 +55,12 @@ import {
 } from "./lib/keyboardTrace";
 // DIAG(web-session)
 import {
+  CONVERSATION_PAGES,
+  EVENT_LIMIT,
   LOAD_LIMIT,
-  type Emptying,
+  type ConversationEvent,
+  type ConversationPage,
+  type KeptFate,
   type SessionSnapshot,
 } from "./lib/sessionTrace";
 
@@ -219,11 +223,31 @@ function diagProviderReport(report: ProviderReport): string {
 
 // DIAG(android-position) ends.
 
+// DIAG(web-keyboard), DIAG(web-session) begin: the time of a diagnostic entry.
+
+function twoDigits(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/** The local time of `atMs` to the millisecond, as 14:03:07.042. */
+export function diagClock(atMs: number): string {
+  const at = new Date(atMs);
+  return `${twoDigits(at.getHours())}:${twoDigits(at.getMinutes())}:${twoDigits(at.getSeconds())}.${String(at.getMilliseconds()).padStart(3, "0")}`;
+}
+
+// DIAG(web-keyboard), DIAG(web-session) end.
+
 // DIAG(web-keyboard) begins: how the record of keyboard measures reads.
 
 /** A measure with at most one decimal. */
 function diagPx(value: number): string {
   return String(Math.round(value * 10) / 10);
+}
+
+function diagFocused(sample: KeyboardSample): string {
+  return sample.focused === null
+    ? "nothing focused but the page"
+    : `focused element top ${diagPx(sample.focused.top)}, bottom ${diagPx(sample.focused.bottom)}`;
 }
 
 // DIAG(web-keyboard) ends.
@@ -241,18 +265,47 @@ function diagLines(lines: number): string {
   return lines === 1 ? "1 line" : `${String(lines)} lines`;
 }
 
-function diagEmptying(emptying: Emptying): string {
-  const at = formatTime(emptying.atMs);
-  switch (emptying.kind) {
+const PAGE_NAMES: Record<ConversationPage, string> = {
+  room: "room page (/)",
+  plain: "plain page (/plain)",
+};
+
+function diagEvent(event: ConversationEvent): string {
+  const at = `${diagClock(event.atMs)}, ${PAGE_NAMES[event.page]}`;
+  switch (event.kind) {
     case "pageLoaded":
-      return `${at}: the page had just loaded; the chat page opened for the first time since, its conversation empty`;
+      return `${at}: opened for the first time since the page loaded, its conversation empty${diagKept(event.kept)}`;
     case "reopened":
-      return `${at}: the chat page opened again in this load, its conversation started empty`;
+      return `${at}: opened again in this load, its conversation started empty${diagKept(event.kept)}`;
     case "changed":
-      return `${at}: the room changed from ${diagRoom(emptying.fromRoomId)} to ${diagRoom(emptying.toRoomId)}; it held ${diagLines(emptying.linesBefore)}`;
+      return `${at}: the room changed from ${diagRoom(event.fromRoomId)} to ${diagRoom(event.toRoomId)}; it held ${diagLines(event.linesBefore)}`;
     case "none":
-      return `${at}: the room became none, from ${diagRoom(emptying.fromRoomId)}; it held ${diagLines(emptying.linesBefore)}`;
+      return `${at}: the room became none, from ${diagRoom(event.fromRoomId)}; it held ${diagLines(event.linesBefore)}`;
+    case "fell":
+      return `${at}: lines fell from ${String(event.from)} to ${String(event.to)} with no change of room seen`;
+    case "restored":
+      return `${at}: the conversation was restored, ${diagLines(event.lines)}`;
   }
+}
+
+function diagKept(kept: KeptFate): string {
+  switch (kept) {
+    case "none":
+      return "";
+    case "discarded":
+      return "; the tab's kept conversation was not for this room and reader, and was discarded";
+    case "blocked":
+      return "; the tab's storage could not be read, so no kept conversation could be restored";
+    case "unparsed":
+      return "; the tab held a kept conversation that could not be read, and it was discarded";
+  }
+}
+
+function diagPageLines(session: SessionSnapshot): string {
+  return CONVERSATION_PAGES.map((page) => {
+    const lines = session.lines[page];
+    return `${PAGE_NAMES[page]} ${lines === null ? "not open" : `holds ${diagLines(lines)}`}`;
+  }).join("; ");
 }
 
 // DIAG(web-session) ends.
@@ -632,37 +685,43 @@ const SENTENCES = {
     `Browser: ${values.userAgent}`,
   "debug.keyboard.none": () =>
     "Nothing measured yet. Open the chat page and tap the message field.",
-  "debug.keyboard.heading": (values: { sample: KeyboardSample }) =>
-    `${formatTime(values.sample.atMs)} · text field focused: ${values.sample.hasTextFocus ? "yes" : "no"}`,
+  "debug.keyboard.heading": (values: {
+    sample: KeyboardSample;
+    previousAtMs: number | null;
+  }) =>
+    `${diagClock(values.sample.atMs)}${values.previousAtMs === null ? "" : ` (+${String(values.sample.atMs - values.previousAtMs)} ms)`} · text field focused: ${values.sample.hasTextFocus ? "yes" : "no"}`,
   "debug.keyboard.shown": (values: { sample: KeyboardSample }) =>
     `visualViewport: height ${diagPx(values.sample.shownHeight)}, offsetTop ${diagPx(values.sample.shownOffsetTop)}, pageTop ${diagPx(values.sample.shownPageTop)}, scale ${String(values.sample.shownScale)}`,
   "debug.keyboard.window": (values: { sample: KeyboardSample }) =>
     `innerHeight ${diagPx(values.sample.innerHeight)}, clientHeight ${diagPx(values.sample.clientHeight)}, scrollY ${diagPx(values.sample.scrollY)}`,
   "debug.keyboard.frame": (values: { sample: KeyboardSample }) =>
     `frame top ${diagPx(values.sample.frameTop)}, bottom ${diagPx(values.sample.frameBottom)}; would inset top ${String(values.sample.wouldInset.top)}, bottom ${String(values.sample.wouldInset.bottom)}`,
+  "debug.keyboard.focused": (values: { sample: KeyboardSample }) =>
+    diagFocused(values.sample),
   // DIAG(web-keyboard) ends.
 
   // DIAG(web-session) begins: the debug screen's record of this page's session.
   "debug.section.session": () => "This page's session (diagnostic)",
   "debug.session.intro": () =>
-    "Why a conversation might have gone empty: this page's loads, its connection, and each time the chat page's conversation was emptied. Kept in this page only.",
+    `Why a conversation might have gone empty: this page's loads, its connection, and the last ${String(EVENT_LIMIT)} times a page's conversation was emptied, fell or was restored. Kept in this page only.`,
   "debug.session.loaded": (values: { session: SessionSnapshot }) =>
-    `This page loaded at ${formatTime(values.session.loadedAtMs)}.`,
+    `This page loaded at ${diagClock(values.session.loadedAtMs)}; the browser's navigation type: ${values.session.navigationType ?? "unknown"}.`,
   "debug.session.loads": (values: { session: SessionSnapshot }) =>
     values.session.loadsSource === "kept"
-      ? `Loads in this tab, newest first (last ${String(LOAD_LIMIT)}): ${values.session.loads.map((atMs) => formatTime(atMs)).join(", ")}`
+      ? `Loads in this tab, newest first (last ${String(LOAD_LIMIT)}): ${values.session.loads.map((atMs) => diagClock(atMs)).join(", ")}`
       : "Loads in this tab: this browser's session storage could not be used, so only this load is known.",
   "debug.session.socket": (values: { session: SessionSnapshot }) =>
-    `Socket: connected ${values.session.connects === 1 ? "once" : `${String(values.session.connects)} times`} since this load; last connect ${values.session.lastConnectAtMs === null ? "none" : formatTime(values.session.lastConnectAtMs)}; last disconnect ${values.session.lastDisconnect === null ? "none" : `${formatTime(values.session.lastDisconnect.atMs)}, reason "${values.session.lastDisconnect.reason}"`}.`,
+    `Socket: connected ${values.session.connects === 1 ? "once" : `${String(values.session.connects)} times`} since this load; last connect ${values.session.lastConnectAtMs === null ? "none" : diagClock(values.session.lastConnectAtMs)}; last disconnect ${values.session.lastDisconnect === null ? "none" : `${diagClock(values.session.lastDisconnect.atMs)}, reason "${values.session.lastDisconnect.reason}"`}.`,
   "debug.session.lines": (values: { session: SessionSnapshot }) =>
-    values.session.lines === null
-      ? "Conversation: no chat page is open."
-      : `Conversation: holds ${diagLines(values.session.lines)} now.`,
-  "debug.session.emptiedHeading": () =>
-    "Emptied since this load, newest first:",
-  "debug.session.emptiedNone": () => "Not emptied since this load.",
-  "debug.session.emptying": (values: { emptying: Emptying }) =>
-    diagEmptying(values.emptying),
+    `Conversation now: ${diagPageLines(values.session)}.`,
+  "debug.session.eventsHeading": () =>
+    "The conversations since this load, newest first:",
+  "debug.session.keptWaiting": (values: { session: SessionSnapshot }) =>
+    `A kept conversation is waiting for the room on the ${values.session.keptWaiting.map((page) => PAGE_NAMES[page]).join(" and the ")}: it comes back if the first room state names the same room and reader.`,
+  "debug.session.eventsNone": () =>
+    "No conversation emptied, fallen or restored since this load.",
+  "debug.session.event": (values: { event: ConversationEvent }) =>
+    diagEvent(values.event),
   // DIAG(web-session) ends.
 
   "source.address": () => "the page address",
