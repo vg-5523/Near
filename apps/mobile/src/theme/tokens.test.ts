@@ -12,9 +12,13 @@
 import { describe, expect, it } from "vitest";
 import {
   FIGURE_SIZES,
+  KNOT,
   MOTION,
+  PAGE,
   PALETTES,
+  PILE,
   PRESS_MIN,
+  SILENCE,
   TYPE,
   type Palette,
 } from "./tokens";
@@ -120,6 +124,12 @@ describe("the sizes", () => {
   it("give every type role a line at least its size", () => {
     for (const [name, role] of Object.entries(TYPE)) {
       expect(role.line, name).toBeGreaterThanOrEqual(role.size);
+      if ("largest" in role) {
+        expect(role.largest.size, name).toBeGreaterThanOrEqual(role.size);
+        expect(role.largest.line, name).toBeGreaterThanOrEqual(
+          role.largest.size,
+        );
+      }
     }
   });
 
@@ -127,6 +137,28 @@ describe("the sizes", () => {
     for (const [width, size] of Object.entries(FIGURE_SIZES)) {
       expect(size.square * 3 + size.gap * 2, width).toBe(Number(width));
     }
+  });
+});
+
+describe("the drawings", () => {
+  it("put the pile in a box 14 wide at x 2 to 16, outlined 1 (`.e-pile`, `.e-slab`, `.e-brick-dropped`)", () => {
+    expect(PILE.left).toBe(2);
+    expect(PILE.left + PILE.width).toBe(16);
+    expect(PILE.outline).toBe(1);
+  });
+
+  it("draw the knot as an 8 by 8 square with no rim (`.e-knot`)", () => {
+    expect(KNOT).toEqual({ size: 8 });
+  });
+
+  it("stop the ticks above a join at x 29, 2 short of the older room's brass at 31", () => {
+    expect(
+      PAGE.lineX + SILENCE.tickFromLineCentre + SILENCE.tickWidthBeforeJoin,
+    ).toBe(29);
+  });
+
+  it("hold the first screen's headline at 40 / 46 at a large text size", () => {
+    expect(TYPE.introHeadline.largest).toEqual({ size: 40, line: 46 });
   });
 });
 

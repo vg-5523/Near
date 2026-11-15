@@ -97,7 +97,7 @@ export interface Palette {
   readonly raised: string;
   /** Text, figures, controls, and the reader's own bricks and knot. */
   readonly ink: string;
-  /** Secondary text, a quiet Send, away, and the pile's outlines and courses. */
+  /** Secondary text, a quiet Send, away, and the pile's courses and outlines, a dropped message's included. */
   readonly grey: string;
   /** Ticks, the dotted thread, a former room's line, and off outlines. */
   readonly faint: string;
@@ -167,6 +167,8 @@ export interface TypeRole {
   readonly weight: TypeWeight;
   /** Extra space between letters, as a fraction of the size; none when absent. */
   readonly trackingEm?: number;
+  /** The most the role grows to at a large text size; it grows with the text when absent. */
+  readonly largest?: { readonly size: number; readonly line: number };
 }
 
 /**
@@ -264,7 +266,13 @@ export const TYPE = {
   /** The sentence about the nearest area: `.e-nearest-text`. */
   nearestText: { face: "fact", size: 15, line: 21, weight: 500 },
   /** The first screen's headline: `.e-intro-what`. */
-  introHeadline: { face: "fact", size: 32, line: 38, weight: 700 },
+  introHeadline: {
+    face: "fact",
+    size: 32,
+    line: 38,
+    weight: 700,
+    largest: { size: 40, line: 46 },
+  },
   /** The first screen's sentences: `.e-intro-where`. */
   introSentence: { face: "read", size: 17, line: 25, weight: 400 },
   /** The first screen's last sentence, the promise: `.e-intro-item-key .e-intro-where`. */
@@ -427,12 +435,14 @@ export const GAUGE = {
  * "Silence"): drawn between two messages more than `fromMs` apart, with
  * `min(mostTicks, floor(log2(gap / fromMs)) + 1)` ticks, the first at
  * `firstTickTop`, each `tickPitch` under the last, their left edge
- * `tickFromLineCentre` right of the line's centre. Its height is
- * `baseHeight + tickPitch × ticks`.
+ * `tickFromLineCentre` right of the line's centre. Above the join of an
+ * absorbed room the ticks are `tickWidthBeforeJoin` long, so they stop short of
+ * the older room's brass. Its height is `baseHeight + tickPitch × ticks`.
  */
 export const SILENCE = {
   fromMs: 90_000,
   tickWidth: 8,
+  tickWidthBeforeJoin: 5,
   tickHeight: 2,
   tickPitch: 5,
   firstTickTop: 7,
@@ -441,23 +451,25 @@ export const SILENCE = {
   mostTicks: 10,
 } as const;
 
-/** The knot on the line beside the reader's own messages, in density-independent pixels (`.e-knot`): a square with a paper rim. */
-export const KNOT = { size: 8, rim: 2 } as const;
+/** The knot on the line beside the reader's own messages, in density-independent pixels (`.e-knot`): an ink square with no rim. */
+export const KNOT = { size: 8 } as const;
 
 /**
  * The pile beside the line, in both of its drawings, in density-independent
- * pixels (the notes' "The pile"; the script's `P`): a paper backing `width`
- * wide at the gutter's left; bricks three to a row; the growing drawing's
- * courses, from `minLength` to the backing's width; the exact drawing's slabs
- * and bars; and the outline of a slab and a bar (`.e-slab`, `.e-hundred`).
+ * pixels (the notes' "What both share"; `.e-pile`): a box on a paper backing,
+ * `width` wide and `left` in from the gutter's left edge; bricks three to a
+ * row; the growing drawing's courses, from `minLength` to the box's width; the
+ * exact drawing's slabs and bars; and the outline of a slab, a bar and a
+ * dropped message's empty brick (`.e-slab`, `.e-hundred`, `.e-brick-dropped`).
  */
 export const PILE = {
+  left: 2,
   width: 14,
   brick: { size: 4, perRow: 3, pitchX: 5, pitchY: 5 },
   course: { height: 2, pitch: 4, minLength: 2 },
   slab: { width: 4, height: 7, pitchX: 5, pitchY: 9 },
   bar: { width: 14, height: 3, pitch: 5 },
-  outline: 1.5,
+  outline: 1,
 } as const;
 
 /**
@@ -478,11 +490,3 @@ export const MOTION = {
 
 /** Whether the top bar has a row for the room's reach (the mockup's `options.reach`). */
 export const TOP_BAR_SHOWS_REACH = false;
-
-/**
- * How the pile beside the line is drawn (the mockup's `options.stack`):
- * "grow", the nine messages nearest the view as bricks under courses that each
- * hold twice the one under them; or "exact", bricks, slabs of ten and bars of a
- * hundred.
- */
-export const PILE_DRAWN_AS: "grow" | "exact" = "grow";

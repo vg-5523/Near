@@ -4,7 +4,6 @@
     "slug": "proximity-chat",
     "scheme": "proximitychat",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
     "web": {
       "output": "single"
     },
