@@ -302,6 +302,9 @@ export function pixels(element: StandInElement, key: string): number | null {
   return Number(match[1]);
 }
 
+/** What a reader read from one drawn part, field by field, as the table holds it. */
+export type DrawnValues = Readonly<Record<string, unknown>>;
+
 /** A rectangle as the script set it, from its parent's top left: left, top, width, height. */
 export type Rect = readonly [number, number, number, number];
 
@@ -357,7 +360,7 @@ function kindOf<K extends string>(
  * @throws ToolError when the figure holds anything but squares and, last,
  * one bar, or its squares' borders differ.
  */
-export function readFigure(mark: StandInElement, number: number): unknown {
+export function readFigure(mark: StandInElement, number: number): DrawnValues {
   const where = `figure ${String(number)}`;
   const cells = mark.children.map((cell) => {
     kindOf(cell, ["e-cell"], where);
@@ -407,7 +410,7 @@ function unitOf(element: StandInElement): string | null {
  * after a square or holds anything but stamps, or when the unit it names is
  * not its first piece's.
  */
-export function readGauge(strata: StandInElement): unknown {
+export function readGauge(strata: StandInElement): DrawnValues {
   const [line, cap, ...rest] = strata.children;
   const where = "the gauge";
   kindOf(need(line, "gauge's line"), ["e-vline"], `${where}'s first part`);
@@ -472,7 +475,7 @@ export function readGauge(strata: StandInElement): unknown {
  * @throws ToolError when the row holds anything but its cover, one line and
  * its ticks, or the ticks drawn are not the number it says.
  */
-export function readSilence(row: StandInElement | null): unknown {
+export function readSilence(row: StandInElement | null): DrawnValues {
   if (row === null) {
     return { ticks: 0, height: null, line: null, tickRects: [] };
   }
@@ -529,7 +532,7 @@ const BAR_ROWS = [
  *
  * @throws ToolError when the bar holds a part it does not know.
  */
-export function readBar(page: StandInElement): unknown {
+export function readBar(page: StandInElement): DrawnValues {
   const inner = need(page.querySelector(".e-bar-inner"), "bar");
   const rows = new Map<string, StandInElement>();
   for (const row of inner.children) {
