@@ -45,3 +45,9 @@ describe("formatDistance", () => {
     expect(formatDistance(1_500)).toBe("1.5 km");
   });
 });
+
+describe("chat.title", () => {
+  it("names the app", () => {
+    expect(say("chat.title")).toBe("Blip");
+  });
+});
