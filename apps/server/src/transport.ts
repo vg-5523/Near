@@ -191,10 +191,7 @@ export function attachTransport(options: {
   const { config, clock, random, gate } = options;
   const log = options.logger.child({ module: "transport" });
   const connections = new Map<UserId, Connection>();
-  const admitted = new WeakMap<
-    Socket,
-    { readonly userId: UserId; readonly ticket: GateTicket }
-  >();
+  const admitted: Admitted = new WeakMap();
   const hookQueues = new Map<UserId, Promise<void>>();
   const cancels = new Set<Cancel>();
   let nextConnectionNumber = 1;
@@ -258,24 +255,7 @@ export function attachTransport(options: {
     gate.connectionOpened(conn);
   });
 
-  io.use((socket, next) => {
-    const parsed = handshakeAuthSchema.safeParse(socket.handshake.auth);
-    if (!parsed.success) {
-      log.warn("handshake refused", { reason: HANDSHAKE_REFUSED_CODE });
-      next(new Error(HANDSHAKE_REFUSED_CODE));
-      return;
-    }
-    const ticket = gate.admitSocket(socket.conn, parsed.data.userId);
-    if (ticket === null) {
-      next(new Error(SERVER_BUSY_CODE));
-      return;
-    }
-    // A socket that never connects closes only its transport, so both end the count.
-    socket.once("disconnect", ticket.release);
-    socket.conn.once("close", ticket.release);
-    admitted.set(socket, { userId: parsed.data.userId, ticket });
-    next();
-  });
+  io.use(handshakeCheck(gate, log, admitted));
 
   io.on("connection", (socket) => {
     const admission = admitted.get(socket);
@@ -329,6 +309,41 @@ export function attachTransport(options: {
       await io.close();
       await Promise.all(hookQueues.values());
     },
+  };
+}
+
+/** What the handshake's check keeps for each socket it admits. */
+type Admitted = WeakMap<
+  Socket,
+  { readonly userId: UserId; readonly ticket: GateTicket }
+>;
+
+/**
+ * The check every socket's handshake passes: a valid user id, then the limits
+ * on clients. An admitted socket's count ends when it disconnects, or when its
+ * transport closes before it ever connects.
+ */
+function handshakeCheck(
+  gate: ClientGate,
+  log: Logger,
+  admitted: Admitted,
+): (socket: Socket, next: (error?: Error) => void) => void {
+  return (socket, next) => {
+    const parsed = handshakeAuthSchema.safeParse(socket.handshake.auth);
+    if (!parsed.success) {
+      log.warn("handshake refused", { reason: HANDSHAKE_REFUSED_CODE });
+      next(new Error(HANDSHAKE_REFUSED_CODE));
+      return;
+    }
+    const ticket = gate.admitSocket(socket.conn, parsed.data.userId);
+    if (ticket === null) {
+      next(new Error(SERVER_BUSY_CODE));
+      return;
+    }
+    socket.once("disconnect", ticket.release);
+    socket.conn.once("close", ticket.release);
+    admitted.set(socket, { userId: parsed.data.userId, ticket });
+    next();
   };
 }
 
