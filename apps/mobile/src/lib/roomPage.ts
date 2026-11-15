@@ -25,7 +25,7 @@
  * - Nothing a component measures: the name key's form by its width, the
  *   composer's height, the last line in view, the height of the stack over
  *   the conversation's foot. The text scale is the theme's, and the top bar
- *   hands it to `barShedding`.
+ *   hands it to `barShedding`, with whether its part has a room name.
  * - The present, `nowMs`, is an input in the server's clock. How often it
  *   steps is `clockStepMs`'s rule.
  * - A part that comes later has its place from the start, as a field that is
