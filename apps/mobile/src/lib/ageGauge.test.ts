@@ -5,8 +5,8 @@
 
 import { describe, expect, it } from "vitest";
 import { gaugeOf, gaugeRects, type GaugeUnitName } from "./ageGauge";
-import type { Rect } from "./figure";
 import { GAUGE_VECTORS } from "./lineageVectors";
+import type { Rect } from "./rect";
 
 /** `rect` as the table writes one: left, top, width, height. */
 function tuple(rect: Rect): readonly number[] {
@@ -103,7 +103,7 @@ describe("gaugeOf, by hand", () => {
     });
   });
 
-  it("counts whole minutes, so a minute less one millisecond is no minute", () => {
+  it("counts whole minutes, so ten minutes less one millisecond has no ten-minute piece", () => {
     expect(gaugeOf(10 * MINUTE_MS - 1).unit).toBeNull();
     expect(gaugeOf(10 * MINUTE_MS).unit).toBe("tenMinutes");
   });

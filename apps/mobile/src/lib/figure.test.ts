@@ -6,14 +6,9 @@
 
 import { describe, expect, it } from "vitest";
 import { FIGURE_SIZES, type FigureWidth } from "../theme/tokens";
-import {
-  FIGURE_MASKS,
-  figureOf,
-  figureRects,
-  type Figure,
-  type Rect,
-} from "./figure";
+import { FIGURE_MASKS, figureOf, figureRects, type Figure } from "./figure";
 import { FIGURE_TABLES } from "./lineageVectors";
+import type { Rect } from "./rect";
 
 /** Whether `width` is one a figure is drawn at. */
 function isFigureWidth(width: number): width is FigureWidth {
@@ -68,18 +63,23 @@ describe("figureRects of figureOf, against the mockup's figures", () => {
       for (const drawn of table.figures) {
         const figure = figureOf(drawn.number);
         const rects = figureRects(figure, width);
-        expect({
-          number: drawn.number,
-          side: rects.side,
-          colour: figure.colour,
-          squares: rects.squares.map((s) => [...tuple(s), s.isColoured]),
-          bar: rects.bar === null ? null : tuple(rects.bar),
-        }).toEqual({
-          number: drawn.number,
+        expect(
+          {
+            side: rects.side,
+            colour: figure.colour,
+            squareOutline: rects.squareOutline,
+            squares: rects.squares.map((s) => [...tuple(s), s.isColoured]),
+            bar: rects.bar === null ? null : tuple(rects.bar),
+            barOutline: rects.barOutline,
+          },
+          `figure ${String(drawn.number)}`,
+        ).toEqual({
           side: drawn.side,
           colour: drawn.colour,
+          squareOutline: drawn.squareBorderWidth,
           squares: drawn.squares,
           bar: drawn.bar,
+          barOutline: drawn.barBorderWidth,
         });
       }
     });
@@ -184,7 +184,7 @@ describe("figureOf, by hand", () => {
 });
 
 describe("figureRects, by hand", () => {
-  it("squeezes number 155 at 23 wide onto a bar, multiplying before dividing", () => {
+  it("squeezes number 155 at 23 wide onto a bar, dividing last", () => {
     // side 23, square 7, shrink round(3.5) + 1 = 5; squeeze 17 / 23.
     const rects = figureRects(figureOf(155), 23);
     expect(rects.side).toBe(23);
@@ -198,6 +198,22 @@ describe("figureRects, by hand", () => {
     ]);
   });
 
+  it("squeezes number 155 at 17 wide onto a bar, multiplying before dividing", () => {
+    // side 17, square 5, shrink round(2.5) + 1 = 4; squeeze 12 / 17.
+    // 5 * 12 / 17 is 3.5294117647058822; 5 * (12 / 17) is 3.5294117647058827.
+    const rects = figureRects(figureOf(155), 17);
+    expect(rects.side).toBe(17);
+    expect(rects.squares.map(tuple)).toEqual([
+      [0, 4.235294117647059, 5, 3.5294117647058822],
+      [6, 4.235294117647059, 5, 3.5294117647058822],
+      [12, 4.235294117647059, 5, 3.5294117647058822],
+    ]);
+    expect(rects.bar === null ? null : tuple(rects.bar)).toEqual([
+      0, 14, 17, 3,
+    ]);
+    expect(rects.barOutline).toBe(1);
+  });
+
   it("draws number 0 at 64 wide on its own grid, with no bar", () => {
     const rects = figureRects(figureOf(0), 64);
     expect(rects.side).toBe(64);
@@ -207,5 +223,7 @@ describe("figureRects, by hand", () => {
       [44, 22, 20, 20],
     ]);
     expect(rects.bar).toBeNull();
+    expect(rects.squareOutline).toBe(3);
+    expect(rects.barOutline).toBeNull();
   });
 });

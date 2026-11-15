@@ -5,8 +5,13 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { figureOf } from "./figure";
-import { FIGURE_FORMS, fnv1a32, memberCue } from "./memberCue";
+import { FIGURE_FORMS, figureOf, type Figure } from "./figure";
+import { fnv1a32, memberCue } from "./memberCue";
+
+/** The squares of `figure` as (row, column) pairs. */
+function squaresOf(figure: Figure): readonly (readonly [number, number])[] {
+  return figure.cells.map((c) => [c.row, c.column] as const);
+}
 
 describe("fnv1a32", () => {
   it("gives the offset basis for the empty text", () => {
@@ -33,7 +38,13 @@ describe("memberCue", () => {
     const number = memberCue("1794387600000-12", "m7");
     expect(number).toBe(660);
     const figure = figureOf(number);
-    expect(figure.cells).toEqual(figureOf(40).cells);
+    expect(squaresOf(figure)).toEqual([
+      [0, 1],
+      [0, 2],
+      [1, 1],
+      [2, 0],
+      [2, 1],
+    ]);
     expect(figure.isOnBar).toBe(false);
     expect(figure.colour).toBe(0);
   });
@@ -42,7 +53,13 @@ describe("memberCue", () => {
     const number = memberCue("1794387600000-12", "m8");
     expect(number).toBe(793);
     const figure = figureOf(number);
-    expect(figure.cells).toEqual(figureOf(18).cells);
+    expect(squaresOf(figure)).toEqual([
+      [0, 2],
+      [1, 0],
+      [1, 1],
+      [1, 2],
+      [2, 0],
+    ]);
     expect(figure.isOnBar).toBe(true);
     expect(figure.colour).toBe(1);
   });
@@ -51,7 +68,14 @@ describe("memberCue", () => {
     const number = memberCue("1794387600000-13", "m7");
     expect(number).toBe(403);
     const figure = figureOf(number);
-    expect(figure.cells).toEqual(figureOf(93).cells);
+    expect(squaresOf(figure)).toEqual([
+      [0, 2],
+      [1, 0],
+      [1, 1],
+      [1, 2],
+      [2, 1],
+      [2, 2],
+    ]);
     expect(figure.isOnBar).toBe(false);
     expect(figure.colour).toBe(1);
   });

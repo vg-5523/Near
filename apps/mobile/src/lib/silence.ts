@@ -11,7 +11,7 @@
  */
 
 import { PAGE, SILENCE, STROKE } from "../theme/tokens";
-import type { Rect } from "./figure";
+import type { Rect } from "./rect";
 
 /** The quiet between a line sent at `earlierSentAtMs` and the next, sent at `laterSentAtMs`. */
 export function silenceGapMs(
@@ -36,10 +36,24 @@ export function silenceTicks(gapMs: number): number {
   );
 }
 
-/** The height of a silence's row with `ticks` ticks, or null when `ticks` is 0 and no silence is drawn. */
+/**
+ * The ticks drawn for `ticks`, held to `SILENCE.mostTicks`, or null when
+ * `ticks` is not a whole number above 0 and no silence is drawn.
+ */
+function drawnTicks(ticks: number): number | null {
+  if (!Number.isInteger(ticks) || ticks <= 0) return null;
+  return Math.min(SILENCE.mostTicks, ticks);
+}
+
+/**
+ * The height of a silence's row with `ticks` ticks, held to
+ * `SILENCE.mostTicks`, or null when `ticks` is not a whole number above 0 and
+ * no silence is drawn.
+ */
 export function silenceHeight(ticks: number): number | null {
-  if (ticks <= 0) return null;
-  return SILENCE.baseHeight + SILENCE.tickPitch * ticks;
+  const drawn = drawnTicks(ticks);
+  if (drawn === null) return null;
+  return SILENCE.baseHeight + SILENCE.tickPitch * drawn;
 }
 
 /** Where a silence's dashed line and ticks are drawn in its row. */
@@ -50,12 +64,16 @@ export interface SilenceRects {
   readonly ticks: readonly Rect[];
 }
 
-/** Where a silence of `ticks` ticks is drawn, or null when `ticks` is 0 and no silence is drawn. */
+/**
+ * Where a silence of `ticks` ticks is drawn, held to `SILENCE.mostTicks`, or
+ * null when `ticks` is not a whole number above 0 and no silence is drawn.
+ */
 export function silenceRects(ticks: number): SilenceRects | null {
+  const drawn = drawnTicks(ticks);
   const height = silenceHeight(ticks);
-  if (height === null) return null;
+  if (drawn === null || height === null) return null;
   const tickRects: Rect[] = [];
-  for (let i = 0; i < ticks; i++) {
+  for (let i = 0; i < drawn; i++) {
     tickRects.push({
       left: PAGE.lineX + SILENCE.tickFromLineCentre,
       top: SILENCE.firstTickTop + i * SILENCE.tickPitch,

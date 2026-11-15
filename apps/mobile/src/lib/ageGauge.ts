@@ -5,7 +5,7 @@
  * goes. The pieces hang under the birth cap, the largest unit's first; the
  * cap is as wide as the largest piece and a little more. How many of the
  * largest unit have passed is told by small squares under the pieces, one
- * fewer than the count, up to a most. `gaugeOf` says what is drawn and
+ * fewer than the count, up to `GAUGE.count.most`. `gaugeOf` says what is drawn and
  * `gaugeRects` says where, in layout units, with y from the top of the bar
  * and x across the gutter.
  *
@@ -13,10 +13,24 @@
  */
 
 import { GAUGE, PAGE, STROKE } from "../theme/tokens";
-import type { Rect } from "./figure";
+import type { Rect } from "./rect";
 
 /** One unit of age the gauge draws a piece for. */
-export type GaugeUnitName = (typeof GAUGE.units)[number]["name"];
+type GaugeUnitEntry = (typeof GAUGE.units)[number];
+
+/** The name of a unit of age the gauge draws a piece for. */
+export type GaugeUnitName = GaugeUnitEntry["name"];
+
+/** Each unit by its name; the type holds each entry to the unit it names. */
+const UNIT_BY_NAME: {
+  readonly [N in GaugeUnitName]: Extract<GaugeUnitEntry, { name: N }>;
+} = {
+  week: GAUGE.units[0],
+  day: GAUGE.units[1],
+  sixHours: GAUGE.units[2],
+  hour: GAUGE.units[3],
+  tenMinutes: GAUGE.units[4],
+};
 
 /** What the gauge draws for one age of the room. */
 export interface Gauge {
@@ -82,7 +96,7 @@ export interface GaugeRects {
 }
 
 /** Where the paper mark of `unit` is drawn inside its piece: a stamp, a slot, or none. */
-function marksOf(unit: (typeof GAUGE.units)[number]): readonly Rect[] {
+function marksOf(unit: GaugeUnitEntry): readonly Rect[] {
   if (unit.mark === "stamp") {
     return [
       {
@@ -112,8 +126,7 @@ export function gaugeRects(gauge: Gauge): GaugeRects {
   let y = GAUGE.firstPieceTop;
   let lastBottom = y;
   for (const name of gauge.pieces) {
-    const unit = GAUGE.units.find((u) => u.name === name);
-    if (unit === undefined) continue;
+    const unit = UNIT_BY_NAME[name];
     pieces.push({
       unit: name,
       rect: {

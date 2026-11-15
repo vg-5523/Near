@@ -10,19 +10,10 @@
  *
  * Two members can be dealt the same number; nothing here prevents it.
  *
- * Owns: the hash and the count of a figure's forms.
+ * Owns: the hash.
  */
 
-import { FIGURE_COLOURS, FIGURE_MASKS, FIGURE_SERIES } from "./figure";
-
-/**
- * How many looks a figure has: every mask in both series, in every colour.
- * The masks and series repeat every `FIGURE_MASKS.length * FIGURE_SERIES` and
- * the colour every `FIGURE_COLOURS`, and the two share no factor, so each
- * number below this is a different look.
- */
-export const FIGURE_FORMS =
-  FIGURE_MASKS.length * FIGURE_SERIES * FIGURE_COLOURS;
+import { FIGURE_FORMS } from "./figure";
 
 /** The FNV-1a offset basis, 32 bits. */
 const FNV_OFFSET = 2166136261;

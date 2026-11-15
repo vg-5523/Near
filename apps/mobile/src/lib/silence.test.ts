@@ -13,7 +13,7 @@ import {
   silenceRects,
   silenceTicks,
 } from "./silence";
-import type { Rect } from "./figure";
+import type { Rect } from "./rect";
 
 /** `rect` as the table writes one: left, top, width, height. */
 function tuple(rect: Rect): readonly number[] {
@@ -110,5 +110,29 @@ describe("a silence at its cap, by hand", () => {
     expect(silenceRects(10)?.ticks.map(tuple)).toEqual(
       [7, 12, 17, 22, 27, 32, 37, 42, 47, 52].map((top) => [24, top, 8, 2]),
     );
+  });
+});
+
+describe("silenceHeight and silenceRects, for ticks that are not a whole number above 0", () => {
+  const notDrawn: readonly (readonly [string, number])[] = [
+    ["0", 0],
+    ["-1", -1],
+    ["1.5", 1.5],
+    ["NaN", Number.NaN],
+    ["Infinity", Number.POSITIVE_INFINITY],
+  ];
+  for (const [name, ticks] of notDrawn) {
+    it(`draws no silence for ${name} ticks`, () => {
+      expect(silenceHeight(ticks)).toBeNull();
+      expect(silenceRects(ticks)).toBeNull();
+    });
+  }
+
+  it("draws 11 ticks and more as the cap's 10, 62 high", () => {
+    for (const ticks of [11, 12, 1000]) {
+      expect(silenceHeight(ticks)).toBe(62);
+      expect(silenceRects(ticks)?.height).toBe(62);
+      expect(silenceRects(ticks)?.ticks).toHaveLength(10);
+    }
   });
 });

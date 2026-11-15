@@ -13,24 +13,20 @@
  * Owns: the deal of the masks, and the rule from a number to a figure.
  */
 
-import { FIGURE_SIZES, type FigureWidth } from "../theme/tokens";
+import { FIGURE_SIZES, STROKE, type FigureWidth } from "../theme/tokens";
+import type { Rect } from "./rect";
 
-/** A rectangle in layout units, from its parent's top left. */
-export interface Rect {
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-}
+/** The colours a figure can wear: the palette's `person0` to `person2`. */
+const COLOURS = [0, 1, 2] as const;
 
-/** How many colours a figure can wear: the palette's `person0` to `person2`. */
-export const FIGURE_COLOURS = 3;
+/** How many colours a figure can wear. */
+const FIGURE_COLOURS = COLOURS.length;
 
 /** How many series the masks are drawn in: standing alone, and on a bar. */
-export const FIGURE_SERIES = 2;
+const FIGURE_SERIES = 2;
 
 /** Which of the palette's person colours a figure wears. */
-export type FigureColour = 0 | 1 | 2;
+export type FigureColour = (typeof COLOURS)[number];
 
 /** The side of the grid a mask is drawn on, in squares. */
 const GRID = 3;
@@ -200,6 +196,15 @@ function dealMasks(): readonly number[] {
 /** Every mask a figure can take, in the order they are dealt; a 1 bit is a square, bit `row * 3 + column`. */
 export const FIGURE_MASKS: readonly number[] = dealMasks();
 
+/**
+ * How often `figureOf`'s rule repeats: every mask in both series, in every
+ * colour. Masks and series repeat every `FIGURE_MASKS.length * FIGURE_SERIES`
+ * and the colour every `FIGURE_COLOURS`, and the two share no factor, so each
+ * number below this is a different look.
+ */
+export const FIGURE_FORMS =
+  FIGURE_MASKS.length * FIGURE_SERIES * FIGURE_COLOURS;
+
 /** One square of a figure, on its 3 by 3 grid from the top left. */
 export interface FigureCell {
   readonly row: number;
@@ -243,7 +248,7 @@ export function figureOf(number: number): Figure {
   return {
     number,
     cells: squares.map((s, i) => ({ ...s, isColoured: i >= firstColoured })),
-    colour: (number % FIGURE_COLOURS) as FigureColour,
+    colour: COLOURS[number % FIGURE_COLOURS] ?? COLOURS[0],
     isOnBar: Math.floor(number / FIGURE_MASKS.length) % FIGURE_SERIES === 1,
   };
 }
@@ -259,8 +264,12 @@ export interface FigureRects {
   readonly side: number;
   /** In the order of the figure's cells. */
   readonly squares: readonly FigureSquareRect[];
+  /** The width of a square's outline, which only an away figure shows. */
+  readonly squareOutline: number;
   /** The bar under the shape, or null when it stands on none. */
   readonly bar: Rect | null;
+  /** The width of the bar's outline, which only an away figure shows; null when it stands on none. */
+  readonly barOutline: number | null;
 }
 
 /**
@@ -271,7 +280,7 @@ export interface FigureRects {
  * the bar fills the box's foot.
  */
 export function figureRects(figure: Figure, width: FigureWidth): FigureRects {
-  const { square, gap } = FIGURE_SIZES[width];
+  const { square, gap, awayOutline } = FIGURE_SIZES[width];
   const side = square * GRID + gap * (GRID - 1);
   const shrink = Math.round(square / 2) + 1;
   const squares = figure.cells.map((cell): FigureSquareRect => {
@@ -287,8 +296,10 @@ export function figureRects(figure: Figure, width: FigureWidth): FigureRects {
   return {
     side,
     squares,
+    squareOutline: awayOutline,
     bar: figure.isOnBar
       ? { left: 0, top: side - shrink + 1, width: side, height: shrink - 1 }
       : null,
+    barOutline: figure.isOnBar ? STROKE.hair : null,
   };
 }
