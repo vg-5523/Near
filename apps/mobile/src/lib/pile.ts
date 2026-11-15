@@ -32,6 +32,7 @@
 
 import { PILE } from "../theme/tokens";
 import { isCountedMessage, type LogEntry } from "./messageLog";
+import type { Rect } from "./rect";
 
 /** How many messages nearest the view are bricks. */
 const BRICKS = 9;
@@ -77,24 +78,16 @@ export interface Piles {
   readonly foot: Pile | null;
 }
 
-/** A rectangle from the pile's box's top left, in layout units. */
-export interface PileRect {
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-}
-
 /** Where a pile's pieces stand. */
 export interface PileLayout {
   /** The box's height. */
   readonly height: number;
   /** The courses from the top down: the largest first, the one nearest the bricks last. */
-  readonly courses: readonly PileRect[];
+  readonly courses: readonly Rect[];
   /** Each brick's rectangle, in the order of `Pile.bricks`. */
   readonly bricks: readonly {
     readonly brick: PileBrick;
-    readonly rect: PileRect;
+    readonly rect: Rect;
   }[];
 }
 
@@ -202,7 +195,7 @@ function footOf(below: readonly LogEntry[], firstNumber: number): Pile {
  */
 export function pileRects(pile: Pile): PileLayout {
   let y = PILE.space.top;
-  const courses: PileRect[] = [];
+  const courses: Rect[] = [];
   for (const course of [...pile.courses].reverse()) {
     courses.push({
       left: 0,
