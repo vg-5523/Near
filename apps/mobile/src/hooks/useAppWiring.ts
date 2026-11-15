@@ -19,6 +19,7 @@ import { log as rootLog } from "../lib/log";
 import { loadPositionStore } from "../lib/position";
 // DIAG(web-session)
 import {
+  browserNavigationType,
   browserSessionStore,
   createSessionTrace,
   tracedSocketFactory,
@@ -39,6 +40,7 @@ async function build(): Promise<AppServices> {
   const sessionTrace = createSessionTrace({
     now: () => Date.now(),
     store: browserSessionStore(),
+    navigationType: browserNavigationType(),
   });
   const addressParams = readAddressParams();
   const [identity, positions] = await Promise.all([

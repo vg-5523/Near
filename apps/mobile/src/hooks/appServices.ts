@@ -27,7 +27,7 @@ export interface AppServices {
   readonly client: SocketClient | null;
   /** DIAG(web-keyboard): what the browser reported while the keyboard opened, for the debug screen. */
   readonly keyboardTrace: KeyboardTrace;
-  /** DIAG(web-session): this page's loads, connects and emptied conversations, for the debug screen. */
+  /** DIAG(web-session): this page's loads, connects and each page's conversation events, for the debug screen. */
   readonly sessionTrace: SessionTrace;
 }
 

@@ -1,18 +1,30 @@
 /**
- * DIAG(web-session): a record of why the room page's conversation went
- * empty, for the debug screen.
+ * DIAG(web-session): a record of why a page's conversation went empty, for
+ * the debug screen.
  *
  * It holds when this page loaded and the times of the last `LOAD_LIMIT` loads
  * in this browser tab (kept in the tab's session storage, so a reload is seen
- * as one); how often the socket has connected since this load, and its last
- * connect and disconnect with the disconnect's reason; how many lines the
- * room page's conversation holds now; and each time the conversation was
- * emptied since this load, and why. It changes nothing the app does, and
- * nothing is sent anywhere: the record stays in the page.
+ * as one); the browser's own navigation type for this page (navigate, reload,
+ * back_forward); how often the socket has connected since this load, and its
+ * last connect and disconnect with the disconnect's reason; how many lines
+ * each page's conversation holds now; and, newest first, the last
+ * `EVENT_LIMIT` times a conversation was emptied, and why, fell by more than
+ * one line with no emptying seen, or was restored. Each names its page: the
+ * room page at `/`, or the plain page at `/plain`, which can be open over it.
+ * It changes nothing the app does, and nothing is sent anywhere: the record
+ * stays in the page.
  *
  * The conversation is emptied where `messageLog.ts` starts it afresh: when
- * the room page opens (its log starts empty), and when the log's room changes
+ * its page opens (its log starts empty), and when the log's room changes
  * other than by a merge, which keeps only the reader's own unsent lines.
+ *
+ * A fall is read from the line counts a page reports: more than one line
+ * down, with no emptying of that page recorded since its count before, other
+ * than one of a conversation that held no lines. So a room left and come
+ * back to inside one render, which no change of room shows, is still seen.
+ *
+ * A subscriber that throws is passed over, and the socket's listeners never
+ * throw: they run before the client's own, which a throw would skip.
  *
  * Owns: the record, and telling subscribers of each change.
  */
@@ -21,6 +33,9 @@ import type { ClientSocket, SocketFactory } from "./socketClient";
 
 /** How many loads are kept. */
 export const LOAD_LIMIT = 10;
+
+/** How many conversation events are kept. */
+export const EVENT_LIMIT = 50;
 
 /** The session storage key the loads are kept under. */
 export const LOADS_KEY = "proximity.diag.loads";
@@ -31,15 +46,33 @@ export interface PageStore {
   setItem(key: string, value: string): void;
 }
 
-/** One time the conversation was emptied, and why. */
+/** The page a conversation is on: the room page at `/`, or the plain page at `/plain`. */
+export type ConversationPage = "room" | "plain";
+
+/** The pages, in the order they are shown. */
+export const CONVERSATION_PAGES: readonly ConversationPage[] = [
+  "room",
+  "plain",
+];
+
+/** One time a conversation was emptied, and why. */
 export type Emptying =
-  /** The room page opened for the first time since this load. */
-  | { readonly kind: "pageLoaded"; readonly atMs: number }
-  /** The room page opened again in this load, its log started afresh. */
-  | { readonly kind: "reopened"; readonly atMs: number }
+  /** The page opened for the first time since this load. */
+  | {
+      readonly kind: "pageLoaded";
+      readonly page: ConversationPage;
+      readonly atMs: number;
+    }
+  /** The page opened again in this load, its log started afresh. */
+  | {
+      readonly kind: "reopened";
+      readonly page: ConversationPage;
+      readonly atMs: number;
+    }
   /** The log's room changed from one to another, not by a merge. */
   | {
       readonly kind: "changed";
+      readonly page: ConversationPage;
       readonly atMs: number;
       readonly fromRoomId: string;
       readonly toRoomId: string;
@@ -48,10 +81,33 @@ export type Emptying =
   /** The log's room became none. */
   | {
       readonly kind: "none";
+      readonly page: ConversationPage;
       readonly atMs: number;
       readonly fromRoomId: string;
       readonly linesBefore: number;
     };
+
+/** One thing that happened to a conversation. */
+export type ConversationEvent =
+  | Emptying
+  /** The lines fell by more than one with no emptying seen. */
+  | {
+      readonly kind: "fell";
+      readonly page: ConversationPage;
+      readonly atMs: number;
+      readonly from: number;
+      readonly to: number;
+    }
+  /** The conversation was restored with `lines` lines. */
+  | {
+      readonly kind: "restored";
+      readonly page: ConversationPage;
+      readonly atMs: number;
+      readonly lines: number;
+    };
+
+/** The lines each page's conversation holds; `null` while that page is not open. */
+export type PageLines = Readonly<Record<ConversationPage, number | null>>;
 
 /** What the session storage gave for the loads. */
 export type LoadsSource = "kept" | "unavailable";
@@ -62,16 +118,17 @@ export interface SessionSnapshot {
   /** This load and those before it in this tab, newest first. */
   readonly loads: readonly number[];
   readonly loadsSource: LoadsSource;
+  /** The browser's navigation type for this page (`navigate`, `reload`, `back_forward`); `null` where it cannot be read. */
+  readonly navigationType: string | null;
   readonly connects: number;
   readonly lastConnectAtMs: number | null;
   readonly lastDisconnect: {
     readonly atMs: number;
     readonly reason: string;
   } | null;
-  /** The lines the room page's conversation holds; `null` while no room page is open. */
-  readonly lines: number | null;
-  /** Each emptying since this load, newest first. */
-  readonly emptied: readonly Emptying[];
+  readonly lines: PageLines;
+  /** The newest `EVENT_LIMIT` conversation events since this load, newest first. */
+  readonly events: readonly ConversationEvent[];
 }
 
 /** The log's room and its size before a change. */
@@ -93,22 +150,25 @@ export interface SessionTrace {
   subscribe(listener: () => void): () => void;
   connected(): void;
   disconnected(reason: string): void;
-  /** The room page opened, its log empty. */
-  roomPageOpened(): void;
-  /** The room page closed. */
-  roomPageClosed(): void;
-  /** The log's room changed from `before` to `after`. */
-  roomChanged(before: LogBefore, after: LogAfter): void;
-  /** The conversation now holds `lines` lines. */
-  linesNow(lines: number): void;
+  /** `page` opened, its log empty. */
+  pageOpened(page: ConversationPage): void;
+  /** `page` closed. */
+  pageClosed(page: ConversationPage): void;
+  /** The log's room on `page` changed from `before` to `after`. */
+  roomChanged(page: ConversationPage, before: LogBefore, after: LogAfter): void;
+  /** The conversation on `page` now holds `lines` lines. */
+  linesNow(page: ConversationPage, lines: number): void;
+  /** The conversation on `page` was restored with `lines` lines. */
+  restored(page: ConversationPage, lines: number): void;
 }
 
 /**
- * How a change of the log's room emptied the conversation. Returns `null`
- * when it emptied nothing: the room is the same, the log was in no room, or
- * the new room is a merge of the old.
+ * How a change of the log's room on `page` emptied the conversation. Returns
+ * `null` when it emptied nothing: the room is the same, the log was in no
+ * room, or the new room is a merge of the old.
  */
 export function emptyingOf(
+  page: ConversationPage,
   before: LogBefore,
   after: LogAfter,
   atMs: number,
@@ -120,6 +180,7 @@ export function emptyingOf(
   if (after.roomId === null) {
     return {
       kind: "none",
+      page,
       atMs,
       fromRoomId: from,
       linesBefore: before.lines,
@@ -130,11 +191,30 @@ export function emptyingOf(
   }
   return {
     kind: "changed",
+    page,
     atMs,
     fromRoomId: from,
     toRoomId: after.roomId,
     linesBefore: before.lines,
   };
+}
+
+/**
+ * A fall of the lines on `page` from `previous` to `now` that nothing
+ * explains: more than one line, from a count that was known, with no
+ * emptying seen since (`isExplained`). `null` otherwise.
+ */
+export function fallOf(
+  page: ConversationPage,
+  previous: number | null,
+  now: number,
+  isExplained: boolean,
+  atMs: number,
+): ConversationEvent | null {
+  if (previous === null || isExplained || previous - now <= 1) {
+    return null;
+  }
+  return { kind: "fell", page, atMs, from: previous, to: now };
 }
 
 /** The loads kept in `stored`, with this one at `nowMs` first; a stored value that is not a list of times counts as none. */
@@ -184,10 +264,39 @@ export function browserSessionStore(): PageStore | null {
   }
 }
 
+/** The browser's navigation type for this page; `null` where there is none or it cannot be read. */
+export function browserNavigationType(): string | null {
+  try {
+    if (
+      typeof performance === "undefined" ||
+      typeof performance.getEntriesByType !== "function"
+    ) {
+      return null;
+    }
+    const entry: unknown = performance.getEntriesByType("navigation")[0];
+    if (typeof entry !== "object" || entry === null || !("type" in entry)) {
+      return null;
+    }
+    return typeof entry.type === "string" ? entry.type : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Calls `action`, passing over a throw: a diagnostic never breaks what it watches. */
+function guarded(action: () => void): void {
+  try {
+    action();
+  } catch {
+    // Passed over on purpose.
+  }
+}
+
 /** A record started at this load, its load kept in `store`. */
 export function createSessionTrace(options: {
   readonly now: () => number;
   readonly store: PageStore | null;
+  readonly navigationType?: string | null;
 }): SessionTrace {
   const { now } = options;
   const loadedAtMs = now();
@@ -196,24 +305,31 @@ export function createSessionTrace(options: {
     loadedAtMs,
     loads: load.loads,
     loadsSource: load.source,
+    navigationType: options.navigationType ?? null,
     connects: 0,
     lastConnectAtMs: null,
     lastDisconnect: null,
-    lines: null,
-    emptied: [],
+    lines: { room: null, plain: null },
+    events: [],
   };
-  let hasOpened = false;
+  const hasOpened = new Set<ConversationPage>();
+  /** Pages with an emptying of a conversation that held lines since their last count. */
+  const explained = new Set<ConversationPage>();
   const listeners = new Set<() => void>();
 
   function update(change: Partial<SessionSnapshot>): void {
     snapshot = { ...snapshot, ...change };
     for (const listener of listeners) {
-      listener();
+      guarded(listener);
     }
   }
 
-  function emptied(emptying: Emptying): void {
-    update({ emptied: [emptying, ...snapshot.emptied] });
+  function happened(event: ConversationEvent): void {
+    update({ events: [event, ...snapshot.events].slice(0, EVENT_LIMIT) });
+  }
+
+  function setLines(page: ConversationPage, lines: number | null): void {
+    update({ lines: { ...snapshot.lines, [page]: lines } });
   }
 
   return {
@@ -230,31 +346,49 @@ export function createSessionTrace(options: {
     disconnected(reason) {
       update({ lastDisconnect: { atMs: now(), reason } });
     },
-    roomPageOpened() {
+    pageOpened(page) {
       const atMs = now();
-      emptied(
-        hasOpened ? { kind: "reopened", atMs } : { kind: "pageLoaded", atMs },
+      happened(
+        hasOpened.has(page)
+          ? { kind: "reopened", page, atMs }
+          : { kind: "pageLoaded", page, atMs },
       );
-      hasOpened = true;
+      hasOpened.add(page);
+      explained.delete(page);
     },
-    roomPageClosed() {
-      update({ lines: null });
+    pageClosed(page) {
+      explained.delete(page);
+      setLines(page, null);
     },
-    roomChanged(before, after) {
-      const emptying = emptyingOf(before, after, now());
-      if (emptying !== null) {
-        emptied(emptying);
+    roomChanged(page, before, after) {
+      const emptying = emptyingOf(page, before, after, now());
+      if (emptying === null) {
+        return;
+      }
+      happened(emptying);
+      if (before.lines > 0) {
+        explained.add(page);
       }
     },
-    linesNow(lines) {
-      if (lines !== snapshot.lines) {
-        update({ lines });
+    linesNow(page, lines) {
+      const previous = snapshot.lines[page];
+      if (lines === previous) {
+        return;
       }
+      const fall = fallOf(page, previous, lines, explained.has(page), now());
+      explained.delete(page);
+      if (fall !== null) {
+        happened(fall);
+      }
+      setLines(page, lines);
+    },
+    restored(page, lines) {
+      happened({ kind: "restored", page, atMs: now(), lines });
     },
   };
 }
 
-/** `makeSocket`, with each socket's connects and disconnects told to `trace`. */
+/** `makeSocket`, with each socket's connects and disconnects told to `trace`; a throw in `trace` never reaches the socket. */
 export function tracedSocketFactory(
   makeSocket: SocketFactory,
   trace: SessionTrace,
@@ -262,10 +396,16 @@ export function tracedSocketFactory(
   return (url, auth): ClientSocket => {
     const socket = makeSocket(url, auth);
     socket.on("connect", () => {
-      trace.connected();
+      guarded(() => {
+        trace.connected();
+      });
     });
     socket.on("disconnect", (reason) => {
-      trace.disconnected(typeof reason === "string" ? reason : String(reason));
+      guarded(() => {
+        trace.disconnected(
+          typeof reason === "string" ? reason : String(reason),
+        );
+      });
     });
     return socket;
   };

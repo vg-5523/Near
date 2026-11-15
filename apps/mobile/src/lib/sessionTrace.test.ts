@@ -1,18 +1,23 @@
 /**
  * DIAG(web-session): tests of the session record: loads kept in the tab's
- * storage, the socket's connects and disconnects, and each emptying of the
- * conversation with its reason.
+ * storage, the browser's navigation type, the socket's connects and
+ * disconnects, and each page's conversation events: emptyings with their
+ * reason, falls nothing explains, restorings, and their limit.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  EVENT_LIMIT,
   LOADS_KEY,
   LOAD_LIMIT,
+  browserNavigationType,
   createSessionTrace,
   emptyingOf,
+  fallOf,
   loadsWith,
   tracedSocketFactory,
   type PageStore,
+  type SessionTrace,
 } from "./sessionTrace";
 import type { ClientSocket } from "./socketClient";
 
@@ -23,6 +28,35 @@ function memoryStore(): PageStore & { readonly values: Map<string, string> } {
     getItem: (key) => values.get(key) ?? null,
     setItem(key, value) {
       values.set(key, value);
+    },
+  };
+}
+
+/** A socket that keeps its listeners, and fires them by event name. */
+function fakeSocket(): {
+  readonly socket: ClientSocket;
+  readonly fire: (event: string, ...args: unknown[]) => void;
+} {
+  const handlers = new Map<string, ((...args: unknown[]) => void)[]>();
+  const socket: ClientSocket = {
+    on(event, listener) {
+      handlers.set(event, [...(handlers.get(event) ?? []), listener]);
+    },
+    off() {
+      return undefined;
+    },
+    emitWithAck: () => Promise.resolve(null),
+    isActive: () => true,
+    disconnect() {
+      return undefined;
+    },
+  };
+  return {
+    socket,
+    fire(event, ...args) {
+      for (const listener of handlers.get(event) ?? []) {
+        listener(...args);
+      }
     },
   };
 }
@@ -76,13 +110,53 @@ describe("createSessionTrace, loads", () => {
   });
 });
 
+describe("the navigation type", () => {
+  it("is kept as given, and unknown when not given", () => {
+    const given = createSessionTrace({
+      now: () => 1,
+      store: null,
+      navigationType: "reload",
+    });
+    expect(given.snapshot().navigationType).toBe("reload");
+    const notGiven = createSessionTrace({ now: () => 1, store: null });
+    expect(notGiven.snapshot().navigationType).toBeNull();
+  });
+
+  it("is read from the browser's navigation entry, and is null when that fails", () => {
+    try {
+      vi.stubGlobal("performance", {
+        getEntriesByType: () => [{ type: "back_forward" }],
+      });
+      expect(browserNavigationType()).toBe("back_forward");
+      vi.stubGlobal("performance", { getEntriesByType: () => [] });
+      expect(browserNavigationType()).toBeNull();
+      vi.stubGlobal("performance", {
+        getEntriesByType: () => {
+          throw new Error("blocked");
+        },
+      });
+      expect(browserNavigationType()).toBeNull();
+      vi.stubGlobal("performance", undefined);
+      expect(browserNavigationType()).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("emptyingOf", () => {
   it("finds nothing emptied in the same room, from no room, or by a merge", () => {
     expect(
-      emptyingOf({ roomId: "a", lines: 3 }, { roomId: "a", mergedFrom: [] }, 1),
+      emptyingOf(
+        "room",
+        { roomId: "a", lines: 3 },
+        { roomId: "a", mergedFrom: [] },
+        1,
+      ),
     ).toBeNull();
     expect(
       emptyingOf(
+        "room",
         { roomId: null, lines: 0 },
         { roomId: "a", mergedFrom: [] },
         1,
@@ -90,6 +164,7 @@ describe("emptyingOf", () => {
     ).toBeNull();
     expect(
       emptyingOf(
+        "room",
         { roomId: "a", lines: 3 },
         { roomId: "b", mergedFrom: ["a"] },
         1,
@@ -97,11 +172,17 @@ describe("emptyingOf", () => {
     ).toBeNull();
   });
 
-  it("finds a change from one room to another", () => {
+  it("finds a change from one room to another, naming the page", () => {
     expect(
-      emptyingOf({ roomId: "a", lines: 3 }, { roomId: "b", mergedFrom: [] }, 1),
+      emptyingOf(
+        "plain",
+        { roomId: "a", lines: 3 },
+        { roomId: "b", mergedFrom: [] },
+        1,
+      ),
     ).toEqual({
       kind: "changed",
+      page: "plain",
       atMs: 1,
       fromRoomId: "a",
       toRoomId: "b",
@@ -112,11 +193,38 @@ describe("emptyingOf", () => {
   it("finds a room that became none", () => {
     expect(
       emptyingOf(
+        "room",
         { roomId: "a", lines: 3 },
         { roomId: null, mergedFrom: [] },
         1,
       ),
-    ).toEqual({ kind: "none", atMs: 1, fromRoomId: "a", linesBefore: 3 });
+    ).toEqual({
+      kind: "none",
+      page: "room",
+      atMs: 1,
+      fromRoomId: "a",
+      linesBefore: 3,
+    });
+  });
+});
+
+describe("fallOf", () => {
+  it("finds a fall of more than one line that nothing explains", () => {
+    expect(fallOf("room", 5, 0, false, 9)).toEqual({
+      kind: "fell",
+      page: "room",
+      atMs: 9,
+      from: 5,
+      to: 0,
+    });
+    expect(fallOf("room", 5, 3, false, 9)?.kind).toBe("fell");
+  });
+
+  it("finds none for one line, a rise, an unknown count or an explained fall", () => {
+    expect(fallOf("room", 5, 4, false, 9)).toBeNull();
+    expect(fallOf("room", 5, 7, false, 9)).toBeNull();
+    expect(fallOf("room", null, 0, false, 9)).toBeNull();
+    expect(fallOf("room", 5, 0, true, 9)).toBeNull();
   });
 });
 
@@ -124,64 +232,145 @@ describe("createSessionTrace, the conversation", () => {
   it("records the first opening as the page's load and a later one as a reopening, newest first", () => {
     let nowMs = 10;
     const trace = createSessionTrace({ now: () => nowMs, store: null });
-    trace.roomPageOpened();
-    trace.linesNow(4);
+    trace.pageOpened("room");
+    trace.linesNow("room", 4);
     nowMs = 20;
     trace.roomChanged(
+      "room",
       { roomId: "room-aaaaaa", lines: 4 },
       { roomId: "room-bbbbbb", mergedFrom: [] },
     );
-    trace.roomPageClosed();
-    expect(trace.snapshot().lines).toBeNull();
+    trace.pageClosed("room");
+    expect(trace.snapshot().lines.room).toBeNull();
     nowMs = 30;
-    trace.roomPageOpened();
-    expect(trace.snapshot().emptied.map((emptying) => emptying.kind)).toEqual([
+    trace.pageOpened("room");
+    expect(trace.snapshot().events.map((event) => event.kind)).toEqual([
       "reopened",
       "changed",
       "pageLoaded",
     ]);
   });
 
+  it("keeps each page apart: the plain page opened over the room page is its own first opening", () => {
+    const trace = createSessionTrace({ now: () => 1, store: null });
+    trace.pageOpened("room");
+    trace.linesNow("room", 6);
+    trace.pageOpened("plain");
+    trace.linesNow("plain", 0);
+    expect(trace.snapshot().events).toEqual([
+      { kind: "pageLoaded", page: "plain", atMs: 1 },
+      { kind: "pageLoaded", page: "room", atMs: 1 },
+    ]);
+    expect(trace.snapshot().lines).toEqual({ room: 6, plain: 0 });
+    trace.pageClosed("plain");
+    expect(trace.snapshot().lines).toEqual({ room: 6, plain: null });
+  });
+
+  it("records lines that fell with no change of room seen", () => {
+    const trace = createSessionTrace({ now: () => 7, store: null });
+    trace.pageOpened("room");
+    trace.linesNow("room", 5);
+    trace.linesNow("room", 0);
+    expect(trace.snapshot().events[0]).toEqual({
+      kind: "fell",
+      page: "room",
+      atMs: 7,
+      from: 5,
+      to: 0,
+    });
+  });
+
+  it("takes a fall that a recorded emptying explains for no fall, once", () => {
+    const trace = createSessionTrace({ now: () => 7, store: null });
+    trace.pageOpened("room");
+    trace.linesNow("room", 5);
+    trace.roomChanged(
+      "room",
+      { roomId: "a", lines: 5 },
+      { roomId: "b", mergedFrom: [] },
+    );
+    trace.linesNow("room", 0);
+    expect(trace.snapshot().events.map((event) => event.kind)).toEqual([
+      "changed",
+      "pageLoaded",
+    ]);
+    trace.linesNow("room", 4);
+    trace.linesNow("room", 1);
+    expect(trace.snapshot().events[0]?.kind).toBe("fell");
+  });
+
+  it("lets an emptying of another page explain no fall", () => {
+    const trace = createSessionTrace({ now: () => 7, store: null });
+    trace.linesNow("room", 5);
+    trace.roomChanged(
+      "plain",
+      { roomId: "a", lines: 5 },
+      { roomId: null, mergedFrom: [] },
+    );
+    trace.linesNow("room", 0);
+    expect(trace.snapshot().events[0]?.kind).toBe("fell");
+  });
+
+  it("records a restored conversation with its lines", () => {
+    const trace = createSessionTrace({ now: () => 3, store: null });
+    trace.restored("room", 12);
+    expect(trace.snapshot().events).toEqual([
+      { kind: "restored", page: "room", atMs: 3, lines: 12 },
+    ]);
+  });
+
+  it("keeps the newest events only, to the limit", () => {
+    let nowMs = 0;
+    const trace = createSessionTrace({ now: () => nowMs, store: null });
+    for (let i = 0; i < EVENT_LIMIT + 5; i += 1) {
+      nowMs = i;
+      trace.pageOpened("room");
+    }
+    const events = trace.snapshot().events;
+    expect(events).toHaveLength(EVENT_LIMIT);
+    expect(events[0]?.atMs).toBe(EVENT_LIMIT + 4);
+    expect(events.at(-1)?.atMs).toBe(5);
+  });
+
   it("keeps the same snapshot when nothing changed", () => {
     const trace = createSessionTrace({ now: () => 1, store: null });
-    trace.linesNow(2);
+    trace.linesNow("room", 2);
     const before = trace.snapshot();
-    trace.linesNow(2);
+    trace.linesNow("room", 2);
     trace.roomChanged(
+      "room",
       { roomId: "a", lines: 2 },
       { roomId: "a", mergedFrom: [] },
     );
     expect(trace.snapshot()).toBe(before);
   });
+
+  it("changes and tells later subscribers when one throws", () => {
+    const trace = createSessionTrace({ now: () => 1, store: null });
+    let told = 0;
+    trace.subscribe(() => {
+      throw new Error("card broke");
+    });
+    trace.subscribe(() => {
+      told += 1;
+    });
+    expect(() => {
+      trace.linesNow("room", 3);
+    }).not.toThrow();
+    expect(told).toBe(1);
+    expect(trace.snapshot().lines.room).toBe(3);
+  });
 });
 
 describe("tracedSocketFactory", () => {
   it("tells the record of each connect and each disconnect with its reason", () => {
-    const handlers = new Map<string, ((...args: unknown[]) => void)[]>();
-    const socket: ClientSocket = {
-      on(event, listener) {
-        handlers.set(event, [...(handlers.get(event) ?? []), listener]);
-      },
-      off() {
-        return undefined;
-      },
-      emitWithAck: () => Promise.resolve(null),
-      isActive: () => true,
-      disconnect() {
-        return undefined;
-      },
-    };
+    const { socket, fire } = fakeSocket();
     let nowMs = 5;
     const trace = createSessionTrace({ now: () => nowMs, store: null });
     const made = tracedSocketFactory(() => socket, trace)("http://x", {
       userId: "u",
     });
     expect(made).toBe(socket);
-    const fire = (event: string, ...args: unknown[]) => {
-      for (const listener of handlers.get(event) ?? []) {
-        listener(...args);
-      }
-    };
     fire("connect");
     nowMs = 6;
     fire("disconnect", "transport close");
@@ -194,5 +383,25 @@ describe("tracedSocketFactory", () => {
       atMs: 6,
       reason: "transport close",
     });
+  });
+
+  it("never lets a throw in the record reach the socket's emitter", () => {
+    const { socket, fire } = fakeSocket();
+    const broken: SessionTrace = {
+      ...createSessionTrace({ now: () => 1, store: null }),
+      connected() {
+        throw new Error("record broke");
+      },
+      disconnected() {
+        throw new Error("record broke");
+      },
+    };
+    tracedSocketFactory(() => socket, broken)("http://x", { userId: "u" });
+    expect(() => {
+      fire("connect");
+    }).not.toThrow();
+    expect(() => {
+      fire("disconnect", "transport close");
+    }).not.toThrow();
   });
 });
