@@ -581,6 +581,87 @@ describe("calculation 2: a member alone of their room in another group", () => {
     expect(result.outForWidthUserIds).toStrictEqual([]);
   });
 
+  /** People with no room in a line running north from `from`, 40 m apart from 40 to 960 m: a crowd that cannot take whoever stands at `from`. */
+  function crowdNorth(
+    w: World,
+    prefix: string,
+    from: Position,
+  ): EligibleUser[] {
+    return Array.from({ length: 24 }, (_, i) =>
+      user(
+        `${prefix}${String(i).padStart(2, "0")}`,
+        w.north(from, 40 * (i + 1)),
+      ),
+    );
+  }
+
+  inBothWorlds(
+    "spec 001 case 25d: a chain of excepted members joins a part only within the limit of all of it",
+    (w) => {
+      // p and q stand together; fa, fb, fc and fd, all of their room, stand
+      // along the line, each the only one of it in a crowd that cannot take
+      // them, each nearest to the one before.
+      const places: Record<string, number> = {
+        fa: 900,
+        fb: 1791,
+        fc: 2683,
+        fd: 3576,
+      };
+      const chain = Object.entries(places).map(([userId, m]) =>
+        user(userId, w.at(m)),
+      );
+      const users = [
+        user("p", w.at(0)),
+        user("q", w.at(10)),
+        ...chain,
+        ...chain.flatMap((each, i) =>
+          crowdNorth(w, `z${String(i)}`, each.position),
+        ),
+      ];
+      const result = formGroups(
+        users,
+        w.parameters(),
+        roomsNow(users, { rooms: [["p", "q", ...ids(chain)]] }),
+      );
+      expect(result.outForWidthUserIds).toStrictEqual(["fd"]);
+      expect(groupOf(result, "p")).toStrictEqual({
+        formationDistanceM: w.m(50),
+        members: [joined("fa", w.m(1000)), founding("p"), founding("q")],
+      });
+      expect(idsWith(result, "fb")).toStrictEqual(["fb", "fc"]);
+    },
+  );
+
+  inBothWorlds(
+    "spec 001 case 25e: two excepted room-mates are one part",
+    (w) => {
+      // e1 and e2, the only two of their room, 950 m apart, each linked into
+      // a crowd that runs 960 m away from them along a line 30 m north.
+      const crowdA = Array.from({ length: 25 }, (_, i) =>
+        user(`a${String(i).padStart(2, "0")}`, w.north(w.at(-40 * i), 30)),
+      );
+      const crowdB = Array.from({ length: 25 }, (_, i) =>
+        user(`b${String(i).padStart(2, "0")}`, w.north(w.at(950 + 40 * i), 30)),
+      );
+      const users = [
+        user("e1", w.at(0)),
+        user("e2", w.at(950)),
+        ...crowdA,
+        ...crowdB,
+      ];
+      const result = formGroups(
+        users,
+        w.parameters(),
+        roomsNow(users, { rooms: [["e1", "e2"]] }),
+      );
+      expect(groupOf(result, "e1")).toStrictEqual({
+        formationDistanceM: w.m(1000),
+        members: [founding("e1"), founding("e2")],
+      });
+      expect(result.outForWidthUserIds).toStrictEqual([]);
+    },
+  );
+
   inBothWorlds(
     "spec 001 case 26: a member among another room's people is moved",
     (w) => {

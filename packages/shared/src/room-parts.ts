@@ -190,9 +190,12 @@ function drawScoresOf(
  * room in their free-run group, more than the take width from some member of
  * it, is excepted: they go with the part of their nearest room-mate whom the
  * free run placed, if that part has two or more and they are within the
- * limit of every member of it; an excepted member whose nearest placed
- * room-mate is excepted too is one part with them, if the two are within the
- * limit of each other, and such pairs chain.
+ * limit of every member of it. An excepted member whose nearest placed
+ * room-mate is excepted too is linked to them, if the two are within the
+ * limit of each other, and such links chain. A member who reaches a part of
+ * two or more through a chain joins it only if they too are within the
+ * limit of every member of it as the free run's groups made it; the members
+ * of a chain who join no part stay one part, linked as the chain links them.
  * Everyone else alone of their room in a group, and everyone unplaced, is a
  * part of one.
  */
@@ -247,21 +250,64 @@ function partsOf(
     }
     return at;
   };
+  const unite = (a: number, b: number): void => {
+    parent[root(partOf.get(a) ?? -1)] = root(partOf.get(b) ?? -1);
+  };
+  const fitsAll = (index: number, part: readonly number[]): boolean =>
+    part.every((other) => distances.between(index, other) <= limits.limitM);
+
+  // Each excepted member's way in: straight into the part of their nearest
+  // placed room-mate, or through that room-mate when they are excepted too.
+  const straightInto = new Map<number, number[]>();
+  const through = new Map<number, number>();
   for (const index of excepted) {
     const nearest = nearestPlacedRoomMate(index, members, groupOf, distances);
     if (nearest === null) {
       continue;
     }
     const target = firstParts[partOf.get(nearest) ?? -1] ?? [];
-    const fits =
-      target.length >= 2
-        ? target.every(
-            (other) => distances.between(index, other) <= limits.limitM,
-          )
-        : excepted.has(nearest) &&
-          distances.between(index, nearest) <= limits.limitM;
-    if (fits) {
-      parent[root(partOf.get(index) ?? -1)] = root(partOf.get(nearest) ?? -1);
+    if (target.length >= 2) {
+      if (fitsAll(index, target)) {
+        straightInto.set(index, target);
+      }
+    } else if (
+      excepted.has(nearest) &&
+      distances.between(index, nearest) <= limits.limitM
+    ) {
+      through.set(index, nearest);
+    }
+  }
+
+  /** The part of two or more the chain from `index` leads into, or null when it leads into none. */
+  const reachedFrom = (index: number): number[] | null => {
+    const seen = new Set<number>();
+    let at: number | undefined = index;
+    while (at !== undefined && !seen.has(at)) {
+      seen.add(at);
+      const part = straightInto.get(at);
+      if (part !== undefined) {
+        return part;
+      }
+      at = through.get(at);
+    }
+    return null;
+  };
+
+  const joined = new Set<number>();
+  for (const index of excepted) {
+    const part = reachedFrom(index);
+    if (
+      part !== null &&
+      (straightInto.has(index) || fitsAll(index, part)) &&
+      part[0] !== undefined
+    ) {
+      unite(index, part[0]);
+      joined.add(index);
+    }
+  }
+  for (const [index, mate] of through) {
+    if (!joined.has(index) && !joined.has(mate)) {
+      unite(index, mate);
     }
   }
 
