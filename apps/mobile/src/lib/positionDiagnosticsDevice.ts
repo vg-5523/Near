@@ -4,8 +4,9 @@
  *
  * Every read here is one the library makes without prompting and without a
  * new reading: the permission as it stands, the providers, whether location
- * services are on, and the last known position. Each runs beside the
- * attempt, never before it, and a failure is recorded, never thrown.
+ * services are on, and the last known position. Each is sent after the
+ * reading has been asked, so none can delay it, and a failure is recorded,
+ * never thrown.
  */
 
 import * as Location from "expo-location";

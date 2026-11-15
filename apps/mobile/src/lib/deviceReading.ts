@@ -4,20 +4,25 @@
  * the device's providers.
  *
  * On Android a reading asked at Balanced is served by Google's fused
- * provider without gps. With the network provider off (Google's Location
- * Accuracy turned off) no such reading ever comes: the library answers after
- * about 30 s that the current location is unavailable. Asked at High, the
- * same device answers from gps. So on Android, with the network provider off
- * and gps on, the app asks for High; in every other case, and on every other
- * platform, it asks at `APP_ACCURACY`, as it always has.
+ * provider, which does not turn gps on for it. With the network provider off
+ * (Google's Location Accuracy off), such a reading did not come in five
+ * attempts on an emulator: the library answered after about 30 s that the
+ * current location is unavailable. It came only just after High readings,
+ * apparently from the gps fix those left behind. Asked at High, the same
+ * device answered from gps in about 4 s (`docs/android-position-trial.md`;
+ * not run on a real phone). So on Android, with the network provider off
+ * and gps on, the app asks for High. In every other case, and on every other
+ * platform, it asks at `APP_ACCURACY`.
  *
- * The provider report is read with its own short wait, and a report that
- * fails or does not come in time leaves the request as it always was: the
- * report never costs a reading. Off Android it is not read at all.
+ * The provider report is read with its own short wait. A report that fails
+ * or does not come in time gives `APP_ACCURACY`, so the report never costs a
+ * reading. Off Android it is not read at all.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own;
  * `position.ts` hands in the library's calls and values.
  */
+
+import type { Logger } from "./log";
 
 /** The accuracies the library offers, from the app's own up. */
 export type DeviceAccuracy =
@@ -191,4 +196,66 @@ export function accuracyFor(
     return { accuracy: "high", reason: "networkOff" };
   }
   return { accuracy: APP_ACCURACY, reason: "usual" };
+}
+
+/** What was decided for one reading. */
+export interface FixDecision {
+  /** The accuracy asked for. */
+  readonly accuracy: DeviceAccuracy;
+  readonly ruled: RuledAccuracy;
+  /** Whether the debug screen's choice was asked for in place of the rule's. */
+  readonly isOverridden: boolean;
+  readonly providerReport: ProviderReport;
+}
+
+/** What one reading needs: the platform, the library's calls and values, and the log. */
+export interface FixAsk<V, F> {
+  readonly platform: string;
+  readonly mayShowUserSettingsDialog: boolean;
+  readonly values: AccuracyValues<V>;
+  readonly readProviders: () => Promise<ProviderAnswer>;
+  readonly now: () => number;
+  readonly log: Logger;
+  /** DIAG(android-position): the debug screen's choice, asked for in place of the rule's; `null` for none. */
+  readonly override: DeviceAccuracy | null;
+  /** Makes the reading with `request`, and is told what was decided. */
+  readonly read: (request: FixRequest<V>, decision: FixDecision) => Promise<F>;
+}
+
+/**
+ * Makes one reading: reads the provider report on Android, asks for the
+ * accuracy the rule gives (or the debug screen's choice), and logs the
+ * rule's choice in one debug line.
+ */
+export async function askForFix<V, F>(ask: FixAsk<V, F>): Promise<F> {
+  const providerReport = await readProviderReport(
+    ask.platform,
+    ask.readProviders,
+    ask.now,
+    PROVIDER_REPORT_WAIT_MS,
+  );
+  const ruled = accuracyFor(ask.platform, providerReport);
+  ask.log.debug("device reading accuracy chosen", {
+    accuracy: ruled.accuracy,
+    reason: ruled.reason,
+    report: providerReport.kind,
+    reportTookMs:
+      providerReport.kind === "notAsked" ? null : providerReport.tookMs,
+    reportCode: providerReport.kind === "failed" ? providerReport.code : null,
+  });
+  const accuracy = ask.override ?? ruled.accuracy;
+  return ask.read(
+    fixRequest(accuracy, ask.values, ask.mayShowUserSettingsDialog),
+    {
+      accuracy,
+      ruled,
+      isOverridden: ask.override !== null,
+      providerReport,
+    },
+  );
+}
+
+/** Logs a failed permission question or reading: one warning with the library's code and message. */
+export function logDeviceFailure(log: Logger, error: unknown): void {
+  log.warn("device position failed", { ...describeError(error) });
 }

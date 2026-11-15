@@ -18,6 +18,7 @@ import type { Position } from "@proximity/shared";
 import {
   MIN_POLL_ANSWERS,
   REACH_CAP_M,
+  // DIAG(android-position)
   REPORT_INTERVAL_MS,
   type Whoami,
 } from "@proximity/shared/protocol";
@@ -30,7 +31,9 @@ import {
 } from "./lib/format";
 import type { PollNotice } from "./lib/polls";
 import type { MadeUpPosition } from "./lib/positionSource";
+// DIAG(android-position)
 import type { DeviceAccuracy, ProviderReport } from "./lib/deviceReading";
+// DIAG(android-position)
 import type {
   AccuracyChosenBy,
   DeviceAttempt,
@@ -433,6 +436,8 @@ const SENTENCES = {
   }) =>
     `${values.accuracy === null ? "The app's rule (no choice)" : ACCURACY_NAMES[values.accuracy]}${values.isChosen ? ": in use" : ""}`,
   "debug.diag.noAttempt": () => "No attempt yet.",
+  "debug.diag.choiceBar": (values: { accuracy: DeviceAccuracy }) =>
+    `Diagnostic: the debug screen has the app ask the phone for ${ACCURACY_NAMES[values.accuracy]} accuracy, in place of its own rule.`,
   "debug.diag.heading": (values: { attempt: DeviceAttempt }) =>
     `Attempt ${String(values.attempt.id)}, at ${formatTime(values.attempt.startedAtMs)}, on ${values.attempt.platform}`,
   "debug.diag.asked": (values: { attempt: DeviceAttempt }) =>
@@ -444,7 +449,9 @@ const SENTENCES = {
   "debug.diag.stoppedWaiting": (values: { attempt: DeviceAttempt }) =>
     values.attempt.appStoppedWaitingAfterMs === null
       ? ""
-      : `The app's own time ran out: it stopped waiting ${diagDuration(values.attempt.appStoppedWaitingAfterMs)} after the call began, and said the device could not find its position.`,
+      : values.attempt.appStoppedWaitingAfterMs < 0
+        ? `The app's own time ran out before this call began: it had stopped waiting ${diagDuration(-values.attempt.appStoppedWaitingAfterMs)} earlier, and said the device could not find its position.`
+        : `The app's own time ran out: it stopped waiting ${diagDuration(values.attempt.appStoppedWaitingAfterMs)} after the call began, and said the device could not find its position.`,
   "debug.diag.permission": (values: { attempt: DeviceAttempt }) =>
     `Permission: ${diagProbe(values.attempt.permission, (permission) => `${permission.status}, granted: ${permission.isGranted ? "yes" : "no"}, can ask again: ${permission.canAskAgain ? "yes" : "no"}; Android precise or approximate: ${permission.android ?? (values.attempt.platform === "web" ? "does not apply on the web" : "not given")}${permission.ios === null ? "" : `; iOS: ${permission.ios}`}`)}`,
   "debug.diag.providers": (values: { attempt: DeviceAttempt }) =>

@@ -8,12 +8,18 @@ import { describe, expect, it } from "vitest";
 import {
   APP_ACCURACY,
   accuracyFor,
+  askForFix,
   describeError,
   fixRequest,
+  logDeviceFailure,
   readProviderReport,
+  type DeviceAccuracy,
+  type FixDecision,
+  type FixRequest,
   type ProviderAnswer,
   type ProviderReport,
 } from "./deviceReading";
+import type { LogFields, Logger } from "./log";
 
 /** Made-up library values, distinct so a wrong pick shows. */
 const VALUES = {
@@ -52,7 +58,7 @@ describe("accuracyFor", () => {
     });
   });
 
-  it("asks as the app always has on Android when the network provider is on", () => {
+  it("asks Balanced on Android when the network provider is on", () => {
     expect(
       accuracyFor(
         "android",
@@ -61,7 +67,7 @@ describe("accuracyFor", () => {
     ).toEqual({ accuracy: APP_ACCURACY, reason: "usual" });
   });
 
-  it("asks as the app always has on Android when gps is off too", () => {
+  it("asks Balanced on Android when gps is off too", () => {
     expect(
       accuracyFor(
         "android",
@@ -70,7 +76,7 @@ describe("accuracyFor", () => {
     ).toEqual({ accuracy: APP_ACCURACY, reason: "usual" });
   });
 
-  it("asks as the app always has when the report leaves a provider out", () => {
+  it("asks Balanced when the report leaves a provider out", () => {
     expect(accuracyFor("android", read({ networkAvailable: false }))).toEqual({
       accuracy: APP_ACCURACY,
       reason: "usual",
@@ -81,7 +87,7 @@ describe("accuracyFor", () => {
     });
   });
 
-  it("asks as the app always has when the report failed or did not answer in time", () => {
+  it("asks Balanced when the report failed or did not answer in time", () => {
     for (const report of [
       { kind: "failed", code: "E", message: "made up", tookMs: 3 },
       { kind: "timedOut", tookMs: 1_000 },
@@ -108,11 +114,11 @@ describe("accuracyFor", () => {
 });
 
 describe("fixRequest", () => {
-  it("is Balanced, the accuracy the app has always asked for", () => {
+  it("is Balanced, the accuracy `main` asks for", () => {
     expect(APP_ACCURACY).toBe("balanced");
   });
 
-  it("with the app's accuracy, is exactly the request the app has always made", () => {
+  it("with the app's accuracy, is exactly the request `main` makes", () => {
     for (const mayShowUserSettingsDialog of [true, false]) {
       expect(
         fixRequest(APP_ACCURACY, VALUES, mayShowUserSettingsDialog),
@@ -209,6 +215,178 @@ describe("readProviderReport", () => {
     );
     expect(report.kind).toBe("timedOut");
     expect(Date.now() - started).toBeLessThan(1_000);
+  });
+});
+
+describe("readProviderReport, when the library throws at once", () => {
+  it("gives the error as a failed report, without rejecting", async () => {
+    const report = await readProviderReport(
+      "android",
+      () => {
+        throw Object.assign(new Error("thrown at once"), { code: "E_SYNC" });
+      },
+      () => 0,
+      1_000,
+    );
+    expect(report).toEqual({
+      kind: "failed",
+      code: "E_SYNC",
+      message: "thrown at once",
+      tookMs: 0,
+    });
+  });
+});
+
+interface Line {
+  readonly level: string;
+  readonly message: string;
+  readonly fields: LogFields;
+}
+
+function recordingLogger(lines: Line[]): Logger {
+  const at =
+    (level: string) =>
+    (message: string, fields?: LogFields): void => {
+      lines.push({ level, message, fields: fields ?? {} });
+    };
+  const logger: Logger = {
+    error: at("error"),
+    warn: at("warn"),
+    info: at("info"),
+    debug: at("debug"),
+    child: () => logger,
+  };
+  return logger;
+}
+
+describe("askForFix", () => {
+  /** Runs one reading on `platform` with the provider answer or failure handed in. */
+  async function ask(options: {
+    readonly platform?: string;
+    readonly providers: () => Promise<ProviderAnswer>;
+    readonly override?: DeviceAccuracy | null;
+    readonly mayShowUserSettingsDialog?: boolean;
+  }) {
+    const lines: Line[] = [];
+    const asked: { request: FixRequest<number>; decision: FixDecision }[] = [];
+    let providerReads = 0;
+    const fix = await askForFix({
+      platform: options.platform ?? "android",
+      mayShowUserSettingsDialog: options.mayShowUserSettingsDialog ?? false,
+      values: VALUES,
+      readProviders: () => {
+        providerReads += 1;
+        return options.providers();
+      },
+      now: () => 0,
+      log: recordingLogger(lines),
+      override: options.override ?? null,
+      read: (request, decision) => {
+        asked.push({ request, decision });
+        return Promise.resolve("the fix");
+      },
+    });
+    return { fix, lines, asked, providerReads };
+  }
+
+  it("hands the rule's High to the reading when the network provider is off", async () => {
+    const run = await ask({
+      providers: () =>
+        Promise.resolve({ gpsAvailable: true, networkAvailable: false }),
+    });
+    expect(run.fix).toBe("the fix");
+    expect(run.asked).toHaveLength(1);
+    expect(run.asked[0]?.request).toStrictEqual({
+      accuracy: VALUES.high,
+      mayShowUserSettingsDialog: false,
+    });
+    expect(run.asked[0]?.decision).toMatchObject({
+      accuracy: "high",
+      ruled: { accuracy: "high", reason: "networkOff" },
+      isOverridden: false,
+    });
+  });
+
+  it("asks exactly as `main` does when the provider report fails", async () => {
+    const run = await ask({
+      providers: () => Promise.reject(new Error("made-up failure")),
+      mayShowUserSettingsDialog: true,
+    });
+    expect(run.asked[0]?.request).toStrictEqual({
+      accuracy: VALUES.balanced,
+      mayShowUserSettingsDialog: true,
+    });
+    expect(run.asked[0]?.decision.ruled.reason).toBe("noReport");
+  });
+
+  it("does not read the providers off Android, and asks as `main` does", async () => {
+    const run = await ask({
+      platform: "ios",
+      providers: () => Promise.resolve({ networkAvailable: false }),
+    });
+    expect(run.providerReads).toBe(0);
+    expect(run.asked[0]?.request).toStrictEqual({
+      accuracy: VALUES.balanced,
+      mayShowUserSettingsDialog: false,
+    });
+  });
+
+  it("asks for the debug screen's choice over the rule's", async () => {
+    const run = await ask({
+      override: "balanced",
+      providers: () =>
+        Promise.resolve({ gpsAvailable: true, networkAvailable: false }),
+    });
+    expect(run.asked[0]?.request.accuracy).toBe(VALUES.balanced);
+    expect(run.asked[0]?.decision).toMatchObject({
+      accuracy: "balanced",
+      ruled: { accuracy: "high", reason: "networkOff" },
+      isOverridden: true,
+    });
+  });
+
+  it("logs the rule's choice and a failed report in one debug line, with no position", async () => {
+    const run = await ask({
+      providers: () =>
+        Promise.reject(
+          Object.assign(new Error("made-up failure"), { code: "E_REPORT" }),
+        ),
+    });
+    expect(run.lines).toEqual([
+      {
+        level: "debug",
+        message: "device reading accuracy chosen",
+        fields: {
+          accuracy: "balanced",
+          reason: "noReport",
+          report: "failed",
+          reportTookMs: 0,
+          reportCode: "E_REPORT",
+        },
+      },
+    ]);
+  });
+});
+
+describe("logDeviceFailure", () => {
+  it("writes one warning with the library's code and message, and nothing else", () => {
+    const lines: Line[] = [];
+    logDeviceFailure(
+      recordingLogger(lines),
+      Object.assign(new Error("Current location is unavailable"), {
+        code: "ERR_CURRENT_LOCATION_IS_UNAVAILABLE",
+      }),
+    );
+    expect(lines).toEqual([
+      {
+        level: "warn",
+        message: "device position failed",
+        fields: {
+          code: "ERR_CURRENT_LOCATION_IS_UNAVAILABLE",
+          message: "Current location is unavailable",
+        },
+      },
+    ]);
   });
 });
 

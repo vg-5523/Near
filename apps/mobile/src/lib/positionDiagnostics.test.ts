@@ -1,36 +1,24 @@
 /**
  * Tests of DIAG(android-position): the record of attempts to read the
- * device's position, its bound, how it is worded, and that with no choice
- * made the request is the rule's, as the app makes it without the record.
+ * device's position, its bound, how it is worded, and the debug screen's
+ * accuracy choice. How the choice overrides the rule is tested with
+ * `askForFix` in `deviceReading.test.ts`.
  */
 
 import { describe, expect, it } from "vitest";
 import { say } from "../wording";
-import {
-  APP_ACCURACY,
-  accuracyFor,
-  fixRequest,
-  providerSnapshot as recordProviders,
-} from "./deviceReading";
+import { providerSnapshot as recordProviders } from "./deviceReading";
 import type { LogFields, Logger } from "./log";
 import {
   ATTEMPT_LIMIT,
-  askedAccuracy,
   createPositionDiagnostics,
   loggableAttempt,
   recordPermission,
   type AttemptRequest,
+  type ChoiceHandle,
   type DeviceAttempt,
   type FixShape,
 } from "./positionDiagnostics";
-
-/** Made-up library values, distinct so a wrong pick shows. */
-const VALUES = {
-  balanced: 3,
-  high: 4,
-  highest: 5,
-  bestForNavigation: 6,
-} as const;
 
 const REQUEST: AttemptRequest = {
   call: "getCurrentPositionAsync",
@@ -102,63 +90,27 @@ async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-describe("the accuracy asked for", () => {
-  it("starts with no choice, which leaves the accuracy to the app's rule", () => {
+describe("the debug screen's accuracy choice", () => {
+  it("starts with none, which leaves the accuracy to the app's rule, and tells subscribers of each change", () => {
     const { diagnostics } = setUp();
     expect(diagnostics.accuracy()).toBeNull();
-    const usual = accuracyFor("android", REQUEST.providerReport);
-    expect(askedAccuracy(diagnostics.accuracy(), usual)).toEqual({
-      accuracy: APP_ACCURACY,
-      chosenBy: "usual",
-    });
-    expect(
-      askedAccuracy(null, { accuracy: "high", reason: "networkOff" }),
-    ).toEqual({
-      accuracy: "high",
-      chosenBy: "networkOff",
-    });
-  });
-
-  it("with no choice and the usual rule, asks exactly what the app has always asked", () => {
-    const { diagnostics } = setUp();
-    const { accuracy } = askedAccuracy(
-      diagnostics.accuracy(),
-      accuracyFor("android", REQUEST.providerReport),
-    );
-    for (const mayShowUserSettingsDialog of [true, false]) {
-      expect(
-        fixRequest(accuracy, VALUES, mayShowUserSettingsDialog),
-      ).toStrictEqual({
-        accuracy: VALUES.balanced,
-        mayShowUserSettingsDialog,
-      });
-    }
-  });
-
-  it("overrides the rule once a choice is made, tells subscribers, and goes back to the rule", () => {
-    const { diagnostics } = setUp();
     let told = 0;
     diagnostics.subscribe(() => {
       told += 1;
     });
     diagnostics.chooseAccuracy("balanced");
+    expect(diagnostics.accuracy()).toBe("balanced");
     expect(told).toBe(1);
-    expect(
-      askedAccuracy(diagnostics.accuracy(), {
-        accuracy: "high",
-        reason: "networkOff",
-      }),
-    ).toEqual({ accuracy: "balanced", chosenBy: "control" });
     diagnostics.chooseAccuracy(null);
-    expect(told).toBe(2);
     expect(diagnostics.accuracy()).toBeNull();
+    expect(told).toBe(2);
   });
 });
 
 describe("an attempt", () => {
   it("records a reading: where, the device's accuracy, its age and how long it took", async () => {
     const { diagnostics, setNow } = setUp();
-    const attempt = diagnostics.begin(REQUEST);
+    const attempt = diagnostics.begin(REQUEST, null);
     expect(only(diagnostics.attempts()).outcome).toEqual({ kind: "waiting" });
     setNow(1_250);
     const returned = await attempt.track(Promise.resolve(FIX));
@@ -181,7 +133,7 @@ describe("an attempt", () => {
 
   it("records the library's error code and message, and the caller still gets the error", async () => {
     const { diagnostics, setNow } = setUp();
-    const attempt = diagnostics.begin(REQUEST);
+    const attempt = diagnostics.begin(REQUEST, null);
     const failure = Object.assign(new Error("Made-up failure"), {
       code: "ERR_MADE_UP",
     });
@@ -206,9 +158,9 @@ describe("an attempt", () => {
       answer = resolve;
     });
     const choosing = diagnostics.watchChoice(
-      () =>
+      (choice) =>
         new Promise<string>((resolve) => {
-          const attempt = diagnostics.begin(REQUEST);
+          const attempt = diagnostics.begin(REQUEST, choice);
           void attempt.track(call);
           setNow(11_000);
           resolve("unavailable");
@@ -231,10 +183,54 @@ describe("an attempt", () => {
     expect(recorded.appStoppedWaitingAfterMs).toBe(10_000);
   });
 
+  it("is marked at once when it begins after the app stopped waiting on its choice", async () => {
+    const { diagnostics, setNow } = setUp();
+    let ended: ChoiceHandle | null = null;
+    const choice = await diagnostics.watchChoice((handle) => {
+      ended = handle;
+      return Promise.resolve("unavailable");
+    });
+    expect(choice).toBe("unavailable");
+    if (ended === null) {
+      throw new Error("the choice was not handed its handle");
+    }
+    setNow(1_400);
+    const attempt = diagnostics.begin(REQUEST, ended);
+    await attempt.track(Promise.resolve(FIX));
+    const recorded = only(diagnostics.attempts());
+    expect(recorded.outcome.kind).toBe("reading");
+    expect(recorded.appStoppedWaitingAfterMs).toBe(-400);
+    expect(say("debug.diag.stoppedWaiting", { attempt: recorded })).toBe(
+      "The app's own time ran out before this call began: it had stopped waiting 400 ms earlier, and said the device could not find its position.",
+    );
+  });
+
+  it("is not marked when an earlier choice ends, only by its own", async () => {
+    const { diagnostics } = setUp();
+    let later: ChoiceHandle | null = null;
+    let finishLater: () => void = () => undefined;
+    const laterChoice = diagnostics.watchChoice((handle) => {
+      later = handle;
+      return new Promise<void>((resolve) => {
+        finishLater = resolve;
+      });
+    });
+    if (later === null) {
+      throw new Error("the choice was not handed its handle");
+    }
+    const attempt = diagnostics.begin(REQUEST, later);
+    void attempt.track(new Promise<FixShape>(() => undefined));
+    await diagnostics.watchChoice(() => Promise.resolve("other"));
+    expect(only(diagnostics.attempts()).appStoppedWaitingAfterMs).toBeNull();
+    finishLater();
+    await laterChoice;
+    expect(only(diagnostics.attempts()).appStoppedWaitingAfterMs).toBe(0);
+  });
+
   it("is not marked as no longer waited for when it ended in time", async () => {
     const { diagnostics } = setUp();
-    await diagnostics.watchChoice(async () => {
-      const attempt = diagnostics.begin(REQUEST);
+    await diagnostics.watchChoice(async (choice) => {
+      const attempt = diagnostics.begin(REQUEST, choice);
       await attempt.track(Promise.resolve(FIX));
       return "position";
     });
@@ -245,7 +241,7 @@ describe("an attempt", () => {
 
   it("words what was asked, and what the library said beside it", () => {
     const { diagnostics } = setUp();
-    const attempt = diagnostics.begin(REQUEST);
+    const attempt = diagnostics.begin(REQUEST, null);
     attempt.noteContext("permission", {
       kind: "read",
       value: recordPermission({
@@ -291,7 +287,7 @@ describe("an attempt", () => {
 
   it("words why the accuracy was asked, and the provider report with its time", () => {
     const { diagnostics } = setUp();
-    diagnostics.begin(REQUEST);
+    diagnostics.begin(REQUEST, null);
     expect(
       say("debug.diag.providerReport", {
         attempt: only(diagnostics.attempts()),
@@ -300,13 +296,16 @@ describe("an attempt", () => {
       "Provider report before the reading: took 12 ms; network: yes; gps: yes",
     );
     const networkOff = setUp().diagnostics;
-    networkOff.begin({
-      ...REQUEST,
-      accuracy: "high",
-      chosenBy: "networkOff",
-      accuracyValue: "4",
-      providerReport: { kind: "timedOut", tookMs: 1_000 },
-    });
+    networkOff.begin(
+      {
+        ...REQUEST,
+        accuracy: "high",
+        chosenBy: "networkOff",
+        accuracyValue: "4",
+        providerReport: { kind: "timedOut", tookMs: 1_000 },
+      },
+      null,
+    );
     const recorded = only(networkOff.attempts());
     expect(say("debug.diag.asked", { attempt: recorded })).toMatch(
       /^Asked: getCurrentPositionAsync, accuracy High \(the library's value 4\), chosen by the app's rule: network location off and gps on, /u,
@@ -318,7 +317,7 @@ describe("an attempt", () => {
 
   it("says on the web which lines do not apply there", () => {
     const { diagnostics } = setUp("web");
-    const attempt = diagnostics.begin(REQUEST);
+    const attempt = diagnostics.begin(REQUEST, null);
     attempt.noteContext("providers", {
       kind: "read",
       value: recordProviders({ locationServicesEnabled: true }),
@@ -348,7 +347,7 @@ describe("the record", () => {
   it(`keeps the newest ${String(ATTEMPT_LIMIT)} attempts, newest first`, () => {
     const { diagnostics } = setUp();
     for (let i = 0; i < ATTEMPT_LIMIT + 3; i += 1) {
-      diagnostics.begin(REQUEST);
+      diagnostics.begin(REQUEST, null);
     }
     const ids = diagnostics.attempts().map((attempt) => attempt.id);
     expect(ids).toHaveLength(ATTEMPT_LIMIT);
@@ -358,7 +357,7 @@ describe("the record", () => {
 
   it("logs each attempt with no coordinates, of the reading or of the last known position", async () => {
     const { diagnostics, lines } = setUp();
-    const attempt = diagnostics.begin(REQUEST);
+    const attempt = diagnostics.begin(REQUEST, null);
     attempt.noteContext("lastKnown", {
       kind: "read",
       value: {

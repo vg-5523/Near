@@ -11,8 +11,8 @@
  *
  * The accuracy choice lasts until the app is closed and is never saved. With
  * no choice made, the app asks for the accuracy `accuracyFor` in
- * `deviceReading.ts` gives, exactly as it does without this module; a choice
- * overrides that rule. Each attempt says which accuracy was asked and why,
+ * `deviceReading.ts` gives, the same request it makes without this module; a
+ * choice overrides that rule. Each attempt says which accuracy was asked and why,
  * and what the provider report gave before it.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own;
@@ -28,7 +28,6 @@ import {
   type DeviceAccuracy,
   type ProviderReport,
   type ProviderSnapshot,
-  type RuledAccuracy,
 } from "./deviceReading";
 import type { Logger } from "./log";
 
@@ -115,8 +114,14 @@ export interface DeviceAttempt {
   readonly outcome: AttemptOutcome;
   /** How long the call took to end; `null` while it has not. */
   readonly endedAfterMs: number | null;
-  /** When the app stopped waiting while the call had not ended, after the start; `null` otherwise. */
+  /**
+   * When the app stopped waiting on this attempt's choice while the call had
+   * not ended, after the call began: negative when the choice had ended
+   * before the call began. `null` when the app was still waiting at the end.
+   */
   readonly appStoppedWaitingAfterMs: number | null;
+  /** The choice this attempt was made for; `null` when it was made for none. */
+  readonly choiceId: number | null;
   readonly permission: Probe<PermissionSnapshot>;
   readonly providers: Probe<ProviderSnapshot>;
   readonly servicesEnabled: Probe<boolean>;
@@ -141,6 +146,13 @@ export interface AttemptHandle {
   ): void;
 }
 
+/** One choice of the position the app is waiting on, handed to the attempts made for it. */
+export interface ChoiceHandle {
+  readonly id: number;
+  /** When the app stopped waiting on the choice. Returns `null` while it still waits. */
+  endedAtMs(): number | null;
+}
+
 /** What is asked of the device for one attempt. */
 export interface AttemptRequest {
   readonly call: string;
@@ -161,14 +173,17 @@ export interface PositionDiagnostics {
   attempts(): readonly DeviceAttempt[];
   /** Calls `listener` whenever the attempts or the choice change. Returns the way to stop. */
   subscribe(listener: () => void): () => void;
-  /** Starts recording one attempt. */
-  begin(request: AttemptRequest): AttemptHandle;
   /**
-   * Runs `choose` and notes when the app stops waiting on it: an attempt
-   * begun since `choose` was called that has not ended is marked as no
-   * longer waited for. Returns `choose`'s own result.
+   * Starts recording one attempt, made for `choice`. When the app has
+   * already stopped waiting on that choice, the attempt is marked so at once.
    */
-  watchChoice<T>(choose: () => Promise<T>): Promise<T>;
+  begin(request: AttemptRequest, choice: ChoiceHandle | null): AttemptHandle;
+  /**
+   * Runs `choose` with the handle of its choice, and notes when the app stops
+   * waiting on it: an attempt made for that choice that has not ended is
+   * marked as no longer waited for. Returns `choose`'s own result.
+   */
+  watchChoice<T>(choose: (choice: ChoiceHandle) => Promise<T>): Promise<T>;
 }
 
 /** What the record is given. */
@@ -177,19 +192,6 @@ export interface PositionDiagnosticsSources {
   readonly platform: string;
   readonly appWaitMs: number;
   readonly log: Logger;
-}
-
-/**
- * The accuracy a reading asks for: the debug screen's choice when one is
- * made, else the rule's. With no choice it is exactly the rule's.
- */
-export function askedAccuracy(
-  chosen: DeviceAccuracy | null,
-  ruled: RuledAccuracy,
-): { readonly accuracy: DeviceAccuracy; readonly chosenBy: AccuracyChosenBy } {
-  return chosen === null
-    ? { accuracy: ruled.accuracy, chosenBy: ruled.reason }
-    : { accuracy: chosen, chosenBy: "control" };
 }
 
 /** A failure as recorded: the library's code, if it gave one, and its message. */
@@ -265,6 +267,7 @@ export function createPositionDiagnostics(
   let accuracy: DeviceAccuracy | null = null;
   let attempts: readonly DeviceAttempt[] = [];
   let nextId = 1;
+  let nextChoiceId = 1;
   const listeners = new Set<() => void>();
 
   function changed(): void {
@@ -325,13 +328,15 @@ export function createPositionDiagnostics(
         listeners.delete(listener);
       };
     },
-    begin(request) {
+    begin(request, choice) {
       const id = nextId;
       nextId += 1;
+      const startedAtMs = sources.now();
+      const choiceEndedAtMs = choice === null ? null : choice.endedAtMs();
       const attempt: DeviceAttempt = {
         id,
         platform: sources.platform,
-        startedAtMs: sources.now(),
+        startedAtMs,
         call: request.call,
         accuracy: request.accuracy,
         chosenBy: request.chosenBy,
@@ -341,7 +346,9 @@ export function createPositionDiagnostics(
         appWaitMs: sources.appWaitMs,
         outcome: WAITING,
         endedAfterMs: null,
-        appStoppedWaitingAfterMs: null,
+        appStoppedWaitingAfterMs:
+          choiceEndedAtMs === null ? null : choiceEndedAtMs - startedAtMs,
+        choiceId: choice === null ? null : choice.id,
         permission: WAITING,
         providers: WAITING,
         servicesEnabled: WAITING,
@@ -373,11 +380,20 @@ export function createPositionDiagnostics(
       };
     },
     watchChoice(choose) {
-      const firstId = nextId;
-      return choose().finally(() => {
+      let endedAtMs: number | null = null;
+      const choice: ChoiceHandle = {
+        id: nextChoiceId,
+        endedAtMs: () => endedAtMs,
+      };
+      nextChoiceId += 1;
+      return choose(choice).finally(() => {
         const now = sources.now();
+        endedAtMs = now;
         for (const attempt of attempts) {
-          if (attempt.id >= firstId && attempt.outcome.kind === "waiting") {
+          if (
+            attempt.choiceId === choice.id &&
+            attempt.outcome.kind === "waiting"
+          ) {
             const stopped = update(attempt.id, (old) => ({
               ...old,
               appStoppedWaitingAfterMs: now - old.startedAtMs,
