@@ -1043,11 +1043,7 @@ describe("a refusal whose change of room never came", () => {
 
 describe("the count of messages dropped from the front of the conversation", () => {
   /** `count` messages delivered from another member to the room `roomId`, with ids from `first` up. */
-  function many(
-    count: number,
-    roomId = "1-7",
-    first = 10,
-  ): MessageLogAction[] {
+  function many(count: number, roomId = "1-7", first = 10): MessageLogAction[] {
     return Array.from({ length: count }, (_, i) => ({
       type: "delivered",
       message: delivered({ id: `1-${String(first + i)}`, roomId }),
@@ -1189,10 +1185,7 @@ describe("the count of messages dropped from the front of the conversation", () 
       false,
     );
     expect(markerCut.droppedBefore).toBe(0);
-    const messageCut = many(1, "1-3", 900).reduce(
-      messageLogReducer,
-      markerCut,
-    );
+    const messageCut = many(1, "1-3", 900).reduce(messageLogReducer, markerCut);
     expect(messageCut.droppedBefore).toBe(1);
   });
 
