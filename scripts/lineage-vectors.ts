@@ -9,7 +9,7 @@
  * reads (a cue number; the room's age; two message times, with the room's
  * start and age set so that no silence follows the second; the bar's
  * options), has the frame draw the whole page, and reads back what the script
- * set on the drawn elements, through the readers in `lib/mockup.ts`. Nothing
+ * set on the drawn elements, through the readers under `lib/`. Nothing
  * here computes a figure, a gauge or a tick: a value in the table is a style
  * the script wrote.
  *
@@ -21,11 +21,13 @@
  * It refuses, and writes nothing, when a scene throws while drawing, when the
  * scenes' own check refuses one, or when a changed model throws.
  *
- * The pile has no table: the script draws it two ways (`options.stack`), and
- * which way is the app's is not settled.
+ * The pile's table is of the growing pile, the script's default way: each
+ * conversation's lines are copies of messages the scenes draw, with the
+ * dropped count and the line in view set, and both piles are read through
+ * the reader in `lib/mockupPile.ts`.
  *
  * Extend: a new table is a list of inputs, a function that draws the whole
- * page for one and reads it with a strict reader in `lib/mockup.ts`, and a
+ * page for one and reads it with a strict reader under `lib/`, and a
  * section in `vectorsModule`. The script keeps state between draws (the bar's
  * height, which the gauge reads, and its options), so a table draws the
  * whole page and sets the options back with `setOptions(null)` when it ends.
@@ -50,6 +52,7 @@ import {
   type MockupScene,
   type StandInElement,
 } from "./lib/mockup.ts";
+import { BRICK_LOOK_NAMES, readPiles, requirePiles } from "./lib/mockupPile.ts";
 
 /** The module the table is written to, relative to the worktree. */
 const OUTPUT = "apps/mobile/src/lib/lineageVectors.ts";
@@ -101,6 +104,54 @@ const SILENCE_EXTRA_S: readonly number[] = [
 const BAR_TEXT_SCALES: readonly number[] = [
   1, 1.1, 1.15, 1.2, 1.3, 1.4, 1.5, 1.6, 2,
 ];
+
+/**
+ * The lines of a pile's conversation, one letter each, repeated from the
+ * oldest: a digit is another member's message with that cue, `o` the reader's
+ * own delivered message, and `s` the reader's own line the server accepted
+ * and has not yet delivered. Seven long, so that no shift of a line's number
+ * short of seven gives every place the same look.
+ */
+const PILE_PATTERN = "01o2s10";
+
+/** The reader's own lines that a conversation of the pile's table ends in, by letter. */
+const PILE_UNSENT: Readonly<Record<string, string>> = {
+  p: "pending",
+  s: "sent",
+  r: "refused",
+  n: "notDelivered",
+};
+
+/** Where a template of each of the reader's unsent lines is taken from: the scene that draws one. */
+const PILE_UNSENT_SCENES: Readonly<Record<string, string>> = {
+  pending: "busy-twelve",
+  sent: "people-changed",
+  refused: "busy-twelve-failed",
+  notDelivered: "busy-twelve-failed",
+};
+
+/** The endings the pile's conversations take in turn: none, or the reader's unsent lines last. */
+const PILE_ENDINGS: readonly string[] = ["", "p", "", "s", "r", "", "n", "rp"];
+
+/** The lengths at which a course fills (10, 30, 70 and so on past the nine bricks), up to 600. */
+const PILE_COURSE_EDGES: readonly number[] = [19, 39, 79, 159, 319];
+
+/** The messages the dropped conversations count before the lines kept. */
+const PILE_DROPPED = 212;
+
+/** How many lines the log keeps at most, and so the most a conversation with dropped lines keeps. */
+const PILE_KEPT_MOST = 300;
+
+/** The longest conversation the pile's table draws. */
+const PILE_LONGEST = 600;
+
+/** One conversation of the pile's table: its lines, as letters, and the dropped count before them. */
+interface PileConversation {
+  readonly lines: string;
+  readonly droppedBefore: number;
+  /** Where the view's last line stands, by index into the lines; null for the newest. */
+  readonly views: readonly (number | null)[];
+}
 
 /** Where a figure of one size is read from: what sets its number, and the element that holds it. */
 interface FigurePlace {
@@ -336,6 +387,139 @@ function barTable(mockup: Mockup, scene: MockupScene): unknown {
   return rows;
 }
 
+/** `kept` letters of the pattern, the last of them replaced by `ending`. */
+function pileLines(kept: number, ending: string): string {
+  const lines = Array.from(
+    { length: kept },
+    (_, index) => PILE_PATTERN[index % PILE_PATTERN.length],
+  ).join("");
+  const tail = ending.slice(-kept);
+  return lines.slice(0, kept - tail.length) + tail;
+}
+
+/** Indices that leave a foot of each of `lengths` below the view, in a conversation of `kept`. */
+function footViews(kept: number, lengths: readonly number[]): number[] {
+  return lengths.filter((f) => f < kept).map((f) => kept - 1 - f);
+}
+
+/**
+ * The pile's conversations: every length to 20 and either side of each
+ * course's edge to 600, with nothing dropped; lengths about the edges with
+ * 212 dropped; each seen from the newest, from its oldest kept line, from its
+ * middle and, at 600, with a foot of every length to 20 and either side of
+ * each course's edge. They end in turn in nothing or in the reader's unsent
+ * lines.
+ */
+function pileConversations(): readonly PileConversation[] {
+  const edges = PILE_COURSE_EDGES.flatMap((n) => [n - 1, n, n + 1]);
+  const short = Array.from({ length: 20 }, (_, i) => i + 1);
+  const plain = [
+    ...new Set([...short, ...edges, 25, 99, 100, 512, PILE_LONGEST]),
+  ].sort((a, b) => a - b);
+  const dropped = [1, 2, 5, 8, 9, 10, 106, 107, 108, PILE_KEPT_MOST];
+  const sizes = [
+    ...plain.map((kept) => ({ kept, droppedBefore: 0 })),
+    ...dropped.map((kept) => ({ kept, droppedBefore: PILE_DROPPED })),
+  ];
+  return sizes.map(({ kept, droppedBefore }, index) => {
+    const views = new Set<number | null>([null, 0, Math.floor(kept / 2)]);
+    for (const view of footViews(
+      kept,
+      kept === PILE_LONGEST ? [...short, ...edges] : [1],
+    )) {
+      views.add(view);
+    }
+    return {
+      lines: pileLines(kept, PILE_ENDINGS[index % PILE_ENDINGS.length] ?? ""),
+      droppedBefore,
+      views: [...views],
+    };
+  });
+}
+
+/** The messages of a pile's conversation, each a copy of a message the scenes draw, with its key changed. */
+function pileMessages(
+  mockup: Mockup,
+  scene: MockupScene,
+  lines: string,
+): Model[] {
+  const model = mockup.modelOf(scene);
+  const messages = list(model["messages"], "messages");
+  const own = need(
+    messages.find((m) => m["isOwn"] === true && m["kind"] === "delivered"),
+    "message of the reader's, delivered",
+  );
+  const unsent = new Map(
+    Object.entries(PILE_UNSENT_SCENES).map(([kind, name]) => {
+      const from = need(
+        mockup.scenes.find((s) => s.name === name),
+        `scene ${name}`,
+      );
+      const template = need(
+        list(mockup.modelOf(from)["messages"], "messages").find(
+          (m) => m["kind"] === kind,
+        ),
+        `${kind} line in ${name}`,
+      );
+      return [kind, template];
+    }),
+  );
+  return Array.from(lines, (letter, index) => {
+    const key = `p-${String(index + 1)}`;
+    if (letter === "o") {
+      return { ...own, key };
+    }
+    const kind = PILE_UNSENT[letter];
+    if (kind !== undefined) {
+      return { ...need(unsent.get(kind), `${kind} line`), key };
+    }
+    return { ...messageFrom(model, key), senderCue: Number(letter) };
+  });
+}
+
+/** The two piles of every conversation of the pile's table, from each place of its view. */
+function pileTable(mockup: Mockup, scene: MockupScene): unknown {
+  return pileConversations().map((conversation) => {
+    const messages = pileMessages(mockup, scene, conversation.lines);
+    const views = conversation.views.map((lastIndexInView) => {
+      const model = mockup.modelOf(scene);
+      model["messages"] = messages;
+      model["messagesDroppedBefore"] = conversation.droppedBefore;
+      const key =
+        lastIndexInView === null
+          ? null
+          : need(messages[lastIndexInView], "line in view")["key"];
+      model["ui"] = {
+        ...record(model["ui"], "ui"),
+        readingOlder:
+          key === null
+            ? null
+            : {
+                newBelow: messages.length - 1 - (lastIndexInView ?? 0),
+                lastSeenKey: key,
+                firstKeyInView: key,
+                lastKeyInView: key,
+              },
+      };
+      const page = draw(
+        mockup,
+        scene,
+        model,
+        `the pile of ${String(messages.length)} lines`,
+      );
+      return {
+        lastIndexInView,
+        ...requirePiles(readPiles(page), messages.length, lastIndexInView),
+      };
+    });
+    return {
+      lines: conversation.lines,
+      droppedBefore: conversation.droppedBefore,
+      views,
+    };
+  });
+}
+
 /** A value as TypeScript source: objects with bare keys, arrays, numbers, strings, booleans and null. */
 function literal(value: unknown): string {
   if (Array.isArray(value)) {
@@ -359,6 +543,7 @@ interface Tables {
   readonly gauge: unknown;
   readonly silences: unknown;
   readonly bar: unknown;
+  readonly piles: unknown;
 }
 
 const TYPES = `
@@ -470,6 +655,49 @@ export interface BarVector {
   /** Whether the name key shows the name alone, without its sentence. */
   readonly isNameAlone: boolean;
 }
+
+/**
+ * A brick's look: "dropped" (an empty outline), "own" (the reader's), or
+ * "c0", "c1", "c2" (another member's colour, their cue mod 3).
+ */
+export type PileBrickLook = ${BRICK_LOOK_NAMES.map((look) => JSON.stringify(look)).join(" | ")};
+
+/** One brick of a pile: its rectangle and its look. */
+export type PileBrickVector = readonly [left: number, top: number, width: number, height: number, look: PileBrickLook];
+
+/** One pile as the script drew it. */
+export interface PileVector {
+  /** What the pile says it counts. */
+  readonly messages: number;
+  /** The pile's box's height. */
+  readonly height: number;
+  /** The courses in the order drawn, from the top. */
+  readonly courses: readonly DrawnRect[];
+  /** The bricks in the order drawn. */
+  readonly bricks: readonly PileBrickVector[];
+}
+
+/** The two piles of a conversation, with the view at one place. */
+export interface PileView {
+  /** The index into the lines of the last line in view; null when the view is at the newest. */
+  readonly lastIndexInView: number | null;
+  readonly head: PileVector | null;
+  readonly foot: PileVector | null;
+}
+
+/** A conversation of the pile's table, seen from several places of its view. */
+export interface PileConversationVector {
+  /**
+   * The lines, oldest first, one letter each: a digit is another member's
+   * delivered message with that cue; "o" the reader's own delivered message;
+   * "p", "s", "r", "n" the reader's own line pending, sent, refused and not
+   * delivered.
+   */
+  readonly lines: string;
+  /** How many messages the conversation dropped before its first line. */
+  readonly droppedBefore: number;
+  readonly views: readonly PileView[];
+}
 `;
 
 /** The source of the module, before it is formatted. */
@@ -477,8 +705,9 @@ function vectorsModule(mockup: Mockup, tables: Tables): string {
   return [
     "/**",
     " * What the Lineage mockup's own script draws for the room page's drawing",
-    " * rules: the figures, the age gauge, the silences and the top bar's rows,",
-    " * as tables the app's pure functions are tested against without a browser.",
+    " * rules: the figures, the age gauge, the silences, the top bar's rows and",
+    " * the piles, as tables the app's pure functions are tested against without",
+    " * a browser.",
     " *",
     " * Tests only: never import this from the app's own code. It is large, and",
     " * a value imported from a component or a module the app loads would ship",
@@ -500,11 +729,11 @@ function vectorsModule(mockup: Mockup, tables: Tables): string {
     " * silence follows the second message.",
     " * Options: none (the script's defaults) for the figures, the gauge and the",
     " * silences; the bar's table sets `textScale` and `reach` on each row.",
+    " * The piles' table changes the messages, the dropped count and the line",
+    " * in view, and draws the growing pile, the script's default.",
     " *",
-    " * Not here: the pile. The script draws it two ways (`options.stack`), and",
-    " * which way is the app's is not settled. Nor is a gap between two times",
-    " * across midnight: the script takes the difference of two times of day,",
-    " * so it has no form for one.",
+    " * Not here: a gap between two times across midnight: the script takes",
+    " * the difference of two times of day, so it has no form for one.",
     " */",
     TYPES,
     "/** Every figure 0 to 929 at the conversation's size, and a handful at each other size; one table per drawn width. */",
@@ -518,6 +747,9 @@ function vectorsModule(mockup: Mockup, tables: Tables): string {
     "",
     "/** The top bar at each text scale, without and with the reach row. */",
     `export const BAR_VECTORS: readonly BarVector[] = ${literal(tables.bar)};`,
+    "",
+    "/** The growing pile's head and foot, for conversations to 600 messages, with none dropped and with 212, from several places of the view. */",
+    `export const PILE_VECTORS: readonly PileConversationVector[] = ${literal(tables.piles)};`,
     "",
   ].join("\n");
 }
@@ -553,6 +785,7 @@ async function makeModule(folder: string): Promise<string> {
     gauge: gaugeTable(mockup, scene),
     silences: silenceTable(mockup, scene),
     bar: barTable(mockup, scene),
+    piles: pileTable(mockup, scene),
   };
   const path = join(WORKTREE_ROOT, OUTPUT);
   const config = await resolveConfig(path);

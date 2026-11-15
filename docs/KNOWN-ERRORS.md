@@ -134,6 +134,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `npm run check`, lint of `packages/shared/src/code-points.ts`, on `[...text].length`.
 - **Cause:** the rule wants graphemes (`Intl.Segmenter`); the specs count code points, which is exactly what spreading a string yields.
 - **Fix:** keep the spread and switch the rule off on that one line, with the reason.
+- **Also seen:** lint of `scripts/lineage-vectors.ts` and `apps/mobile/src/lib/pile.test.ts`, on `[...lines].map(...)` over a string of one-letter codes. `Array.from(lines, (letter, index) => ...)` walks the string by code points exactly as the spread does; the rule simply does not inspect it. That is safe there only because the letters are ASCII by construction (the pile's table writes them from a fixed set), so code points and characters are one.
 
 ### error: failed to delete '<the worktree's path>': Directory not empty
 - **Where:** `git worktree remove <path>` on Windows, by hand and while landing a branch. Git has already unregistered the worktree: `git worktree list` no longer shows it, and its folder is left partly deleted.
@@ -204,6 +205,16 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** a spec 005 case calling `scene.elapse(countDelayMs)` more than once, with `count_delay` at 2 s, 2026-11-14.
 - **Cause:** the scene sits 1 s past a tick; two 2 s elapses land on the next one, which the scene refuses. A delay that ends exactly as an `advance` ends also runs inside it, so a case cannot see the count not yet told.
 - **Fix:** the cases run `count_delay` at 2.5 s (`CASE_POLLS` in `apps/server/src/testing/pollCases.ts`), which keeps the scene 1 s or 3.5 s past a tick.
+
+### FAIL scripts/lib/processes.test.ts > queryCreationTimes > reads this process's creation time the same twice, near its start: Error: Test timed out in 5000ms.
+- **Where:** `npm run check`, the test run, on a branch that did not touch `scripts/lib/processes.ts` (2026-11-14, while other sessions worked on the machine).
+- **Cause:** not confirmed. The test asks the system twice for this process's creation time, and the two asks took longer than the runner's 5 s. Run alone a minute later the file passed, 25 of 25, and the whole gate then passed.
+- **Fix:** run the gate again and read whether this test alone fails. If it fails again on a quiet machine, time `queryCreationTimes` alone before changing any timeout.
+
+### Symptom: a heredoc to `python` from the Bash tool never returns
+- **Where:** the Bash tool on this machine, `python - <<'EOF' ... EOF` to edit a file, 2026-11-14; the command sat until the tool's 120 s limit and was stopped.
+- **Cause:** not confirmed. `python` on this machine is likely the Windows Store's stand-in, which waits instead of running the script.
+- **Fix:** edit a file with the Edit or Write tool; for a script, use `py -3 -I` with a file, never bare `python`.
 
 ## Devices and networks
 
