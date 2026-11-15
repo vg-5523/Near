@@ -24,8 +24,8 @@
  * only when what is shown changes, as the keyboard opens or closes.
  *
  * It reads no browser, and nothing applies it: the web hook gives no inset,
- * since applying this rule collapsed the page on an iPhone's Safari for a
- * cause not confirmed (`docs/KNOWN-ERRORS.md`).
+ * since this rule is not known to be right on an iPhone's Safari
+ * (`docs/KNOWN-ERRORS.md` has why).
  */
 
 import type { RefObject } from "react";

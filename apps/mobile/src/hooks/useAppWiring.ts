@@ -16,6 +16,8 @@ import { loadIdentity } from "../lib/identity";
 // DIAG(web-keyboard)
 import { createKeyboardTrace } from "../lib/keyboardTrace";
 import { log as rootLog } from "../lib/log";
+// DIAG(web-session)
+import { browserNavigationType } from "../lib/navigationType";
 import { loadPositionStore } from "../lib/position";
 // DIAG(web-session)
 import {
@@ -39,6 +41,7 @@ async function build(): Promise<AppServices> {
   const sessionTrace = createSessionTrace({
     now: () => Date.now(),
     store: browserSessionStore(),
+    navigationType: browserNavigationType(),
   });
   const addressParams = readAddressParams();
   const [identity, positions] = await Promise.all([

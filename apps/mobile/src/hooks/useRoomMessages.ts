@@ -34,20 +34,18 @@
  * a send changes the log after that.
  */
 
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { PollsState, RoomState } from "@proximity/shared/protocol";
 import {
-  keptLogText,
+  keptLogWrite,
   readKeptLog,
   restoringLogReducer,
-  type RestoringLog,
+  startRestoring,
 } from "../lib/keptConversation";
-import {
-  EMPTY_MESSAGE_LOG,
-  screenRoomAction,
-  type LogEntry,
-} from "../lib/messageLog";
-import { TAB_KEYS, readTab, writeTab } from "../lib/tabStore";
+import { screenRoomAction, type LogEntry } from "../lib/messageLog";
+// DIAG(web-session): `keptCopyOf`
+import { keptCopyOf, type KeptCopy } from "../lib/sessionTrace";
+import { TAB_KEEPS, TAB_KEYS, readTabChecked, writeTab } from "../lib/tabStore";
 import { log as rootLog } from "../lib/log";
 import { makeToken } from "../lib/random";
 import { followRoomPushes } from "../lib/roomPushes";
@@ -73,27 +71,32 @@ export function useRoomMessages(
   readonly send: (text: string) => boolean;
 } {
   const { client } = useAppServices();
+  const [start] = useState(() => {
+    const read = readTabChecked(TAB_KEYS.messageLog);
+    const kept = readKeptLog(read.text);
+    // DIAG(web-session): what the tab held, for the session record.
+    const keptCopy: KeptCopy = keptCopyOf(read, kept !== null);
+    return { kept, keptCopy };
+  });
   const [restoring, dispatch] = useReducer(
     restoringLogReducer,
-    null,
-    (): RestoringLog => ({
-      log: EMPTY_MESSAGE_LOG,
-      kept: readKeptLog(readTab(TAB_KEYS.messageLog)),
-    }),
+    start.kept,
+    startRestoring,
   );
   const messageLog = restoring.log;
   // DIAG(web-session)
-  useConversationTrace(messageLog);
+  useConversationTrace(restoring, start.keptCopy);
   const isMounted = useRef(true);
   const action = screenRoomAction(roomState);
   const { roomId, you } = action;
   const lineage = action.mergedFrom.join(" ");
 
   // Kept after each change once the first room state has decided the kept
-  // log; a log with no room removes what is kept.
+  // log, where the tab keeps; a log with no room removes what is kept.
   useEffect(() => {
-    if (restoring.kept === null) {
-      writeTab(TAB_KEYS.messageLog, keptLogText(messageLog));
+    const write = keptLogWrite(restoring, TAB_KEEPS);
+    if (write !== null) {
+      writeTab(TAB_KEYS.messageLog, write.text);
     }
   }, [restoring]);
 
