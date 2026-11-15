@@ -8,9 +8,9 @@
 import { RuleTester } from "eslint";
 import { join } from "node:path";
 import tseslint from "typescript-eslint";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ROOT } from "../workspaces.js";
-import { styleTokens } from "./style-tokens.js";
+import { mergeListeners, styleTokens } from "./style-tokens.js";
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -91,6 +91,10 @@ tester.run("style-tokens", styleTokens, {
     good("aspectRatio takes a fraction", sheet("aspectRatio: 16 / 9")),
     good("a negative zIndex", sheet("zIndex: -2")),
     good(
+      "a doubled token and a negated token",
+      sheet("width: space.md + space.md, marginTop: -space.sm"),
+    ),
+    good(
       "tokens and measures",
       sheet(
         "padding: space.md, width: measures.keyWidth, fontFamily: type.body.family, fontWeight: type.body.weight, marginTop: -space.sm",
@@ -148,9 +152,20 @@ tester.run("style-tokens", styleTokens, {
       'import { colors, space } from "../theme/tokens";',
     ),
     good(
-      "the gallery route loads the gallery",
-      'const g = require("../src/gallery");\nimport { a } from "../src/gallery/scenes";',
+      "the gallery route names the gallery's types and requires it",
+      [
+        'import type { Scene } from "../src/gallery/scenes";',
+        'import type * as Gallery from "../src/gallery";',
+        'type T = import("../src/gallery/scenes").Scene;',
+        'export type { Scene } from "../src/gallery/scenes";',
+        'const g = __DEV__ ? (require("../src/gallery") as typeof Gallery) : null;',
+      ].join("\n"),
       GALLERY_ROUTE,
+    ),
+    good(
+      "a filename that is not absolute is not judged",
+      EVERY_VIOLATION,
+      join("apps", "mobile", "src", "components", "Case.tsx"),
     ),
     good(
       "the gallery imports itself",
@@ -349,5 +364,111 @@ tester.run("style-tokens", styleTokens, {
       1,
       THEME_FILE,
     ),
+    bad(
+      "an import x = require() of the gallery",
+      'import x = require("../gallery/scenes");',
+      "gallery",
+    ),
+    bad(
+      'an import("…") of the gallery in a type',
+      'type T = import("../gallery/scenes").Scene;',
+      "gallery",
+    ),
+    bad(
+      "an export type of the gallery",
+      'export type { Scene } from "../gallery/scenes";',
+      "gallery",
+    ),
+    bad(
+      "the gallery route imports a value of the gallery",
+      'import { scenes } from "../src/gallery/scenes";',
+      "galleryRoute",
+      1,
+      GALLERY_ROUTE,
+    ),
+    bad(
+      "the gallery route imports a type and a value in one statement",
+      'import { type Scene, scenes } from "../src/gallery/scenes";',
+      "galleryRoute",
+      1,
+      GALLERY_ROUTE,
+    ),
+    bad(
+      "the gallery route re-exports the gallery",
+      'export { scenes } from "../src/gallery/scenes";\nexport * from "../src/gallery";',
+      "galleryRoute",
+      2,
+      GALLERY_ROUTE,
+    ),
+    bad(
+      "the gallery route loads the gallery by import()",
+      'void import("../src/gallery");',
+      "galleryRoute",
+      1,
+      GALLERY_ROUTE,
+    ),
+    bad(
+      "the gallery route loads the gallery by import x = require()",
+      'import g = require("../src/gallery");',
+      "galleryRoute",
+      1,
+      GALLERY_ROUTE,
+    ),
+    bad(
+      "a font built by concatenation",
+      sheet('fontFamily: "Over" + x'),
+      "rawFont",
+    ),
+    bad("half a token", sheet("width: space.md / 2"), "rawNumber"),
+    bad("a mirror", sheet("transform: [{ scaleX: -1 }]"), "rawNumber"),
+    bad(
+      "a shadow and an elevation",
+      sheet("elevation: 4, shadowOpacity: 0.2"),
+      "rawNumber",
+      2,
+    ),
+    bad(
+      "a template wrapping a weight token",
+      sheet("fontWeight: `${type.body.weight}`"),
+      "rawFont",
+    ),
+    bad(
+      "a filename with a lowercase drive letter",
+      sheet("padding: 12"),
+      "rawNumber",
+      1,
+      (COMPONENT[0] ?? "").toLowerCase() + COMPONENT.slice(1),
+    ),
+    bad(
+      "a filename with forward slashes",
+      sheet("padding: 12"),
+      "rawNumber",
+      1,
+      COMPONENT.replaceAll("\\", "/"),
+    ),
   ],
+});
+
+describe("mergeListeners", () => {
+  it("runs every set's listener for a selector two sets share", () => {
+    const calls: string[] = [];
+    const merged = mergeListeners([
+      { CallExpression: () => calls.push("a"), Literal: () => calls.push("l") },
+      { CallExpression: () => calls.push("b") },
+      {
+        CallExpression: () => calls.push("c"),
+        Identifier: () => calls.push("i"),
+      },
+    ]);
+    expect(Object.keys(merged).sort()).toEqual([
+      "CallExpression",
+      "Identifier",
+      "Literal",
+    ]);
+    const node = {} as never;
+    merged.CallExpression?.(node);
+    merged.Literal?.(node);
+    merged.Identifier?.(node);
+    expect(calls).toEqual(["a", "b", "c", "l", "i"]);
+  });
 });

@@ -36,6 +36,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `npm run check`, lint of a JavaScript file in the root program (`workspaces.js` and `lint/workspace-imports.js`), on `JSON.parse(...)` and on `context.options[0]` in a lint rule.
 - **Cause:** both are typed `any`. A JSDoc `@type` naming a specific type on the assignment does not stop the rule: it sees an `any` assigned to a typed variable.
 - **Fix:** annotate the variable `/** @type {unknown} */`, then narrow it with a check, or cast it with `/** @type {T} */ (value)` only where it has just been validated (a lint rule's options are validated against its `meta.schema`).
+- **Also seen:** lint of `lint/style-tokens.js`, 2026-11-14, on `Object.entries` over a union of the rule's listener objects: an interface or an object type with no index signature takes `Object.entries`'s `{}` overload, whose values are `any`. Fixed by typing the sets with a `Record` (`Listeners` in that file) before they are merged.
 
 ### Cannot find a process with the process identifier <id>.
 - **Where:** `stopRecorded` in `scripts/lib/processes.ts` (used by `npm run dev:stop`), when `Stop-Process` was called on each process of a tree in turn. Its test also found one more descendant than the processes it had started.
@@ -62,12 +63,16 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `npm run check`, lint of `apps/sandbox/src/main.ts`, on `.addEventListener` called on each value of `Object.values(form)`, where `form` is an interface whose fields are `HTMLInputElement`s.
 - **Cause:** an interface has no index signature, so `Object.values` takes its `{}` overload and returns `any[]`; every call on an element is then unsafe.
 - **Fix:** list the values by name in an array (`[form.a, form.b]`), or type the object as a `Record<K, HTMLInputElement>`.
-- **Also seen:** lint of `lint/style-tokens.js`, 2026-11-14, with `Unsafe assignment of an \`any\` value`, on `Object.entries` over a union of handler objects built to merge lint listeners. Fixed by naming the one shared listener, `CallExpression`, and calling each set's by name.
 
 ### AssertionError: A fatal parsing error occurred: Parsing error: '>' expected.
 - **Where:** `npx vitest run lint/style-tokens.test.ts`, 2026-11-14, on valid cases holding JSX whose `filename` ended in `.ts`.
-- **Cause:** typescript-eslint's parser reads JSX only in a file whose name ends in `x` (`.tsx`, `.jsx`), whatever `ecmaFeatures.jsx` says, and `RuleTester` parses by the case's `filename`.
+- **Cause:** typescript-eslint takes the script kind from the file's extension (`getScriptKind` in `node_modules/@typescript-eslint/typescript-estree/dist/create-program/getScriptKind.js`): `.ts`, `.mts` and `.cts` are parsed as TypeScript without JSX, and `.tsx`, `.jsx`, `.js`, `.mjs` and `.cjs` with it, whatever `ecmaFeatures.jsx` says. That setting counts only for an extension it does not know. `RuleTester` parses by the case's `filename`.
 - **Fix:** give a case that holds JSX a `.tsx` filename; a `.ts` case holds no JSX.
+
+### FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory
+- **Where:** `npx tsc -p tsconfig.json --noEmit` and the linter on `lint/`, 2026-11-15, after `lint/style-tokens.js` typed a function that merges lint listeners with ESLint's `Rule.RuleListener`: its parameter as `Rule.RuleListener[]`, `Object.entries` over each, and a `Rule.RuleListener` written by a computed key.
+- **Cause:** partly confirmed. Typing the same function with a small `Record<string, (node: never) => void>` instead made the type check finish at once, with no other change. Which of the three uses holds the cost was not isolated. `Rule.RuleListener` has a listener for every node type plus an index signature, so each check against it is large.
+- **Fix:** in a lint rule, type a listener set you build or merge yourself with a small `Record` of your own, and cast it to `Rule.RuleListener` once, where `create` returns it.
 
 ### Unsafe argument of type `any` assigned to a parameter of type `string`  @typescript-eslint/no-unsafe-argument
 - **Where:** `npm run check`, lint of `apps/mobile/src/theme/tokens.test.ts`, on a value of `Object.entries(PALETTES.light)` passed to a function taking a `string`, 2026-11-14.

@@ -20,8 +20,9 @@
  *
  * Everywhere in `apps/mobile` except test files, including the theme, it also
  * fails an import that resolves under `apps/mobile/src/gallery/` from a file
- * outside that folder, except `apps/mobile/app/gallery.tsx`: one such import
- * would put the gallery's fixtures in the built bundle.
+ * outside that folder: one value import would put the gallery's fixtures in
+ * the built bundle. The gallery's route, `apps/mobile/app/gallery.tsx`, may
+ * name it by `require()` and by the type-only forms, and by nothing else.
  *
  * Delegates: where the repository's root is, to `workspaces.js`.
  */
@@ -351,30 +352,53 @@ function styleHandlers(context) {
     },
   };
 }
+/**
+ * Whether a node that names a module names it for its types only:
+ * `import type`, `export type`, `import type x = require()`, or
+ * `import("…")` in a type.
+ *
+ * @param {{ type: string, importKind?: unknown, exportKind?: unknown }} node
+ */
+function isTypeOnly(node) {
+  return (
+    node.type === "TSImportType" ||
+    node.importKind === "type" ||
+    node.exportKind === "type"
+  );
+}
 
 /**
- * The handlers that report an import of the gallery from outside it.
+ * The handlers that report an import of the gallery from outside it. In the
+ * gallery's route, which may load it, they report only a value import other
+ * than `require()`.
  *
  * @param {import("eslint").Rule.RuleContext} context
  * @param {string} file the linted file's absolute path
+ * @param {boolean} isRoute whether the file is the gallery's route
  */
-function galleryHandlers(context, file) {
+function galleryHandlers(context, file, isRoute) {
+  const messageId = isRoute ? "galleryRoute" : "gallery";
+
   /**
    * @param {import("estree").Node} node
    * @param {string | null} specifier
+   * @param {boolean} isRouteForm whether the route may name the gallery so
    */
-  function check(node, specifier) {
+  function check(node, specifier, isRouteForm) {
     if (specifier === null || !specifier.startsWith(".")) {
       return;
     }
+    if (isRoute && isRouteForm) {
+      return;
+    }
     if (isInside(GALLERY, resolve(dirname(file), specifier))) {
-      context.report({ node, messageId: "gallery", data: { specifier } });
+      context.report({ node, messageId, data: { specifier } });
     }
   }
 
   /** @param {import("estree").Node & { source?: import("estree").Node | null }} node */
   function checkSource(node) {
-    check(node, specifierText(node.source));
+    check(node, specifierText(node.source), isTypeOnly(node));
   }
 
   return {
@@ -385,7 +409,11 @@ function galleryHandlers(context, file) {
     TSImportType: checkSource,
     /** @param {import("estree").Node & { expression?: import("estree").Node }} node */
     TSExternalModuleReference(node) {
-      check(node, specifierText(node.expression));
+      const declaration =
+        /** @type {import("estree").Node & { importKind?: unknown }} */ (
+          /** @type {{ parent?: unknown }} */ (node).parent ?? node
+        );
+      check(node, specifierText(node.expression), isTypeOnly(declaration));
     },
     /** @param {import("estree").CallExpression} node */
     CallExpression(node) {
@@ -397,10 +425,44 @@ function galleryHandlers(context, file) {
         argument !== undefined &&
         argument.type !== "SpreadElement"
       ) {
-        check(node, specifierText(argument));
+        check(node, specifierText(argument), true);
       }
     },
   };
+}
+
+/**
+ * A set of lint listeners by selector. Each takes the node its selector
+ * matches, which this type does not say.
+ *
+ * @typedef {Record<string, (node: never) => void>} Listeners
+ */
+
+/**
+ * Joins listener sets into one listener, calling, for a selector more than
+ * one set has, each set's listener in the order the sets are given.
+ *
+ * @param {Listeners[]} sets
+ * @returns {Listeners}
+ */
+export function mergeListeners(sets) {
+  /** @type {Map<string, ((node: never) => void)[]>} */
+  const bySelector = new Map();
+  for (const set of sets) {
+    for (const [selector, listener] of Object.entries(set)) {
+      bySelector.set(selector, [...(bySelector.get(selector) ?? []), listener]);
+    }
+  }
+  /** @type {Listeners} */
+  const merged = {};
+  for (const [selector, listeners] of bySelector) {
+    merged[selector] = (/** @type {import("eslint").Rule.Node} */ node) => {
+      for (const listener of listeners) {
+        listener(/** @type {never} */ (node));
+      }
+    };
+  }
+  return merged;
 }
 
 /**
@@ -465,7 +527,9 @@ export const styleTokens = {
       palettes:
         "PALETTES is read only inside apps/mobile/src/theme/. A component takes its colours from the theme it is given.",
       gallery:
-        "'{{specifier}}' is in apps/mobile/src/gallery/, which only apps/mobile/app/gallery.tsx loads. Any other import of it puts the gallery's fixtures in the built bundle.",
+        "'{{specifier}}' is in apps/mobile/src/gallery/, which only apps/mobile/app/gallery.tsx loads. A value import of it anywhere else puts the gallery's fixtures in the built bundle.",
+      galleryRoute:
+        "'{{specifier}}' is in apps/mobile/src/gallery/. This route loads it only by a require() inside its __DEV__ test, and names its types by import type: a value import here puts the gallery's fixtures in the built bundle.",
     },
   },
   create(context) {
@@ -474,20 +538,13 @@ export const styleTokens = {
       return {};
     }
     const isTheme = isInside(THEME, file);
-    const mayImportGallery =
-      isInside(GALLERY, file) || relative(GALLERY_ROUTE, file) === "";
-    const styles = isTheme ? null : styleHandlers(context);
-    const palettes = isTheme ? null : paletteHandlers(context);
-    const gallery = mayImportGallery ? null : galleryHandlers(context, file);
-    return {
-      ...palettes,
-      ...gallery,
-      ...styles,
-      /** @param {import("estree").CallExpression} node */
-      CallExpression(node) {
-        styles?.CallExpression(node);
-        gallery?.CallExpression(node);
-      },
-    };
+    const isRoute = relative(GALLERY_ROUTE, file) === "";
+    const listeners = mergeListeners([
+      ...(isTheme ? [] : [styleHandlers(context), paletteHandlers(context)]),
+      ...(isInside(GALLERY, file)
+        ? []
+        : [galleryHandlers(context, file, isRoute)]),
+    ]);
+    return /** @type {import("eslint").Rule.RuleListener} */ (listeners);
   },
 };
