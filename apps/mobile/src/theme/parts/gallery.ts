@@ -28,13 +28,14 @@ export const GALLERY_FRAMES = {
 /** The text scales the gallery's `scale` value takes, beside the phone's own. */
 export const GALLERY_SCALES = [1.3, 1.6, 2] as const;
 
-/** The gallery's spacing: round a board, between its sections, and between the controls. */
+/** The gallery's spacing: round a board, between its sections, between rows, between the controls, the frame's edge, and between a label and its sample. */
 export const GALLERY_SPACE = {
   boardPad: 16,
   sectionGap: 20,
   rowGap: 8,
   controlGap: 8,
   frameEdge: 1,
+  labelGap: 1,
 } as const;
 
 /** The shape probe's samples. */

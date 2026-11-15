@@ -6,7 +6,8 @@
  * Each variant has a role it is set in, and `role` sets another. The size and
  * line height are the role's times the theme's text factor, and the face is
  * the theme's, so text follows the theme's overrides. The warning and danger
- * colours are the plain look's own, kept for the developer's notices.
+ * colours are the plain look's colours for warnings and failures, such as a
+ * message not delivered, a refusal and the connection's state.
  */
 
 import type { ReactNode } from "react";

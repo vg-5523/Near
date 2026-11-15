@@ -107,6 +107,28 @@ describe("a role's text style", () => {
     ).toBeUndefined();
   });
 
+  it("leaves the phone's own scale to the platform, with no override", () => {
+    const style = typeStyle(
+      TYPE.message,
+      makeTheme({ ...PLAIN, systemFontScale: 1.3 }),
+    );
+    expect(style.fontSize).toBe(16);
+    expect(style.lineHeight).toBe(22);
+  });
+
+  it("multiplies by the factor, not the scale, on a phone whose own scale is not 1", () => {
+    const style = typeStyle(
+      TYPE.message,
+      makeTheme({
+        ...PLAIN,
+        systemFontScale: 1.25,
+        overrides: { fontScale: 2 },
+      }),
+    );
+    expect(style.fontSize).toBeCloseTo(25.6, 10);
+    expect(style.lineHeight).toBeCloseTo(35.2, 10);
+  });
+
   it("multiplies size and line by the text factor", () => {
     const style = typeStyle(
       TYPE.message,

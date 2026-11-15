@@ -39,6 +39,7 @@ const useStyles = themedStyles((theme) => ({
     borderBottomLeftRadius: TURN.block,
   },
   secondary: {
+    alignItems: "flex-start",
     paddingLeft: SECONDARY_PRESS.padLeft,
     paddingRight: SECONDARY_PRESS.padRight,
     borderLeftWidth: STROKE.line,

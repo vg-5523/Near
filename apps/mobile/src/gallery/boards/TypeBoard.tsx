@@ -34,7 +34,7 @@ const ROLE_SAMPLE = "Hamburgefonstiv 0123";
 const useStyles = themedStyles((theme) => ({
   section: { gap: GALLERY_SPACE.rowGap },
   sample: { color: theme.palette.ink },
-  role: { gap: GALLERY_SPACE.frameEdge },
+  role: { gap: GALLERY_SPACE.labelGap },
 }));
 
 /** A role at another weight, for the weights' lines. */

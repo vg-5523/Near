@@ -17,8 +17,8 @@ export const SECONDARY_PRESS = { padLeft: 12, padRight: 14 } as const;
 
 /**
  * The text field, a writing line under the text: the gap between its label
- * and the line's text, the space under the text above the line, and the line's
- * own inset. The app's own: the stylesheet draws only the composer's field.
+ * and the field, and the space above and below the text inside the field, the
+ * line under it. The app's own: the stylesheet draws only the composer's field.
  */
 export const FIELD = { labelGap: 4, padBottom: 8, padTop: 8 } as const;
 

@@ -68,18 +68,20 @@ export function ThemeProvider({
   const scheme = useColorScheme();
   const systemFontScale = useWindowDimensions().fontScale;
   const status = fontStatus ?? outer.fontStatus;
-  const systemAppearance = appearanceOf(scheme);
+  // Only the appearance in force makes the theme, so a phone that changes
+  // its own appearance under an override rebuilds nothing.
+  const inForce = appearance ?? appearanceOf(scheme);
   const value = useMemo(
     () => ({
       theme: makeTheme({
-        systemAppearance,
+        systemAppearance: inForce,
         systemFontScale,
         fontStatus: status,
-        overrides: { appearance, fontScale, face },
+        overrides: { fontScale, face },
       }),
       fontStatus: status,
     }),
-    [systemAppearance, systemFontScale, status, appearance, fontScale, face],
+    [inForce, systemFontScale, status, fontScale, face],
   );
   return <ThemeContext value={value}>{children}</ThemeContext>;
 }

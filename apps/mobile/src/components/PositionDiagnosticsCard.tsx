@@ -86,6 +86,6 @@ const styles = StyleSheet.create({
     gap: space.xs,
     padding: space.sm,
     borderRadius: radius.md,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
   },
 });
