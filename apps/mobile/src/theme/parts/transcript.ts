@@ -15,6 +15,7 @@
  */
 
 import { SILENCE } from "../tokens";
+import { GALLERY_FRAMES } from "./gallery";
 
 /**
  * A message's row (`.e-msg`): the space above a row that heads a run
@@ -87,27 +88,30 @@ export const TRANSCRIPT_FOOT = { pad: 6 } as const;
 
 /**
  * How the conversation's list draws its rows, the app's own: the rows it
- * draws first, about a screenful of the shortest rows on the tallest of the
- * gallery's frames; how many screenfuls of rows it keeps
- * drawn round the view, against the library's default of 21; how many rows
- * it adds in one go; and how near its end, in layout units, the view counts as
- * at the newest.
+ * draws first, from the oldest, which stay drawn for the list's whole life,
+ * so few; how many screenfuls of rows it keeps drawn round the view, well
+ * under the library's default; how many rows it adds in one go; how near its
+ * end, in layout units, the view counts as at the newest; and, in
+ * milliseconds, the longest a conversation longer than its first rows is
+ * laid out unseen while the list goes to its end, about twice what 300 rows
+ * took in a browser.
  */
 export const TRANSCRIPT_LIST = {
-  firstRows: 32,
+  firstRows: 10,
   windowScreens: 5,
   rowsPerBatch: 10,
   atEndWithin: 2,
+  revealWithinMs: 1_500,
 } as const;
 
 /**
- * The conversation's gallery board, the app's own: the width of a sample, a
- * phone's at the mockup's width; the heights of a short sample and a tall
+ * The conversation's gallery board, the app's own: the width of a sample, the
+ * gallery's widest phone frame; the heights of a short sample and a tall
  * one; and the heights that hold every kind of message, and every silence,
  * without scrolling.
  */
 export const TRANSCRIPT_BOARD = {
-  width: 412,
+  width: GALLERY_FRAMES["412x915"].width,
   shortHeight: 220,
   tallHeight: 520,
   everyKindHeight: 760,

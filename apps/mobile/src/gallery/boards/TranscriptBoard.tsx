@@ -10,6 +10,10 @@
  * ticks; a stretch the phone did not hear, between two lines and at the
  * foot; the three marker lines; a conversation with no message, with one, a
  * dense room, and the longest conversation the phone keeps.
+ *
+ * Each sample's list scrolls on its own inside the board's scroll view, drawn
+ * outside that scroll view's context (`OwnScroll`), so a phone reports no
+ * list nested in a scroll view.
  */
 
 import type { ReactNode } from "react";
@@ -26,6 +30,7 @@ import { GALLERY_SPACE } from "../../theme/parts/gallery";
 import { TRANSCRIPT_BOARD } from "../../theme/parts/transcript";
 import { themedStyles } from "../../theme/themedStyles";
 import { SILENCE } from "../../theme/tokens";
+import { OwnScroll } from "../OwnScroll";
 
 const ROOM = "1794387600000-12";
 const YOU = "m1";
@@ -288,7 +293,9 @@ function Sample({
     <View style={styles.sample}>
       <AppText variant="caption">{label}</AppText>
       <View style={[styles.box, { height }]}>
-        <Transcript transcript={transcript} actions={ACTIONS} footInset={0} />
+        <OwnScroll>
+          <Transcript transcript={transcript} actions={ACTIONS} footInset={0} />
+        </OwnScroll>
       </View>
     </View>
   );

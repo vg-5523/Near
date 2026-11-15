@@ -14,26 +14,41 @@
  *
  * The list draws only the rows near the view, each keyed by its row's key and
  * drawn again only when its row changes. It follows the newest: once laid
- * out, and whenever the conversation changes, it goes to the end, and while
- * it stands at the end it stays there as the rows near it are drawn and
- * measured. Scrolled away from the end, a row drawn above the view does not
- * move it.
+ * out, and whenever a new last row arrives or the stack's height changes, it
+ * goes to the end, and while it stands at the end it stays there as the rows
+ * near it are drawn and measured and as the row to the present changes. The
+ * foot's clock, or a row that changes in place, moves it only while it stands
+ * at the end. Scrolled away from the end, a row drawn above the view keeps
+ * the rows in view still only where the browser anchors its scroll; a phone
+ * keeps nothing in place, since the list sets no
+ * `maintainVisibleContentPosition`.
  *
- * It first draws a screenful from the oldest row and then goes to the end,
- * never starting from a row further down (`initialScrollIndex`): in the web
- * build a row's place is measured once, when it first lays out, and the
- * newest rows drawn first would keep the places they had before the space
- * for the rows above them stood, and the list would never settle.
+ * It first draws a few rows from the oldest and then goes to the end, never
+ * starting from a row further down (`initialScrollIndex`): in the web build a
+ * row's place is measured once, when it first lays out, and the newest rows
+ * drawn first would keep the places they had before the space for the rows
+ * above them stood, and the list would never settle. Those first rows stay
+ * drawn for the list's whole life, so they are few. Until it has gone to the
+ * end it would show the oldest rows and then run down through the whole
+ * conversation as the rows on the way are drawn, so a conversation longer
+ * than those first rows is laid out unseen until its last row is in view, or
+ * until `TRANSCRIPT_LIST.revealWithinMs` has passed, whichever is first; the
+ * still line shows meanwhile. The list's scroll bar is hidden in the web
+ * build, where a desktop browser's bar would take the text's width
+ * (`transcriptScrollBar`).
  *
- * Owns: where the list stands, and whether it follows the end.
+ * Owns: where the list stands, whether it follows the end, and whether it is
+ * shown yet.
  */
 
 import {
   memo,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ComponentRef,
   type ReactElement,
   type RefObject,
@@ -43,6 +58,7 @@ import {
   Text,
   View,
   type ListRenderItemInfo,
+  type ListViewToken,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
@@ -61,6 +77,7 @@ import { LineSegment } from "./LineSegment";
 import { MarkerRow } from "./MarkerRow";
 import { MessageRow } from "./MessageRow";
 import { SilenceRow } from "./SilenceRow";
+import { isScrollBarShown } from "./transcriptScrollBar";
 
 /** Props of `Transcript`. */
 export interface TranscriptProps {
@@ -80,6 +97,7 @@ const useStyles = themedStyles((theme) => ({
     width: STROKE.line,
   },
   list: { flex: 1 },
+  unseen: { opacity: 0 },
   content: { flexGrow: 1, justifyContent: "flex-end" },
   foot: { paddingBottom: TRANSCRIPT_FOOT.pad },
   empty: {
@@ -142,9 +160,9 @@ const Foot = memo(function Foot({ tail, emptySentence, footInset }: FootProps) {
 
 /**
  * How the list follows the newest: `follow`, for every change of the list's
- * size or of its content's, goes to the end when the conversation changed
- * since the last such change or the view stood at the end; `noteScroll`
- * keeps whether it does.
+ * size or of its content's, goes to the end when a new last row, keyed
+ * `lastKey`, or a new stack height came since the last such change, or the
+ * view stood at the end; `noteScroll` keeps whether it does.
  *
  * The view stands at the end when it reaches the end of the content as last
  * laid out, or as the scroll found it. A browser that keeps the rows in view
@@ -155,7 +173,7 @@ const Foot = memo(function Foot({ tail, emptySentence, footInset }: FootProps) {
  */
 function useFollowNewest(
   list: RefObject<ComponentRef<typeof FlatList<TranscriptRow>> | null>,
-  transcript: TranscriptPart,
+  lastKey: string | null,
   footInset: number,
 ) {
   const isAtEnd = useRef(true);
@@ -163,7 +181,7 @@ function useFollowNewest(
   const laidOutLength = useRef<number | null>(null);
   useLayoutEffect(() => {
     hasChanged.current = true;
-  }, [transcript, footInset]);
+  }, [lastKey, footInset]);
   const follow = useCallback(() => {
     if (!isAtEnd.current && !hasChanged.current) {
       return;
@@ -196,13 +214,59 @@ function useFollowNewest(
   return { follow, noteContentSize, noteScroll };
 }
 
+/**
+ * Whether the list is shown yet, and the callback that is told which rows
+ * are in view. A list whose rows are all among the first it draws is shown at
+ * once; a longer one once its last row, keyed `lastKey`, is in view, or when
+ * `TRANSCRIPT_LIST.revealWithinMs` has passed. Once shown it stays shown.
+ */
+function useShownAtEnd(rowCount: number, lastKey: string | null) {
+  const [isShown, setShown] = useState(
+    () => rowCount <= TRANSCRIPT_LIST.firstRows,
+  );
+  const lastKeyNow = useRef(lastKey);
+  useLayoutEffect(() => {
+    lastKeyNow.current = lastKey;
+  }, [lastKey]);
+  useEffect(() => {
+    if (isShown) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setShown(true);
+    }, TRANSCRIPT_LIST.revealWithinMs);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [isShown]);
+  // The list refuses a new callback once it is drawn, so this one never changes.
+  const noteViewable = useCallback(
+    ({
+      viewableItems,
+    }: {
+      readonly viewableItems: readonly ListViewToken[];
+    }) => {
+      if (viewableItems.some((token) => token.key === lastKeyNow.current)) {
+        setShown(true);
+      }
+    },
+    [],
+  );
+  return { isShown, noteViewable };
+}
+
 function TranscriptView({ transcript, footInset }: TranscriptProps) {
   const styles = useStyles();
   const list = useRef<ComponentRef<typeof FlatList<TranscriptRow>>>(null);
+  const lastKey = transcript.rows.at(-1)?.key ?? null;
   const { follow, noteContentSize, noteScroll } = useFollowNewest(
     list,
-    transcript,
+    lastKey,
     footInset,
+  );
+  const { isShown, noteViewable } = useShownAtEnd(
+    transcript.rows.length,
+    lastKey,
   );
   const foot = useMemo(
     () => (
@@ -226,7 +290,7 @@ function TranscriptView({ transcript, footInset }: TranscriptProps) {
       </View>
       <FlatList
         ref={list}
-        style={styles.list}
+        style={[styles.list, isShown ? null : styles.unseen]}
         contentContainerStyle={styles.content}
         data={transcript.rows}
         renderItem={renderRow}
@@ -235,9 +299,11 @@ function TranscriptView({ transcript, footInset }: TranscriptProps) {
         initialNumToRender={TRANSCRIPT_LIST.firstRows}
         windowSize={TRANSCRIPT_LIST.windowScreens}
         maxToRenderPerBatch={TRANSCRIPT_LIST.rowsPerBatch}
+        showsVerticalScrollIndicator={isScrollBarShown}
         onContentSizeChange={noteContentSize}
         onLayout={follow}
         onScroll={noteScroll}
+        onViewableItemsChanged={noteViewable}
         keyboardShouldPersistTaps="handled"
         testID="transcript"
       />
