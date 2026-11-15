@@ -55,6 +55,13 @@
  * `MIN_JOINED_SHOWN` came. A marker is a line like any other: it counts
  * toward `MAX_LOG_ENTRIES` and goes at a real change of room.
  *
+ * The log counts the messages it has dropped from the front of the
+ * conversation to keep `MAX_LOG_ENTRIES`, in `droppedBefore`, so that the
+ * whole conversation is the lines kept and that count. A marker line a cut
+ * removes is not a message and is not counted. The count is kept at a room
+ * action that keeps the room and through a merge, and is 0 at a change of
+ * room.
+ *
  * A delivered message is the user's own exactly when its member key is the
  * reader's, which the server says; while no room state has named the reader,
  * nothing is. A token only matches the user's own delivered message to the
@@ -64,9 +71,10 @@
  * token it carries, since any member can read a token and send it again. Only
  * the newest `MAX_LOG_ENTRIES` are kept.
  *
- * Owns: the room's lines, the reader's member key and nickname, the rooms the
- * reader was merged out of, the tokens waiting for their delivery and the
- * tokens of the lines carried from the room left.
+ * Owns: the room's lines, the count of messages dropped before them, the
+ * reader's member key and nickname, the rooms the reader was merged out of,
+ * the tokens waiting for their delivery and the tokens of the lines carried
+ * from the room left.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
@@ -142,6 +150,8 @@ export interface MessageLog {
   /** The reader's member key, from the newest room state; `null` before any, and then nothing is the user's own. */
   readonly you: string | null;
   readonly entries: readonly LogEntry[];
+  /** How many messages of this conversation were dropped from the front of `entries` to keep `MAX_LOG_ENTRIES`; marker lines are not counted. */
+  readonly droppedBefore: number;
   /** The tokens of the messages this app sent in this room whose own delivery has not arrived. */
   readonly ownTokens: ReadonlySet<string>;
   /** The tokens of the app's own lines carried from the room left, which go at the next change of room. */
@@ -188,6 +198,7 @@ export const EMPTY_MESSAGE_LOG: MessageLog = {
   roomId: null,
   you: null,
   entries: [],
+  droppedBefore: 0,
   ownTokens: new Set(),
   carriedTokens: new Set(),
   mergedFrom: [],
@@ -225,11 +236,25 @@ export function screenRoomAction(state: RoomState | null): RoomAction {
   return { ...roomAction(state), joined: [] };
 }
 
-/** The newest `MAX_LOG_ENTRIES` of `entries`. */
-function newest(entries: readonly LogEntry[]): readonly LogEntry[] {
-  return entries.length > MAX_LOG_ENTRIES
-    ? entries.slice(entries.length - MAX_LOG_ENTRIES)
-    : entries;
+/** Whether a cut that removes `entry` adds it to `droppedBefore`. */
+function isCountedMessage(entry: LogEntry): boolean {
+  return entry.kind !== "marker";
+}
+
+/** The newest `MAX_LOG_ENTRIES` of `entries`, as the lines of `log`, with the messages cut from the front added to its `droppedBefore`. */
+function newest(
+  log: MessageLog,
+  entries: readonly LogEntry[],
+): Pick<MessageLog, "entries" | "droppedBefore"> {
+  if (entries.length <= MAX_LOG_ENTRIES) {
+    return { entries, droppedBefore: log.droppedBefore };
+  }
+  const cut = entries.length - MAX_LOG_ENTRIES;
+  return {
+    entries: entries.slice(cut),
+    droppedBefore:
+      log.droppedBefore + entries.slice(0, cut).filter(isCountedMessage).length,
+  };
 }
 
 /** Replaces the app's own message with this token, while it is pending. */
@@ -283,6 +308,7 @@ function changedRoom(
     roomId,
     you,
     entries: carried,
+    droppedBefore: 0,
     ownTokens: new Set(),
     carriedTokens: new Set(carried.map((entry) => entry.token)),
   };
@@ -340,7 +366,7 @@ function delivered(log: MessageLog, message: DeliveredMessage): MessageLog {
   const isOwn = message.memberKey === log.you;
   const entry: LogEntry = { kind: "delivered", message, isOwn };
   if (!isOwn || !log.ownTokens.has(message.token)) {
-    return { ...log, entries: newest([...log.entries, entry]) };
+    return { ...log, ...newest(log, [...log.entries, entry]) };
   }
   const ownTokens = new Set(log.ownTokens);
   ownTokens.delete(message.token);
@@ -350,7 +376,7 @@ function delivered(log: MessageLog, message: DeliveredMessage): MessageLog {
       line.kind === "marker" ||
       line.token !== message.token,
   );
-  return { ...log, ownTokens, entries: newest([...entries, entry]) };
+  return { ...log, ownTokens, ...newest(log, [...entries, entry]) };
 }
 
 /** The log of the merged room `action` names, continuing `log`'s conversation with one marker after it. */
@@ -372,7 +398,7 @@ function mergedRoom(
   return {
     ...marked,
     roomId,
-    entries: newest([...marked.entries, marker]),
+    ...newest(marked, [...marked.entries, marker]),
   };
 }
 
@@ -412,7 +438,7 @@ function withJoined(
   }
   return markers.length === 0
     ? log
-    : { ...log, entries: newest([...log.entries, ...markers]) };
+    : { ...log, ...newest(log, [...log.entries, ...markers]) };
 }
 
 /** The log after a room action: a change of room, a merge, or the same room. */
@@ -449,7 +475,7 @@ export function messageLogReducer(
         return {
           ...log,
           carriedTokens,
-          entries: newest([
+          ...newest(log, [
             ...log.entries,
             { kind: "pending", token: action.token, text: action.text },
           ]),
@@ -460,7 +486,7 @@ export function messageLogReducer(
       return {
         ...log,
         ownTokens,
-        entries: newest([
+        ...newest(log, [
           ...log.entries,
           { kind: "pending", token: action.token, text: action.text },
         ]),

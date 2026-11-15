@@ -101,6 +101,12 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** a Python script run from the Bash tool that read and wrote a source file with `open(p, 'w')`, 2026-11-14.
 - **Cause:** confirmed by git's warning and the diff: Python's text mode on Windows writes each line feed as a carriage return and a line feed.
 - **Fix:** open with `newline=''` (or in binary), or turn the endings back into line feeds before committing.
+- **Also seen:** building the log's dropped count, 2026-11-14: a later script's search strings of several lines no longer matched the file, since the file's lines now ended in a carriage return.
+
+### Error: Cannot find package '@proximity/shared/protocol' imported from .../apps/mobile/src/lib/messageLog.test.ts
+- **Where:** `npx vitest run <file>` in `apps/mobile` of a worktree on which `npm run setup` had not been run, 2026-11-14. First npm says "The following package was not found and will be installed: vitest@5.1.0".
+- **Cause:** confirmed: the worktree had no `node_modules`, so `npx` fetched a copy of vitest from the registry into its own cache and ran it, and that copy found none of the workspace's packages.
+- **Fix:** run `npm run setup` on arrival in a worktree, before any `npx`; a message from npm that it "will be installed" means the worktree's own tools are missing.
 
 ### error TS1294: This syntax is not allowed when 'erasableSyntaxOnly' is enabled.
 - **Where:** `tsc -p apps/server/tsconfig.json`, on a class constructor's parameter property (`constructor(readonly serverStartMs: number) {}`) in `apps/server/src/rooms/roomStore.ts`.
