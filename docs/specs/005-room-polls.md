@@ -109,6 +109,9 @@ Added with the revision:
   - Closing has no guard while its request is out, as asking has: a double press on "Close this poll" closes it and then says "The poll had already closed."
   - A poll's question and answers take control and text-direction characters, which nicknames refuse. Should they be refused, or dropped?
   - A "room full" wait counts to when a place would free if nobody closed a poll early. If someone closes one early, the wait shown keeps counting down though a place is already free.
+- For Ethan, the reviewer's observations of 2026-11-14 on polls through the merges and even splits of `docs/specs/002-core-loop.md` rule 6c, with no change made:
+  - When the half of an evenly split room that holds the keeper walks into an older room, the poll ends for all four if both halves are freed at one calculation, and is carried into the older room with the walkers' votes if those who stayed were freed a calculation earlier.
+  - In a crossing over two calculations, the first to cross lose their votes and see the poll vanish, then get it back when the last one arrives. That shows more now that they keep their conversation through it.
 
 Defaults the lead set so that nothing blocks. Each is open to Ethan.
 

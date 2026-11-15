@@ -10,6 +10,7 @@ import {
   MAX_LOG_ENTRIES,
   messageLogReducer,
   roomAction,
+  screenRoomAction,
   type DeliveredMessage,
   type MessageLog,
   type MessageLogAction,
@@ -151,26 +152,32 @@ describe("a merge", () => {
     expect(log.entries).toEqual([joinedOlder("1-3")]);
   });
 
+  it("gives the screen's action no joined rooms, whatever the state it holds carried", () => {
+    const state = mergedState("1-3", ["1-7"], {
+      reason: "members",
+      joined: [{ fromRoomId: "1-8", count: 3 }],
+    });
+    expect(screenRoomAction(state)).toEqual({
+      ...roomAction(state),
+      joined: [],
+    });
+    // The push told the joined room once; the screen's action for that state adds nothing.
+    const pushed = run(IN_ROOM, roomAction(state));
+    expect(messageLogReducer(pushed, screenRoomAction(state)).entries).toEqual(
+      pushed.entries,
+    );
+  });
+
   it("says the reader has a new nickname exactly when the stored one and the new one differ, by a push and by the screen's action for a reply", () => {
-    // The screen's action for a reply is the reply's room action with `joined` empty.
-    const asReply = (action: MessageLogAction): MessageLogAction =>
-      action.type === "room" ? { ...action, joined: [] } : action;
     for (const [reason, by] of [
-      ["merged", (action: MessageLogAction) => action],
-      ["reply", asReply],
+      ["merged", roomAction],
+      ["reply", screenRoomAction],
     ] as const) {
-      const same = run(
-        IN_ROOM,
-        by(roomAction(mergedState("1-3", ["1-7"], { reason }))),
-      );
+      const same = run(IN_ROOM, by(mergedState("1-3", ["1-7"], { reason })));
       expect(same.entries).toEqual([joinedOlder("1-3")]);
       const renamed = run(
         IN_ROOM,
-        by(
-          roomAction(
-            mergedState("1-3", ["1-7"], { reason, nickname: "Bold Lynx" }),
-          ),
-        ),
+        by(mergedState("1-3", ["1-7"], { reason, nickname: "Bold Lynx" })),
       );
       expect(renamed.entries).toEqual([joinedOlder("1-3", true)]);
       expect(renamed.nickname).toBe("Bold Lynx");
@@ -341,6 +348,20 @@ describe("a merge", () => {
       roomAction(mergedState("1-2", ["1-7", "1-3"], { reason: "reply" })),
     );
     expect(log.entries).toEqual([...before.entries, joinedOlder("1-2")]);
+  });
+
+  it("keeps the conversation through two merges in turn, the held room the last of two", () => {
+    const before = run(IN_ROOM, { type: "delivered", message: delivered() });
+    const once = messageLogReducer(before, MERGED);
+    const twice = messageLogReducer(
+      once,
+      roomAction(mergedState("1-2", ["1-7", "1-3"])),
+    );
+    expect(twice.entries).toEqual([
+      ...before.entries,
+      joinedOlder("1-3"),
+      joinedOlder("1-2"),
+    ]);
   });
 
   it("stores the reader's nickname on an action for the same room, so a later merge compares with the newest", () => {

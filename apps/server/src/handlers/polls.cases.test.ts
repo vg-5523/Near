@@ -4,7 +4,7 @@
  * Time is the test clock's alone: `elapse` for a count told within
  * `count_delay`, `advance` for minutes in which apps report.
  *
- * Cases 9 and 10 hold that an ended room's poll is carried nowhere. That it
+ * Cases 9 and 10a hold that an ended room's poll is carried nowhere. That it
  * is dropped, rather than left unreachable, no scene can see; the store's own
  * test holds it (`apps/server/src/polls/pollStore.test.ts`).
  */

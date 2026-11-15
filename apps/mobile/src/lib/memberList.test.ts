@@ -98,6 +98,17 @@ describe("senderNickname", () => {
     expect(senderNickname(message, seen)).toBe("Two Merges On");
   });
 
+  it("carries the names on through two merges in turn, the room seen the last of two", () => {
+    const first: Room = { ...renamed("First Merge"), id: "1-3" };
+    const second: Room = { ...renamed("Second Merge"), id: "1-2" };
+    const once = rememberNicknames(after(ROOM), first, ["1-7"]);
+    const twice = rememberNicknames(once, second, ["1-7", "1-3"]);
+    expect(senderNickname(message, twice)).toBe("Second Merge");
+    expect(senderNickname({ ...message, roomId: "1-3" }, twice)).toBe(
+      "Second Merge",
+    );
+  });
+
   it("shows a sender who stayed behind at a merge under the last nickname seen", () => {
     const merged: Room = {
       ...ROOM,

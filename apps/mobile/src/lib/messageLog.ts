@@ -215,6 +215,16 @@ export function roomAction(state: RoomState | null): RoomAction {
   };
 }
 
+/**
+ * The room action the screen dispatches for the room state it holds: as
+ * `roomAction`, with `joined` empty. A `joined` belongs to the one pushed
+ * state that carried it, which the push listener has already dispatched, so
+ * the screen's later action for the same state must not tell it again.
+ */
+export function screenRoomAction(state: RoomState | null): RoomAction {
+  return { ...roomAction(state), joined: [] };
+}
+
 /** The newest `MAX_LOG_ENTRIES` of `entries`. */
 function newest(entries: readonly LogEntry[]): readonly LogEntry[] {
   return entries.length > MAX_LOG_ENTRIES

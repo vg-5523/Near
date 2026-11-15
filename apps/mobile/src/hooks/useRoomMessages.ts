@@ -31,7 +31,7 @@ import type { RoomState } from "@proximity/shared/protocol";
 import {
   EMPTY_MESSAGE_LOG,
   messageLogReducer,
-  roomAction,
+  screenRoomAction,
   type LogEntry,
 } from "../lib/messageLog";
 import { log as rootLog } from "../lib/log";
@@ -54,7 +54,7 @@ export function useRoomMessages(roomState: RoomState | null): {
     EMPTY_MESSAGE_LOG,
   );
   const isMounted = useRef(true);
-  const action = roomAction(roomState);
+  const action = screenRoomAction(roomState);
   const { roomId, you } = action;
   const lineage = action.mergedFrom.join(" ");
 
@@ -69,7 +69,7 @@ export function useRoomMessages(roomState: RoomState | null): {
   // not on every reply; never on a change of nickname alone, since a room
   // action for the same room marks refused lines as carried.
   useEffect(() => {
-    dispatch({ ...action, joined: [] });
+    dispatch(action);
   }, [roomId, you, lineage]);
 
   useEffect(() => {
