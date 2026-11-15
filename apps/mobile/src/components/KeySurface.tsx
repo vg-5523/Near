@@ -10,13 +10,14 @@
  * key a figure takes `isOnInk` and words are set in paper.
  *
  * It fills the box it is placed in, which sets its width and height, and is
- * never under `PRESS_MIN` high. A child that holds words sits in a box that
- * may shrink (`flexShrink: 1`): on Android a text in a row keeps its own width
- * otherwise, and runs past the key's edge where a browser would wrap it. The
- * name key, the members key and the polls key use it.
+ * never under `PRESS_MIN` high. It does nothing to what it holds: the key that
+ * uses it puts any words in a box that may shrink (`flexShrink: 1`), since on
+ * Android a text in a row keeps its own width and runs past the key's edge
+ * where a browser would wrap it. The name key, the members key and the polls
+ * key use it.
  */
 
-import { memo, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { KEY } from "../theme/parts/drawn";
 import { themedStyles } from "../theme/themedStyles";
@@ -49,7 +50,8 @@ const useStyles = themedStyles((theme) => ({
   open: { backgroundColor: theme.palette.ink },
 }));
 
-function KeySurfaceView({ isOpen, children, testID }: KeySurfaceProps) {
+/** The raised key's surface. It takes children, which are new at every render of its key, so it is not remembered by its props. */
+export function KeySurface({ isOpen, children, testID }: KeySurfaceProps) {
   const styles = useStyles();
   return (
     <View
@@ -60,6 +62,3 @@ function KeySurfaceView({ isOpen, children, testID }: KeySurfaceProps) {
     </View>
   );
 }
-
-/** The raised key's surface, drawn again only when its props change. */
-export const KeySurface = memo(KeySurfaceView);

@@ -319,13 +319,18 @@ export const TEXT_LINE = {
  */
 export const STROKE = { hair: 1, edge: 1.5, line: 2, heavy: 3 } as const;
 
-/*
- * No dash or dot lengths are held here. The mockup draws its dashed and dotted
- * lines (a silence's line, the thread before a room, the composer's line, an
- * off press, a quiet strip, the card's hops) with the browser's own `dashed`
- * and `dotted` borders, so it gives no lengths, and none are invented here. A
- * part that needs one asks for its value.
+/**
+ * How a dashed or dotted line is cut, as multiples of the line's width: a dash
+ * `dash` widths long, a gap `gap` widths; a dot as long as the line is wide,
+ * with a gap of `gap` widths. So 4 and 2 for the room's 2-wide line, 3 and 1.5
+ * for a 1.5-wide outline.
+ *
+ * It is the mockup's dash on a phone's screen. The mockup draws its dashed and
+ * dotted lines with the browser's own borders, which at a pixel ratio of 1.5
+ * or more cut them so; at a ratio of 1 the dashes are longer. The lead's
+ * choice of 2026-11-15.
  */
+export const BROKEN_LINE = { dash: 2, gap: 1 } as const;
 
 /**
  * The radius of the one turned corner, in density-independent pixels: `key` a
@@ -382,6 +387,9 @@ export const PAGE = {
   sheetSide: 24,
   olderLineLeft: 31,
 } as const;
+
+/** The left edge of the room's line, `STROKE.line` wide and centred on `PAGE.lineX`, in a row's gutter. */
+export const ROOM_LINE_LEFT = PAGE.lineX - STROKE.line / 2;
 
 /**
  * The top bar's rows, in density-independent pixels, as the rule that sheds

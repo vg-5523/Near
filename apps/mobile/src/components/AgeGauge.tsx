@@ -12,20 +12,25 @@
  * mockup's `.e-strata .e-hbar` selects all three, so the two can be laid over
  * each other; the root carries `age-gauge`.
  *
- * Delegates: what is drawn and where to `gaugeOf` and `gaugeRects`, whose
- * rectangles it is handed; colours to the theme.
+ * Delegates: what is drawn to `gaugeOf`, whose gauge it is handed, and where
+ * to `gaugeRects`; colours to the theme.
+ *
+ * Invariants: a gauge is made from its largest unit and that unit's count
+ * alone, so a gauge with the same two is drawn the same. The page makes a new
+ * gauge object at every tick of its clock; the gauge is drawn again, and its
+ * rectangles worked out again, only when one of the two changes.
  */
 
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { View } from "react-native";
-import type { GaugeRects } from "../lib/ageGauge";
+import { gaugeRects, type Gauge } from "../lib/ageGauge";
 import { themedStyles } from "../theme/themedStyles";
 import { PAGE } from "../theme/tokens";
 
 /** Props of `AgeGauge`. */
 export interface AgeGaugeProps {
-  /** Where the gauge's parts are drawn, from `gaugeRects`. */
-  readonly rects: GaugeRects;
+  /** What the gauge draws, from `gaugeOf`. */
+  readonly gauge: Gauge;
 }
 
 const useStyles = themedStyles((theme) => ({
@@ -45,8 +50,11 @@ const useStyles = themedStyles((theme) => ({
   cut: { position: "absolute", backgroundColor: theme.palette.paper },
 }));
 
-function AgeGaugeView({ rects }: AgeGaugeProps) {
+function AgeGaugeView({ gauge }: AgeGaugeProps) {
   const styles = useStyles();
+  const { unit, count } = gauge;
+  // The unit and its count make the whole gauge, so they key its rectangles.
+  const rects = useMemo(() => gaugeRects(gauge), [unit, count]);
   return (
     <View style={styles.box} testID="age-gauge">
       <View
@@ -89,5 +97,12 @@ function AgeGaugeView({ rects }: AgeGaugeProps) {
   );
 }
 
-/** The age gauge, drawn again only when it is handed other rectangles. */
-export const AgeGauge = memo(AgeGaugeView);
+/** Whether two gauges draw the same: the same largest unit and count. */
+function isSameGauge(was: AgeGaugeProps, now: AgeGaugeProps): boolean {
+  return (
+    was.gauge.unit === now.gauge.unit && was.gauge.count === now.gauge.count
+  );
+}
+
+/** The age gauge, drawn again only when its largest unit or that unit's count changes. */
+export const AgeGauge = memo(AgeGaugeView, isSameGauge);

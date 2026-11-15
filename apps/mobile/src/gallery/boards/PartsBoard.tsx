@@ -29,16 +29,18 @@ import {
   LineTurn,
   type LineKind,
 } from "../../components/LineSegment";
-import {
-  StateSquare,
-  type StateSquareKind,
-} from "../../components/StateSquare";
-import { gaugeOf, gaugeRects } from "../../lib/ageGauge";
+import { StateSquare } from "../../components/StateSquare";
+import { gaugeOf } from "../../lib/ageGauge";
 import { FIGURE_FORMS } from "../../lib/figure";
-import { KNOT_PLACE, PARTS_BOARD } from "../../theme/parts/drawn";
+import type { StateSquareKind } from "../../lib/transcriptRows";
+import {
+  COMPOSER_TURN,
+  KNOT_PLACE,
+  PARTS_BOARD,
+} from "../../theme/parts/drawn";
 import { GALLERY_SPACE } from "../../theme/parts/gallery";
 import { themedStyles } from "../../theme/themedStyles";
-import { PAGE, type FigureWidth } from "../../theme/tokens";
+import { PAGE, ROOM_LINE_LEFT, type FigureWidth } from "../../theme/tokens";
 
 /** Every width a figure is drawn at. */
 const WIDTHS: readonly FigureWidth[] = [14, 17, 20, 23, 64];
@@ -76,10 +78,7 @@ const AGES = [
   { label: "1 week", ageMs: WEEK_MS },
   { label: "2 weeks", ageMs: 2 * WEEK_MS },
   { label: "4 weeks", ageMs: 4 * WEEK_MS },
-].map((age) => ({ ...age, rects: gaugeRects(gaugeOf(age.ageMs)) }));
-
-/** The left edge of the room's line in a gutter, as the drawing rules place it. */
-const LINE_LEFT = gaugeRects(gaugeOf(0)).line.left;
+].map((age) => ({ ...age, gauge: gaugeOf(age.ageMs) }));
 
 const LINE_KINDS: readonly LineKind[] = [
   "room",
@@ -132,11 +131,11 @@ const useStyles = themedStyles((theme) => ({
   uprightBox: { height: PARTS_BOARD.lineUpright },
   fillUprightBox: { height: PARTS_BOARD.fillBox, width: PAGE.gutter },
   fillAcrossBox: { width: PARTS_BOARD.fillBox, height: PAGE.gutter },
-  turnFillBox: { width: PARTS_BOARD.turnWidth, height: PARTS_BOARD.fillBox },
+  turnFillBox: { width: COMPOSER_TURN.width, height: PARTS_BOARD.fillBox },
   gutter: { width: PAGE.gutter, height: PARTS_BOARD.gutterSampleHeight },
   lineInGutter: {
     position: "absolute",
-    left: LINE_LEFT,
+    left: ROOM_LINE_LEFT,
     top: 0,
     bottom: 0,
   },
@@ -243,7 +242,7 @@ function Gauges() {
         {AGES.map((age) => (
           <Sample key={age.label} label={age.label}>
             <View style={styles.gaugeBox}>
-              <AgeGauge rects={age.rects} />
+              <AgeGauge gauge={age.gauge} />
             </View>
           </Sample>
         ))}
@@ -280,8 +279,8 @@ function Lines() {
             </View>
             <LineTurn
               kind={kind}
-              width={PARTS_BOARD.turnWidth}
-              height={PARTS_BOARD.turnHeight}
+              width={COMPOSER_TURN.width}
+              height={COMPOSER_TURN.height}
             />
             <View style={styles.turnFillBox}>
               <LineTurn kind={kind} width="fill" height="fill" />
@@ -344,7 +343,7 @@ function StateSquares() {
       </View>
       <View style={styles.ink}>
         {STATE_KINDS.map((kind) => (
-          <StateSquare key={kind} kind={kind} isOnInk />
+          <StateSquare key={kind} kind={kind} place="strip" isOnInk />
         ))}
       </View>
     </Section>

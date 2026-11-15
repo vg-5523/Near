@@ -2,26 +2,35 @@
  * A message's state, drawn as a square filled as far as the message got
  * (`.e-sg`): on its way, an empty grey outline; sent, filled grey; may not have
  * arrived, an ink outline half filled; refused, an ink outline crossed by a
- * slash. On ink, as in a strip that warns of danger, it is drawn in paper.
+ * slash.
+ *
+ * On ink, as in a strip that warns of danger, it is drawn in paper. The
+ * stylesheet draws only the refused square there (`.e-strip-danger .e-sg`,
+ * `.e-sg-slash`): the other three on ink, a paper outline, a paper fill when
+ * sent and a paper half when it may not have arrived, are the app's own.
  *
  * The slash is laid longer than the square and turned, and the square cuts it
  * at its outline, as the mockup's does; nothing else reaches outside it. It
- * draws the square alone, where its parent lays it: in a status row it stands
- * `STATE_SQUARE.topInRow` below the row's top. It carries `state-square`.
+ * draws the square alone, where its parent lays it, with its own margin above
+ * it: `STATE_SQUARE.topInRow` in a message's status row, none in the strip. It
+ * carries `state-square`.
  */
 
 import { memo } from "react";
 import { View } from "react-native";
+import type { StateSquareKind } from "../lib/transcriptRows";
 import { STATE_SQUARE } from "../theme/parts/drawn";
 import { themedStyles } from "../theme/themedStyles";
 import { STROKE } from "../theme/tokens";
 
-/** How far a message of the reader's got: the message log's own kinds. */
-export type StateSquareKind = "pending" | "sent" | "notDelivered" | "refused";
+/** Where a state square stands: under a message, in its status row (`.e-status`), or in the standing strip (`.e-strip`). */
+export type StateSquarePlace = "statusRow" | "strip";
 
 /** Props of `StateSquare`. */
 export interface StateSquareProps {
   readonly kind: StateSquareKind;
+  /** Where it stands, which sets its margin above it; a status row when absent. */
+  readonly place?: StateSquarePlace;
   /** Whether it stands on ink: drawn in paper. */
   readonly isOnInk?: boolean;
 }
@@ -34,6 +43,8 @@ const useStyles = themedStyles((theme) => ({
     borderWidth: STROKE.edge,
     overflow: "hidden",
   },
+  statusRow: { marginTop: STATE_SQUARE.topInRow },
+  strip: { marginTop: 0 },
   pending: { borderColor: theme.palette.grey },
   sent: {
     borderColor: theme.palette.grey,
@@ -62,13 +73,18 @@ const useStyles = themedStyles((theme) => ({
   paper: { backgroundColor: theme.palette.paper },
 }));
 
-function StateSquareView({ kind, isOnInk = false }: StateSquareProps) {
+function StateSquareView({
+  kind,
+  place = "statusRow",
+  isOnInk = false,
+}: StateSquareProps) {
   const styles = useStyles();
   const mark = isOnInk ? styles.paper : styles.ink;
   return (
     <View
       style={[
         styles.square,
+        styles[place],
         styles[kind],
         isOnInk ? styles.onInk : undefined,
         isOnInk && kind === "sent" ? styles.sentOnInk : undefined,
