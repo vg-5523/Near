@@ -144,7 +144,8 @@ export function newBelowOf(
   let count = 0;
   for (let i = from; i < rows.length; i += 1) {
     const row = rows[i];
-    if (row?.kind === "message" && row.state === null && !row.isOwn) {
+    // Every line not yet delivered is the reader's own.
+    if (row?.kind === "message" && !row.isOwn) {
       count += 1;
     }
   }
@@ -160,9 +161,9 @@ export function isNewSend(
   rows: readonly TranscriptRow[],
 ): boolean {
   const last = rows.at(-1);
+  // A row's state stands only on the reader's own line not yet delivered.
   return (
     last?.kind === "message" &&
-    last.isOwn &&
     last.state !== null &&
     last.key !== lastKeyBefore
   );
