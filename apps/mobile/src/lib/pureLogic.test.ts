@@ -357,6 +357,51 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
     }
   });
 
+  it("hands the device's failure to the device's own handler, and still gives unavailable", async () => {
+    const failure = new Error("no fix");
+    const told: unknown[] = [];
+    const source = {
+      ...device(true, () => Promise.reject(failure)),
+      failed: (error: unknown) => {
+        told.push(error);
+      },
+    };
+    await expect(
+      choosePosition({ address: null, saved: null, device: source }),
+    ).resolves.toEqual({ kind: "unavailable" });
+    expect(told).toEqual([failure]);
+  });
+
+  it("hands on a failure that comes after the wait ran out", async () => {
+    vi.useFakeTimers();
+    const failure = new Error("late");
+    const told: unknown[] = [];
+    const source = {
+      ...device(
+        true,
+        () =>
+          new Promise<Position | null>((_resolve, reject) => {
+            setTimeout(() => {
+              reject(failure);
+            }, DEVICE_WAIT_MS + 5_000);
+          }),
+      ),
+      failed: (error: unknown) => {
+        told.push(error);
+      },
+    };
+    const choice = choosePosition({
+      address: null,
+      saved: null,
+      device: source,
+    });
+    await vi.advanceTimersByTimeAsync(DEVICE_WAIT_MS);
+    await expect(choice).resolves.toEqual({ kind: "unavailable" });
+    expect(told).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(told).toEqual([failure]);
+  });
+
   it.each([
     [
       "no fix comes",
