@@ -15,6 +15,9 @@ export const TAB_KEYS = {
 /** A key the tab keeps under. */
 export type TabKey = (typeof TAB_KEYS)[keyof typeof TAB_KEYS];
 
+/** Whether the tab keeps anything: on a phone, it does not. */
+export const TAB_KEEPS = false;
+
 /** On a phone, nothing is kept. */
 export const readTab: (key: TabKey) => string | null = () => null;
 

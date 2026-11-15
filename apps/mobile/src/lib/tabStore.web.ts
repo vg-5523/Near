@@ -5,7 +5,9 @@
  *
  * Every read and write is guarded: when storage is missing, full or blocked,
  * a read gives `null` and a write does nothing, and the app goes on as if
- * nothing were kept. A failure is logged without the value.
+ * nothing were kept. The first failed read and the first failed write of
+ * the page are each logged once, without the value; later ones are not, so a
+ * blocked storage logs two lines, not one for every message.
  *
  * Import it as `./tabStore`: the phone loads `tabStore.native.ts`, which
  * keeps nothing.
@@ -26,12 +28,21 @@ export const TAB_KEYS = {
 /** A key the tab keeps under. */
 export type TabKey = (typeof TAB_KEYS)[keyof typeof TAB_KEYS];
 
+/** Whether the tab keeps anything: in a browser, it does. */
+export const TAB_KEEPS = true;
+
+let hasWarnedRead = false;
+let hasWarnedWrite = false;
+
 /** The text the tab keeps under `key`; `null` when there is none or it cannot be read. */
 export function readTab(key: TabKey): string | null {
   try {
     return window.sessionStorage.getItem(key);
   } catch (error: unknown) {
-    log.warn("tab storage read failed", { key, error });
+    if (!hasWarnedRead) {
+      hasWarnedRead = true;
+      log.warn("tab storage read failed", { key, error });
+    }
     return null;
   }
 }
@@ -45,6 +56,9 @@ export function writeTab(key: TabKey, text: string | null): void {
       window.sessionStorage.setItem(key, text);
     }
   } catch (error: unknown) {
-    log.warn("tab storage write failed", { key, error });
+    if (!hasWarnedWrite) {
+      hasWarnedWrite = true;
+      log.warn("tab storage write failed", { key, error });
+    }
   }
 }

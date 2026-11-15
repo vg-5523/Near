@@ -14,9 +14,14 @@
  * It changes nothing the app does, and nothing is sent anywhere: the record
  * stays in the page.
  *
- * The conversation is emptied where `messageLog.ts` starts it afresh: when
- * its page opens (its log starts empty), and when the log's room changes
- * other than by a merge, which keeps only the reader's own unsent lines.
+ * A page's log starts empty when the page opens. In the web build the tab
+ * may hold a kept copy (`keptConversation.ts`), given back at the first room
+ * state when it names the same room and reader: an opening with a copy
+ * waiting is held until then, and recorded as a restoring with its lines when
+ * the copy comes back, or as an emptying, marked as having discarded a kept
+ * copy, when it does not. A page closed before the first room state records
+ * no opening. The log is also emptied when its room changes other than by a
+ * merge, which keeps only the reader's own unsent lines.
  *
  * A fall is read from the line counts a page reports: more than one line
  * down, with no emptying of that page recorded since its count before, other
@@ -57,17 +62,19 @@ export const CONVERSATION_PAGES: readonly ConversationPage[] = [
 
 /** One time a conversation was emptied, and why. */
 export type Emptying =
-  /** The page opened for the first time since this load. */
+  /** The page opened for the first time since this load, its log empty; `keptDiscarded` when the tab's kept copy was for another room or reader. */
   | {
       readonly kind: "pageLoaded";
       readonly page: ConversationPage;
       readonly atMs: number;
+      readonly keptDiscarded: boolean;
     }
   /** The page opened again in this load, its log started afresh. */
   | {
       readonly kind: "reopened";
       readonly page: ConversationPage;
       readonly atMs: number;
+      readonly keptDiscarded: boolean;
     }
   /** The log's room changed from one to another, not by a merge. */
   | {
@@ -150,8 +157,8 @@ export interface SessionTrace {
   subscribe(listener: () => void): () => void;
   connected(): void;
   disconnected(reason: string): void;
-  /** `page` opened, its log empty. */
-  pageOpened(page: ConversationPage): void;
+  /** `page` opened, its log empty, with a kept copy waiting for the first room state when `isKeptWaiting`. */
+  pageOpened(page: ConversationPage, isKeptWaiting: boolean): void;
   /** `page` closed. */
   pageClosed(page: ConversationPage): void;
   /** The log's room on `page` changed from `before` to `after`. */
@@ -160,6 +167,8 @@ export interface SessionTrace {
   linesNow(page: ConversationPage, lines: number): void;
   /** The conversation on `page` was restored with `lines` lines. */
   restored(page: ConversationPage, lines: number): void;
+  /** The kept copy waiting on `page` was discarded at the first room state. */
+  notRestored(page: ConversationPage): void;
 }
 
 /**
@@ -313,6 +322,8 @@ export function createSessionTrace(options: {
     events: [],
   };
   const hasOpened = new Set<ConversationPage>();
+  /** Openings held until the first room state decides the kept copy, by page. */
+  const heldOpenings = new Map<ConversationPage, Emptying>();
   /** Pages with an emptying of a conversation that held lines since their last count. */
   const explained = new Set<ConversationPage>();
   const listeners = new Set<() => void>();
@@ -346,17 +357,20 @@ export function createSessionTrace(options: {
     disconnected(reason) {
       update({ lastDisconnect: { atMs: now(), reason } });
     },
-    pageOpened(page) {
+    pageOpened(page, isKeptWaiting) {
       const atMs = now();
-      happened(
-        hasOpened.has(page)
-          ? { kind: "reopened", page, atMs }
-          : { kind: "pageLoaded", page, atMs },
-      );
+      const kind = hasOpened.has(page) ? "reopened" : "pageLoaded";
       hasOpened.add(page);
       explained.delete(page);
+      if (isKeptWaiting) {
+        heldOpenings.set(page, { kind, page, atMs, keptDiscarded: true });
+      } else {
+        heldOpenings.delete(page);
+        happened({ kind, page, atMs, keptDiscarded: false });
+      }
     },
     pageClosed(page) {
+      heldOpenings.delete(page);
       explained.delete(page);
       setLines(page, null);
     },
@@ -383,7 +397,15 @@ export function createSessionTrace(options: {
       setLines(page, lines);
     },
     restored(page, lines) {
+      heldOpenings.delete(page);
       happened({ kind: "restored", page, atMs: now(), lines });
+    },
+    notRestored(page) {
+      const held = heldOpenings.get(page);
+      heldOpenings.delete(page);
+      if (held !== undefined) {
+        happened(held);
+      }
     },
   };
 }

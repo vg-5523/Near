@@ -238,9 +238,9 @@ function diagEvent(event: ConversationEvent): string {
   const at = `${diagClock(event.atMs)}, ${PAGE_NAMES[event.page]}`;
   switch (event.kind) {
     case "pageLoaded":
-      return `${at}: opened for the first time since the page loaded, its conversation empty`;
+      return `${at}: opened for the first time since the page loaded, its conversation empty${diagDiscarded(event.keptDiscarded)}`;
     case "reopened":
-      return `${at}: opened again in this load, its conversation started empty`;
+      return `${at}: opened again in this load, its conversation started empty${diagDiscarded(event.keptDiscarded)}`;
     case "changed":
       return `${at}: the room changed from ${diagRoom(event.fromRoomId)} to ${diagRoom(event.toRoomId)}; it held ${diagLines(event.linesBefore)}`;
     case "none":
@@ -250,6 +250,12 @@ function diagEvent(event: ConversationEvent): string {
     case "restored":
       return `${at}: the conversation was restored, ${diagLines(event.lines)}`;
   }
+}
+
+function diagDiscarded(keptDiscarded: boolean): string {
+  return keptDiscarded
+    ? "; the tab's kept conversation was not for this room and reader, and was discarded"
+    : "";
 }
 
 function diagPageLines(session: SessionSnapshot): string {

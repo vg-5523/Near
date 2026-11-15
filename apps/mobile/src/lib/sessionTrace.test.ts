@@ -232,7 +232,7 @@ describe("createSessionTrace, the conversation", () => {
   it("records the first opening as the page's load and a later one as a reopening, newest first", () => {
     let nowMs = 10;
     const trace = createSessionTrace({ now: () => nowMs, store: null });
-    trace.pageOpened("room");
+    trace.pageOpened("room", false);
     trace.linesNow("room", 4);
     nowMs = 20;
     trace.roomChanged(
@@ -243,7 +243,7 @@ describe("createSessionTrace, the conversation", () => {
     trace.pageClosed("room");
     expect(trace.snapshot().lines.room).toBeNull();
     nowMs = 30;
-    trace.pageOpened("room");
+    trace.pageOpened("room", false);
     expect(trace.snapshot().events.map((event) => event.kind)).toEqual([
       "reopened",
       "changed",
@@ -253,13 +253,13 @@ describe("createSessionTrace, the conversation", () => {
 
   it("keeps each page apart: the plain page opened over the room page is its own first opening", () => {
     const trace = createSessionTrace({ now: () => 1, store: null });
-    trace.pageOpened("room");
+    trace.pageOpened("room", false);
     trace.linesNow("room", 6);
-    trace.pageOpened("plain");
+    trace.pageOpened("plain", false);
     trace.linesNow("plain", 0);
     expect(trace.snapshot().events).toEqual([
-      { kind: "pageLoaded", page: "plain", atMs: 1 },
-      { kind: "pageLoaded", page: "room", atMs: 1 },
+      { kind: "pageLoaded", page: "plain", atMs: 1, keptDiscarded: false },
+      { kind: "pageLoaded", page: "room", atMs: 1, keptDiscarded: false },
     ]);
     expect(trace.snapshot().lines).toEqual({ room: 6, plain: 0 });
     trace.pageClosed("plain");
@@ -268,7 +268,7 @@ describe("createSessionTrace, the conversation", () => {
 
   it("records lines that fell with no change of room seen", () => {
     const trace = createSessionTrace({ now: () => 7, store: null });
-    trace.pageOpened("room");
+    trace.pageOpened("room", false);
     trace.linesNow("room", 5);
     trace.linesNow("room", 0);
     expect(trace.snapshot().events[0]).toEqual({
@@ -282,7 +282,7 @@ describe("createSessionTrace, the conversation", () => {
 
   it("takes a fall that a recorded emptying explains for no fall, once", () => {
     const trace = createSessionTrace({ now: () => 7, store: null });
-    trace.pageOpened("room");
+    trace.pageOpened("room", false);
     trace.linesNow("room", 5);
     trace.roomChanged(
       "room",
@@ -311,12 +311,39 @@ describe("createSessionTrace, the conversation", () => {
     expect(trace.snapshot().events[0]?.kind).toBe("fell");
   });
 
-  it("records a restored conversation with its lines", () => {
-    const trace = createSessionTrace({ now: () => 3, store: null });
+  it("records a restored conversation with its lines, and no emptying for its opening", () => {
+    let nowMs = 1;
+    const trace = createSessionTrace({ now: () => nowMs, store: null });
+    trace.pageOpened("room", true);
+    trace.linesNow("room", 0);
+    expect(trace.snapshot().events).toEqual([]);
+    nowMs = 3;
     trace.restored("room", 12);
+    trace.linesNow("room", 12);
     expect(trace.snapshot().events).toEqual([
       { kind: "restored", page: "room", atMs: 3, lines: 12 },
     ]);
+  });
+
+  it("records the opening as an emptying that discarded a kept copy when none came back", () => {
+    let nowMs = 1;
+    const trace = createSessionTrace({ now: () => nowMs, store: null });
+    trace.pageOpened("room", true);
+    nowMs = 4;
+    trace.notRestored("room");
+    expect(trace.snapshot().events).toEqual([
+      { kind: "pageLoaded", page: "room", atMs: 1, keptDiscarded: true },
+    ]);
+    trace.notRestored("room");
+    expect(trace.snapshot().events).toHaveLength(1);
+  });
+
+  it("records no opening for a page closed before the first room state", () => {
+    const trace = createSessionTrace({ now: () => 1, store: null });
+    trace.pageOpened("room", true);
+    trace.pageClosed("room");
+    trace.notRestored("room");
+    expect(trace.snapshot().events).toEqual([]);
   });
 
   it("keeps the newest events only, to the limit", () => {
@@ -324,7 +351,7 @@ describe("createSessionTrace, the conversation", () => {
     const trace = createSessionTrace({ now: () => nowMs, store: null });
     for (let i = 0; i < EVENT_LIMIT + 5; i += 1) {
       nowMs = i;
-      trace.pageOpened("room");
+      trace.pageOpened("room", false);
     }
     const events = trace.snapshot().events;
     expect(events).toHaveLength(EVENT_LIMIT);

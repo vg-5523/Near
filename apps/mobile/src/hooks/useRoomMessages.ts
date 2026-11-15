@@ -37,17 +37,13 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import type { PollsState, RoomState } from "@proximity/shared/protocol";
 import {
-  keptLogText,
+  keptLogWrite,
   readKeptLog,
   restoringLogReducer,
-  type RestoringLog,
+  startRestoring,
 } from "../lib/keptConversation";
-import {
-  EMPTY_MESSAGE_LOG,
-  screenRoomAction,
-  type LogEntry,
-} from "../lib/messageLog";
-import { TAB_KEYS, readTab, writeTab } from "../lib/tabStore";
+import { screenRoomAction, type LogEntry } from "../lib/messageLog";
+import { TAB_KEEPS, TAB_KEYS, readTab, writeTab } from "../lib/tabStore";
 import { log as rootLog } from "../lib/log";
 import { makeToken } from "../lib/random";
 import { followRoomPushes } from "../lib/roomPushes";
@@ -73,27 +69,23 @@ export function useRoomMessages(
   readonly send: (text: string) => boolean;
 } {
   const { client } = useAppServices();
-  const [restoring, dispatch] = useReducer(
-    restoringLogReducer,
-    null,
-    (): RestoringLog => ({
-      log: EMPTY_MESSAGE_LOG,
-      kept: readKeptLog(readTab(TAB_KEYS.messageLog)),
-    }),
+  const [restoring, dispatch] = useReducer(restoringLogReducer, null, () =>
+    startRestoring(readKeptLog(readTab(TAB_KEYS.messageLog))),
   );
   const messageLog = restoring.log;
   // DIAG(web-session)
-  useConversationTrace(messageLog);
+  useConversationTrace(restoring);
   const isMounted = useRef(true);
   const action = screenRoomAction(roomState);
   const { roomId, you } = action;
   const lineage = action.mergedFrom.join(" ");
 
   // Kept after each change once the first room state has decided the kept
-  // log; a log with no room removes what is kept.
+  // log, where the tab keeps; a log with no room removes what is kept.
   useEffect(() => {
-    if (restoring.kept === null) {
-      writeTab(TAB_KEYS.messageLog, keptLogText(messageLog));
+    const write = keptLogWrite(restoring, TAB_KEEPS);
+    if (write !== null) {
+      writeTab(TAB_KEYS.messageLog, write.text);
     }
   }, [restoring]);
 
