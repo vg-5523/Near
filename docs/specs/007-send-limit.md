@@ -63,6 +63,8 @@ This caps a flood, in any room; it does not end one. Ten in 30 seconds, sustaine
 | `SEND_LIMIT` | 10 messages (guess) | The most messages of one member delivered within `SEND_WINDOW` |
 | `SEND_WINDOW` | 30 seconds (guess) | The time over which they are counted |
 
+The server refuses to start outside these bounds: `SEND_LIMIT` a whole number from 1 to 1,000 (the most times it keeps for one person); `SEND_WINDOW` a whole number of milliseconds from 1 to one hour. The lower bounds make the rule mean something; the 1,000 and the hour are the builder's defaults, 2026-11-14, which nobody decided: each bounds how much the server keeps for each person who sends. *[The builder, 2026-11-14, from the re-check.]*
+
 ## What it uses, keeps and reveals
 
 - Uses: messages, and of those only when each of a member's own was delivered.

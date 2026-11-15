@@ -20,7 +20,7 @@ describe("SendLimitStore", () => {
     expect(store.isTooFast("usr_a", 8_000)).toBe(false);
   });
 
-  it("keeps one time under a limit of 1, and lets the next through at the window's end", () => {
+  it("refuses after one delivery under a limit of 1, until that delivery is a window old", () => {
     const store = new SendLimitStore({ sendLimit: 1, sendWindowMs: 7_000 });
     expect(store.isTooFast("usr_a", 1_000)).toBe(false);
     store.recordDelivery("usr_a", 1_000);

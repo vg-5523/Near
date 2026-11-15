@@ -191,7 +191,7 @@ async function caseOne(scene: RoomScene, names: readonly string[]) {
   expect
     .soft(await textsSince(scene, names, since))
     .toEqual(everyone(names, ten));
-  return { roomId, clock, ten };
+  return { roomId, clock };
 }
 
 describe("spec 007: send limit", () => {
@@ -516,6 +516,7 @@ describe("spec 007: send limit", () => {
     async () => {
       const scene = await start();
       const { roomId, clock } = await caseOne(scene, ["Ana", "Ben"]);
+      await clock.at(13);
       await scene.close("Ana");
       await scene.open("Ana");
       expect
