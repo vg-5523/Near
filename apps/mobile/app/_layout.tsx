@@ -1,16 +1,19 @@
 /**
- * The root layout: builds the app's services once and hands them down, keeps
- * every screen above the keyboard, shows the override bar above every screen,
- * and catches a failure in the error boundary.
+ * The root layout: builds the app's services once and hands them down, starts
+ * loading the font and gives every screen the theme, keeps every screen above
+ * the keyboard, shows the override bar above every screen, and catches a
+ * failure in the error boundary.
  *
  * Wiring only. The services are built by `useAppWiring`; a start that fails is
  * thrown here so the error boundary shows it. Expo Router's root already
- * provides the safe-area context, so this layout adds none.
+ * provides the safe-area context, so this layout adds none. The theme is held
+ * to the light appearance whatever the phone's setting, and nothing waits on
+ * the font: text is set in the system face until it has loaded.
  */
 
 import { Stack, type ErrorBoundaryProps } from "expo-router";
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, View } from "react-native";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -20,10 +23,22 @@ import { AppText } from "../src/components/AppText";
 import { OverrideBar } from "../src/components/OverrideBar";
 import { ScreenFrame } from "../src/components/ScreenFrame";
 import { AppServicesContext } from "../src/hooks/appServices";
+import { useAppFonts } from "../src/hooks/useAppFonts";
 import { useAppWiring } from "../src/hooks/useAppWiring";
 import { useLogFailure } from "../src/hooks/useLogFailure";
-import { colors } from "../src/theme/tokens";
+import { themedStyles } from "../src/theme/themedStyles";
+import { ThemeProvider } from "../src/theme/ThemeProvider";
 import { say } from "../src/wording";
+
+/** The app's theme, held light, with the font's status as it loads. */
+function AppTheme({ children }: { readonly children: ReactNode }) {
+  const fontStatus = useAppFonts();
+  return (
+    <ThemeProvider appearance="light" fontStatus={fontStatus}>
+      {children}
+    </ThemeProvider>
+  );
+}
 
 /**
  * The area every screen sits in: under the status bar, above the keyboard.
@@ -34,6 +49,7 @@ import { say } from "../src/wording";
  */
 function RootFrame({ children }: { readonly children: ReactNode }) {
   const insets = useSafeAreaInsets();
+  const styles = useStyles();
   return (
     <KeyboardAvoidingView
       behavior="padding"
@@ -49,7 +65,17 @@ function RootFrame({ children }: { readonly children: ReactNode }) {
 
 /** The root layout. */
 export default function RootLayout() {
+  return (
+    <AppTheme>
+      <RootScreens />
+    </AppTheme>
+  );
+}
+
+/** Every screen, once the services are built. */
+function RootScreens() {
   const wiring = useAppWiring();
+  const styles = useStyles();
   if (wiring.kind === "failed") {
     throw wiring.error;
   }
@@ -78,23 +104,25 @@ export default function RootLayout() {
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useLogFailure(error);
   return (
-    <RootFrame>
-      <ScreenFrame title={say("app.crashed")}>
-        <AppText variant="danger" isSelectable>
-          {error.message}
-        </AppText>
-        <AppButton
-          label={say("app.retry")}
-          onPress={() => {
-            void retry();
-          }}
-        />
-      </ScreenFrame>
-    </RootFrame>
+    <AppTheme>
+      <RootFrame>
+        <ScreenFrame title={say("app.crashed")}>
+          <AppText variant="danger" isSelectable>
+            {error.message}
+          </AppText>
+          <AppButton
+            label={say("app.retry")}
+            onPress={() => {
+              void retry();
+            }}
+          />
+        </ScreenFrame>
+      </RootFrame>
+    </AppTheme>
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
+const useStyles = themedStyles((theme) => ({
+  root: { flex: 1, backgroundColor: theme.palette.paper },
   screens: { flex: 1 },
-});
+}));
