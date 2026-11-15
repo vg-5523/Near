@@ -4,21 +4,28 @@
  * foot, quiet rows at the conversation's foot, and the page of a room that
  * ended.
  *
- * The page notes each room state it holds (`noteRoomState`), and the record
- * keeps the newest, so the next one is told against it. What a room state
- * tells, against the one before:
+ * The page notes each room state as it arrives: a pushed one from its
+ * listener (`followRoomChanges`), in the order the log takes them, and the
+ * one the screen holds when it draws, which a reply brings. So two pushes
+ * handled before one drawing are each told, as the log takes each. The
+ * record keeps the newest, so the next one is told against it. What a room
+ * state tells, against the one before:
  * - a room after none: the reader joined it;
  * - another room, not by a merge: the reader moved, with the reader's name
  *   in the room before;
- * - no room after a room: the room ended for the reader. The phone cannot
- *   tell a room that ended from one the reader walked away from, and the
- *   words do not say which;
+ * - no room after a room: the reader is no longer in a room, and the words
+ *   say nothing more. The phone cannot tell why: the room ended, the reader
+ *   walked away, the reader was put out by the room's width while standing
+ *   by the others, the reader's own reports stopped, the others timed out, or
+ *   the server started again;
  * - the same room: who arrived and who left, by its members before and now,
  *   and whether the reader's own name changed;
  * - another room by a merge, the room before among `mergedFrom`: nothing,
- *   since the log's marker line tells it; and in a merge into the reader's
- *   room (`joined`), nobody arrived, since the marker counts them, and the
- *   quiet rows of a change before it go, since the marker stands after them.
+ *   since the log's marker line tells it; and a merge into the reader's room
+ *   (`joined`) tells no arrival and no departure, and ends the quiet rows of
+ *   a change before it, since the marker tells the moment and stands after
+ *   them. Every arrival at such a state goes untold, those the marker does
+ *   not count among them.
  * The first room state noted has none before it, so it tells only what its
  * own fields say: a room `entered` is joined, and a `members` state tells who
  * arrived and left. A reply, as the first answer after the page opens, tells
@@ -32,12 +39,15 @@
  *   gives way to the alone card while nobody else is in the room.
  * - The quiet rows tell the newest change of who is here (arrived and left,
  *   the reader moved here, the reader joined here) at the conversation's
- *   foot, until a message is delivered that was sent after the change was
- *   noted: from then on the talk is newer than the change, and a row under it
- *   would say otherwise. A poll's line carries no time, so one added after
- *   the change leaves the rows standing under it until a message comes. While
- *   the moved card stands it carries the reader's names, and the moved row
- *   only its drawing.
+ *   foot, until the log holds a line it did not hold when the change was
+ *   noted: a message, the reader's own line, a poll's line. From then on the
+ *   conversation has something newer than the change, and a row under it
+ *   would say otherwise. A change is noted with the lines the page knew when
+ *   it arrived, those last drawn and every message delivered since, so no
+ *   clock decides it, and a message that arrived after the change in the
+ *   same turn ends the rows as one in a later turn does. While the moved
+ *   card stands it carries the reader's names, and the moved row only its
+ *   drawing.
  * - The page of a room that ended stands while the reader has no room and
  *   the page with no room would say nobody is near, in its place.
  *
@@ -57,10 +67,10 @@ import type {
   BeforeRoomSentence,
   ConnectionLine,
 } from "./beforeRoomPage";
-import { lineSentAtMs } from "./listening";
 import { memberCue } from "./memberCue";
 import { readerNickname, type SeenNicknames } from "./memberList";
 import type { LogEntry } from "./messageLog";
+import type { SocketClient } from "./socketClient";
 import { memberFigure, type MemberCues } from "./transcriptRows";
 
 /** The reader in a room they are no longer in: the room's id, and the reader's member key and name there. */
@@ -97,11 +107,11 @@ export interface RoomChange {
     readonly roomId: string;
     readonly isClosed: boolean;
   } | null;
-  /** The newest change quiet rows tell, in the room it was told in, and when it was noted by the server's clock; `null` with none. */
+  /** The newest change quiet rows tell, in the room it was told in, with the keys of the log's lines known when it was noted; `null` with none. */
   readonly quiet: {
     readonly change: QuietChange;
     readonly roomId: string;
-    readonly atMs: number;
+    readonly lineKeys: ReadonlySet<string>;
   } | null;
   /** The reader in the room that ended, while they have no room since; `null` otherwise. */
   readonly ended: ReaderBefore | null;
@@ -209,14 +219,16 @@ function tellingOf(before: RoomState | null, next: RoomState): Telling {
 }
 
 /**
- * The record with `next` noted at `atMs`, by the server's clock: what it
- * tells against the room state noted before it, and `next` kept to tell the
- * next one against. `change` itself when `next` is the one noted last.
+ * The record with `next` noted: what it tells against the room state noted
+ * before it, and `next` kept to tell the next one against. `lineKeys` are the
+ * keys (`lineKey`) of the log's lines the page knew when `next` arrived; the
+ * quiet rows of the change it tells end once the log holds another.
+ * `change` itself when `next` is the one noted last.
  */
 export function noteRoomState(
   change: RoomChange,
   next: RoomState | null,
-  atMs: number,
+  lineKeys: ReadonlySet<string>,
 ): RoomChange {
   if (next === change.last) {
     return change;
@@ -236,7 +248,7 @@ export function noteRoomState(
       return {
         last: next,
         card: { change: JOINED, roomId: telling.roomId, isClosed: false },
-        quiet: { change: JOINED, roomId: telling.roomId, atMs },
+        quiet: { change: JOINED, roomId: telling.roomId, lineKeys },
         ended: null,
       };
     case "moved": {
@@ -244,7 +256,7 @@ export function noteRoomState(
       return {
         last: next,
         card: { change: moved, roomId: telling.roomId, isClosed: false },
-        quiet: { change: moved, roomId: telling.roomId, atMs },
+        quiet: { change: moved, roomId: telling.roomId, lineKeys },
         ended: null,
       };
     }
@@ -256,10 +268,10 @@ export function noteRoomState(
         card: telling.isRenamed
           ? { change: RENAMED, roomId, isClosed: false }
           : change.card,
-        quiet: hasPeople
-          ? { change: { kind: "members", arrived, left }, roomId, atMs }
-          : telling.isMergedIn
-            ? null
+        quiet: telling.isMergedIn
+          ? null
+          : hasPeople
+            ? { change: { kind: "members", arrived, left }, roomId, lineKeys }
             : change.quiet,
         ended: null,
       };
@@ -407,9 +419,36 @@ export function changeCardOf(input: ChangeInput): ChangeCardPart | null {
   return others === 0 ? ALONE : null;
 }
 
-/** Whether a message delivered in `entries` was sent after `atMs`, by the server's clock. */
-function hasLineAfter(entries: readonly LogEntry[], atMs: number): boolean {
-  return entries.some((entry) => (lineSentAtMs(entry) ?? atMs) > atMs);
+/**
+ * A line's key in the log, as the change is anchored by: a delivered
+ * message's id, the token of the reader's own line not yet delivered, a
+ * marker's key.
+ */
+export function lineKey(entry: LogEntry): string {
+  switch (entry.kind) {
+    case "delivered":
+      return entry.message.id;
+    case "marker":
+      return entry.key;
+    case "pending":
+    case "sent":
+    case "notDelivered":
+    case "refused":
+      return entry.token;
+  }
+}
+
+/** The keys of every line of `entries`. */
+export function lineKeysOf(entries: readonly LogEntry[]): ReadonlySet<string> {
+  return new Set(entries.map(lineKey));
+}
+
+/** Whether `entries` hold a line whose key is not among `lineKeys`. */
+function hasLineAfter(
+  entries: readonly LogEntry[],
+  lineKeys: ReadonlySet<string>,
+): boolean {
+  return entries.some((entry) => !lineKeys.has(lineKey(entry)));
 }
 
 /** A member's name in `room`, or the last seen in it once they have left; `null` when neither is known. */
@@ -452,14 +491,14 @@ export interface QuietInput extends ChangeInput {
 /**
  * The quiet rows at the conversation's foot, telling the newest change of who
  * is here. Returns `null` when there is none, it was told in another room, or
- * a message sent after it has been delivered.
+ * the log holds a line it did not hold when the change was noted.
  */
 export function quietRowsOf(input: QuietInput): readonly QuietRow[] | null {
   const quiet = input.change.quiet;
   if (
     quiet === null ||
     quiet.roomId !== input.room.id ||
-    hasLineAfter(input.entries, quiet.atMs)
+    hasLineAfter(input.entries, quiet.lineKeys)
   ) {
     return null;
   }
@@ -511,5 +550,38 @@ export function roomEndedOf(
     was: readerThen(ended),
     sub: beforeRoom.sub,
     connection: beforeRoom.connection,
+  };
+}
+
+/** The lines of the log the page knows of, as a change is anchored by: those it last drew, and every message delivered since. */
+export interface KnownLines {
+  /** Their keys now; a set handed out is never changed afterwards. */
+  readonly keys: () => ReadonlySet<string>;
+  /** Notes a message delivered since the page last drew the log, by its id. */
+  readonly delivered: (id: string) => void;
+}
+
+/**
+ * Notes every room state `client` pushes, the moment it arrives, and every
+ * delivered message among the lines known, so the record sees each pushed
+ * state the log sees, in the same order, however many arrive before the page
+ * draws. `update` is handed each step, to apply to the record as it then
+ * stands. Returns the way to stop.
+ */
+export function followRoomChanges(
+  client: Pick<SocketClient, "on">,
+  known: KnownLines,
+  update: (step: (change: RoomChange) => RoomChange) => void,
+): () => void {
+  const stopRooms = client.on("room:state", (state) => {
+    const keys = known.keys();
+    update((change) => noteRoomState(change, state, keys));
+  });
+  const stopMessages = client.on("message:delivered", (message) => {
+    known.delivered(message.id);
+  });
+  return () => {
+    stopRooms();
+    stopMessages();
   };
 }

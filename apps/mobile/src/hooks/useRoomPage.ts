@@ -26,22 +26,17 @@
  * reading older, Try again, Open settings, Use it here or the first screen
  * yet, so their keys are absent from the model and their actions do nothing.
  *
- * Each room state the page holds is noted once, as it arrives, at the
- * server's time then (`noteRoomState`), so the change it tells is told
- * against the one before; Close on the card closes it in that record.
- *
- * Owns: the draft, which sheet is open, the record of what changed, and the
- * order of the hooks.
+ * Owns: the draft, which sheet is open, and the order of the hooks.
  * Delegates: every decision about the page to `roomPage.ts`, sending to
  * `useRoomMessages`, the record of what was not heard to `useListening`, the
- * clock to `usePageClock`.
+ * clock to `usePageClock`, the record of what changed and its card's Close to
+ * `useRoomChange`.
  * Lifecycle: every subscription is its hook's, and ends with the page.
  */
 
 import { useMemo, useRef, useState } from "react";
 import type { WordHider } from "../lib/cussFilter";
 import type { SeenNicknames } from "../lib/memberList";
-import { closeCard, NO_CHANGE, noteRoomState } from "../lib/roomChange";
 import {
   nextRoomPage,
   type OpenSheet,
@@ -49,7 +44,6 @@ import {
   type RoomPageModel,
   type RoomPageResult,
 } from "../lib/roomPage";
-import { serverNowMs } from "../lib/serverClock";
 import { useAnotherNickname } from "./useAnotherNickname";
 import { useConnection } from "./useConnection";
 import { useCussFilter } from "./useCussFilter";
@@ -57,6 +51,7 @@ import { useListening } from "./useListening";
 import { useOpenDebug } from "./useOpenDebug";
 import { usePageClock } from "./usePageClock";
 import { usePositionKeeper } from "./usePositionKeeper";
+import { useRoomChange } from "./useRoomChange";
 import { useRoomMessages } from "./useRoomMessages";
 import { useRoomPolls, type RoomPolls } from "./useRoomPolls";
 import { useRoomState } from "./useRoomState";
@@ -112,16 +107,7 @@ export function useRoomPage(): RoomPageWiring {
     setOpened({ roomId, sheet: null });
   }
   const open = opened.roomId === roomId ? opened.sheet : null;
-  const [change, setChange] = useState(NO_CHANGE);
-  if (change.last !== roomState) {
-    setChange(
-      noteRoomState(
-        change,
-        roomState,
-        serverNowMs(connection?.lastWelcome ?? null, Date.now()),
-      ),
-    );
-  }
+  const { change, closeCard } = useRoomChange(roomState, entries);
   const listening = useListening(entries);
   const nowMs = usePageClock(
     roomState?.room?.beganAtMs ?? null,
@@ -195,16 +181,14 @@ export function useRoomPage(): RoomPageWiring {
       askAnotherName: ask,
       switchFilter: toggle,
       goToNewest: nothing,
-      closeCard: () => {
-        setChange(closeCard);
-      },
+      closeCard,
       tryAgain: nothing,
       openSettings: nothing,
       connectHere: nothing,
       goOn: nothing,
       openDebug,
     }),
-    [send, roomId, ask, toggle, openDebug],
+    [send, roomId, ask, toggle, openDebug, closeCard],
   );
 
   return {

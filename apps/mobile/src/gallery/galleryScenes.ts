@@ -42,7 +42,12 @@ import {
   UNREAD_CHOICE,
 } from "../lib/cussFilterChoice";
 import { NOT_YET_LISTENING, type Listening } from "../lib/listening";
-import { NO_CHANGE, noteRoomState, type RoomChange } from "../lib/roomChange";
+import {
+  lineKeysOf,
+  NO_CHANGE,
+  noteRoomState,
+  type RoomChange,
+} from "../lib/roomChange";
 import type { OpenSheet, PageInsets, RoomPageInputs } from "../lib/roomPage";
 import {
   OFFLINE_AFTER_MS,
@@ -255,14 +260,13 @@ function sceneBefore(fixture: SceneFixture): RoomState | null {
   return null;
 }
 
-/** What the page has noted of `fixture`'s room states: the room before, where the scene keeps one, then its own, both at the scene's present. */
+/** What the page has noted of `fixture`'s room states: the room before, where the scene keeps one, then its own, each with every line of the scene's log known. */
 function sceneChange(fixture: SceneFixture): RoomChange {
   const before = sceneBefore(fixture);
+  const lines = lineKeysOf(fixture.log.entries);
   const noted =
-    before === null
-      ? NO_CHANGE
-      : noteRoomState(NO_CHANGE, before, fixture.nowMs);
-  return noteRoomState(noted, fixture.roomState, fixture.nowMs);
+    before === null ? NO_CHANGE : noteRoomState(NO_CHANGE, before, lines);
+  return noteRoomState(noted, fixture.roomState, lines);
 }
 
 /**

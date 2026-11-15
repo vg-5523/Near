@@ -344,9 +344,7 @@ const SENTENCES = {
   }) => `${whoChanged(values.names, values.count)} arrived.`,
   "change.left": (values: { names: readonly string[] | null; count: number }) =>
     `${whoChanged(values.names, values.count)} left.`,
-  "change.roomEnded": () =>
-    "You're no longer in a room. The people you were with aren't near you now.",
-  "change.close": () => "Close",
+  "change.roomEnded": () => "You're no longer in a room.",
   "chat.pollOpened": (values: { nickname: string | null; question: string }) =>
     `${values.nickname ?? "Someone no longer in the room"} asked the room: “${values.question}” Tap to vote.`,
   "chat.pending": () => "Sending…",

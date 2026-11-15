@@ -6,6 +6,8 @@
 
 import {
   roomStateOf,
+  type EventName,
+  type EventPayload,
   type Room,
   type RoomMember,
   type RoomState,
@@ -19,10 +21,12 @@ import { UNREAD_CHOICE } from "./cussFilterChoice";
 import { NOT_YET_LISTENING } from "./listening";
 import { memberCue } from "./memberCue";
 import { NO_NICKNAMES_SEEN, rememberNicknames } from "./memberList";
-import type { LogEntry } from "./messageLog";
+import type { DeliveredMessage, LogEntry } from "./messageLog";
 import {
   changeCardOf,
   closeCard,
+  followRoomChanges,
+  lineKeysOf,
   NO_CHANGE,
   noteRoomState,
   QUIET_FIGURES,
@@ -37,7 +41,6 @@ const ROOM_B = "1794387600000-9";
 const ROOM_C = "1794387600000-14";
 const READER = "m7";
 const NOW_MS = 1_794_400_000_000;
-const LATER_MS = NOW_MS + 60_000;
 
 function member(
   memberKey: string,
@@ -68,31 +71,63 @@ function stateOf(
   };
 }
 
-/** The record after noting `states` in order, each at `NOW_MS`. */
-function noted(...states: readonly RoomState[]): RoomChange {
-  return states.reduce(
-    (change, state) => noteRoomState(change, state, NOW_MS),
-    NO_CHANGE,
-  );
+function messageOf(id: string, sentAtMs: number): DeliveredMessage {
+  return {
+    id,
+    sentAtMs,
+    roomId: ROOM_A,
+    memberKey: HERON.memberKey,
+    nickname: HERON.nickname,
+    text: "made up",
+    token: `t${id.replace(/\D/gu, "")}`,
+  };
 }
 
 function delivered(id: string, sentAtMs: number): LogEntry {
+  return { kind: "delivered", isOwn: false, message: messageOf(id, sentAtMs) };
+}
+
+/** A stand-in for the client's `on`, which pushes an event to its listeners when the test says. */
+function fakePushes() {
+  const listeners = new Map<string, Set<(payload: unknown) => void>>();
   return {
-    kind: "delivered",
-    isOwn: false,
-    message: {
-      id,
-      sentAtMs,
-      roomId: ROOM_A,
-      memberKey: HERON.memberKey,
-      nickname: HERON.nickname,
-      text: "made up",
-      token: `t${id.replace(/\D/gu, "")}`,
+    client: {
+      on<N extends EventName>(
+        name: N,
+        listener: (payload: EventPayload<N>) => void,
+      ): () => void {
+        const set = listeners.get(name) ?? new Set();
+        // The test pushes only payloads of this event's own type.
+        const each = listener as (payload: unknown) => void;
+        set.add(each);
+        listeners.set(name, set);
+        return () => set.delete(each);
+      },
+    },
+    push<N extends EventName>(name: N, payload: EventPayload<N>): void {
+      for (const listener of listeners.get(name) ?? []) {
+        listener(payload);
+      }
     },
   };
 }
 
 const FOUR_A = room(ROOM_A, [HERON, WREN, PANDA, OTTER]);
+
+/** The log's lines when each change is noted, and their keys. */
+const LOG: readonly LogEntry[] = [
+  delivered("1794387600000-40", NOW_MS - 1_000),
+  { kind: "pending", token: "own1", text: "made up" },
+];
+const KNOWN = lineKeysOf(LOG);
+
+/** The record after noting `states` in order, each with the lines of `LOG` known. */
+function noted(...states: readonly RoomState[]): RoomChange {
+  return states.reduce(
+    (change, state) => noteRoomState(change, state, KNOWN),
+    NO_CHANGE,
+  );
+}
 
 describe("noteRoomState", () => {
   it("tells nothing of a first reply with a room: the reader may have been in it all along", () => {
@@ -111,12 +146,12 @@ describe("noteRoomState", () => {
     expect(change.quiet).toEqual({
       change: { kind: "joined" },
       roomId: ROOM_A,
-      atMs: NOW_MS,
+      lineKeys: KNOWN,
     });
     expect(change.ended).toBeNull();
   });
 
-  it("tells a first members state by its own lists, and no arrivals in a merge into the room", () => {
+  it("tells a first members state by its own lists, and nobody arriving or leaving in a merge into the room", () => {
     const pushed = stateOf("members", FOUR_A, {
       arrived: [HERON.memberKey],
       left: [LYNX.memberKey],
@@ -131,11 +166,7 @@ describe("noteRoomState", () => {
       left: [LYNX.memberKey],
       joined: [{ fromRoomId: ROOM_C, count: 2 }],
     });
-    expect(noted(merge).quiet?.change).toEqual({
-      kind: "members",
-      arrived: [],
-      left: [LYNX.memberKey],
-    });
+    expect(noted(merge).quiet).toBeNull();
     expect(noted(stateOf("members", FOUR_A)).quiet).toBeNull();
   });
 
@@ -164,7 +195,7 @@ describe("noteRoomState", () => {
     expect(change.quiet).toEqual({
       change: moved,
       roomId: ROOM_B,
-      atMs: NOW_MS,
+      lineKeys: KNOWN,
     });
     expect(change.last).toBe(after);
   });
@@ -183,25 +214,30 @@ describe("noteRoomState", () => {
     const merged = stateOf("merged", room(ROOM_A, [WREN, HERON, OTTER]), {
       mergedFrom: [ROOM_B],
     });
-    expect(noteRoomState(before, merged, LATER_MS)).toEqual({
+    expect(noteRoomState(before, merged, KNOWN)).toEqual({
       ...NO_CHANGE,
       last: merged,
     });
   });
 
+  it("tells nothing of a first state that came by a merge: the marker line tells it", () => {
+    const merged = stateOf("merged", FOUR_A, { mergedFrom: [ROOM_C] });
+    expect(noted(merged)).toEqual({ ...NO_CHANGE, last: merged });
+  });
+
   it("tells no room after a room as ended, forgets the card and the rows, and keeps it through more states with no room", () => {
     const inRoom = noted(stateOf("entered", FOUR_A));
     const left = stateOf("left", null);
-    const ended = noteRoomState(inRoom, left, LATER_MS);
+    const ended = noteRoomState(inRoom, left, KNOWN);
     expect(ended).toEqual({
       last: left,
       card: null,
       quiet: null,
       ended: { roomId: ROOM_A, you: READER, name: "Curious Otter" },
     });
-    const again = noteRoomState(ended, stateOf("reply", null), LATER_MS);
+    const again = noteRoomState(ended, stateOf("reply", null), KNOWN);
     expect(again.ended).toEqual(ended.ended);
-    const back = noteRoomState(again, stateOf("entered", FOUR_A), LATER_MS);
+    const back = noteRoomState(again, stateOf("entered", FOUR_A), KNOWN);
     expect(back.ended).toBeNull();
     expect(back.card?.change).toEqual({ kind: "joined" });
   });
@@ -220,23 +256,11 @@ describe("noteRoomState", () => {
         left: [HERON.memberKey, LYNX.memberKey],
       },
       roomId: ROOM_A,
-      atMs: NOW_MS,
+      lineKeys: KNOWN,
     });
   });
 
-  it("tells departures and no arrivals in a merge into the reader's room", () => {
-    const before = stateOf("reply", room(ROOM_A, [HERON, OTTER]));
-    const after = stateOf("members", room(ROOM_A, [WREN, PANDA, OTTER]), {
-      joined: [{ fromRoomId: ROOM_C, count: 2 }],
-    });
-    expect(noted(before, after).quiet?.change).toEqual({
-      kind: "members",
-      arrived: [],
-      left: [HERON.memberKey],
-    });
-  });
-
-  it("ends the rows of a change before a merge into the reader's room, which the marker line tells after them", () => {
+  it("tells nobody arriving or leaving in a merge into the reader's room, and ends the rows of a change before it, which the marker line tells after them", () => {
     const told = noted(
       stateOf("reply", room(ROOM_A, [HERON, OTTER])),
       stateOf("members", room(ROOM_A, [HERON, WREN, OTTER])),
@@ -247,7 +271,7 @@ describe("noteRoomState", () => {
       room(ROOM_A, [HERON, WREN, PANDA, OTTER, LYNX]),
       { joined: [{ fromRoomId: ROOM_C, count: 2 }] },
     );
-    const after = noteRoomState(told, mergedIn, LATER_MS);
+    const after = noteRoomState(told, mergedIn, KNOWN);
     expect(after.quiet).toBeNull();
     expect(after.card).toBe(told.card);
     const withDeparture = noteRoomState(
@@ -255,13 +279,18 @@ describe("noteRoomState", () => {
       stateOf("members", room(ROOM_A, [WREN, PANDA, OTTER, LYNX]), {
         joined: [{ fromRoomId: ROOM_C, count: 2 }],
       }),
-      LATER_MS,
+      KNOWN,
     );
-    expect(withDeparture.quiet).toEqual({
-      change: { kind: "members", arrived: [], left: [HERON.memberKey] },
-      roomId: ROOM_A,
-      atMs: LATER_MS,
-    });
+    expect(withDeparture.quiet).toBeNull();
+    // A merge into the room with no rows before it tells none either.
+    expect(
+      noted(
+        stateOf("reply", room(ROOM_A, [HERON, OTTER])),
+        stateOf("members", room(ROOM_A, [WREN, PANDA, OTTER]), {
+          joined: [{ fromRoomId: ROOM_C, count: 2 }],
+        }),
+      ).quiet,
+    ).toBeNull();
   });
 
   it("keeps the card and the rows, the same objects, through a state that changes only who is away", () => {
@@ -275,7 +304,7 @@ describe("noteRoomState", () => {
       "members",
       room(ROOM_A, [member("m2", "Calm Heron", false), WREN, OTTER]),
     );
-    const after = noteRoomState(told, away, LATER_MS);
+    const after = noteRoomState(told, away, KNOWN);
     expect(after.last).toBe(away);
     expect(after.card).toBe(told.card);
     expect(after.quiet).toBe(told.quiet);
@@ -292,7 +321,7 @@ describe("noteRoomState", () => {
         "members",
         room(ROOM_A, [HERON, WREN, { ...OTTER, nickname: "Jovial Marten" }]),
       ),
-      LATER_MS,
+      KNOWN,
     );
     expect(renamed.card).toEqual({
       change: { kind: "renamed" },
@@ -305,11 +334,11 @@ describe("noteRoomState", () => {
   it("returns the record itself for the state noted last", () => {
     const state = stateOf("entered", FOUR_A);
     const change = noted(state);
-    expect(noteRoomState(change, state, LATER_MS)).toBe(change);
+    expect(noteRoomState(change, state, KNOWN)).toBe(change);
   });
 
   it("starts again with no room state", () => {
-    expect(noteRoomState(noted(stateOf("entered", FOUR_A)), null, NOW_MS)).toBe(
+    expect(noteRoomState(noted(stateOf("entered", FOUR_A)), null, KNOWN)).toBe(
       NO_CHANGE,
     );
   });
@@ -334,7 +363,7 @@ describe("closeCard", () => {
           { ...OTTER, nickname: "Jovial Marten" },
         ]),
       ),
-      LATER_MS,
+      KNOWN,
     );
     expect(renamed.card?.isClosed).toBe(false);
   });
@@ -538,21 +567,47 @@ describe("quietRowsOf", () => {
     ]);
   });
 
-  it("stands until a message sent after the change is delivered, and not for the reader's own line still on its way", () => {
-    const change = noted(stateOf("entered", FOUR_A));
-    const input = inputOf(change, FOUR_A);
-    const before: readonly LogEntry[] = [
-      delivered("1794387600000-40", NOW_MS - 1_000),
-      delivered("1794387600000-41", NOW_MS),
-      { kind: "pending", token: "own1", text: "made up" },
-    ];
-    expect(quietRowsOf({ ...input, entries: before })).not.toBeNull();
+  it("stands while the log holds only the lines known when the change was noted, its own line's state changing in place, or lines dropped from the front", () => {
+    const input = inputOf(noted(stateOf("entered", FOUR_A)), FOUR_A);
+    expect(quietRowsOf({ ...input, entries: LOG })).not.toBeNull();
+    const refused: LogEntry = {
+      kind: "refused",
+      token: "own1",
+      text: "made up",
+      code: "TOO_FAST",
+    };
     expect(
-      quietRowsOf({
-        ...input,
-        entries: [...before, delivered("1794387600000-42", NOW_MS + 1)],
-      }),
-    ).toBeNull();
+      quietRowsOf({ ...input, entries: [LOG[0] ?? refused, refused] }),
+    ).not.toBeNull();
+    expect(quietRowsOf({ ...input, entries: [] })).not.toBeNull();
+  });
+
+  it("ends at a message the log did not hold, whatever its time", () => {
+    const input = inputOf(noted(stateOf("entered", FOUR_A)), FOUR_A);
+    // Sent before the change by its time, yet new to the log: the clock does not decide.
+    const late = delivered("1794387600000-41", NOW_MS - 60_000);
+    expect(quietRowsOf({ ...input, entries: [...LOG, late] })).toBeNull();
+  });
+
+  it("ends at a poll's line the log did not hold", () => {
+    const input = inputOf(noted(stateOf("entered", FOUR_A)), FOUR_A);
+    const poll: LogEntry = {
+      kind: "marker",
+      key: "poll:p1",
+      marker: {
+        code: "pollOpened",
+        pollId: "p1",
+        question: "made up?",
+        creator: HERON.memberKey,
+      },
+    };
+    expect(quietRowsOf({ ...input, entries: [...LOG, poll] })).toBeNull();
+  });
+
+  it("ends at the reader's own new line", () => {
+    const input = inputOf(noted(stateOf("entered", FOUR_A)), FOUR_A);
+    const own: LogEntry = { kind: "pending", token: "own2", text: "made up" };
+    expect(quietRowsOf({ ...input, entries: [...LOG, own] })).toBeNull();
   });
 
   it("draws nothing for rows told in another room, or with nothing told", () => {
@@ -600,7 +655,104 @@ describe("roomEndedOf", () => {
   });
 });
 
+describe("followRoomChanges", () => {
+  /**
+   * The record from `start`, following a fake client's pushes with the lines
+   * of `drawn` known. As React does with a state's updates, each step is held
+   * until the page draws, `now()`, and then applied in order.
+   */
+  function follow(start: RoomChange, drawn: readonly LogEntry[]) {
+    const pushes = fakePushes();
+    let change = start;
+    let held: ((change: RoomChange) => RoomChange)[] = [];
+    let known = lineKeysOf(drawn);
+    const stop = followRoomChanges(
+      pushes.client,
+      {
+        keys: () => known,
+        delivered: (id) => {
+          known = new Set(known).add(id);
+        },
+      },
+      (step) => {
+        held.push(step);
+      },
+    );
+    const now = () => {
+      change = held.reduce((was, step) => step(was), change);
+      held = [];
+      return change;
+    };
+    return { pushes, now, stop };
+  }
+
+  const TWO_A = room(ROOM_A, [HERON, OTTER]);
+  const THREE_A = room(ROOM_A, [HERON, WREN, OTTER]);
+
+  it("notes two pushes handled before one drawing, each against the one before, so a merge is not told again as arrivals", () => {
+    const before = stateOf("reply", TWO_A);
+    const { pushes, now } = follow(noted(before), LOG);
+    const merge = stateOf(
+      "members",
+      room(ROOM_A, [HERON, WREN, PANDA, OTTER]),
+      {
+        arrived: [WREN.memberKey, PANDA.memberKey],
+        joined: [{ fromRoomId: ROOM_C, count: 2 }],
+      },
+    );
+    const renamed = stateOf(
+      "members",
+      room(ROOM_A, [{ ...HERON, nickname: "Calm Egret" }, WREN, PANDA, OTTER]),
+    );
+    pushes.push("room:state", merge);
+    pushes.push("room:state", renamed);
+    expect(now().last).toBe(renamed);
+    expect(now().quiet).toBeNull();
+    // The page then draws the screen's room state, the second push: noted already, so passed over.
+    expect(noteRoomState(now(), renamed, KNOWN)).toBe(now());
+    // Noted only as the screen drew it, the second push alone would tell the merge's arrivals.
+    expect(noted(before, renamed).quiet?.change).toEqual({
+      kind: "members",
+      arrived: [WREN.memberKey, PANDA.memberKey],
+      left: [],
+    });
+  });
+
+  it("ends the rows at a message delivered after a pushed change, before the page draws, and not at one delivered before it", () => {
+    const before = stateOf("reply", TWO_A);
+    const arrival = stateOf("members", THREE_A);
+    const message = messageOf("1794387600000-41", NOW_MS);
+    const entries = [...LOG, delivered(message.id, message.sentAtMs)];
+
+    const after = follow(noted(before), LOG);
+    after.pushes.push("room:state", arrival);
+    after.pushes.push("message:delivered", message);
+    expect(
+      quietRowsOf({ ...inputOf(after.now(), THREE_A), entries }),
+    ).toBeNull();
+
+    const first = follow(noted(before), LOG);
+    first.pushes.push("message:delivered", message);
+    first.pushes.push("room:state", arrival);
+    expect(
+      quietRowsOf({ ...inputOf(first.now(), THREE_A), entries }),
+    ).toMatchObject([{ kind: "arrived", names: ["Lucky Wren"] }]);
+  });
+
+  it("notes nothing once stopped", () => {
+    const before = stateOf("reply", TWO_A);
+    const { pushes, now, stop } = follow(noted(before), LOG);
+    stop();
+    pushes.push("room:state", stateOf("members", THREE_A));
+    expect(now().last).toBe(before);
+  });
+});
+
 describe("the sentences of a change", () => {
+  it("says only that the reader is no longer in a room, since the phone cannot tell why", () => {
+    expect(say("change.roomEnded")).toBe("You're no longer in a room.");
+  });
+
   it("says who came and went by name, by two names, or by their count", () => {
     expect(say("change.arrived", { names: ["Calm Heron"], count: 1 })).toBe(
       "Calm Heron arrived.",
@@ -682,12 +834,20 @@ describe("the change, as the room page's model carries it", () => {
     expect(fresh.beforeRoom?.state).toBe("nobodyNear");
   });
 
-  it("keeps the card, the rows and the conversation when only the draft changes", () => {
+  it("keeps the card, the rows and the conversation when only the draft or the clock changes", () => {
     const state = stateOf("entered", FOUR_A);
     const inputs = pageInputs(state, noted(state));
     const first = nextRoomPage(null, inputs);
     const typed = nextRoomPage(first, { ...inputs, draft: "hello" });
     expect(typed.model.overlay).toBe(first.model.overlay);
     expect(typed.model.transcript).toBe(first.model.transcript);
+    const later = nextRoomPage(typed, {
+      ...inputs,
+      draft: "hello",
+      nowMs: NOW_MS + 15_000,
+    });
+    expect(later.model.bar).not.toBe(typed.model.bar);
+    expect(later.model.overlay).toBe(first.model.overlay);
+    expect(later.model.transcript).toBe(first.model.transcript);
   });
 });

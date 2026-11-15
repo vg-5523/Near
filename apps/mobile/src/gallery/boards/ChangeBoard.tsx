@@ -76,10 +76,13 @@ function stateOf(reason: RoomStateReason, inRoom: Room | null): RoomState {
   return roomStateOf({ reason, you: YOU, room: inRoom, reachM: null });
 }
 
-/** The record after noting `states` in order at the board's present. */
+/** The board's conversations hold no line, so none comes after a change. */
+const NO_LINES: ReadonlySet<string> = new Set();
+
+/** The record after noting `states` in order. */
 function noted(states: readonly RoomState[]): RoomChange {
   return states.reduce(
-    (change, state) => noteRoomState(change, state, BOARD_NOW_MS),
+    (change, state) => noteRoomState(change, state, NO_LINES),
     NO_CHANGE,
   );
 }

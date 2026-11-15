@@ -173,7 +173,7 @@ function ChangeCardView({ card, actions }: ChangeCardProps) {
       {card.isClosable ? (
         <View style={styles.close}>
           <AppButton
-            label={say("change.close")}
+            label={say("sheet.close")}
             onPress={actions.closeCard}
             kind="secondary"
             testID="close-card"
