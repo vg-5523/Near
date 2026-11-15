@@ -218,7 +218,8 @@ export function ChatScreen() {
   const connection = useConnection();
   const { roomState, replies } = useRoomState();
   const polls = useRoomPolls(roomState);
-  const reportStatus = usePositionKeeper(replies);
+  // The plain page has no first screen: its keeper opens, and may ask, at once.
+  const reportStatus = usePositionKeeper(replies, false);
   const roomId = roomState?.room?.id ?? null;
   const { entries, send } = useRoomMessages(roomState);
   const another = useAnotherNickname(roomId);

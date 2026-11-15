@@ -18,11 +18,10 @@
  * height at a text scale of 1, centred, as the marks of the page with no
  * room stand; at a larger text it moves down by half of what the line grew.
  *
- * It lies over the whole page, the page's insets included, so it keeps clear
- * of them itself: by `insets` when it is handed them, and otherwise by none
- * at the top, where the root layout already keeps every screen under the
- * status bar, and the safe area's at the foot, which is what the room screen
- * hands the page.
+ * It lies over the whole page, the page's insets included, as the shell
+ * places it, so it keeps clear of them itself, by the two it is handed. They
+ * are numbers, so a page whose insets object is made anew at each render does
+ * not draw it again.
  *
  * Nothing pressable lies under the debug corner at the page's top left. It
  * carries `intro`; its parts carry `empty-head`, `thread`, `intro-headline`,
@@ -32,14 +31,9 @@
 
 import { memo } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { drawnLineHeight } from "../lib/composerHeight";
 import type { IntroSentence } from "../lib/introPage";
-import type {
-  PageInsets,
-  RoomPageActions,
-  RoomPageModel,
-} from "../lib/roomPage";
+import type { RoomPageActions, RoomPageModel } from "../lib/roomPage";
 import { THREAD } from "../theme/parts/beforeRoom";
 import { KNOT_PLACE } from "../theme/parts/drawn";
 import { INTRO_BODY, INTRO_FOOT, INTRO_KNOT } from "../theme/parts/intro";
@@ -64,12 +58,10 @@ import { isScrollBarShown } from "./transcriptScrollBar";
 export interface IntroPageProps {
   readonly intro: NonNullable<RoomPageModel["intro"]>;
   readonly actions: RoomPageActions;
-  /**
-   * The page's insets, which the screen keeps clear of. The gallery's board
-   * hands its frame's; the room page hands none, and the screen then takes
-   * the room screen's own.
-   */
-  readonly insets?: PageInsets;
+  /** The page's top inset, which the screen keeps clear of. */
+  readonly topInset: number;
+  /** The page's bottom inset, which the screen keeps clear of. */
+  readonly bottomInset: number;
 }
 
 /** The roles a sentence on the thread is set in: the sentences', and the promise's. */
@@ -171,15 +163,18 @@ function OnThread({
   );
 }
 
-function IntroPageView({ intro, actions, insets }: IntroPageProps) {
+function IntroPageView({
+  intro,
+  actions,
+  topInset,
+  bottomInset,
+}: IntroPageProps) {
   const styles = useStyles();
-  const safeBottom = useSafeAreaInsets().bottom;
-  const kept = insets ?? { top: 0, bottom: safeBottom };
   return (
     <View
       style={[
         styles.page,
-        { paddingTop: kept.top, paddingBottom: kept.bottom },
+        { paddingTop: topInset, paddingBottom: bottomInset },
       ]}
       testID="intro"
     >

@@ -137,7 +137,12 @@ export function IntroBoard() {
           <AppText variant="caption">{label}</AppText>
           <PhoneFrame frame={frame}>
             <AtScale scale={scale}>
-              <IntroPage intro={INTRO_PART} actions={ACTIONS} insets={INSETS} />
+              <IntroPage
+                intro={INTRO_PART}
+                actions={ACTIONS}
+                topInset={INSETS.top}
+                bottomInset={INSETS.bottom}
+              />
             </AtScale>
           </PhoneFrame>
         </View>

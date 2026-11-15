@@ -21,6 +21,8 @@ const library = vi.hoisted(() => ({
   accuracy: 30,
   /** How often the permission has been read without asking. */
   permissionReads: 0,
+  /** What the fake storage holds, by key. */
+  stored: new Map<string, string>(),
 }));
 
 vi.mock("expo-location", () => ({
@@ -55,13 +57,14 @@ vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: {
-    getItem: () => Promise.resolve(null),
+    getItem: (key: string) => Promise.resolve(library.stored.get(key) ?? null),
     setItem: () => Promise.resolve(),
     removeItem: () => Promise.resolve(),
   },
 }));
 
 const { loadPositionStore } = await import("./position");
+const { STORAGE_KEYS } = await import("./storage");
 
 const NO_ADDRESS = { userId: null, position: null, ignored: [] };
 
@@ -120,6 +123,7 @@ describe("loadPositionStore and the location question ahead", () => {
       android: { accuracy: "none" },
     };
     library.permissionReads = 0;
+    library.stored.clear();
   });
 
   it("reads the question as ahead when the permission was never asked, until the first choice, which asks", async () => {
@@ -156,6 +160,17 @@ describe("loadPositionStore and the location question ahead", () => {
       { ...NO_ADDRESS, position: { lat: 48.8566, lng: 2.3522 } },
       500,
     );
+    expect(store.isQuestionAhead()).toBe(false);
+    expect(library.permissionReads).toBe(0);
+  });
+
+  it("reads nothing, and no question ahead, with a made-up position saved on this device", async () => {
+    library.stored.set(
+      STORAGE_KEYS.savedPosition,
+      JSON.stringify({ lat: 48.8566, lng: 2.3522 }),
+    );
+    const store = await loadPositionStore(NO_ADDRESS, 500);
+    expect(store.saved()).not.toBeNull();
     expect(store.isQuestionAhead()).toBe(false);
     expect(library.permissionReads).toBe(0);
   });

@@ -27,11 +27,13 @@ const log = rootLog.child({ module: "positionKeeper" });
 /**
  * Reports the position as rule 1 says, and returns how the last report went.
  * While `isHeld` the keeper is not opened; it opens, and its first report may
- * ask for the permission, when `isHeld` turns false.
+ * ask for the permission, when `isHeld` turns false. Every caller says it,
+ * so a page with a screen before the location question cannot forget to hold
+ * the keeper behind it.
  */
 export function usePositionKeeper(
   replies: RoomStateReplies,
-  isHeld = false,
+  isHeld: boolean,
 ): ReportStatus {
   const { client, positions } = useAppServices();
   const [status, setStatus] = useState<ReportStatus>(
