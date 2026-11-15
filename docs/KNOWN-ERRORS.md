@@ -342,6 +342,16 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** confirmed by the fix: on Android a text in a row keeps the width of its words and does not shrink to the row, so it wraps late and overflows; the browser's text box shrinks.
 - **Fix:** put the words in a box with `flexShrink: 1`. Seen right on the emulator afterwards.
 
+### Symptom: the conversation's list in the browser never settles: it draws a stretch from the middle of the conversation, and its rows and scroll position repeat every few hundred milliseconds
+- **Where:** `/gallery?scene=long-conversation` (303 rows) in the browser, 2026-11-15, with the list started from its newest rows by `initialScrollIndex` and `windowSize` 5 (`apps/mobile/src/components/Transcript.tsx` while it was being built).
+- **Cause:** confirmed by reading the list's own state from its instance and by the fix. In the web build a view's layout is reported through `ResizeObserver` (`react-native-web/dist/modules/useElementLayout`), which sees a change of size and never a change of place. Started at row 271, the newest rows were measured at offsets 0 to 1300 before the spacer for the 271 rows above them stood, and kept those places. The list then took the view, at offset 820, to be rows 7 to 52, drew those, lost the newest, went to its end again, and so on.
+- **Fix:** no `initialScrollIndex`. The list draws its first rows from the oldest and then goes to its end, laid out unseen until its last row is in view. Seen settled at its end and staying where it is scrolled, both ways. `docs/zones/mobile.md` has the rule and the opening.
+
+### Symptom: loaded afresh in the browser, the conversation stops short of its end, its last rows hidden under the composer
+- **Where:** `/gallery?scene=two-hundred` loaded afresh, 2026-11-15: the list stood 56 above its end. Opened from the gallery's own list of scenes it stood at its end.
+- **Cause:** confirmed by the fix. The fact face arrives after the list has gone to its end, and every row grows by about a pixel. The browser keeps the rows in view where they are (scroll anchoring) and sends a scroll event before the list hears of its content's new size; judged against the new size, the view stood 56 short of the end, so the list stopped following it.
+- **Fix:** `useFollowNewest` in `apps/mobile/src/components/Transcript.tsx` counts the view at the end when it reaches the end of the content as last laid out or as it is now. Seen at its end on a fresh load afterwards.
+
 ### Symptom: in the web build a press given `accessibilityState={{ expanded: true }}` is not announced as expanded, and its element has no `aria-expanded`
 - **Where:** the top bar's board in the browser, 2026-11-15: an open name key read `aria-expanded` as `null`.
 - **Cause:** confirmed by reading `node_modules/react-native-web/dist/modules/createDOMProps/index.js` and by the fix: react-native-web 0.21 writes `aria-expanded` from the `aria-expanded` or `accessibilityExpanded` prop, and reads `accessibilityState` only for `disabled` (`modules/AccessibilityUtil/isDisabled.js`, and `TouchableWithoutFeedback`).
