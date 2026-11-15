@@ -187,7 +187,8 @@ describe("spec 004", () => {
           reachM: reachBefore.get(name),
           arrived: [],
           left: [],
-          roomsEndedInto: 0,
+          joined: [],
+          mergedFrom: [],
         });
         // A report's reply, before any calculation, shows the room as the push told it.
         expect
@@ -478,6 +479,100 @@ describe("spec 004", () => {
           .soft(scene.nicknameIn(reply, name))
           .not.toBe(scene.nicknameIn(formed, name));
       }
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
+    },
+    CASE_MS,
+  );
+});
+
+describe("spec 004 through a merge", () => {
+  const FIVE = ["Ada", "Ben", "Cy", "Dee", "Eve"];
+  const THREE = ["Fay", "Gus", "Hal"];
+
+  /** A room of 5 and a younger room of 3 that walks to it; returns both as formed and every state after the merge. */
+  async function merge(scene: RoomScene) {
+    const five = await scene.roomAt(FIVE, ORIGIN);
+    const three = await scene.roomAt(THREE, spot(300, 0));
+    const since = await scene.mark();
+    await scene.move(placesInRow([...FIVE, ...THREE], ORIGIN));
+    await scene.advance(scene.rooms.roomHoldMs + scene.tickMs);
+    const after = single(await scene.statesSince("Fay", since), "state");
+    return { five, three, after };
+  }
+
+  it(
+    "spec 004 case h: with no clash, eight members keep eight names",
+    async () => {
+      const scene = await start();
+      const { five, three, after } = await merge(scene);
+      expect.soft(after.reason).toBe("merged");
+      for (const name of FIVE) {
+        expect
+          .soft(scene.nicknameIn(after, name))
+          .toBe(scene.nicknameIn(five, name));
+      }
+      for (const name of THREE) {
+        expect
+          .soft(scene.nicknameIn(after, name))
+          .toBe(scene.nicknameIn(three, name));
+      }
+      expect.soft(new Set(nicknamesOf(after)).size).toBe(8);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    "spec 004 case i: a clash renames only the crosser, to a name never given in the room",
+    async () => {
+      // Every draw is the first pair, so both rooms hold the first pair, then 2, then 3.
+      const scene = await start({ random: createRepeatingRandom([0]) });
+      const { five, three, after } = await merge(scene);
+      expect
+        .soft(nicknamesOf(three))
+        .toEqual([FIRST_PAIR, `${FIRST_PAIR} 2`, `${FIRST_PAIR} 3`]);
+      for (const name of FIVE) {
+        expect
+          .soft(scene.nicknameIn(after, name))
+          .toBe(scene.nicknameIn(five, name));
+      }
+      for (const name of THREE) {
+        expect
+          .soft(nicknamesOf(five))
+          .not.toContain(scene.nicknameIn(after, name));
+      }
+      expect.soft(new Set(nicknamesOf(after)).size).toBe(8);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    "spec 004 case j: a crosser at their limit is still at it after the merge, and a forced new name spends nothing",
+    async () => {
+      const scene = await start({
+        random: createRepeatingRandom([0]),
+        rooms: { ...STARTING_ROOM_CONFIG, nicknameChangesPerRoom: 1 },
+      });
+      const five = await scene.roomAt(FIVE, ORIGIN);
+      const three = await scene.roomAt(THREE, spot(300, 0));
+      expect
+        .soft(await scene.askAnother("Fay", idOfRoomIn(three)))
+        .toEqual({ ok: true, data: {} });
+      await scene.move(placesInRow([...FIVE, ...THREE], ORIGIN));
+      await scene.advance(scene.rooms.roomHoldMs + scene.tickMs);
+      const roomId = idOfRoomIn(five);
+      expect.soft((await scene.report("Fay")).room?.id).toBe(roomId);
+      expect
+        .soft(await scene.askAnother("Fay", roomId))
+        .toEqual({ ok: false, code: "NO_MORE" });
+      // Gus was renamed by the clash and has his one change still.
+      expect
+        .soft(await scene.askAnother("Gus", roomId))
+        .toEqual({ ok: true, data: {} });
+      expect
+        .soft(await scene.askAnother("Gus", roomId))
+        .toEqual({ ok: false, code: "NO_MORE" });
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,

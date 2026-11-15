@@ -18,6 +18,8 @@ import type { Position } from "@proximity/shared";
 import {
   MIN_POLL_ANSWERS,
   REACH_CAP_M,
+  // DIAG(android-position)
+  REPORT_INTERVAL_MS,
   type Whoami,
 } from "@proximity/shared/protocol";
 import type { AddressParams } from "./lib/addressParams";
@@ -29,6 +31,15 @@ import {
 } from "./lib/format";
 import type { PollNotice } from "./lib/polls";
 import type { MadeUpPosition } from "./lib/positionSource";
+// DIAG(android-position)
+import type { DeviceAccuracy, ProviderReport } from "./lib/deviceReading";
+// DIAG(android-position)
+import type {
+  AccuracyChosenBy,
+  DeviceAttempt,
+  Probe,
+  RecordedFix,
+} from "./lib/positionDiagnostics";
 
 /**
  * How far the room reaches from the reader, framed as the room's size and not
@@ -44,6 +55,97 @@ function roomReach(reachM: number | null): string {
   }
   return ` that reaches about ${formatDistance(reachM)} from you,`;
 }
+
+// DIAG(android-position) begins: how the record of device readings reads.
+
+const ACCURACY_NAMES: Readonly<Record<DeviceAccuracy, string>> = {
+  balanced: "Balanced",
+  high: "High",
+  highest: "Highest",
+  bestForNavigation: "Best for navigation",
+};
+
+const MS_PER_S = 1_000;
+
+function diagDuration(ms: number): string {
+  return ms < MS_PER_S
+    ? `${String(Math.round(ms))} ms`
+    : `${(ms / MS_PER_S).toFixed(1)} s`;
+}
+
+function diagYesNo(value: boolean | null, platform: string): string {
+  if (value === null) {
+    return platform === "web" ? "does not apply on the web" : "not given";
+  }
+  return value ? "yes" : "no";
+}
+
+function diagFailed(probe: {
+  readonly code: string | null;
+  readonly message: string;
+}): string {
+  return `failed: ${probe.code === null ? "" : `code ${probe.code}, `}"${probe.message}"`;
+}
+
+function diagProbe<T>(probe: Probe<T>, words: (value: T) => string): string {
+  switch (probe.kind) {
+    case "waiting":
+      return "no answer yet";
+    case "failed":
+      return diagFailed(probe);
+    case "read":
+      return words(probe.value);
+  }
+}
+
+function diagFix(fix: RecordedFix, platform: string): string {
+  const accuracy =
+    fix.accuracyM === null
+      ? "no accuracy figure"
+      : `accuracy ${fix.accuracyM.toFixed(1)} m`;
+  const age =
+    fix.ageMs < 0
+      ? `${diagDuration(-fix.ageMs)} in the future by this device's clock`
+      : `${diagDuration(fix.ageMs)} old`;
+  return `${formatPosition(fix.position)}, ${accuracy}, ${age}, mocked: ${diagYesNo(fix.isMocked, platform)}`;
+}
+
+function diagEnded(attempt: DeviceAttempt): string {
+  const { outcome, endedAfterMs } = attempt;
+  const after =
+    endedAfterMs === null ? "" : ` after ${diagDuration(endedAfterMs)}`;
+  switch (outcome.kind) {
+    case "waiting":
+      return "Ended: not yet, no answer from the library";
+    case "error":
+      return `Ended${after} with an error: ${outcome.code === null ? "no code" : `code ${outcome.code}`}, "${outcome.message}"`;
+    case "reading":
+      return `Ended${after} with a reading: ${diagFix(outcome.fix, attempt.platform)}`;
+  }
+}
+
+const CHOSEN_BY: Readonly<Record<AccuracyChosenBy, string>> = {
+  networkOff: "the app's rule: network location off and gps on",
+  usual: "the app's rule: the usual setting",
+  noReport: "the app's rule: no provider report, so the usual setting",
+  notAndroid: "the app's rule: not Android, so the usual setting",
+  control: "the choice on this screen",
+};
+
+function diagProviderReport(report: ProviderReport): string {
+  switch (report.kind) {
+    case "notAsked":
+      return "not read (only read on Android)";
+    case "timedOut":
+      return `no answer within ${diagDuration(report.tookMs)}`;
+    case "failed":
+      return `${diagFailed(report)}, after ${diagDuration(report.tookMs)}`;
+    case "read":
+      return `took ${diagDuration(report.tookMs)}; network: ${diagYesNo(report.value.isNetworkAvailable, "android")}; gps: ${diagYesNo(report.value.isGpsAvailable, "android")}`;
+  }
+}
+
+// DIAG(android-position) ends.
 
 /** " <clause>" when a value is known, nothing when it is not. */
 function whenKnown<T>(value: T | null, clause: (known: T) => string): string {
@@ -178,6 +280,11 @@ const SENTENCES = {
     isOwn: boolean;
   }) =>
     `${values.nickname}${values.isOwn ? READER_MARK : ""} · ${formatTime(values.sentAtMs)}`,
+  "chat.merge.joinedOlder": () => "Your room joined an older room.",
+  "chat.merge.joinedOlderRenamed": () =>
+    "Your room joined an older room. Someone there already had your nickname, so you have a new one.",
+  "chat.merge.roomJoined": (values: { count: number }) =>
+    `A room of ${String(values.count)} joined yours.`,
   "chat.pending": () => "Sending…",
   "chat.sent": () => "Sent.",
   "chat.notDelivered": () =>
@@ -318,6 +425,47 @@ const SENTENCES = {
   "debug.positionValue": (values: { position: Position }) =>
     formatPosition(values.position),
   "debug.none": () => "none",
+
+  // DIAG(android-position) begins: the debug screen's record of device readings.
+  "debug.section.deviceReadings": () => "Device position readings (diagnostic)",
+  "debug.diag.intro": () =>
+    "Each attempt to read this device's own position, newest first. The device is read when the chat screen opens, when the app comes back to the front, when the connection returns and every " +
+    `${String(REPORT_INTERVAL_MS / MS_PER_S)} s, and only while no made-up position is in use.`,
+  "debug.diag.webNote": () =>
+    "On the web the browser answers. The accuracy choice there only turns the browser's high accuracy off (Balanced) or on (any sharper choice). The Android permission detail, the providers, the settings dialog and the mocked flag do not apply, and the last known position is only one this page already read.",
+  "debug.diag.accuracy": () =>
+    "Accuracy the app asks for, until the app is closed",
+  "debug.diag.accuracyOption": (values: {
+    accuracy: DeviceAccuracy | null;
+    isChosen: boolean;
+  }) =>
+    `${values.accuracy === null ? "The app's rule (no choice)" : ACCURACY_NAMES[values.accuracy]}${values.isChosen ? ": in use" : ""}`,
+  "debug.diag.noAttempt": () => "No attempt yet.",
+  "debug.diag.choiceBar": (values: { accuracy: DeviceAccuracy }) =>
+    `Diagnostic: the debug screen has the app ask the phone for ${ACCURACY_NAMES[values.accuracy]} accuracy, in place of its own rule.`,
+  "debug.diag.heading": (values: { attempt: DeviceAttempt }) =>
+    `Attempt ${String(values.attempt.id)}, at ${formatTime(values.attempt.startedAtMs)}, on ${values.attempt.platform}`,
+  "debug.diag.asked": (values: { attempt: DeviceAttempt }) =>
+    `Asked: ${values.attempt.call}, accuracy ${ACCURACY_NAMES[values.attempt.accuracy]} (the library's value ${values.attempt.accuracyValue}), chosen by ${CHOSEN_BY[values.attempt.chosenBy]}, settings dialog may show: ${values.attempt.mayShowUserSettingsDialog ? "yes" : "no"}${values.attempt.platform === "web" ? " (does not apply on the web)" : ""}. Time allowed: the app waits ${diagDuration(values.attempt.appWaitMs)} for the permission check and the reading together; the call itself is given no limit.`,
+  "debug.diag.providerReport": (values: { attempt: DeviceAttempt }) =>
+    `Provider report before the reading: ${diagProviderReport(values.attempt.providerReport)}`,
+  "debug.diag.ended": (values: { attempt: DeviceAttempt }) =>
+    diagEnded(values.attempt),
+  "debug.diag.stoppedWaiting": (values: { attempt: DeviceAttempt }) =>
+    values.attempt.appStoppedWaitingAfterMs === null
+      ? ""
+      : values.attempt.appStoppedWaitingAfterMs < 0
+        ? `The app's own time ran out before this call began: it had stopped waiting ${diagDuration(-values.attempt.appStoppedWaitingAfterMs)} earlier, and said the device could not find its position.`
+        : `The app's own time ran out: it stopped waiting ${diagDuration(values.attempt.appStoppedWaitingAfterMs)} after the call began, and said the device could not find its position.`,
+  "debug.diag.permission": (values: { attempt: DeviceAttempt }) =>
+    `Permission: ${diagProbe(values.attempt.permission, (permission) => `${permission.status}, granted: ${permission.isGranted ? "yes" : "no"}, can ask again: ${permission.canAskAgain ? "yes" : "no"}; Android precise or approximate: ${permission.android ?? (values.attempt.platform === "web" ? "does not apply on the web" : "not given")}${permission.ios === null ? "" : `; iOS: ${permission.ios}`}`)}`,
+  "debug.diag.providers": (values: { attempt: DeviceAttempt }) =>
+    `Providers: ${diagProbe(values.attempt.providers, (providers) => `location services on: ${diagYesNo(providers.isLocationServicesEnabled, values.attempt.platform)}; gps: ${diagYesNo(providers.isGpsAvailable, values.attempt.platform)}; network: ${diagYesNo(providers.isNetworkAvailable, values.attempt.platform)}; passive: ${diagYesNo(providers.isPassiveAvailable, values.attempt.platform)}; background mode: ${diagYesNo(providers.isBackgroundModeEnabled, values.attempt.platform)}`)}`,
+  "debug.diag.services": (values: { attempt: DeviceAttempt }) =>
+    `Location services enabled: ${diagProbe(values.attempt.servicesEnabled, (isEnabled) => (isEnabled ? "yes" : "no"))}`,
+  "debug.diag.lastKnown": (values: { attempt: DeviceAttempt }) =>
+    `Last known position: ${diagProbe(values.attempt.lastKnown, (fix) => (fix === null ? "none" : diagFix(fix, values.attempt.platform)))}`,
+  // DIAG(android-position) ends.
 
   "source.address": () => "the page address",
   "source.stored": () => "stored on this device",

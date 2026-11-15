@@ -78,6 +78,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `npm run check`, lint of `apps/mobile/src/lib/positionKeeper.ts`, on `if (!isClosed)` after an `await`, in a function that had already returned when `isClosed` was true before the `await`.
 - **Cause:** the compiler narrows a `let` across an `await` and does not see that another call (here `close`) can change it meanwhile; the rule trusts the narrowing. The check is needed.
 - **Fix:** read the variable through a function (`const hasClosed = () => isClosed`), which is not narrowed, and say why beside it. Do not delete the check or disable the rule.
+- **Also seen,** worded "Unnecessary conditional, comparison is always true, since `null === null` is true", in `apps/mobile/src/lib/positionDiagnostics.test.ts`, 2026-11-14: a `let` set to `null` and assigned inside a callback, then checked. The compiler does not see the callback's assignment. The fix there was to push into an array and take its first item.
 
 ### Symptom: a `\u` escape written with the Write or Edit tool lands in the file as the character itself
 - **Where:** the Write tool, writing a TypeScript test whose strings held `"\u2028"`, `"\u202E"`, `"\u200F"` and others, and a Python script holding the same escapes inside raw strings. A NUL, a tab and a C0 control written the same way stayed escaped. The Edit tool did the same to this entry when it was first written. Seen again 2026-11-14 with the Edit tool on `apps/server/src/polls/pollRules.ts` and its test (U+00AD, U+200B to U+200D, U+2060, U+FEFF); the lint rule `no-irregular-whitespace` caught two of them in the source.
@@ -92,8 +93,15 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 ### bash: -c: line N: unexpected EOF while looking for matching `''
 - **Where:** the Bash tool, on one command that wrote a long TypeScript file through a quoted heredoc and then ran a second heredoc.
 - **Also seen:** building the names feature, 2026-11-14, on one command that ran a `python - <<'EOF'` heredoc holding Python triple-quoted strings with backticks and `${...}` in them; nothing was applied. The same script written with the Write tool and run as a file applied every edit.
+- **Also seen:** the Android position fix's review round, 2026-11-14: a `py -3 -I - <<'PYEOF'` heredoc of doc edits holding backticks and quotes; nothing was applied. Written with the Write tool and run as a file, it applied.
 - **Cause:** not confirmed. The same text written with the Write tool and applied by a script file worked.
+- **Also seen:** building phone mode, 2026-11-14, on a `python3 - <<'EOF'` heredoc whose strings held backticks and `${...}`; nothing was applied.
 - **Fix:** write a long file, or a script that edits one, with the Write tool, and run it as a file (`py -3 -I <path>`).
+
+### Symptom: a file edited by a Python script shows as every line changed, and git warns `CRLF will be replaced by LF`
+- **Where:** a Python script run from the Bash tool that read and wrote a source file with `open(p, 'w')`, 2026-11-14.
+- **Cause:** confirmed by git's warning and the diff: Python's text mode on Windows writes each line feed as a carriage return and a line feed.
+- **Fix:** open with `newline=''` (or in binary), or turn the endings back into line feeds before committing.
 
 ### error TS1294: This syntax is not allowed when 'erasableSyntaxOnly' is enabled.
 - **Where:** `tsc -p apps/server/tsconfig.json`, on a class constructor's parameter property (`constructor(readonly serverStartMs: number) {}`) in `apps/server/src/rooms/roomStore.ts`.
@@ -124,6 +132,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 ### npm error code EUNKNOWNCONFIG / npm error Unknown cli flag: --forget
 - **Where:** `npm run dev:stop --forget <name>`, written without the `--`.
 - **Cause:** npm 12 reads a flag before `--` as its own setting and refuses one it does not know, before the script runs. Measured with a stand-in script: the script never started, and npm exited 1.
+- **Also seen:** `npm run dev:start --phone`, 2026-11-14, as `Unknown cli flag: --phone`. Write `npm run dev:start -- --phone`; `dev:start` refuses the same way when npm took `--phone`, `--address`, `--emulator` or `--expo-go-apk`.
 - **Fix:** write `npm run dev:stop -- --forget <name>`. `dev:stop` also refuses when npm's environment shows it took `--forget` as its own setting, for an npm that accepts unknown flags.
 
 ### Error: [vitest-pool]: Worker forks emitted error. Caused by: Error: Worker exited unexpectedly with exit code 3221226505 during started state while running test file …/apps/server/src/testing/harness.test.ts
@@ -149,6 +158,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** not confirmed. What was seen: the same command from the PowerShell tool, a moment later in the same worktree, started both services and proved them (`whoami`, `header`); and the lead ran `npm run dev:start 2>&1 | tail` from its own session's Bash tool in that worktree the same day, which started both and exited 0. So one session's Bash failed where another's did not, and why is not known. `powershell.exe` is on Git Bash's `PATH` there.
 - **Fix:** run it again from PowerShell. Read the exit code: a start that printed only the slot started nothing.
 
+### AssertionError: expected null to be 10000 // Object.is equality
+- **Where:** `apps/mobile/src/lib/positionDiagnostics.test.ts`, the test that an attempt is marked when the app stops waiting, under `npm run check`, 2026-11-14.
+- **Cause:** confirmed by the test. A call written `record.watch(choose())` runs `choose()` before `watch` notes where it starts, so whatever `choose()` does synchronously falls before the mark. In the app it happened to work only because the position choice awaits the permission before it reads the device.
+- **Fix:** hand the function in, `watchChoice(() => choose())`, so the mark is taken before anything runs.
+
 ### AssertionError: expected [ 'the server log holds "a"' ] to deeply equal []
 - **Where:** `endOfCaseProblems` in a spec 005 case whose poll answers were "a" and "b", on a merge, 2026-11-14.
 - **Cause:** the privacy scan looks for every text a case handed it as a whole word in every string of the server's log, its messages included. The polls feature logs "polls carried into a merged room", which holds the word "a". Nothing private was logged.
@@ -165,3 +179,46 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Fix:** the cases run `count_delay` at 2.5 s (`CASE_POLLS` in `apps/server/src/testing/pollCases.ts`), which keeps the scene 1 s or 3.5 s past a tick.
 
 ## Devices and networks
+
+### Symptom: `npm run dev:start` served the slot's app and server to the whole network, while the app's log said `Waiting on http://localhost:8101`
+- **Where:** `npm run dev:start` in a builder's worktree, slot 1, 2026-11-14, before phone mode was added. The recorded ids listened on `::` (the app's dev server) and `0.0.0.0` (the server), and `/whoami` answered at `http://192.168.1.87:3101` from this machine.
+- **Cause:** confirmed by reading `@expo/cli` 58.1.20 and by the listening sockets: Expo's dev server binds every interface unless it is given `--localhost`, and `EXPO_OFFLINE` does not change that; the server listened on `0.0.0.0` in its code. The log line names `localhost` whatever the binding.
+- **Fix:** `dev:start` gives Expo `--localhost` and the server `SERVER_HOST=127.0.0.1`, and fails a start whose service answers at a network address. `npm run dev:start -- --phone` is the way to serve phones. A checkout started before this fix still serves the network until it is stopped and started again.
+
+### Symptom: `ANDROID_HOME is not set in this program's environment`, though Android Studio is installed and the variable is set
+- **Where:** `npm run dev:start -- --emulator <serial>` from an agent session that started before the owner set `ANDROID_HOME`, 2026-11-14.
+- **Cause:** a program keeps the environment it started with; the variable was set for the user later. The message names the SDK it found at `%LOCALAPPDATA%\Android\Sdk` and does not use it.
+- **Fix:** open a new terminal or session, or give it for the one command (Bash: `ANDROID_HOME='C:\Users\leofo\AppData\Local\Android\Sdk' npm run dev:start -- --emulator <serial>`).
+
+### Uncaught Error: java.io.IOException: Failed to download remote update
+- **Where:** Expo Go 58.0.5 on an Android emulator (`emulator-5554`, Android 37), opened at `exp://10.0.2.2:8101`, 2026-11-14. Expo Go showed a spinner, then "Something went wrong" after 60 s; the dev server's log showed no bundle request.
+- **Cause:** confirmed by changing only the address. Expo Go's connection to `10.0.2.2:8101` stayed in `SYN_SENT` (`adb shell netstat -tn`), while `nc 10.0.2.2 8101` from `adb shell` was answered at once: an app's traffic goes over the emulator's Wi-Fi network with its own routing table, and the shell's test does not. With `adb -s <serial> reverse tcp:8101 tcp:8101` (and the server's port) and `exp://127.0.0.1:8101`, the bundle was requested and built in 2 s and the app connected. Why the Wi-Fi path does not reach the host is not known.
+- **Fix:** `npm run dev:start -- --emulator <serial>` reverses the slot's two ports on that emulator and opens `127.0.0.1`. After a failed open, force-stop Expo Go on that emulator (`adb -s <serial> shell am force-stop host.exp.exponent`, which clears nothing) before opening again, or the old error screen stays on top.
+
+### app: asked for this machine only, but pid <id> also answers at http://<address>:<port>, an address other machines can reach (it may have been started for phones)
+- **Where:** the first `npm run dev:start` in a checkout whose services were started by the dev tools from before phone mode, which listened on every interface; seen in tests, and expected in the main checkout after phone mode lands.
+- **Cause:** confirmed by reading: the running services are kept only if they serve this machine only, and the old tools started the app's dev server without `--localhost` and the server on `0.0.0.0`.
+- **Fix:** `npm run dev:stop` in that checkout, then `npm run dev:start`.
+
+### Symptom: after `npm run dev:start -- --emulator <serial>`, the emulator shows the app from an earlier run, "No connection to the server. The app keeps trying."
+- **Where:** `emulator-5554`, 2026-11-14, opening the app again after a `dev:stop` and a new start. The dev server's log showed no bundle request after the start; the app's log showed the same process since the earlier run, its connection "offline".
+- **Cause:** confirmed: Expo Go brings an open copy of a project forward when asked to open the same address, with the code it last loaded. After a force-stop, a VIEW sent at once is lost while Expo Go starts cold (the emulator showed Expo Go's home); with `am start -W` before the VIEW, the bundle was requested and built.
+- **Fix:** the emulator command force-stops Expo Go on that emulator (no data cleared), starts its home with `am start -W`, then opens the app. Seen working the same day.
+- **Also seen:** the app's connection stayed "offline" after its server came back, while its banner said "The app keeps trying". That is the app's, not the tools'; not diagnosed.
+
+### services.cpp:89 failed to connect to socket 'tcp:8101': cannot connect to 127.0.0.1:8101: No connection could be made because the target machine actively refused it. (10061)
+- **Where:** the adb server's own log, `C:\Users\leofo\AppData\Local\Temp\adb.log`, one line every 2 seconds, with the same for the slot's server port (`tcp:3101`), from the moment a slot's services stopped while its app was open on an emulator. Meanwhile every `adb` command, `adb devices` included, hangs with no output. Seen on 2026-11-14 at 16:54 and again later the same day, the second time on adb server 33772.
+- **Also seen as:** `adb devices` that prints nothing and does not end, and `host:version` sent to port 5037 getting no reply within 10 s, at about 17:38 and 17:39:50 on 2026-11-14 from another builder's worktree, on server 33772; the server before it, 28524, hung the same way at about 16:54 (`docs/ANDROID-SETUP.md`).
+- **Cause:** confirmed by the lead on 2026-11-14. `dev:start -- --emulator` had set `adb reverse` rules for the slot's two ports on the emulators, and Expo Go kept retrying its dev server and its socket through them after the ports closed. The adb server connects to the host's port on its main thread, a refused connection on Windows takes about 2 seconds, and the retries came back to back, so nothing else was answered. Starting the slot's services again made `adb devices` answer at once; force-stopping Expo Go and removing the rules, then stopping the services, kept it answering, with no new line in its log, without restarting the server. Removing the rules alone is enough: Seen on `emulator-5554` on 2026-11-14, after the stop was made to leave the app alone: the app opened with the tool, `dev:stop` removed the slot's two rules (`reverse --list` empty for them), Expo Go stayed open, and a minute later `adb devices` answered at once and the adb server's log had no new refused line. Held by tests only, not run on an emulator: `npm run dev:stop -- --forget emulators`, the second version check before the open, a damaged record, and a removal that fails or times out.
+- **What the tools say meanwhile:** `The adb server at 127.0.0.1:5037 accepts connections but does not answer`, from `dev:start -- --emulator` and `dev:stop`; and `adb gave no answer within 30 s` from any `adb` command they run.
+- **Fix:** `npm run dev:stop` now removes that slot's two rules (`reverse --remove tcp:<port>`) before it stops the services, as does a `dev:start -- --emulator` that fails after a reverse, and leaves the app on the emulator open; `--emulator` needs the slot's server, so no rule points at a port nothing serves; every `adb` command the tools run has a time limit. With the adb server hung: start the slot's services again with plain `npm run dev:start` (with `--emulator` it would refuse at its server check), which lets the server answer at once, then `npm run dev:stop`, which removes the rules now that adb answers and drops the tools' record. Or by hand, with the adb server answering: `adb -s <serial> reverse --list`, then `adb -s <serial> reverse --remove tcp:<port>` for each of the slot's ports. Only after the rules are removed by hand, `npm run dev:stop -- --forget emulators` drops the tools' record: forgetting it while the rules stay set leaves the next `dev:stop` nothing to remove, and the hang comes back. Never `reverse --remove-all`, which takes other slots' rules, and never a restart of the server unless a person says so.
+
+### Symptom: "The device could not find its position" on Android, with a position set on the device
+- **Where:** the chat screen in Expo Go on both Android emulators, 2026-11-14, with `adb emu geo fix` set and reported by `dumpsys location`.
+- **Cause:** confirmed on `emulator-5556` (`docs/android-position-trial.md`). The network provider was off; that answering "No thanks" to Google's Location Accuracy turned it off is a suspicion, not seen. In five attempts at Balanced the reading did not come: no answer for 30 s, then `ERR_CURRENT_LOCATION_IS_UNAVAILABLE`, "Current location is unavailable. Make sure that location services are enabled". The app had already given up at its own 10 s. Balanced did get a reading twice, just after High readings, apparently from the gps fix those left behind (reasoned, not confirmed). The app threw the library's error away, which is why nothing showed it. Seen on an Android emulator only: not run on a real Android phone, not run on an iPhone, and not run with the network provider on.
+- **Fix:** on Android the app asks for High when the provider report says network is off and gps is on (`accuracyFor` in `apps/mobile/src/lib/deviceReading.ts`), and logs the library's error code ("device position failed"). The first read on opening can still fail with `ERR_LOCATION_SETTINGS_UNSATISFIED` when Google's dialog is answered "No thanks"; the read when the app returns to the front then finds the position. The debug screen's "Device position readings" section shows each attempt.
+
+### Symptom: "The device could not find its position" at once, after agreeing to a permission or settings dialog that was open more than 10 seconds
+- **Where:** reasoned from the code and not seen, 2026-11-14, by the reviewer of the Android position fix. The places are `apps/mobile/src/lib/positionSource.ts` (`withDeadline`'s timer, in `chooseWith`) and `apps/mobile/src/lib/positionKeeper.ts` (the in-flight check in `report`).
+- **Cause:** React Native stops JavaScript timers while the activity is paused, and a system dialog pauses it (`node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/modules/core/JavaTimerManager.kt`: `onHostPause`, and `doFrame` returning while paused). A timer's due time is absolute, so the app's 10-second wait is overdue the moment the dialog closes. A person who takes more than 10 seconds over the dialog and then agrees is told at once that the device could not find its position. The read on coming back to the front is probably dropped, because that report is still in flight, so they wait for the next 30-second tick.
+- **Fix:** none yet. The Android position fix leaves it as it is.

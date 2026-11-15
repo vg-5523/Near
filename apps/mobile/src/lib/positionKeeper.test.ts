@@ -6,7 +6,7 @@
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { Position } from "@proximity/shared";
-import type { RoomState } from "@proximity/shared/protocol";
+import { roomStateOf, type RoomState } from "@proximity/shared/protocol";
 import {
   createPositionKeeper,
   type PositionKeeper,
@@ -18,15 +18,12 @@ import type { ConnectionState, RequestOutcome } from "./socketClient";
 
 const HERE: Position = { lat: 48.8566, lng: 2.3522 };
 
-const NO_ROOM: RoomState = {
+const NO_ROOM: RoomState = roomStateOf({
   reason: "reply",
   you: "m1",
   room: null,
   reachM: null,
-  arrived: [],
-  left: [],
-  roomsEndedInto: 0,
-};
+});
 
 /** A keeper over fakes that record what it did, with replies answered when the test says. */
 function harness(

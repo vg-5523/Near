@@ -4,7 +4,7 @@ Several agents build at once, beside the owner's other projects and programs. Th
 
 A mobile project in git worktrees shares almost no files between agents. What stays scarce is outside the repository: ports, emulators, phones, cloud builds, the deployed server, and the few hub files.
 
-The tools this file names are in the root `scripts/` folder, run as npm scripts: `npm run setup`, `npm run slot`, `npm run dev:start`, `npm run dev:stop` and `npm run land`. `docs/zones/tools.md` says what a person changing them would get wrong. Two things the foundation's spec asked for are not built, because nothing here could run them: handing out emulator serials, and starting the app on a chosen emulator. They wait for the Android SDK (`docs/ANDROID-SETUP.md`).
+The tools this file names are in the root `scripts/` folder, run as npm scripts: `npm run setup`, `npm run slot`, `npm run dev:start`, `npm run dev:stop` and `npm run land`. `docs/zones/tools.md` says what a person changing them would get wrong. `npm run dev:start -- --emulator <serial>` opens the app on a chosen emulator, and `npm run dev:start -- --phone` serves a checkout to phones (`docs/PHONES.md`). One thing the foundation's spec asked for is not built: handing out emulator serials, which the lead does by hand.
 
 ## Worktrees
 
@@ -56,7 +56,9 @@ If a server is left running by an agent that died, report it. A person decides.
 ## Emulators and phones
 
 - An emulator runs one app at a time, so it belongs to one agent at a time. At most two run on this machine (the lead's limit, 2026-11-13, from its 32 GB of memory; change it when measured). The lead hands out emulator serials, one agent at a time; the slot tool does not do it yet. Every `adb` command names its serial with `-s`.
-- Start the app's dev server on its own and open the app on your emulator by serial. Do not let the dev server choose a device: it may pick another agent's. (Not yet tried here.)
+- Open the app on your emulator with `npm run dev:start -- --emulator <serial>`. Never through the dev server's own Android open, which picks a device itself and reverses ports on every emulator. (Seen working, 2026-11-14.)
+- The `adb` server is shared, and no `adb` command is neutral to it: one starts a server when none runs, and one of another version replaces the running server. Never `adb start-server`, `adb kill-server` or a restart; if it hangs, tell the lead the last command sent to it. The emulator command asks the server its version before it runs any `adb` command. Stop a slot whose app is open on an emulator with `npm run dev:stop`, never by stopping its processes another way: the stop removes the slot's `adb reverse` rules first, and rules left pointing at closed ports hang the server for every session.
+- An emulator is one slot's at a time, and is handed on only after the previous slot's `npm run dev:stop` (the lead's rule, 2026-11-14). The stop leaves the app open on the emulator, since it cannot know whose app the emulator shows by then; opening the app with `--emulator` closes whatever Expo Go showed before.
 - A person's phone is theirs. It attaches to one dev server at a time. An agent never installs, uninstalls or clears anything on a phone.
 - One native build at a time on a machine. A native build is rare here, since the app runs in Expo Go (`docs/PLATFORM.md`).
 
@@ -81,6 +83,7 @@ An agent builds, runs, tests and commits in its own worktree without asking. The
 - installing system software, turning on a Windows feature, or restarting the machine, which ends every other session
 - publishing or deploying: the shared server, a store submission, an update pushed to phones
 - `expo start --tunnel` or any other tunnel, which puts a dev server at a public address
+- Expo going online. Allowed in phone mode only (the owner, 2026-11-14): `npm run dev:start -- --phone` runs Expo online with the account signed in on this machine, so an iPhone's Expo Go opens the project; every other start runs it offline. Phone mode sends `api.expo.dev` the session (to ask who it is) when someone is signed in, and a development-session notice when someone is signed in or Expo has recorded devices for the project: this machine's host name, the app's name, slug and description, the dev server's local address and those device ids. No tunnel is opened: phones reach this machine over the local network. `docs/PHONES.md` has the detail. Signing in is the owner's to do.
 - signing in to any account from the command line, and anything that touches credentials or signing
 - pushing to any git remote
 - the app's identifiers (its bundle id, package name and project id), which are fixed once and never changed

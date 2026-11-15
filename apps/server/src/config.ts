@@ -8,6 +8,10 @@
  *   required: a default could answer for another worktree's server
  *   (`docs/PARALLEL.md`). `0` means a port the system picks, which only tests use.
  *   8780 is refused: another of the owner's projects needs it.
+ * - `SERVER_HOST`: the address to listen on: `127.0.0.1` for this machine
+ *   only, which is what it is when unset, or `0.0.0.0` for every interface,
+ *   which the dev tools set for phones. A server started by hand is therefore
+ *   not on the network.
  * - `DEV_SLOT`: the worktree's slot number, reported by `/whoami`. Optional.
  * - `LOG_LEVEL`: one of `LOG_LEVELS`. Optional, `info` when unset.
  * - The room settings of `docs/specs/001-room-clustering.md` and
@@ -54,6 +58,13 @@ export interface RoomConfig extends RoomSettings, ReachSettings {
   readonly nicknameChangesPerRoom: number;
   /** `NICKNAME_TRIES`: how many pairs of words are drawn for a nickname before a number is added. */
   readonly nicknameTries: number;
+  /**
+   * The seed that decides which half keeps an evenly split room, a whole
+   * number, 0 or more; `null` means the rooms feature draws one as it starts.
+   * Only a test gives a number: the environment has no name for it, since a
+   * seed that is known lets anyone work out which half keeps a room.
+   */
+  readonly evenSplitSeed: number | null;
 }
 
 /** The starting values of the room settings, from specs 001, 002, 003 and 004. */
@@ -63,14 +74,27 @@ export const STARTING_ROOM_CONFIG: RoomConfig = Object.freeze({
   maxMessageLength: 500,
   nicknameChangesPerRoom: 3,
   nicknameTries: 20,
+  evenSplitSeed: null,
   reachStepM: STARTING_REACH_STEP_M,
   privacyCellM: STARTING_PRIVACY_CELL_M,
   reachCapM: REACH_CAP_M,
 });
 
+/** The addresses `SERVER_HOST` may name. */
+const LISTEN_HOSTS = ["127.0.0.1", "0.0.0.0"] as const;
+
+/** An address the server may listen on. */
+export type ListenHost = (typeof LISTEN_HOSTS)[number];
+
+function isListenHost(value: string): value is ListenHost {
+  return (LISTEN_HOSTS as readonly string[]).includes(value);
+}
+
 /** The server's settings. */
 export interface ServerConfig {
   readonly port: number;
+  /** `SERVER_HOST`: the address it listens on. */
+  readonly host: ListenHost;
   readonly slot: number | null;
   readonly logLevel: LogLevel;
   readonly rooms: RoomConfig;
@@ -129,6 +153,17 @@ export function parseConfig(
     );
   }
 
+  const rawHost = env["SERVER_HOST"] ?? "";
+  let host: ListenHost = "127.0.0.1";
+  if (rawHost !== "") {
+    if (!isListenHost(rawHost)) {
+      throw new ConfigError(
+        `SERVER_HOST must be one of ${LISTEN_HOSTS.join(", ")} (got ${JSON.stringify(rawHost)}).`,
+      );
+    }
+    host = rawHost;
+  }
+
   const rawSlot = env["DEV_SLOT"];
   let slot: number | null = null;
   if (rawSlot !== undefined && rawSlot !== "") {
@@ -147,7 +182,13 @@ export function parseConfig(
     );
   }
 
-  return { port, slot, logLevel: rawLevel, rooms: parseRoomConfig(env) };
+  return {
+    port,
+    host,
+    slot,
+    logLevel: rawLevel,
+    rooms: parseRoomConfig(env),
+  };
 }
 
 /** The longest interval a Node timer takes, in milliseconds. */
@@ -199,6 +240,7 @@ function parseRoomConfig(
       start.nicknameChangesPerRoom,
     ),
     nicknameTries: numberOr(env, "NICKNAME_TRIES", start.nicknameTries),
+    evenSplitSeed: null,
     activeWindowMs: numberOr(env, "ACTIVE_WINDOW_MS", start.activeWindowMs),
     reachStepM: numberOr(env, "REACH_STEP_M", start.reachStepM),
     privacyCellM: numberOr(env, "PRIVACY_CELL_M", start.privacyCellM),
@@ -283,6 +325,14 @@ export function checkRoomConfig(rooms: RoomConfig): void {
   if (rooms.nicknameTries > MAX_NICKNAME_TRIES) {
     throw new ConfigError(
       `NICKNAME_TRIES is ${String(rooms.nicknameTries)}, above ${String(MAX_NICKNAME_TRIES)}; the server answers nobody while it draws.`,
+    );
+  }
+  if (
+    rooms.evenSplitSeed !== null &&
+    (!Number.isSafeInteger(rooms.evenSplitSeed) || rooms.evenSplitSeed < 0)
+  ) {
+    throw new ConfigError(
+      `The even split's seed must be null or a whole number, 0 or more (got ${String(rooms.evenSplitSeed)}).`,
     );
   }
   if (rooms.reachCapM !== REACH_CAP_M) {

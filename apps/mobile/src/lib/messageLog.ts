@@ -21,8 +21,9 @@
  * `WRONG_ROOM` or `NO_ROOM` as carried, so that one whose change of room never
  * came goes at the next change instead of heading a later conversation. That
  * is safe only while no room action for the room left comes between such a
- * refusal and its change. The screen dispatches only when its room id or
- * reader changes, so a reply naming the room it already shows marks nothing.
+ * refusal and its change. The screen dispatches only when its room id, its
+ * reader or its lineage (`mergedFrom`) changes, so a reply naming the room it
+ * already shows marks nothing.
  * The server can push a room state for that room after the refusal when it
  * puts the user back into it (spec 002 case 11, or a bounce). Alone that is
  * harmless: the line is marked and stays for the rest of that stay. In one
@@ -40,6 +41,20 @@
  * room state before the screen that calls `send` does. Such a send is added as
  * a carried line, so its answer has a line to mark.
  *
+ * A merge is not a change of room (spec 002 rule 10). A room action whose id
+ * differs from the log's continues the conversation exactly when the log's id
+ * is in the action's `mergedFrom`: every line stays as it was, the lines
+ * refused because the room had changed are marked as carried as at a room
+ * action that keeps the room, and one marker line is added after them. A line
+ * carried from an earlier room stays carried, since a merge is not the change
+ * of room it waits for. The marker says the reader's room joined an older
+ * one, and whether the reader's nickname changed in the merge, which the log
+ * knows by the nickname it stored from the room action before. Each room the
+ * action's `joined` names adds a marker of its own, once per room, unless it
+ * is a room the reader was merged out of, or fewer than
+ * `MIN_JOINED_SHOWN` came. A marker is a line like any other: it counts
+ * toward `MAX_LOG_ENTRIES` and goes at a real change of room.
+ *
  * A delivered message is the user's own exactly when its member key is the
  * reader's, which the server says; while no room state has named the reader,
  * nothing is. A token only matches the user's own delivered message to the
@@ -49,20 +64,38 @@
  * token it carries, since any member can read a token and send it again. Only
  * the newest `MAX_LOG_ENTRIES` are kept.
  *
- * Owns: the room's lines, the reader's member key, the tokens waiting for
- * their delivery and the tokens of the lines carried from the room left.
+ * Owns: the room's lines, the reader's member key and nickname, the rooms the
+ * reader was merged out of, the tokens waiting for their delivery and the
+ * tokens of the lines carried from the room left.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
 
 import type {
   EventPayload,
+  JoinedRoom,
   RequestReply,
   RoomState,
 } from "@proximity/shared/protocol";
 
 /** How many lines the log keeps; older ones are dropped. */
 export const MAX_LOG_ENTRIES = 300;
+
+/** The fewest members a room that joined the reader's must bring for a line to say so: one is a straggler of a room already told. */
+export const MIN_JOINED_SHOWN = 2;
+
+/** What a marker line says about a merge. */
+export type MergeMarker =
+  | {
+      /** The reader's room joined an older one; `isRenamed` when the reader's nickname changed in it. */
+      readonly code: "joinedOlder";
+      readonly isRenamed: boolean;
+    }
+  | {
+      /** A room of `count` members joined the reader's. */
+      readonly code: "roomJoined";
+      readonly count: number;
+    };
 
 /** A delivered message, as the server sends it. */
 export type DeliveredMessage = EventPayload<"message:delivered">;
@@ -92,9 +125,15 @@ export type LogEntry =
       readonly kind: "notDelivered";
       readonly token: string;
       readonly text: string;
+    }
+  | {
+      /** A line that marks a merge: `merged:<room id entered>` or `joined:<room id that joined>`. */
+      readonly kind: "marker";
+      readonly key: string;
+      readonly marker: MergeMarker;
     };
 
-type OwnEntry = Exclude<LogEntry, { kind: "delivered" }>;
+type OwnEntry = Exclude<LogEntry, { kind: "delivered" | "marker" }>;
 
 /** The log of one room. */
 export interface MessageLog {
@@ -107,6 +146,10 @@ export interface MessageLog {
   readonly ownTokens: ReadonlySet<string>;
   /** The tokens of the app's own lines carried from the room left, which go at the next change of room. */
   readonly carriedTokens: ReadonlySet<string>;
+  /** The `mergedFrom` of the newest room action. */
+  readonly mergedFrom: readonly string[];
+  /** The reader's nickname in the newest room action; `null` with no room or before any. */
+  readonly nickname: string | null;
 }
 
 /** What changes the log. */
@@ -115,6 +158,12 @@ export type MessageLogAction =
       readonly type: "room";
       readonly roomId: string | null;
       readonly you: string | null;
+      /** The reader's nickname in the room; `null` with no room. */
+      readonly nickname: string | null;
+      /** The rooms the reader was merged out of, oldest first. */
+      readonly mergedFrom: readonly string[];
+      /** The rooms that joined the reader's by a merge at this calculation; empty unless the action is a pushed `members` state. */
+      readonly joined: readonly JoinedRoom[];
     }
   | { readonly type: "delivered"; readonly message: DeliveredMessage }
   | {
@@ -141,6 +190,8 @@ export const EMPTY_MESSAGE_LOG: MessageLog = {
   entries: [],
   ownTokens: new Set(),
   carriedTokens: new Set(),
+  mergedFrom: [],
+  nickname: null,
 };
 
 /**
@@ -151,11 +202,27 @@ export const EMPTY_MESSAGE_LOG: MessageLog = {
  * and the reader's key always arrive together.
  */
 export function roomAction(state: RoomState | null): RoomAction {
+  const you = state?.you ?? null;
   return {
     type: "room",
     roomId: state?.room?.id ?? null,
-    you: state?.you ?? null,
+    you,
+    nickname:
+      state?.room?.members.find((member) => member.memberKey === you)
+        ?.nickname ?? null,
+    mergedFrom: state?.mergedFrom ?? [],
+    joined: state?.joined ?? [],
   };
+}
+
+/**
+ * The room action the screen dispatches for the room state it holds: as
+ * `roomAction`, with `joined` empty. A `joined` belongs to the one pushed
+ * state that carried it, which the push listener has already dispatched, so
+ * the screen's later action for the same state must not tell it again.
+ */
+export function screenRoomAction(state: RoomState | null): RoomAction {
+  return { ...roomAction(state), joined: [] };
 }
 
 /** The newest `MAX_LOG_ENTRIES` of `entries`. */
@@ -195,7 +262,7 @@ function isRoomRefusal(entry: LogEntry): boolean {
  * already, when the change leaves the page with no room.
  */
 function isCarried(log: MessageLog, entry: LogEntry): entry is OwnEntry {
-  if (entry.kind === "delivered") {
+  if (entry.kind === "delivered" || entry.kind === "marker") {
     return false;
   }
   if (log.carriedTokens.has(entry.token)) {
@@ -212,6 +279,7 @@ function changedRoom(
 ): MessageLog {
   const carried = log.entries.filter((entry) => isCarried(log, entry));
   return {
+    ...log,
     roomId,
     you,
     entries: carried,
@@ -226,6 +294,7 @@ function sameRoom(log: MessageLog, you: string | null): MessageLog {
     (entry): entry is OwnEntry =>
       isRoomRefusal(entry) &&
       entry.kind !== "delivered" &&
+      entry.kind !== "marker" &&
       !log.carriedTokens.has(entry.token),
   );
   if (stale.length === 0) {
@@ -276,9 +345,91 @@ function delivered(log: MessageLog, message: DeliveredMessage): MessageLog {
   const ownTokens = new Set(log.ownTokens);
   ownTokens.delete(message.token);
   const entries = log.entries.filter(
-    (line) => line.kind === "delivered" || line.token !== message.token,
+    (line) =>
+      line.kind === "delivered" ||
+      line.kind === "marker" ||
+      line.token !== message.token,
   );
   return { ...log, ownTokens, entries: newest([...entries, entry]) };
+}
+
+/** The log of the merged room `action` names, continuing `log`'s conversation with one marker after it. */
+function mergedRoom(
+  log: MessageLog,
+  action: RoomAction,
+  roomId: string,
+): MessageLog {
+  const marked = sameRoom(log, action.you);
+  const isRenamed =
+    log.nickname !== null &&
+    action.nickname !== null &&
+    log.nickname !== action.nickname;
+  const marker: LogEntry = {
+    kind: "marker",
+    key: `merged:${roomId}`,
+    marker: { code: "joinedOlder", isRenamed },
+  };
+  return {
+    ...marked,
+    roomId,
+    entries: newest([...marked.entries, marker]),
+  };
+}
+
+/** `log` with the reader's nickname and lineage of `action` stored; `log` itself when both are as stored. */
+function stored(log: MessageLog, action: RoomAction): MessageLog {
+  const isSameLineage =
+    log.mergedFrom.length === action.mergedFrom.length &&
+    log.mergedFrom.every((roomId, i) => roomId === action.mergedFrom[i]);
+  if (isSameLineage && log.nickname === action.nickname) {
+    return log;
+  }
+  return { ...log, mergedFrom: action.mergedFrom, nickname: action.nickname };
+}
+
+/** `log` with a marker for each room of `joined` that has none yet, is not one the reader was merged out of, and brought at least `MIN_JOINED_SHOWN`. */
+function withJoined(
+  log: MessageLog,
+  joined: readonly JoinedRoom[],
+): MessageLog {
+  const markers: LogEntry[] = [];
+  for (const { fromRoomId, count } of joined) {
+    const key = `joined:${fromRoomId}`;
+    const isKnown = log.entries.some(
+      (entry) => entry.kind === "marker" && entry.key === key,
+    );
+    if (
+      !isKnown &&
+      !log.mergedFrom.includes(fromRoomId) &&
+      count >= MIN_JOINED_SHOWN
+    ) {
+      markers.push({
+        kind: "marker",
+        key,
+        marker: { code: "roomJoined", count },
+      });
+    }
+  }
+  return markers.length === 0
+    ? log
+    : { ...log, entries: newest([...log.entries, ...markers]) };
+}
+
+/** The log after a room action: a change of room, a merge, or the same room. */
+function followRoom(log: MessageLog, action: RoomAction): MessageLog {
+  let next: MessageLog;
+  if (action.roomId === log.roomId) {
+    next = sameRoom(log, action.you);
+  } else if (
+    log.roomId !== null &&
+    action.roomId !== null &&
+    action.mergedFrom.includes(log.roomId)
+  ) {
+    next = mergedRoom(log, action, action.roomId);
+  } else {
+    next = changedRoom(log, action.roomId, action.you);
+  }
+  return withJoined(stored(next, action), action.joined);
 }
 
 /** The log after `action`. */
@@ -288,10 +439,7 @@ export function messageLogReducer(
 ): MessageLog {
   switch (action.type) {
     case "room":
-      if (action.roomId !== log.roomId) {
-        return changedRoom(log, action.roomId, action.you);
-      }
-      return sameRoom(log, action.you);
+      return followRoom(log, action);
     case "delivered":
       return delivered(log, action.message);
     case "sent": {
