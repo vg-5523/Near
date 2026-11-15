@@ -164,3 +164,9 @@ describe("line.time", () => {
     expect(say("line.time", { atMs })).toMatch(/\d{1,2}\D\d{2}/u);
   });
 });
+
+describe("chat.title", () => {
+  it("names the app", () => {
+    expect(say("chat.title")).toBe("Blip");
+  });
+});

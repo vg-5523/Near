@@ -255,7 +255,7 @@ const SENTENCES = {
   }) =>
     `Made-up position in use (${values.source === "address" ? "from the page address" : "saved on this device"}): ${formatPosition(values.position)}`,
 
-  "chat.title": () => "Proximity chat",
+  "chat.title": () => "Blip",
   "chat.debug": () => "Debug",
   "chat.waiting": () => "Finding out which room you are in…",
   "chat.unknownRoom": () =>
