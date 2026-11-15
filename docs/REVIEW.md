@@ -6,7 +6,7 @@ How a change is reviewed here, and the brief a reviewer is given whole. The rule
 
 - **A change is reviewed by a different, stronger model than the one that built it.** Builders run on the owner's model floor and reviewers on the strongest model the tools offer. A lead on the strongest model does not write code, or its code would have no stronger reviewer. (The owner's global rule.)
 - **The reviewer gets the code and the goal, not conclusions.** Not the lead's and not the builder's, because a reviewer handed a conclusion tends to confirm it. (The owner's.)
-- **Reviewers are read-only and run nothing that writes.** That includes scripts they did not read, however harmless the flag looks. (The owner's, after a reviewer ran another session's script with `--help` and it applied itself.)
+- **Reviewers are read-only and run nothing that writes.** That includes scripts they did not read, however harmless the flag looks. (The owner's, after a reviewer ran another session's script with `--help` and it applied itself.) It also includes temporary files and git commands that store an object (the lead's, 2026-11-14, after two reviewers in one day did one each: four small files of file names in the machine's temporary folder, and a `git merge-tree --write-tree` that left a tree in the repository's store; neither changed a ref, the index or a working file).
 - **Small work is still reviewed.**
 - **A design of the lead's own is checked before it is built.** The design and the goal, with none of the reasoning, go to a fresh read-only reviewer on a stronger model than the builder. It is asked which parts rest on an assumption the code or the platform contradicts, and what would let the design miss its goal built exactly as written. (The owner's projects adopted this after a design took four extra fix rounds for faults this check found on a replay.)
 - **A builder's report is a claim.** The lead runs the checks itself and reads the diff.
@@ -24,7 +24,7 @@ Everything below this line is given to a reviewer, with the goal and the branch 
 
 ---
 
-You are reviewing a change to a mobile chat app. You are read-only: change no file, run nothing that writes, start and stop no process, and run no script you have not read. You may read any file, and run `git diff`, `git log` and `git show`.
+You are reviewing a change to a mobile chat app. You are read-only: change no file, run nothing that writes, start and stop no process, and run no script you have not read. You may read any file, and run `git diff`, `git log`, `git show` and `git grep`. Writing includes a temporary file anywhere on the machine, and a git command that stores anything: `git merge-tree`, `git stash`, `git add` and the like are not reading. Hold what you compare in your answer, not in a file.
 
 **The goal of the change:** <the goal, in the spec author's words, and the spec's path>
 
