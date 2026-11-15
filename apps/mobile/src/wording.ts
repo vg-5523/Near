@@ -399,6 +399,7 @@ const SENTENCES = {
   "connection.reconnecting": () => "Connecting to the server…",
   "connection.offline": () =>
     "No connection to the server. The app keeps trying.",
+  "connection.busy": () => "Blip is busy right now. It will keep trying.",
   "connection.replaced": () =>
     "This user is open somewhere else, in another tab or on another device. Reload the app to use it here.",
   "connection.stopped": () =>

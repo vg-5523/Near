@@ -76,6 +76,7 @@ function toneOf(
     case "stopped":
       return "danger";
     case "offline":
+    case "busy":
       return "warning";
     case "reconnecting":
       return "quiet";

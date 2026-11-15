@@ -40,6 +40,8 @@ export function connectionWords(connection: Connection): {
       return { text: say("connection.reconnecting"), variant: "caption" };
     case "offline":
       return { text: say("connection.offline"), variant: "warning" };
+    case "busy":
+      return { text: say("connection.busy"), variant: "warning" };
     case "replaced":
       return { text: say("connection.replaced"), variant: "danger" };
     case "stopped":

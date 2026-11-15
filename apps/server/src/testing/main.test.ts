@@ -161,10 +161,21 @@ describe("the real server under Node", () => {
 });
 
 describe("hosted.env", () => {
-  it("binds every interface and serves the web export the hosted build writes", () => {
+  it("binds every interface, serves the web export the hosted build writes, and sets the limits on clients", () => {
     const lines = readFileSync(HOSTED_ENV, "utf8")
       .split(/\r?\n/u)
       .filter((line) => line !== "" && !line.startsWith("#"));
-    expect(lines).toEqual(["SERVER_HOST=0.0.0.0", "WEB_DIR=apps/mobile/dist"]);
+    expect(lines).toEqual([
+      "SERVER_HOST=0.0.0.0",
+      "WEB_DIR=apps/mobile/dist",
+      "CLIENT_ADDRESS_HEADER=x-real-ip",
+      "MAX_SOCKETS=800",
+      "MAX_SOCKETS_PER_ADDRESS=80",
+      "MAX_NEW_SOCKETS_PER_ADDRESS_PER_MINUTE=120",
+      "MAX_IDS_PER_ADDRESS=400",
+      "MAX_IDS=3000",
+      "MIN_REPORT_INTERVAL_MS=3000",
+      "MAX_FILE_REQUESTS_PER_ADDRESS_PER_MINUTE=600",
+    ]);
   });
 });

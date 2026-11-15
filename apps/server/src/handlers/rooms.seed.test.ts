@@ -11,7 +11,11 @@ import { createLogger } from "../log.ts";
 import type { Random } from "../random.ts";
 import { createServer, type Server } from "../server.ts";
 import { createTestClock } from "../testing/testClock.ts";
-import { TEST_IDENTITY, TEST_START_MS } from "../testing/testServer.ts";
+import {
+  TEST_ADDRESS_SALT,
+  TEST_IDENTITY,
+  TEST_START_MS,
+} from "../testing/testServer.ts";
 import { FEATURES } from "./index.ts";
 
 let servers: Server[] = [];
@@ -48,6 +52,7 @@ function boundsDrawnAtStart(rooms: RoomConfig): number[] {
       logger: createLogger({ clock, level: "error", sink: () => undefined }),
       identity: TEST_IDENTITY,
       features: FEATURES,
+      addressSalt: TEST_ADDRESS_SALT,
     }),
   );
   return bounds;

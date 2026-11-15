@@ -30,13 +30,14 @@ import type { ConnectionState } from "./socketClient";
  */
 export type SendChoice = "unavailable" | "empty" | "tooLong" | "send";
 
-/** Whether nothing can be sent over a connection in `state`: offline, replaced or stopped. A reconnecting connection takes a message, which goes when it returns. */
+/** Whether nothing can be sent over a connection in `state`: offline, busy, replaced or stopped. A reconnecting connection takes a message, which goes when it returns. */
 function isSendingOff(state: ConnectionState): boolean {
   switch (state) {
     case "connected":
     case "reconnecting":
       return false;
     case "offline":
+    case "busy":
     case "replaced":
     case "stopped":
       return true;

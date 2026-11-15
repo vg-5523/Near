@@ -14,6 +14,7 @@ import { systemClock, systemScheduler } from "./clock.ts";
 import { ConfigError, loadConfig, type ServerConfig } from "./config.ts";
 import { FEATURES } from "./handlers/index.ts";
 import { readGitIdentity } from "./identity.ts";
+import { drawAddressSalt } from "./limits/clientGate.ts";
 import { createLogger, stdoutSink } from "./log.ts";
 import { systemRandom } from "./random.ts";
 import { createServer } from "./server.ts";
@@ -62,6 +63,7 @@ const server = createServer({
     startedAtMs,
   },
   features: FEATURES,
+  addressSalt: drawAddressSalt(systemRandom),
 });
 
 const port = await server.listen(config.port, config.host);
@@ -70,4 +72,5 @@ log.info("listening", {
   host: config.host,
   pid: process.pid,
   webDir: config.webDir ?? null,
+  limits: config.limits ?? null,
 });

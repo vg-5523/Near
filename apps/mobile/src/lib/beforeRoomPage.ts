@@ -50,6 +50,7 @@ export type ConnectionSentence =
   | "connection.connected"
   | "connection.reconnecting"
   | "connection.offline"
+  | "connection.busy"
   | "connection.replaced"
   | "connection.stopped"
   | "connection.notConfigured";
@@ -93,6 +94,8 @@ export function connectionSentence(
       return "connection.reconnecting";
     case "offline":
       return "connection.offline";
+    case "busy":
+      return "connection.busy";
     case "replaced":
       return "connection.replaced";
     case "stopped":
@@ -111,6 +114,7 @@ function connectionSquare(state: ConnectionState | null): StateSquareKind {
     case "reconnecting":
       return "pending";
     case "offline":
+    case "busy":
     case "replaced":
     case "stopped":
       return "notDelivered";

@@ -6,7 +6,9 @@
  * When the config names a web folder (`WEB_DIR`), every other GET and HEAD,
  * but those under socket.io's path, is answered from it (`webFiles.ts`), so
  * one process serves the app's web page and its socket at one address.
- * Without one, every other request is answered 404.
+ * Without one, every other request is answered 404. A request for the
+ * folder's files over the limits on clients is answered 429 with
+ * `Retry-After`, in whole seconds.
  *
  * Lifecycle: `createServer` builds every feature, which may schedule recurring
  * work from then on, and binds no port. `listen` binds the port; `close` stops
@@ -17,15 +19,16 @@ import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WHOAMI_PATH, type Whoami } from "@proximity/shared/protocol";
 import type { Clock, Scheduler } from "./clock.ts";
-import type { ServerConfig } from "./config.ts";
+import { NO_LIMITS, type ServerConfig } from "./config.ts";
 import type { FeatureFactory } from "./feature.ts";
+import { createClientGate } from "./limits/clientGate.ts";
 import type { Logger } from "./log.ts";
 import type { Random } from "./random.ts";
 import { attachTransport } from "./transport.ts";
 import { webFilesIn } from "./webFiles.ts";
 
-/** What `/whoami` answers with, apart from the slot, which comes from the config. */
-export type ServerIdentity = Omit<Whoami, "slot">;
+/** What `/whoami` answers with, apart from the slot, which comes from the config, and the caller's tag, which comes from the request. */
+export type ServerIdentity = Omit<Whoami, "slot" | "addressTag">;
 
 /** socket.io's own path, which `transport.ts` leaves at its default. */
 const SOCKET_IO_PATH = "/socket.io";
@@ -52,8 +55,17 @@ export function createServer(options: {
   readonly logger: Logger;
   readonly identity: ServerIdentity;
   readonly features: readonly FeatureFactory[];
+  /** The salt of this run's address tags (`drawAddressSalt`), which no client is ever told. */
+  readonly addressSalt: string;
 }): Server {
   const { config, identity } = options;
+  const gate = createClientGate({
+    config: config.limits ?? NO_LIMITS,
+    activeWindowMs: config.rooms.activeWindowMs,
+    clock: options.clock,
+    logger: options.logger,
+    addressSalt: options.addressSalt,
+  });
   const whoami: Whoami = { ...identity, slot: config.slot };
   const body = JSON.stringify(whoami);
   const webFiles =
@@ -70,7 +82,15 @@ export function createServer(options: {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
       });
-      response.end(isHead ? undefined : body);
+      // DIAG(client-address): the caller's own tag, only behind a proxy's header.
+      const addressTag = gate.callerTag(request);
+      response.end(
+        isHead
+          ? undefined
+          : addressTag === null
+            ? body
+            : JSON.stringify({ ...whoami, addressTag }),
+      );
       return;
     }
     if (
@@ -78,6 +98,15 @@ export function createServer(options: {
       (request.method === "GET" || isHead) &&
       !isSocketIoPath(path)
     ) {
+      const admission = gate.admitFileRequest(request);
+      if (!admission.isAdmitted) {
+        response.writeHead(429, {
+          "Content-Type": "text/plain",
+          "Retry-After": String(admission.retryAfterS),
+        });
+        response.end(isHead ? undefined : "Too many requests");
+        return;
+      }
       webFiles.answer(path, request, response);
       return;
     }
@@ -85,7 +114,7 @@ export function createServer(options: {
     response.end("Not found");
   });
 
-  const transport = attachTransport({ ...options, http });
+  const transport = attachTransport({ ...options, http, gate });
 
   return {
     listen(port, host) {
