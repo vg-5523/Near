@@ -30,7 +30,10 @@ export interface PlaceholderProps {
 }
 
 const useStyles = themedStyles((theme) => ({
+  // On the paper ground, so a part laid over another, as the strip over the
+  // conversation, covers what it lies on.
   box: {
+    backgroundColor: theme.palette.paper,
     borderWidth: PLACEHOLDER.outline,
     borderStyle: "dashed",
     borderColor: theme.palette.faint,
