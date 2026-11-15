@@ -185,13 +185,14 @@ describe("an attempt", () => {
 
   it("is marked at once when it begins after the app stopped waiting on its choice", async () => {
     const { diagnostics, setNow } = setUp();
-    let ended: ChoiceHandle | null = null;
+    const handed: ChoiceHandle[] = [];
     const choice = await diagnostics.watchChoice((handle) => {
-      ended = handle;
+      handed.push(handle);
       return Promise.resolve("unavailable");
     });
     expect(choice).toBe("unavailable");
-    if (ended === null) {
+    const [ended] = handed;
+    if (ended === undefined) {
       throw new Error("the choice was not handed its handle");
     }
     setNow(1_400);
@@ -207,15 +208,16 @@ describe("an attempt", () => {
 
   it("is not marked when an earlier choice ends, only by its own", async () => {
     const { diagnostics } = setUp();
-    let later: ChoiceHandle | null = null;
+    const handed: ChoiceHandle[] = [];
     let finishLater: () => void = () => undefined;
     const laterChoice = diagnostics.watchChoice((handle) => {
-      later = handle;
+      handed.push(handle);
       return new Promise<void>((resolve) => {
         finishLater = resolve;
       });
     });
-    if (later === null) {
+    const [later] = handed;
+    if (later === undefined) {
       throw new Error("the choice was not handed its handle");
     }
     const attempt = diagnostics.begin(REQUEST, later);
