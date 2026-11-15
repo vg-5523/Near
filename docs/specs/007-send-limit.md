@@ -22,7 +22,7 @@ This caps a flood, in any room; it does not end one. Ten in 30 seconds, sustaine
 
 1. When a member has had `SEND_LIMIT` messages delivered less than `SEND_WINDOW` ago, their next message is refused as "too fast" and delivered to nobody.
 2. The refusal goes to the sender only.
-3. It says how many whole seconds, rounded up, until a message of theirs would be delivered. The number told stays as it was at the refusal and does not count down. *[The lead's answer to question 1, 2026-11-14.]* **Not built in this change:** a refusal carries a code and nothing else today, and the way a refusal tells a number will be designed once the change to merges, which rewrites the app's message log, has landed. *[The lead, 2026-11-14.]*
+3. It says how many whole seconds, rounded up, until a message of theirs would be delivered. The number told stays as it was at the refusal and does not count down. *[The lead's answer to question 1, 2026-11-14.]* **Not built in this change:** a refusal carries a code and nothing else today, and the way a refusal tells a number is still to be designed. It waited for the change to merges, which rewrote the app's message log and has now landed. *[The lead, 2026-11-14; the builder, 2026-11-14, as that change landed.]*
 4. Only delivered messages count. A refused one does not, whatever the reason.
 5. A message that would be refused for another reason (no room, wrong room, empty, too long) is refused for that reason.
 6. The count is the person's: it carries on when their room changes, and nobody else's sending touches it. It belongs to a person, not to a room, which is the lead's reading of the owner's rule that an activity lives in one room (`docs/DECISIONS.md`, "An activity cannot span more than one room"). *[The reviewer's finding; the lead's reading, 2026-11-14.]*
@@ -117,7 +117,7 @@ None is the owner's alone.
 
 ## Depends on
 
-Rooms and messages (built). As the app stands, nothing outside the message rules can stop a message, and a feature that follows rooms hears of one only after it is delivered: so this is one more refusal in spec 002's list. Rule 3 also waits for the change to merges, which rewrites the app's message log. *[The reviewer's finding, 2026-11-14.]*
+Rooms and messages (built). As the app stands, nothing outside the message rules can stop a message, and a feature that follows rooms hears of one only after it is delivered: so this is one more refusal in spec 002's list. Rule 3 waited for the change to merges, which rewrote the app's message log and has now landed. *[The reviewer's finding, 2026-11-14; the builder, 2026-11-14, as that change landed.]*
 
 ## Hand-in checklist
 

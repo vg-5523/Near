@@ -20,7 +20,7 @@ Decided by the owner, except the two distances, which are starting guesses that 
 - **Gatherings become rooms.** People within about 50 m of each other chain together, and any chain of 2 or more is a room. A crowd of 200 is one room. There is no maximum size.
 - **Lone people look further.** Someone with nobody that close searches outward in steps, up to about 1 km. They join the nearest existing room, or pair up with another lone person.
 - **Nobody within reach.** They have no room for now.
-- **Nobody chooses a room,** and nobody is invited to one. For now a room follows the majority of its people: a group that walks off together keeps its chat, and whoever splits off gets a new one. When rooms come together, the older room survives: its chat and names carry on and everyone else is moved into it (the owner, 2026-11-14). So a group that walks into an older room joins that one (the lead's reading, 2026-11-14, accepted by the owner with the landing, for now). A room whose people have all closed the app does not survive against one with somebody in it (the lead's default, 2026-11-14, open to the owner). A change of room takes about a minute to happen.
+- **Nobody chooses a room,** and nobody is invited to one. For now a room follows the majority of its people: a group that walks off together keeps its chat, and whoever splits off gets a new one. When a room parts into two exact halves, one half, drawn at random, keeps it. When rooms come together the older room survives, whether or not anyone in it has the app open, and the conversations join: everyone keeps what is on their screen and their name, unless someone in the older room already has that name (the owner, 2026-11-14). A person who walks into another room alone, or without most of their own room, is moved: an empty conversation and a new name. A change of room takes about a minute to happen.
 
 ## What your feature can count on
 
@@ -38,10 +38,10 @@ Built:
 
 - **Being told you have no room.** The screen says so, and changes by itself: within seconds when you are first placed in a room, and after about a minute when you are moved to another or left without one. With no room you cannot send a message.
 - **How many people are in your room,** and each member shown as live or away.
-- **Every phone in a room is told who arrived and who left, and, when another room merges into theirs, that one did.** A person who is moved into a room by a merge or a split is told only that this is their room now. The screen does not show any of that yet: showing it could be a feature.
+- **Every phone in a room is told who arrived and who left.** When a room joins an older one, its people keep their conversation and are shown "Your room joined an older room."; the people of the older room are shown how many came. A person who is moved any other way is told only that this is their room now.
 - **A room knows when it began.** Nothing said before you arrived is shown to you, and nothing is kept when the server restarts.
 - **Roughly how big your room is,** from where you stand.
-- **Names the app gives:** two words, different from everyone else's in the room, new in every room, and you can ask for another one a few times. Nobody types a name.
+- **Names the app gives:** two words, different from everyone else's in the room, new in every room except through a merge, and you can ask for another one a few times. Nobody types a name.
 - **Which member you are:** your own name and your own messages are marked on your screen.
 - **Polls.** A member asks the room a question with 2 to 4 answers; everyone in the room can vote and change their vote, and sees the count for each answer, never who voted for what. A poll closes after 5 minutes or when its asker closes it. When rooms merge, a room's polls carry on only if all of its people are in the merged room (Ethan's, landed 2026-11-14).
 - **A filter for swear words,** each person's own: listed words in what you read show as asterisks, it starts on, and you can switch it off. It changes only what you see, never what is sent or what anyone else sees (Ethan's, landed 2026-11-14).
@@ -71,7 +71,7 @@ Open, and any of them could be someone's feature:
 
 - what a person with no room is told besides that they have none, and what they can do while they wait
 - whether someone who joins a room sees what was said before they arrived (the server keeps no messages today, so this one costs more)
-- what the room shows its members when people arrive, leave, or the room merges or splits (the phones are already told; nothing is shown)
+- what the room shows its members when people arrive or leave, or when the room splits (the phones are already told; nothing is shown). A merge is shown.
 - what happens to a room that grows too large to follow
 - names a person types for themselves. It needs an answer to how a rude name is stopped, and "an automatic check" is not an answer until the spec says exactly what decides
 
@@ -102,7 +102,7 @@ To calibrate, not to pick from:
 | Fits | Does not fit |
 |---|---|
 | What you see while nobody is near you | Direct messages |
-| The room telling you it just merged with another | Friends lists and profiles |
+| What the room shows when a split takes half of it away | Friends lists and profiles |
 | Knowing roughly how wide your room is | Reactions, GIFs, themes |
 | What a newcomer learns about the room they landed in | Read receipts and typing indicators |
 

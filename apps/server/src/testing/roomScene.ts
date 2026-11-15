@@ -32,6 +32,7 @@ import {
   messageSend,
   positionReport,
   roomStateEvent,
+  roomStateOf,
   roomStateSchema,
   type EventDefinition,
   type EventPayload,
@@ -219,6 +220,18 @@ interface Actor {
 /** The user id of `name`, with `prefix` placed to set how it sorts. */
 function makeUserId(name: string, prefix: string): string {
   return `usr_${prefix}${name}_q7Zx9Lm2Pw4Rt6Vb8Nc3`;
+}
+
+/**
+ * The user id a scene gives the user of this name, given the scene's
+ * `idsAgainstArrival`: known before the scene starts, so a case can work out
+ * what depends on it, such as the seed under which one half keeps a room.
+ */
+export function sceneUserIdOf(
+  name: string,
+  idsAgainstArrival: readonly string[] = [],
+): string {
+  return makeUserId(name, prefixesAgainst(idsAgainstArrival).get(name) ?? "");
 }
 
 /** A user of a scene, not yet connected. */
@@ -890,8 +903,9 @@ function roomStateCarried(entry: unknown): unknown {
 /**
  * What case 26 finds wrong, one line per find: a room state, pushed or the
  * answer to a report, that is not a room state or whose `you` is not the member
- * key of the user whose connection received it; and no room state at all to
- * check, since a check of nothing proves nothing.
+ * key of the user whose connection received it; a room state whose room has
+ * two members with one nickname (spec 004's "must not happen"); and no room
+ * state at all to check, since a check of nothing proves nothing.
  */
 export function readerProblems(seen: ReaderScan): string[] {
   const problems: string[] = [];
@@ -914,6 +928,12 @@ export function readerProblems(seen: ReaderScan): string[] {
       } else if (parsed.data.you !== expected) {
         problems.push(
           `${owner} was told they are ${parsed.data.you}, not ${expected}`,
+        );
+      }
+      const members = parsed.success ? (parsed.data.room?.members ?? []) : [];
+      if (new Set(members.map((m) => m.nickname)).size < members.length) {
+        problems.push(
+          `${owner} was shown a room with two members of one nickname`,
         );
       }
     }
@@ -1060,24 +1080,17 @@ export function single<T>(items: readonly T[], what: string): T {
 
 /** The reply to a report from the user whose member key is `you`, who has no room. */
 export function noRoomReply(you: string): RoomState {
-  return {
-    reason: "reply",
-    you,
-    room: null,
-    reachM: null,
-    arrived: [],
-    left: [],
-    roomsEndedInto: 0,
-  };
+  return roomStateOf({ reason: "reply", you, room: null, reachM: null });
 }
 
-/** The fields of a room state that are the reader's own: their member key and how far the room reaches from them. */
-type ReaderFields = "you" | "reachM";
+/** The fields of a room state that are the reader's own: their member key, how far the room reaches from them, and the rooms they were merged out of. */
+type ReaderFields = "you" | "reachM" | "mergedFrom";
 
 /**
- * A room state without `you` and `reachM`, to compare two users' states, which
- * differ only there when both are told the same. The scene's reader check and
- * reach check read those two.
+ * A room state without `you`, `reachM` and `mergedFrom`, to compare two users'
+ * states, which differ only there when both are told the same. The scene's
+ * reader check and reach check read the first two; a case asserts
+ * `mergedFrom` itself.
  */
 export function withoutReader(state: RoomState): Omit<RoomState, ReaderFields> {
   const rest: Omit<RoomState, ReaderFields> & {
@@ -1085,5 +1098,6 @@ export function withoutReader(state: RoomState): Omit<RoomState, ReaderFields> {
   } = { ...state };
   delete rest.you;
   delete rest.reachM;
+  delete rest.mergedFrom;
   return rest;
 }

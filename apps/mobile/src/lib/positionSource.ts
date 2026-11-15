@@ -32,6 +32,11 @@ export interface DeviceSource {
   readFix(): Promise<Position | null>;
   /** Reads one fix without showing any dialog. Resolves to `null` when the fix is not a valid position. */
   readFixWithoutDialog(): Promise<Position | null>;
+  /**
+   * Told of a permission question or a fix that failed, even after the wait
+   * ran out. The choice is "unavailable" all the same.
+   */
+  failed?(error: unknown): void;
 }
 
 /** The position to report, or why there is none. */
@@ -70,12 +75,14 @@ export function madeUpPosition(
 
 /**
  * Resolves to `promise`'s value, or to `fallback` if it has not settled within
- * `waitMs`. A rejection also gives `fallback`.
+ * `waitMs`. A rejection also gives `fallback`, and is handed to `onRejected`
+ * whenever it comes.
  */
 export function withDeadline<T>(
   promise: Promise<T>,
   waitMs: number,
   fallback: T,
+  onRejected: (error: unknown) => void = () => undefined,
 ): Promise<T> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
@@ -86,9 +93,10 @@ export function withDeadline<T>(
         clearTimeout(timer);
         resolve(value);
       },
-      () => {
+      (error: unknown) => {
         clearTimeout(timer);
         resolve(fallback);
+        onRejected(error);
       },
     );
   });
@@ -108,9 +116,14 @@ function chooseWith(
   if (madeUp !== null) {
     return Promise.resolve({ kind: "position", ...madeUp, isMadeUp: true });
   }
-  return withDeadline(readDevice(sources.device, questions), DEVICE_WAIT_MS, {
-    kind: "unavailable",
-  });
+  return withDeadline(
+    readDevice(sources.device, questions),
+    DEVICE_WAIT_MS,
+    { kind: "unavailable" },
+    (error) => {
+      sources.device.failed?.(error);
+    },
+  );
 }
 
 async function readDevice(

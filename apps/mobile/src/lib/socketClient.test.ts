@@ -4,6 +4,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { roomStateOf } from "@proximity/shared/protocol";
 import {
   OFFLINE_AFTER_MS,
   REPLY_WAIT_MS,
@@ -168,15 +169,12 @@ describe("subscribers", () => {
 });
 
 /** A reply's room state for a user with no room. */
-const NO_ROOM = {
+const NO_ROOM = roomStateOf({
   reason: "reply",
   you: "m1",
   room: null,
   reachM: null,
-  arrived: [],
-  left: [],
-  roomsEndedInto: 0,
-};
+});
 
 describe("request", () => {
   it("gives the server's reply", async () => {

@@ -106,6 +106,12 @@ export function gitResult(
   return result;
 }
 
+/** The worktree's checked-out branch, or "" when its HEAD is detached. */
+export function currentBranch(root: string): string {
+  const head = gitResult(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  return head.status === 0 ? head.stdout.trim() : "";
+}
+
 /**
  * Runs git in `cwd` and returns its standard output.
  *

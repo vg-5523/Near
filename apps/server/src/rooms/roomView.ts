@@ -3,6 +3,9 @@
  * nicknames and whether each member is live (`docs/specs/002-core-loop.md`,
  * rules 3, 4 and 8 to 9).
  *
+ * `mergedFrom` is the reader's own as well, from the store, and goes beside
+ * the room in every state with a room, replies and `members` states included.
+ *
  * Every room state the server sends is built here; the one other place a user
  * id becomes a member key is the rooms handler, which gives a delivered message
  * its sender's key from the store. Members and liveness are the last
@@ -26,10 +29,11 @@ import {
   type RoomRecord,
   type RoomStepState,
 } from "@proximity/shared";
-import type {
-  Room,
-  RoomState,
-  RoomStateReason,
+import {
+  roomStateOf,
+  type Room,
+  type RoomState,
+  type RoomStateReason,
 } from "@proximity/shared/protocol";
 import type { MemberKey, RoomStore } from "./roomStore.ts";
 
@@ -171,15 +175,13 @@ export function createRoomView(
     room: RoomRecord | null,
     reason: RoomStateReason,
   ): RoomState {
-    return {
+    return roomStateOf({
       reason,
       you: requireMemberKey(store, userId).key,
       room: room === null ? null : roomFor(room),
       reachM: reachOf(store, reach, userId, room),
-      arrived: [],
-      left: [],
-      roomsEndedInto: 0,
-    };
+      mergedFrom: room === null ? [] : store.mergedFromOf(userId),
+    });
   }
 
   return {
@@ -196,16 +198,14 @@ export function createRoomView(
           return plainRoomState(userId, null, "left");
         case "entered":
           return plainRoomState(userId, recordOf(change.roomId), "entered");
+        case "merged":
+          return plainRoomState(userId, recordOf(change.roomId), "merged");
         case "members": {
-          const room = recordOf(change.roomId);
           return {
-            reason: "members",
-            you: requireMemberKey(store, userId).key,
-            room: roomFor(room),
-            reachM: reachOf(store, reach, userId, room),
+            ...plainRoomState(userId, recordOf(change.roomId), "members"),
             arrived: keysInOrder(store, change.arrivedIds),
             left: keysInOrder(store, change.leftIds),
-            roomsEndedInto: change.roomsEndedInto,
+            joined: change.joined,
           };
         }
       }

@@ -1,11 +1,14 @@
 /**
  * The bar shown above every screen while the position in use is made up, with
- * its coordinates and where it came from. It renders nothing while the device's
- * own position is used.
+ * its coordinates and where it came from, and while the debug screen has
+ * chosen the accuracy the app asks for (DIAG(android-position)). It renders
+ * nothing otherwise.
  */
 
 import { StyleSheet, View } from "react-native";
 import { useMadeUpPosition } from "../hooks/useMadeUpPosition";
+// DIAG(android-position)
+import { usePositionDiagnostics } from "../hooks/usePositionDiagnostics";
 import { borderWidth, colors, space } from "../theme/tokens";
 import { say } from "../wording";
 import { AppText } from "./AppText";
@@ -13,12 +16,22 @@ import { AppText } from "./AppText";
 /** The override bar. */
 export function OverrideBar() {
   const madeUp = useMadeUpPosition();
-  if (madeUp === null) {
+  // DIAG(android-position): the accuracy chosen on the debug screen.
+  const chosen = usePositionDiagnostics().accuracy;
+  if (madeUp === null && chosen === null) {
     return null;
   }
   return (
     <View style={styles.bar} accessibilityRole="alert" testID="override-bar">
-      <AppText variant="warning">{say("override.on", madeUp)}</AppText>
+      {madeUp === null ? null : (
+        <AppText variant="warning">{say("override.on", madeUp)}</AppText>
+      )}
+      {/* DIAG(android-position) */}
+      {chosen === null ? null : (
+        <AppText variant="warning">
+          {say("debug.diag.choiceBar", { accuracy: chosen })}
+        </AppText>
+      )}
     </View>
   );
 }
