@@ -139,9 +139,7 @@ export function DebugScreen() {
       <Row
         label={say("debug.savedPosition")}
         value={
-          editor.saved === null
-            ? null
-            : say("debug.positionValue", { position: editor.saved })
+          editor.saved === null ? null : say("debug.savedValue", editor.saved)
         }
       />
       <AppTextField
@@ -158,8 +156,23 @@ export function DebugScreen() {
         keyboardType="numbers-and-punctuation"
         testID="debug-lng"
       />
+      <AppTextField
+        label={say("debug.accuracy")}
+        value={editor.accuracy}
+        onChangeText={editor.setAccuracy}
+        keyboardType="numbers-and-punctuation"
+        testID="debug-accuracy"
+      />
+      <AppText variant="caption">
+        {say("debug.accuracyHint", {
+          maxPositionErrorM: config.maxPositionErrorM,
+        })}
+      </AppText>
       {editor.notice === "invalid" ? (
         <AppText variant="danger">{say("debug.invalidPosition")}</AppText>
+      ) : null}
+      {editor.notice === "invalidAccuracy" ? (
+        <AppText variant="danger">{say("debug.invalidAccuracy")}</AppText>
       ) : null}
       {editor.notice === "clearFailed" ? (
         <AppText variant="warning">{say("debug.clearFailed")}</AppText>

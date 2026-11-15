@@ -21,8 +21,6 @@ import type { RoomStateReplies } from "./useRoomState";
 
 const log = rootLog.child({ module: "positionKeeper" });
 
-export type { ReportStatus } from "../lib/positionKeeper";
-
 /** Reports the position as rule 1 says, and returns how the last report went. */
 export function usePositionKeeper(replies: RoomStateReplies): ReportStatus {
   const { client, positions } = useAppServices();
