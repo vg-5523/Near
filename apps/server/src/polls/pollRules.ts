@@ -6,7 +6,7 @@
  * Pure: every answer comes from what it is handed.
  */
 
-import { countCodePoints } from "@proximity/shared";
+import { countCodePoints, holdsUnshownCharacter } from "@proximity/shared";
 import type {
   PollCloseRefusalCode,
   PollCreateRefusalCode,
@@ -36,14 +36,37 @@ export interface PollDraft {
   readonly answers: readonly string[];
 }
 
+/** Whether a character is a space dropped from the ends of a text: white space that `holdsUnshownCharacter` does not refuse. */
+function isDroppedSpace(character: string): boolean {
+  return /^\s$/u.test(character) && !holdsUnshownCharacter(character);
+}
+
+/**
+ * A text with the spaces at either end dropped. A line break or a tab there
+ * is kept, so that it is refused like one anywhere else in the text.
+ */
+function withoutEndSpaces(text: string): string {
+  // eslint-disable-next-line @typescript-eslint/no-misused-spread -- the ends are read by code point
+  const characters = [...text];
+  let start = 0;
+  let end = characters.length;
+  while (start < end && isDroppedSpace(characters[start] ?? "")) {
+    start += 1;
+  }
+  while (end > start && isDroppedSpace(characters[end - 1] ?? "")) {
+    end -= 1;
+  }
+  return characters.slice(start, end).join("");
+}
+
 /** The draft as sent, with the spaces at the start and end of each text dropped. */
 export function tidyDraft(
   question: string,
   answers: readonly string[],
 ): PollDraft {
   return {
-    question: question.trim(),
-    answers: answers.map((answer) => answer.trim()),
+    question: withoutEndSpaces(question),
+    answers: answers.map(withoutEndSpaces),
   };
 }
 
@@ -80,7 +103,7 @@ export function createRefusal(asked: {
   return draftRefusal(draft, config);
 }
 
-/** The first thing wrong with a tidied draft: the question, then how many answers, then each answer, then a repeat. */
+/** The first thing wrong with a tidied draft: the question (blank, long, an unshown character), then how many answers, then each answer (blank, long, an unshown character), then a repeat. */
 export function draftRefusal(
   draft: PollDraft,
   config: PollConfig,
@@ -90,6 +113,9 @@ export function draftRefusal(
   }
   if (countCodePoints(draft.question) > config.questionMax) {
     return "QUESTION_TOO_LONG";
+  }
+  if (holdsUnshownCharacter(draft.question)) {
+    return "QUESTION_UNSHOWN_CHARACTER";
   }
   if (draft.answers.length < MIN_POLL_ANSWERS) {
     return "TOO_FEW_ANSWERS";
@@ -104,6 +130,9 @@ export function draftRefusal(
     draft.answers.some((answer) => countCodePoints(answer) > config.answerMax)
   ) {
     return "ANSWER_TOO_LONG";
+  }
+  if (draft.answers.some(holdsUnshownCharacter)) {
+    return "ANSWER_UNSHOWN_CHARACTER";
   }
   const seen = new Set(
     draft.answers.map((answer) => seenForm(answer).toLowerCase()),

@@ -168,3 +168,43 @@ describe("a byte-order mark inside a text", () => {
     ).toBe("ANSWERS_REPEATED");
   });
 });
+
+describe("characters a poll's text may not hold", () => {
+  const tab = String.fromCodePoint(0x09);
+  const lineFeed = String.fromCodePoint(0x0a);
+  const override = String.fromCodePoint(0x202e);
+
+  it("keeps a line break or a tab at either end, where the spaces are dropped", () => {
+    expect(tidyDraft(` Where?${lineFeed} `, [`${tab}here `, "there"])).toEqual({
+      question: `Where?${lineFeed}`,
+      answers: [`${tab}here`, "there"],
+    });
+  });
+
+  it("refuses them after the length of the same text, and the question before the answers (default k)", () => {
+    expect(
+      draftRefusal(tidyDraft(`W${override}here?`, ["here", "there"]), config),
+    ).toBe("QUESTION_UNSHOWN_CHARACTER");
+    expect(
+      draftRefusal(
+        tidyDraft(`${"q".repeat(121)}${override}`, ["here", "there"]),
+        config,
+      ),
+    ).toBe("QUESTION_TOO_LONG");
+    expect(
+      draftRefusal(
+        tidyDraft(`W${override}here?`, [`here${tab}`, "there"]),
+        config,
+      ),
+    ).toBe("QUESTION_UNSHOWN_CHARACTER");
+    expect(
+      draftRefusal(tidyDraft("Where?", [`here${tab}`, "there"]), config),
+    ).toBe("ANSWER_UNSHOWN_CHARACTER");
+    expect(
+      draftRefusal(tidyDraft("Where?", [`here${tab}`, "a".repeat(41)]), config),
+    ).toBe("ANSWER_TOO_LONG");
+    expect(
+      draftRefusal(tidyDraft("Where?", [`here${tab}`, `Here${tab}`]), config),
+    ).toBe("ANSWER_UNSHOWN_CHARACTER");
+  });
+});

@@ -28,7 +28,9 @@ import {
   createNotice,
   fileAnswer,
   keepClosing,
+  refreshNotice,
   serverNowMs,
+  unsentNotice,
   voteNotice,
   type NoticeBook,
   type PollNotice,
@@ -54,7 +56,9 @@ export interface RoomPolls {
   readonly canSend: boolean;
   /** Whether the reader's own `poll:create` is out. */
   readonly isAsking: boolean;
-  /** Asks the room a question. Resolves to whether the poll opened. */
+  /** The polls whose close, sent by the reader, is out; a second close of one of them is not sent. */
+  readonly closing: ReadonlySet<string>;
+  /** Asks the room a question, unless the app refuses its texts first. Resolves to whether the poll opened. */
   readonly ask: (
     question: string,
     answers: readonly string[],
@@ -77,6 +81,13 @@ export function useRoomPolls(roomState: RoomState | null): RoomPolls {
   const held = useRef({ state, you, roomId });
   held.current = { state, you, roomId };
   const requests = useRef(0);
+  const [closing, setClosing] = useState<ReadonlySet<string>>(() => new Set());
+  // The polls whose close is out, read at the press so that a second press before the next render is ignored too.
+  const closingNow = useRef(new Set<string>());
+
+  useEffect(() => {
+    setNotices((book) => refreshNotice(book, { state, you }));
+  }, [state, you]);
 
   useEffect(() => {
     if (client === null) {
@@ -109,6 +120,11 @@ export function useRoomPolls(roomState: RoomState | null): RoomPolls {
         return false;
       }
       const filed = file(roomId);
+      const unsent = unsentNotice(question, answers);
+      if (unsent !== null) {
+        filed(unsent);
+        return false;
+      }
       setIsAsking(true);
       const outcome = await client.request("poll:create", {
         roomId,
@@ -140,11 +156,19 @@ export function useRoomPolls(roomState: RoomState | null): RoomPolls {
 
   const close = useCallback(
     (pollId: string) => {
-      if (client === null || roomId === null) {
+      if (
+        client === null ||
+        roomId === null ||
+        closingNow.current.has(pollId)
+      ) {
         return;
       }
+      closingNow.current.add(pollId);
+      setClosing(new Set(closingNow.current));
       const filed = file(roomId);
       void client.request("poll:close", { roomId, pollId }).then((outcome) => {
+        closingNow.current.delete(pollId);
+        setClosing(new Set(closingNow.current));
         filed(closeNotice(outcome));
       });
     },
@@ -159,6 +183,7 @@ export function useRoomPolls(roomState: RoomState | null): RoomPolls {
     canSend:
       client !== null && roomId !== null && connection?.state === "connected",
     isAsking,
+    closing,
     ask,
     vote,
     close,

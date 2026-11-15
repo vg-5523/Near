@@ -18,15 +18,18 @@ import {
   NO_NOTICE,
   POLLS_SOURCE,
   canAsk,
+  canClose,
   closeNotice,
   createNotice,
   fileAnswer,
   keepClosing,
   placeFreeAtMs,
   pollAsShown,
+  refreshNotice,
   serverNowMs,
   shownClosings,
   shownNotice,
+  unsentNotice,
   voteNotice,
   type PollNotice,
 } from "./polls";
@@ -402,5 +405,131 @@ describe("pollAsShown: a poll through the reader's cuss filter (spec 006, rule 6
   it("shows the text as told with the filter off", () => {
     const told = poll("m1", MINUTE);
     expect(pollAsShown(told, SHOW_EVERYTHING)).toEqual(told);
+  });
+});
+
+describe("refreshNotice: a wait follows the room's polls as they are told (rule 11)", () => {
+  const three = [
+    poll("m1", 2 * MINUTE),
+    poll("m2", 4 * MINUTE),
+    poll("m3", 5 * MINUTE),
+  ];
+
+  /** A refusal of `poll:create` filed for room 1-1, holding `state` as `you`. */
+  function filed(code: string, state: PollsState, you = "m9") {
+    return fileAnswer(NO_NOTICE, {
+      request: 1,
+      sentRoomId: "1-1",
+      heldRoomId: "1-1",
+      notice: noticeFor(code, state, you),
+    });
+  }
+
+  it("shows the new wait at once when a poll closes early and the room stays full", () => {
+    const four = [...three, poll("m4", 3 * MINUTE)];
+    const book = filed("ROOM_FULL", stateOf(four));
+    expect(told(shownNotice(book, "1-1", NOW))).toContain(
+      "A place is free in 3 minutes.",
+    );
+    // m4's poll, the one that would free a place first, closes early.
+    const after = refreshNotice(book, { state: stateOf(three), you: "m9" });
+    expect(told(shownNotice(after, "1-1", NOW))).toContain(
+      "A place is free in 2 minutes.",
+    );
+    expect(after.request).toBe(book.request);
+  });
+
+  it("drops the notice when a poll closes early and a place is free", () => {
+    const book = filed("ROOM_FULL", stateOf(three));
+    expect(shownNotice(book, "1-1", NOW)).not.toBeNull();
+    const after = refreshNotice(book, {
+      state: stateOf(three.slice(1)),
+      you: "m9",
+    });
+    expect(shownNotice(after, "1-1", NOW)).toBeNull();
+    // A poll opened after that does not bring the notice back.
+    expect(
+      shownNotice(
+        refreshNotice(after, { state: stateOf(three), you: "m9" }),
+        "1-1",
+        NOW,
+      ),
+    ).toBeNull();
+  });
+
+  it('drops an "already open" notice when the reader\'s own poll closes early', () => {
+    const book = filed("ALREADY_OPEN", stateOf(three), "m2");
+    expect(told(shownNotice(book, "1-1", NOW))).toContain(
+      "It closes in 4 minutes.",
+    );
+    const after = refreshNotice(book, {
+      state: stateOf([three[0], three[2]].filter((each) => each !== undefined)),
+      you: "m2",
+    });
+    expect(shownNotice(after, "1-1", NOW)).toBeNull();
+  });
+
+  it("leaves the book as it is for the same wait, another notice, another room's polls or none", () => {
+    const book = filed("ROOM_FULL", stateOf(three));
+    expect(refreshNotice(book, { state: stateOf(three), you: "m9" })).toBe(
+      book,
+    );
+    expect(refreshNotice(book, { state: null, you: "m9" })).toBe(book);
+    const elsewhere = { ...stateOf([]), roomId: "1-2" };
+    expect(refreshNotice(book, { state: elsewhere, you: "m9" })).toBe(book);
+    const tooLong = filed("QUESTION_TOO_LONG", stateOf(three));
+    expect(refreshNotice(tooLong, { state: stateOf([]), you: "m9" })).toBe(
+      tooLong,
+    );
+    expect(refreshNotice(NO_NOTICE, { state: stateOf([]), you: "m9" })).toBe(
+      NO_NOTICE,
+    );
+  });
+});
+
+describe("unsentNotice: texts the app refuses before sending", () => {
+  const tab = String.fromCodePoint(0x09);
+  const lineFeed = String.fromCodePoint(0x0a);
+  const override = String.fromCodePoint(0x202e);
+  const isolate = String.fromCodePoint(0x2066);
+
+  it("refuses the question first, then any answer, each with its sentence", () => {
+    const question = unsentNotice(`Lunch${override}?`, [`now${tab}`, "later"]);
+    expect(question?.kind === "create" ? question.code : null).toBe(
+      "QUESTION_UNSHOWN_CHARACTER",
+    );
+    expect(told(question)).toBe(
+      "Not asked: the question has a line break, a tab or a hidden control character.",
+    );
+    for (const character of [tab, lineFeed, override, isolate]) {
+      const answer = unsentNotice("Lunch?", ["now", `later${character}`]);
+      expect(answer?.kind === "create" ? answer.code : null).toBe(
+        "ANSWER_UNSHOWN_CHARACTER",
+      );
+    }
+    expect(told(unsentNotice("Lunch?", [`${isolate}now`, "later"]))).toBe(
+      "Not asked: an answer has a line break, a tab or a hidden control character.",
+    );
+  });
+
+  it("lets clean texts through, spaces, emoji and right-to-left letters included", () => {
+    const hebrew = String.fromCodePoint(0x05e9, 0x05dc, 0x05d5, 0x05dd);
+    expect(
+      unsentNotice(` Lunch ${String.fromCodePoint(0x1f355)}? `, [
+        hebrew,
+        "two words",
+      ]),
+    ).toBeNull();
+  });
+});
+
+describe("canClose", () => {
+  it("is off for a poll while the reader's own close of it is out, and for no other", () => {
+    const closing = new Set(["1-1.1"]);
+    expect(canClose({ canSend: true, closing }, "1-1.1")).toBe(false);
+    expect(canClose({ canSend: true, closing }, "1-1.2")).toBe(true);
+    expect(canClose({ canSend: false, closing: new Set() }, "1-1.2")).toBe(
+      false,
+    );
   });
 });

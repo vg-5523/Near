@@ -9,7 +9,8 @@
  * Times the server sends are its own clock's. The app counts from them with
  * the server time its last welcome carried, so a phone whose clock is off
  * still says how long until something happens. A wait is kept as the instant
- * it lifts and worded from the present each time it is shown.
+ * it lifts, worked out again each time the room's polls are told
+ * (`refreshNotice`), and worded from the present each time it is shown.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own.
  *
@@ -18,6 +19,7 @@
  * are drawn through the reader's filter.
  */
 
+import { holdsUnshownCharacter } from "@proximity/shared";
 import {
   MIN_POLL_ANSWERS,
   pollChangedEvent,
@@ -237,12 +239,77 @@ export function shownNotice(
   return hasLifted ? null : notice;
 }
 
+/**
+ * The book with its wait brought up to date from the room's polls as now
+ * told (spec 005, rule 11): a "room full" or "already open" notice takes the
+ * wait the open polls give now, and goes when they give none, as when a poll
+ * closed early and freed a place. Every other notice, a notice of another
+ * room, and a book with no polls known for its room, is returned as it is.
+ */
+export function refreshNotice(
+  book: NoticeBook,
+  held: { readonly state: PollsState | null; readonly you: string | null },
+): NoticeBook {
+  const { notice } = book;
+  const { state, you } = held;
+  if (
+    notice?.kind !== "create" ||
+    state === null ||
+    state.roomId !== book.roomId
+  ) {
+    return book;
+  }
+  let liftsAtMs: number | null;
+  if (notice.code === "ROOM_FULL") {
+    liftsAtMs = placeFreeAtMs(state.polls, state.limits.maxOpenPolls);
+  } else if (notice.code === "ALREADY_OPEN" && you !== null) {
+    liftsAtMs = ownPollsCloseAtMs(state.polls, you);
+  } else {
+    return book;
+  }
+  if (liftsAtMs === null) {
+    return { ...book, notice: null };
+  }
+  return liftsAtMs === notice.liftsAtMs
+    ? book
+    : { ...book, notice: { ...notice, liftsAtMs } };
+}
+
+/**
+ * The notice for a draft the app refuses before sending it: a question or an
+ * answer holding a character the server refuses in them (a control
+ * character, a line or paragraph separator, or one that sets the text's
+ * direction). `null` when the draft may be sent.
+ */
+export function unsentNotice(
+  question: string,
+  answers: readonly string[],
+): PollNotice | null {
+  let code: PollCreateRefusalCode | null = null;
+  if (holdsUnshownCharacter(question)) {
+    code = "QUESTION_UNSHOWN_CHARACTER";
+  } else if (answers.some(holdsUnshownCharacter)) {
+    code = "ANSWER_UNSHOWN_CHARACTER";
+  }
+  return code === null
+    ? null
+    : { kind: "create", code, liftsAtMs: null, limit: null };
+}
+
 /** Whether Ask can be pressed: a request can be sent and none of the reader's own is out. */
 export function canAsk(state: {
   readonly canSend: boolean;
   readonly isAsking: boolean;
 }): boolean {
   return state.canSend && !state.isAsking;
+}
+
+/** Whether a poll's Close can be pressed: a request can be sent and the reader's own close of it is not out. */
+export function canClose(
+  state: { readonly canSend: boolean; readonly closing: ReadonlySet<string> },
+  pollId: string,
+): boolean {
+  return state.canSend && !state.closing.has(pollId);
 }
 
 /** How many final counts are kept: no room holds more open polls than this would ever show. */

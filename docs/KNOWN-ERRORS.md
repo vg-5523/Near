@@ -194,6 +194,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** the scene sits 1 s past a tick; two 2 s elapses land on the next one, which the scene refuses. A delay that ends exactly as an `advance` ends also runs inside it, so a case cannot see the count not yet told.
 - **Fix:** the cases run `count_delay` at 2.5 s (`CASE_POLLS` in `apps/server/src/testing/pollCases.ts`), which keeps the scene 1 s or 3.5 s past a tick.
 
+### Error: Test timed out in 5000ms.
+- **Where:** `npm run check`, `scripts/lib/processes.test.ts`, "queryCreationTimes > reads this process's creation time the same twice, near its start", once in three runs of the gate in one worktree, 2026-11-15, on a branch that did not touch `scripts/`.
+- **Cause:** not confirmed. The test starts PowerShell twice to query `Win32_Process`, and the two together took longer than vitest's 5 s limit that once; the runs before and after passed unchanged.
+- **Fix:** none made. Run the gate again; if it recurs, time the two PowerShell queries before changing the test's limit.
+
 ## Devices and networks
 
 ### Symptom: `npm run dev:start` served the slot's app and server to the whole network, while the app's log said `Waiting on http://localhost:8101`

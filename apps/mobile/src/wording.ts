@@ -207,6 +207,8 @@ function pollNotice(notice: PollNotice, nowMs: number): string {
       return "Not asked: the question is blank.";
     case "QUESTION_TOO_LONG":
       return `Not asked: the question is too long.${characters}`;
+    case "QUESTION_UNSHOWN_CHARACTER":
+      return "Not asked: the question has a line break, a tab or a hidden control character.";
     case "TOO_FEW_ANSWERS":
       return `Not asked: a poll needs at least ${String(limit ?? MIN_POLL_ANSWERS)} answers.`;
     case "TOO_MANY_ANSWERS":
@@ -215,6 +217,8 @@ function pollNotice(notice: PollNotice, nowMs: number): string {
       return "Not asked: an answer is blank.";
     case "ANSWER_TOO_LONG":
       return `Not asked: an answer is too long.${characters}`;
+    case "ANSWER_UNSHOWN_CHARACTER":
+      return "Not asked: an answer has a line break, a tab or a hidden control character.";
     case "ANSWERS_REPEATED":
       return "Not asked: two answers are the same.";
   }
