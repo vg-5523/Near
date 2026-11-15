@@ -23,7 +23,9 @@
  * moved from under the pointer and the press would not count. The page moves
  * only when what is shown changes, as the keyboard opens or closes.
  *
- * It reads no browser: the web hook hands in what it measured.
+ * It reads no browser, and nothing applies it: the web hook gives no inset,
+ * since applying this rule collapsed the page on an iPhone's Safari for a
+ * cause not confirmed (`docs/KNOWN-ERRORS.md`).
  */
 
 import type { RefObject } from "react";

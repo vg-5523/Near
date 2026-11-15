@@ -43,6 +43,8 @@ import { makeToken } from "../lib/random";
 import { followRoomPushes } from "../lib/roomPushes";
 import { chooseSend } from "../lib/sendChoice";
 import { useAppServices } from "./appServices";
+// DIAG(web-session)
+import { useConversationTrace } from "./useConversationTrace";
 
 const log = rootLog.child({ module: "roomMessages" });
 
@@ -65,6 +67,8 @@ export function useRoomMessages(
     messageLogReducer,
     EMPTY_MESSAGE_LOG,
   );
+  // DIAG(web-session)
+  useConversationTrace(messageLog);
   const isMounted = useRef(true);
   const action = screenRoomAction(roomState);
   const { roomId, you } = action;
