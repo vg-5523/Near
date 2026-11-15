@@ -11,7 +11,8 @@
  * field 1.5 km across, cold and with the rooms its cold result makes; one
  * room whose side with the open apps stands 1,050 m from the rest, so that the
  * second pass of who stays runs; and everyone alone, each more than 1 km from
- * the next, but for one pair 950 m apart, at 2,000, 3,000 and 3,001 users.
+ * the next, but for one pair 950 m apart, at 2,000, 3,000 and 3,001 users,
+ * and the same on a grid whose northern rows close to within 1 km.
  * For each it prints the median time, the distances measured and the distances
  * asked of the table. Last, the time of one `distanceM` and of one read of the
  * table, each over many calls.
@@ -289,33 +290,36 @@ timeGroups(
   RUNS,
 );
 
-// Everyone alone, each more than 1 km from the next, but one pair 950 m apart.
-function alone(count: number): EligibleUser[] {
+// Everyone on a grid `spacingM` apart, but one pair 950 m apart. Each row is
+// placed north of the first, where a degree of longitude is shorter, so a
+// grid 1,001 m apart closes to about 991 m in its northern rows, inside the
+// reach, and one 1,020 m apart stays more than 1 km apart in every row.
+function alone(count: number, spacingM: number): EligibleUser[] {
   const across = Math.ceil(Math.sqrt(count));
   const places = Array.from({ length: count }, (_, i) =>
-    at(ORIGIN, 1_001 * (i % across), 1_001 * Math.floor(i / across)),
+    at(ORIGIN, spacingM * (i % across), spacingM * Math.floor(i / across)),
   );
   places[1] = at(ORIGIN, 950, 0);
   return users(places);
 }
-timeGroups(
-  "everyone alone, one pair 950 m apart, 2,000 users",
-  alone(2_000),
-  undefined,
-  RUNS,
-);
-timeGroups(
-  "everyone alone, one pair 950 m apart, 3,000 users",
-  alone(3_000),
-  undefined,
-  3,
-);
-timeGroups(
-  "everyone alone, one pair 950 m apart, 3,001 users",
-  alone(3_001),
-  undefined,
-  3,
-);
+for (const [count, runs] of [
+  [2_000, RUNS],
+  [3_000, 3],
+  [3_001, 3],
+] as const) {
+  timeGroups(
+    `everyone alone, each more than 1 km from the next, one pair 950 m apart, ${String(count)} users`,
+    alone(count, 1_020),
+    undefined,
+    runs,
+  );
+  timeGroups(
+    `everyone on a grid 1,001 m apart that closes to 991 m, one pair 950 m apart, ${String(count)} users`,
+    alone(count, 1_001),
+    undefined,
+    runs,
+  );
+}
 
 // The time of one distance and of one read of the table.
 const CALLS = 10_000_000;

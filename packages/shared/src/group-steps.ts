@@ -14,6 +14,12 @@
  * and whether two users may be put together; with rules that accept every
  * join, every order gives the same groups.
  *
+ * Step 1 asks every pair of a user it leaves alone, so it knows that user's
+ * nearest distance to anyone. A pass of step 2 passes over every user whose
+ * nearest is farther than its distance: nobody is in reach of them, so they
+ * can neither join a group nor link, and asking their pairs again would change
+ * nothing.
+ *
  * Owns: the steps and the search distances.
  * Delegates: every distance, to the table; every join, to the run's rules.
  */
@@ -125,25 +131,40 @@ export function runSteps(
 ): StepsResult {
   const everyone = Array.from({ length: userCount }, (_, i) => i);
   const parent = new Int32Array(userCount);
-  const gathered = linkIntoGroups(everyone, parameters.linkDistanceM, parent, {
-    parameters,
-    rules,
-    distances,
-  });
+  const nearestM = new Float64Array(userCount).fill(Number.POSITIVE_INFINITY);
+  const gathered = linkIntoGroups(
+    everyone,
+    parameters.linkDistanceM,
+    parent,
+    { parameters, rules, distances },
+    nearestM,
+  );
   const drafts = [...gathered.formed];
   let unplaced = gathered.left;
   for (const searchM of parameters.searchDistancesM) {
     if (unplaced.length === 0) {
       break;
     }
-    unplaced = joinNearestGroup(unplaced, drafts, searchM, rules, distances);
-    const formed = linkIntoGroups(unplaced, searchM, parent, {
+    const inReach = unplaced.filter(
+      (index) => (nearestM[index] ?? Number.POSITIVE_INFINITY) <= searchM,
+    );
+    const outOfReach = unplaced.filter(
+      (index) => !((nearestM[index] ?? Number.POSITIVE_INFINITY) <= searchM),
+    );
+    const notJoined = joinNearestGroup(
+      inReach,
+      drafts,
+      searchM,
+      rules,
+      distances,
+    );
+    const formed = linkIntoGroups(notJoined, searchM, parent, {
       parameters,
       rules,
       distances,
     });
     drafts.push(...formed.formed);
-    unplaced = formed.left;
+    unplaced = [...formed.left, ...outOfReach].sort((a, b) => a - b);
   }
   return { drafts, unplaced };
 }
@@ -154,7 +175,9 @@ export function runSteps(
  * `withinM`, with that set as its founding members. A pair already in one set
  * is not measured. The users in no new group are returned in id order.
  * `parent` is the run's own array, one slot per user, set afresh here for the
- * users of this linking.
+ * users of this linking. When `nearestM` is given, each user's slot is lowered
+ * to every distance asked of their pairs, which for a user left alone is every
+ * pair of theirs.
  */
 function linkIntoGroups(
   indices: readonly number[],
@@ -165,6 +188,7 @@ function linkIntoGroups(
     readonly rules: StepRules;
     readonly distances: PairDistances;
   },
+  nearestM: Float64Array | null = null,
 ): { formed: GroupDraft[]; left: number[] } {
   for (const index of indices) {
     parent[index] = index;
@@ -184,11 +208,15 @@ function linkIntoGroups(
   run.rules.forEachPair(indices, (a, b) => {
     const rootA = root(a);
     const rootB = root(b);
-    if (
-      rootA !== rootB &&
-      run.distances.between(a, b) <= withinM &&
-      run.rules.join(a, b)
-    ) {
+    if (rootA === rootB) {
+      return;
+    }
+    const awayM = run.distances.between(a, b);
+    if (nearestM !== null) {
+      nearestM[a] = Math.min(nearestM[a] ?? awayM, awayM);
+      nearestM[b] = Math.min(nearestM[b] ?? awayM, awayM);
+    }
+    if (awayM <= withinM && run.rules.join(a, b)) {
       parent[rootB] = rootA;
     }
   });
