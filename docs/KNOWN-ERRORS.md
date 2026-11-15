@@ -117,6 +117,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `npm run check`, lint of `packages/shared/src/code-points.ts`, on `[...text].length`.
 - **Cause:** the rule wants graphemes (`Intl.Segmenter`); the specs count code points, which is exactly what spreading a string yields.
 - **Fix:** keep the spread and switch the rule off on that one line, with the reason.
+- **Also seen:** lint of `scripts/lineage-vectors.ts` and `apps/mobile/src/lib/pile.test.ts`, on `[...lines].map(...)` over a string of one-letter codes. There nothing counts characters, so `Array.from(lines, (letter, index) => ...)` reads it letter by letter and the rule needs no exception.
 
 ### error: failed to delete '<the worktree's path>': Directory not empty
 - **Where:** `git worktree remove <path>` on Windows, by hand and while landing a branch. Git has already unregistered the worktree: `git worktree list` no longer shows it, and its folder is left partly deleted.
