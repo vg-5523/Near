@@ -21,10 +21,10 @@ import { isConnectionStopped, type ConnectionState } from "./socketClient";
 /** The line the reader writes on: the room's, dashed when nothing can be sent, or the dotted thread with no room. */
 export type WritingLine = "room" | "dashed" | "dotted";
 
-/** Send's look: filled in ink when a press does something, grey when there is nothing to send, outlined and dashed when nothing can be sent. */
+/** Send's look: filled in ink when a press does something, grey when there is nothing to send, outlined and dashed when nothing can be sent. Send can be pressed exactly when it is `ready`. */
 export type SendLook = "ready" | "quiet" | "off";
 
-/** The code of the hint in an empty field: the field's label, or why nothing can be written. */
+/** The code of the hint in an empty field: the field's label, `chat.composer`, or either of the others, which say why nothing can be written. */
 export type ComposerHint =
   "chat.composer" | "composer.noRoom" | "composer.stopped";
 
@@ -32,11 +32,7 @@ export type ComposerHint =
 export interface ComposerLook {
   readonly line: WritingLine;
   readonly send: SendLook;
-  /** Whether Send can be pressed. */
-  readonly isSendPressable: boolean;
   readonly hint: ComposerHint;
-  /** Whether the hint says why nothing can be sent, rather than being the field's label. */
-  readonly isHintReason: boolean;
 }
 
 /** The composer's look for `draft`, in the room `roomId`, over a connection in `connectionState`. */
@@ -52,7 +48,6 @@ export function composerLook(input: {
     roomId: input.roomId,
     connectionState: input.connectionState,
   });
-  const isPressable = canPressSend(choice);
   const isStopped =
     input.connectionState === null ||
     isConnectionStopped(input.connectionState);
@@ -68,9 +63,12 @@ export function composerLook(input: {
         : choice === "unavailable"
           ? "dashed"
           : "room",
-    send: choice === "unavailable" ? "off" : isPressable ? "ready" : "quiet",
-    isSendPressable: isPressable,
+    send:
+      choice === "unavailable"
+        ? "off"
+        : canPressSend(choice)
+          ? "ready"
+          : "quiet",
     hint,
-    isHintReason: hint !== "chat.composer",
   };
 }

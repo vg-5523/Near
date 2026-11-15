@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import {
   NOT_YET_LISTENING,
+  lineSentAtMs,
   listeningReducer,
   oldestLineAtMs,
   wasNotHeard,
@@ -144,6 +145,29 @@ describe("listeningReducer, the lines kept", () => {
     expect(
       listeningReducer(record, { type: "linesKept", oldestAtMs: null }),
     ).toBe(record);
+  });
+});
+
+describe("lineSentAtMs", () => {
+  it("is a delivered message's time, and none for a marker or the reader's line not yet delivered", () => {
+    expect(lineSentAtMs(delivered("1-2", 7_000))).toBe(7_000);
+    expect(
+      lineSentAtMs({ kind: "pending", token: "a", text: "hi" }),
+    ).toBeNull();
+    expect(lineSentAtMs({ kind: "sent", token: "a", text: "hi" })).toBeNull();
+    expect(
+      lineSentAtMs({ kind: "notDelivered", token: "a", text: "hi" }),
+    ).toBeNull();
+    expect(
+      lineSentAtMs({ kind: "refused", token: "a", text: "hi", code: "EMPTY" }),
+    ).toBeNull();
+    expect(
+      lineSentAtMs({
+        kind: "marker",
+        key: "merged:1-9",
+        marker: { code: "joinedOlder", isRenamed: false },
+      }),
+    ).toBeNull();
   });
 });
 

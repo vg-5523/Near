@@ -124,15 +124,31 @@ export function listeningReducer(
   }
 }
 
-/** The earliest time of a line the log keeps: the oldest `sentAtMs` of a delivered message. Returns `null` when the log keeps no delivered message. */
+/**
+ * When the line `entry` was sent, by the server's clock. Returns `null` for
+ * a line with no time: a marker, and the reader's own line not yet
+ * delivered, whose time only its delivered copy carries.
+ */
+export function lineSentAtMs(entry: LogEntry): number | null {
+  switch (entry.kind) {
+    case "delivered":
+      return entry.message.sentAtMs;
+    case "pending":
+    case "sent":
+    case "notDelivered":
+    case "refused":
+    case "marker":
+      return null;
+  }
+}
+
+/** The earliest time of a line the log keeps (`lineSentAtMs`). Returns `null` when the log keeps no line with a time. */
 export function oldestLineAtMs(entries: readonly LogEntry[]): number | null {
   let oldest: number | null = null;
   for (const entry of entries) {
-    if (
-      entry.kind === "delivered" &&
-      (oldest === null || entry.message.sentAtMs < oldest)
-    ) {
-      oldest = entry.message.sentAtMs;
+    const sentAtMs = lineSentAtMs(entry);
+    if (sentAtMs !== null && (oldest === null || sentAtMs < oldest)) {
+      oldest = sentAtMs;
     }
   }
   return oldest;

@@ -17,18 +17,14 @@ describe("composerLook", () => {
     ).toEqual({
       line: "room",
       send: "ready",
-      isSendPressable: true,
       hint: "chat.composer",
-      isHintReason: false,
     });
     expect(
       composerLook({ draft: "", roomId: ROOM, connectionState: "connected" }),
     ).toEqual({
       line: "room",
       send: "quiet",
-      isSendPressable: false,
       hint: "chat.composer",
-      isHintReason: false,
     });
   });
 
@@ -42,9 +38,7 @@ describe("composerLook", () => {
     ).toEqual({
       line: "room",
       send: "ready",
-      isSendPressable: true,
       hint: "chat.composer",
-      isHintReason: false,
     });
   });
 
@@ -54,9 +48,7 @@ describe("composerLook", () => {
     ).toEqual({
       line: "dashed",
       send: "off",
-      isSendPressable: false,
       hint: "chat.composer",
-      isHintReason: false,
     });
   });
 
@@ -67,9 +59,7 @@ describe("composerLook", () => {
       ).toEqual({
         line: "dashed",
         send: "off",
-        isSendPressable: false,
         hint: "composer.stopped",
-        isHintReason: true,
       });
     }
   });
@@ -80,9 +70,7 @@ describe("composerLook", () => {
     ).toEqual({
       line: "dotted",
       send: "off",
-      isSendPressable: false,
       hint: "composer.noRoom",
-      isHintReason: true,
     });
     expect(
       composerLook({ draft: "", roomId: null, connectionState: "stopped" }),
@@ -95,9 +83,7 @@ describe("composerLook", () => {
     ).toEqual({
       line: "dotted",
       send: "off",
-      isSendPressable: false,
       hint: "composer.stopped",
-      isHintReason: true,
     });
   });
 
@@ -108,6 +94,6 @@ describe("composerLook", () => {
         roomId: ROOM,
         connectionState: "connected",
       }),
-    ).toMatchObject({ send: "ready", isSendPressable: true });
+    ).toMatchObject({ send: "ready" });
   });
 });

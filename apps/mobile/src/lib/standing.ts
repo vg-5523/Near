@@ -16,6 +16,7 @@
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
 
+import { connectionSentence, type ConnectionSentence } from "./beforeRoomPage";
 import { reportSentence, type ReportSentence } from "./chatSummary";
 import type { ReportStatus } from "./positionKeeper";
 import type { ConnectionState } from "./socketClient";
@@ -24,14 +25,8 @@ import type { StateSquareKind } from "./transcriptRows";
 /** How loudly the strip speaks. */
 export type StripTone = "quiet" | "warning" | "danger";
 
-/** The code of the strip's sentence. */
-export type StripSentence =
-  | "connection.notConfigured"
-  | "connection.reconnecting"
-  | "connection.offline"
-  | "connection.replaced"
-  | "connection.stopped"
-  | ReportSentence;
+/** The code of the strip's sentence: the connection's while it is not connected, the report's while it is. */
+export type StripSentence = ConnectionSentence | ReportSentence;
 
 /** A key on the strip, named as the callback it calls. */
 export type StripAction = "connectHere";
@@ -58,6 +53,24 @@ function squareOf(tone: StripTone): StateSquareKind {
   }
 }
 
+/** How loudly the strip speaks for a connection in `state`, when it is not connected; `null` is the app with no server. */
+function toneOf(
+  state: Exclude<ConnectionState, "connected"> | null,
+): StripTone {
+  if (state === null) {
+    return "danger";
+  }
+  switch (state) {
+    case "replaced":
+    case "stopped":
+      return "danger";
+    case "offline":
+      return "warning";
+    case "reconnecting":
+      return "quiet";
+  }
+}
+
 function strip(tone: StripTone, sentence: StripSentence): Standing {
   return { tone, square: squareOf(tone), sentence, action: null };
 }
@@ -72,21 +85,10 @@ export function standingOf(input: {
   readonly connectionState: ConnectionState | null;
   readonly reportStatus: ReportStatus;
 }): Standing | null {
-  if (input.connectionState === null) {
-    return strip("danger", "connection.notConfigured");
+  const state = input.connectionState;
+  if (state === "connected") {
+    const report = reportSentence(input.reportStatus);
+    return report === null ? null : strip("quiet", report);
   }
-  switch (input.connectionState) {
-    case "replaced":
-      return strip("danger", "connection.replaced");
-    case "stopped":
-      return strip("danger", "connection.stopped");
-    case "offline":
-      return strip("warning", "connection.offline");
-    case "reconnecting":
-      return strip("quiet", "connection.reconnecting");
-    case "connected": {
-      const report = reportSentence(input.reportStatus);
-      return report === null ? null : strip("quiet", report);
-    }
-  }
+  return strip(toneOf(state), connectionSentence(state));
 }

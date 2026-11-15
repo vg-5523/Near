@@ -17,7 +17,7 @@
 
 import { countCodePoints } from "@proximity/shared";
 import { MAX_TEXT_TRANSPORT_LENGTH } from "@proximity/shared/protocol";
-import { isConnectionStopped, type ConnectionState } from "./socketClient";
+import type { ConnectionState } from "./socketClient";
 
 /**
  * What becomes of a text.
@@ -32,7 +32,15 @@ export type SendChoice = "unavailable" | "empty" | "tooLong" | "send";
 
 /** Whether nothing can be sent over a connection in `state`: offline, replaced or stopped. A reconnecting connection takes a message, which goes when it returns. */
 function isSendingOff(state: ConnectionState): boolean {
-  return state === "offline" || isConnectionStopped(state);
+  switch (state) {
+    case "connected":
+    case "reconnecting":
+      return false;
+    case "offline":
+    case "replaced":
+    case "stopped":
+      return true;
+  }
 }
 
 /** What becomes of `text`, written in the room `roomId` over a connection in `connectionState`. */

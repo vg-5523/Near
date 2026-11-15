@@ -9,7 +9,8 @@
  * its row names (an element, an inset, the draft). A field added here so
  * reaches the part that needs it without a change to the shell. A part whose
  * builder needs a field the contract does not have reports it and edits
- * neither this file nor the shell: the contract changes on its own.
+ * neither the contract's modules nor the shell: the contract changes on its
+ * own.
  *
  * What the model holds, and what it never does:
  * - A sentence is a wording code with its values, never text; a time is a
@@ -36,12 +37,13 @@
  * the names seen, the room and the reader, `hide`, the room's size class or
  * the not-heard record, never with the draft, the clock or the scroll.
  *
- * Owns: the page's model, which part stands, which page with no room, and
- * when the page's clock steps.
+ * Owns: the page's model, which part stands, and when the page's clock
+ * steps.
  * Delegates: the rows to `transcriptRows.ts`, the strip to `standing.ts`, the
- * composer to `composerLook.ts`, the room or its absence to `roomSummary` and
- * a report's words to `reportSentence` (`chatSummary.ts`), the gauge to
- * `gaugeOf`, every figure's number to `memberCue`.
+ * composer to `composerLook.ts`, the room or its absence to `roomSummary`
+ * (`chatSummary.ts`), the page with no room to `beforeRoomPage.ts`, keeping
+ * a part to `keep.ts`, the gauge to `gaugeOf`, every figure's number to
+ * `memberCue`.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
@@ -49,14 +51,13 @@
 import type { PollsState, Room, RoomState } from "@proximity/shared/protocol";
 import { PAGE } from "../theme/tokens";
 import { gaugeOf, type Gauge } from "./ageGauge";
-import {
-  reportSentence,
-  roomSummary,
-  type ReportSentence,
-} from "./chatSummary";
+import { beforeRoomOf, type BeforeRoomPart } from "./beforeRoomPage";
+import { roomSummary } from "./chatSummary";
 import { composerLook, type ComposerLook } from "./composerLook";
 import type { WordHider } from "./cussFilter";
 import type { FilterChoice } from "./cussFilterChoice";
+import { AGE_IN_SECONDS_UNDER_MS } from "./format";
+import { isSameFields, keep, type Kept } from "./keep";
 import type { Listening } from "./listening";
 import { memberCue } from "./memberCue";
 import { memberChips, readerNickname, type SeenNicknames } from "./memberList";
@@ -66,10 +67,8 @@ import type { ReportStatus } from "./positionKeeper";
 import { isConnectionStopped, type ConnectionState } from "./socketClient";
 import { standingOf, type Standing } from "./standing";
 import {
-  isSameFields,
   transcriptRows,
   transcriptTail,
-  type StateSquareKind,
   type TranscriptRow,
   type TranscriptTail,
 } from "./transcriptRows";
@@ -95,7 +94,8 @@ export interface NameKeyPart {
 export interface MembersKeyPart {
   /** Members not away, the reader among them. */
   readonly hereCount: number;
-  readonly awayCount: number;
+  /** Members away; `null` when nobody is, and the key says nothing of it. */
+  readonly awayCount: number | null;
   /** At most `MEMBERS_KEY_FIGURES` numbers, of others here, in the room's order. */
   readonly figures: readonly number[];
   readonly isOpen: boolean;
@@ -137,44 +137,6 @@ export interface OverlayPart {
   readonly newBelow: null;
   /** The card that tells a change of room: not told yet, so it has no form. */
   readonly card: null;
-}
-
-/** Which page with no room stands: each has its own mark on the reader's thread. */
-export type BeforeRoomState =
-  "looking" | "noPosition" | "refused" | "nobodyNear";
-
-/** The code of a sentence on a page with no room. */
-export type BeforeRoomSentence =
-  ReportSentence | "chat.waiting" | "chat.unknownRoom" | "chat.noRoom";
-
-/** The code of the connection's line on a page with no room. */
-export type ConnectionSentence =
-  | "connection.connected"
-  | "connection.reconnecting"
-  | "connection.offline"
-  | "connection.replaced"
-  | "connection.stopped"
-  | "connection.notConfigured";
-
-/** The connection's line under a page's sentences, with its state square. */
-export interface ConnectionLine {
-  readonly sentence: ConnectionSentence;
-  readonly square: StateSquareKind;
-}
-
-/** A key on a page with no room, named as the callback it calls. */
-export type BeforeRoomKey = "openSettings";
-
-/** A page with no room. */
-export interface BeforeRoomPart {
-  readonly state: BeforeRoomState;
-  /** The words beside the mark. */
-  readonly headline: BeforeRoomSentence;
-  /** A second sentence under them; `null` when there is none. */
-  readonly sub: BeforeRoomSentence | null;
-  /** The connection's line; `null` when it says nothing. */
-  readonly connection: ConnectionLine | null;
-  readonly key: BeforeRoomKey | null;
 }
 
 /** One member in the members sheet. */
@@ -310,9 +272,6 @@ export interface RoomPageInputs {
 /** How many figures the members key draws, at most. */
 export const MEMBERS_KEY_FIGURES = 2;
 
-/** The age under which a room's age reads in seconds. */
-const AGE_IN_SECONDS_UNDER_MS = 60_000;
-
 /** The clock's step while the room's age reads in seconds. */
 const CLOCK_STEP_IN_SECONDS_MS = 1_000;
 
@@ -339,107 +298,6 @@ export function clockStepMs(roomAgeMs: number | null): number | null {
 /** Whether a room of `memberCount` members is dense: its rows in their dense form. */
 export function isDenseRoom(memberCount: number): boolean {
   return memberCount > PAGE.denseOver;
-}
-
-/** The connection's line on a page with no room: what is wrong with it, or "connected" while the first report is on its way. */
-function connectionLine(
-  connectionState: ConnectionState | null,
-  isFirstReport: boolean,
-): ConnectionLine | null {
-  if (connectionState === null) {
-    return { sentence: "connection.notConfigured", square: "notDelivered" };
-  }
-  switch (connectionState) {
-    case "connected":
-      return isFirstReport
-        ? { sentence: "connection.connected", square: "sent" }
-        : null;
-    case "reconnecting":
-      return { sentence: "connection.reconnecting", square: "pending" };
-    case "offline":
-      return { sentence: "connection.offline", square: "notDelivered" };
-    case "replaced":
-      return { sentence: "connection.replaced", square: "notDelivered" };
-    case "stopped":
-      return { sentence: "connection.stopped", square: "notDelivered" };
-  }
-}
-
-/** A page with no room whose words are the report's own sentence. */
-function reportPage(
-  state: "noPosition" | "refused",
-  headline: ReportSentence,
-  key: BeforeRoomKey | null,
-): Omit<BeforeRoomPart, "connection"> {
-  return { state, headline, sub: null, key };
-}
-
-/** The looking page: the report's sentence over the room's, or the room's alone. */
-function lookingPage(
-  report: ReportSentence | null,
-  room: "chat.waiting" | "chat.unknownRoom",
-): Omit<BeforeRoomPart, "connection"> {
-  return report === null
-    ? { state: "looking", headline: room, sub: null, key: null }
-    : { state: "looking", headline: report, sub: room, key: null };
-}
-
-/**
- * The page when the reader's room is not known, by the last report: refused
- * permission and needs precise location stand with "refused", no position
- * and too rough with "no position", and anything else in looking's frame.
- */
-function unknownRoomPage(
-  status: ReportStatus,
-  settingsKey: BeforeRoomKey | null,
-): Omit<BeforeRoomPart, "connection"> {
-  switch (status.kind) {
-    case "permissionRefused":
-      return reportPage("refused", "report.permissionRefused", settingsKey);
-    case "needsPrecise":
-      return reportPage("refused", "report.needsPrecise", settingsKey);
-    case "unavailable":
-      return reportPage("noPosition", "report.unavailable", null);
-    case "tooRough":
-      return reportPage("noPosition", "report.tooRough", null);
-    case "starting":
-    case "reported":
-    case "notDelivered":
-    case "refused":
-    case "notConfigured":
-    case "stopped":
-      return lookingPage(reportSentence(status), "chat.unknownRoom");
-  }
-}
-
-/** The page with no room, for what stands in for the room (`roomSummary`'s sentence) and the last report. */
-function beforeRoomOf(input: {
-  readonly summary: "chat.waiting" | "chat.unknownRoom" | "chat.noRoom";
-  readonly reportStatus: ReportStatus;
-  readonly connectionState: ConnectionState | null;
-  readonly canOpenSettings: boolean;
-}): BeforeRoomPart {
-  const { summary, reportStatus } = input;
-  const settingsKey = input.canOpenSettings ? "openSettings" : null;
-  let page: Omit<BeforeRoomPart, "connection">;
-  switch (summary) {
-    case "chat.noRoom":
-      page = { state: "nobodyNear", headline: summary, sub: null, key: null };
-      break;
-    case "chat.waiting":
-      page = lookingPage(reportSentence(reportStatus), summary);
-      break;
-    case "chat.unknownRoom":
-      page = unknownRoomPage(reportStatus, settingsKey);
-      break;
-  }
-  return {
-    ...page,
-    connection: connectionLine(
-      input.connectionState,
-      page.state !== "nobodyNear" && reportStatus.kind === "starting",
-    ),
-  };
 }
 
 /** The reader's own name in `room`; empty in a room state that does not list the reader, which the server never sends. */
@@ -469,7 +327,7 @@ function topBarOf(
     },
     membersKey: {
       hereCount,
-      awayCount: chips.length - hereCount,
+      awayCount: chips.length > hereCount ? chips.length - hereCount : null,
       figures: chips
         .filter((chip) => !chip.isReader && !chip.isAway)
         .slice(0, MEMBERS_KEY_FIGURES)
@@ -516,28 +374,6 @@ function nameSheetOf(
         ? null
         : { isOn: filter.isOn, isSaveFailed: filter.isSaveFailed },
   };
-}
-
-/** A part as it was made, and the inputs it was made from. */
-interface Kept<T> {
-  readonly inputs: readonly unknown[];
-  readonly value: T;
-}
-
-/** `previous` when it was made from the same `inputs`, each the same value; otherwise the part `make` makes. */
-function keep<T>(
-  previous: Kept<T> | undefined,
-  inputs: readonly unknown[],
-  make: () => T,
-): Kept<T> {
-  if (
-    previous !== undefined &&
-    previous.inputs.length === inputs.length &&
-    previous.inputs.every((input, i) => Object.is(input, inputs[i]))
-  ) {
-    return previous;
-  }
-  return { inputs, value: make() };
 }
 
 /** Each part of the last model, with the inputs it was made from. */

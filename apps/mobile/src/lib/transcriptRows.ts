@@ -37,7 +37,8 @@
  */
 
 import type { WordHider } from "./cussFilter";
-import { wasNotHeard, type Listening } from "./listening";
+import { isSameFields } from "./keep";
+import { lineSentAtMs, wasNotHeard, type Listening } from "./listening";
 import { memberCue } from "./memberCue";
 import { senderNickname, type SeenNicknames } from "./memberList";
 import type { LogEntry, MergeMarker, SendRefusalCode } from "./messageLog";
@@ -229,19 +230,6 @@ function readLine(entry: LogEntry, input: TranscriptInput): ReadLine {
   }
 }
 
-/** Whether two values of one shape hold the same values, field by field, each compared with `Object.is`. */
-export function isSameFields<T extends object>(a: T, b: T): boolean {
-  const aFields = Object.entries(a);
-  const bFields = new Map<string, unknown>(Object.entries(b));
-  return (
-    aFields.length === bFields.size &&
-    aFields.every(
-      ([field, value]) =>
-        bFields.has(field) && Object.is(value, bFields.get(field)),
-    )
-  );
-}
-
 /** `rows` with each row equal to one of `previous` replaced by that same object; `previous` itself when every row is. */
 function reusing(
   rows: readonly TranscriptRow[],
@@ -352,9 +340,7 @@ export function transcriptTail(input: {
 }): TranscriptTail | null {
   let lastAtMs: number | null = null;
   for (const entry of input.entries) {
-    if (entry.kind === "delivered") {
-      lastAtMs = entry.message.sentAtMs;
-    }
+    lastAtMs = lineSentAtMs(entry) ?? lastAtMs;
   }
   if (lastAtMs === null) {
     return null;

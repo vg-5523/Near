@@ -17,8 +17,10 @@ import {
   type RoomState,
 } from "@proximity/shared/protocol";
 import { say } from "../wording";
-import { SHOW_EVERYTHING } from "./cussFilter";
+import { type BeforeRoomPart } from "./beforeRoomPage";
+import { SHOW_EVERYTHING, type WordHider } from "./cussFilter";
 import { UNREAD_CHOICE, type FilterChoice } from "./cussFilterChoice";
+import { AGE_IN_SECONDS_UNDER_MS, formatAge } from "./format";
 import { NOT_YET_LISTENING } from "./listening";
 import { NO_NICKNAMES_SEEN, rememberNicknames } from "./memberList";
 import type { LogEntry } from "./messageLog";
@@ -29,7 +31,6 @@ import {
   isDenseRoom,
   nextRoomPage,
   roomPageModel,
-  type BeforeRoomPart,
   type RoomPageInputs,
 } from "./roomPage";
 import type { ConnectionState } from "./socketClient";
@@ -178,9 +179,10 @@ describe("roomPageModel, in a room", () => {
     expect(key?.figures.length).toBe(2);
     expect(key?.figures[0]).toBe(793);
     expect(key?.hereCount).toBe(5);
+    expect(key?.awayCount).toBeNull();
   });
 
-  it("never counts the reader away, nor draws their figure on the members key", () => {
+  it("never counts the reader away, nor draws their figure on the members key, and counts nobody away as none", () => {
     const asleep = roomOf([
       ["m7", "Calm Heron", false],
       ["m8", "Lucky Wren", true],
@@ -189,7 +191,7 @@ describe("roomPageModel, in a room", () => {
       ?.membersKey;
     expect(key).toEqual({
       hereCount: 2,
-      awayCount: 0,
+      awayCount: null,
       figures: [793],
       isOpen: false,
     });
@@ -307,11 +309,11 @@ describe("roomPageModel, in a room", () => {
     expect(
       roomPageModel(inputs({ connectionState: "reconnecting", draft: "hi" }))
         .composer,
-    ).toMatchObject({ line: "room", send: "ready", isSendPressable: true });
+    ).toMatchObject({ line: "room", send: "ready" });
     expect(
       roomPageModel(inputs({ connectionState: "offline", draft: "hi" }))
         .composer,
-    ).toMatchObject({ line: "dashed", send: "off", isSendPressable: false });
+    ).toMatchObject({ line: "dashed", send: "off" });
   });
 
   it("says a conversation with no message is empty, a marker alone included", () => {
@@ -370,17 +372,41 @@ describe("roomPageModel, in a room", () => {
   });
 });
 
+/** A rule that shows every text as it is, and counts how often it was asked. */
+function countingHide(): {
+  readonly hide: WordHider;
+  readonly calls: () => number;
+} {
+  const counted = { calls: 0 };
+  return {
+    hide: (text) => {
+      counted.calls += 1;
+      return text;
+    },
+    calls: () => counted.calls,
+  };
+}
+
 describe("nextRoomPage, the same parts", () => {
-  const withLines = inputs({
-    entries: [
-      delivered("1-1", NOW_MS - 30 * MINUTE_MS),
-      delivered("1-2", NOW_MS - 20 * MINUTE_MS),
-    ],
-  });
+  const lines = [
+    delivered("1-1", NOW_MS - 30 * MINUTE_MS),
+    delivered("1-2", NOW_MS - 20 * MINUTE_MS),
+  ];
+  const withLines = inputs({ entries: lines });
+
+  /** The inputs of two lines with a counting rule, the first model, and how often the rule was asked for it. */
+  function counting() {
+    const counted = countingHide();
+    const base = inputs({ entries: lines, hide: counted.hide });
+    const first = nextRoomPage(null, base);
+    expect(counted.calls()).toBe(lines.length);
+    return { counted, base, first, made: counted.calls() };
+  }
 
   it("keeps the rows, and every part but the composer, when only the draft changed", () => {
-    const first = nextRoomPage(null, withLines);
-    const next = nextRoomPage(first, { ...withLines, draft: "hello" });
+    const { counted, base, first, made } = counting();
+    const next = nextRoomPage(first, { ...base, draft: "hello" });
+    expect(counted.calls() - made).toBe(0);
     expect(next.model.transcript?.rows).toBe(first.model.transcript?.rows);
     expect(next.model.transcript).toBe(first.model.transcript);
     expect(next.model.bar).toBe(first.model.bar);
@@ -392,16 +418,17 @@ describe("nextRoomPage, the same parts", () => {
   });
 
   it("keeps the rows when only the clock changed, and the foot while it reads the same", () => {
-    const first = nextRoomPage(null, withLines);
-    const later = nextRoomPage(first, { ...withLines, nowMs: NOW_MS + 15_000 });
+    const { counted, base, first, made } = counting();
+    const later = nextRoomPage(first, { ...base, nowMs: NOW_MS + 15_000 });
     expect(later.model.transcript?.rows).toBe(first.model.transcript?.rows);
     expect(later.model.transcript).toBe(first.model.transcript);
     expect(later.model.bar).not.toBe(first.model.bar);
     expect(later.model.bar?.ageMs).toBe(38 * MINUTE_MS + 15_000);
     const muchLater = nextRoomPage(later, {
-      ...withLines,
+      ...base,
       nowMs: NOW_MS + 60 * MINUTE_MS,
     });
+    expect(counted.calls() - made).toBe(0);
     expect(muchLater.model.transcript?.rows).toBe(first.model.transcript?.rows);
     expect(muchLater.model.transcript?.tail).toEqual({
       kind: "silence",
@@ -410,11 +437,12 @@ describe("nextRoomPage, the same parts", () => {
   });
 
   it("keeps the whole model when only the scroll changed", () => {
-    const first = nextRoomPage(null, withLines);
+    const { counted, base, first, made } = counting();
     const scrolled = nextRoomPage(first, {
-      ...withLines,
+      ...base,
       lastKeyInView: "1-1",
     });
+    expect(counted.calls() - made).toBe(0);
     expect(scrolled.model).toBe(first.model);
     expect(scrolled.model.transcript?.rows).toBe(first.model.transcript?.rows);
   });
@@ -617,7 +645,10 @@ describe("roomPageModel, with no room", () => {
       connection: null,
       key: null,
     });
-    expect(before({ kind: "starting" }, nobody)?.connection).toBeNull();
+    expect(before({ kind: "starting" }, nobody)).toMatchObject({
+      sub: null,
+      connection: null,
+    });
     expect(
       before(
         { kind: "unavailable" },
@@ -626,10 +657,27 @@ describe("roomPageModel, with no room", () => {
     ).toEqual({
       state: "nobodyNear",
       headline: "chat.noRoom",
-      sub: null,
+      sub: "report.unavailable",
       connection: { sentence: "connection.offline", square: "notDelivered" },
       key: null,
     });
+  });
+
+  it("keeps the report's sentence under nobody near, as the plain page says it", () => {
+    const nobody = { roomState: stateOf(null, null), canOpenSettings: true };
+    expect(before({ kind: "permissionRefused" }, nobody)).toEqual({
+      state: "nobodyNear",
+      headline: "chat.noRoom",
+      sub: "report.permissionRefused",
+      connection: null,
+      key: null,
+    });
+    expect(before({ kind: "unavailable" }, nobody)?.sub).toBe(
+      "report.unavailable",
+    );
+    expect(before({ kind: "notDelivered" }, nobody)?.sub).toBe(
+      "report.notDelivered",
+    );
   });
 
   it("names only sentences the wording has", () => {
@@ -671,9 +719,12 @@ describe("roomPageModel, with no room", () => {
 
 describe("clockStepMs", () => {
   it("steps each second while the room's age reads in seconds, and each fifteen after", () => {
+    expect(AGE_IN_SECONDS_UNDER_MS).toBe(60_000);
     expect(clockStepMs(0)).toBe(1_000);
     expect(clockStepMs(59_999)).toBe(1_000);
+    expect(formatAge(59_999)).toBe("59 seconds");
     expect(clockStepMs(60_000)).toBe(15_000);
+    expect(formatAge(60_000)).toBe("1 minute");
     expect(clockStepMs(3 * 24 * 60 * MINUTE_MS)).toBe(15_000);
   });
 
