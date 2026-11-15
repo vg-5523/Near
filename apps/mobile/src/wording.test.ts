@@ -1,6 +1,7 @@
 /**
- * Tests of the room line's wording: the room's size, framed as how far the
- * room reaches, from the number the server sends or none.
+ * Tests of the wording: the room line's size, framed as how far the room
+ * reaches; the word "name" for a person's name; the position report's
+ * sentences; and the room's, the composer's and the keys' short sentences.
  */
 
 import { describe, expect, it } from "vitest";
@@ -43,5 +44,122 @@ describe("formatDistance", () => {
     expect(formatDistance(950)).toBe("950 m");
     expect(formatDistance(1_000)).toBe("1 km");
     expect(formatDistance(1_500)).toBe("1.5 km");
+  });
+});
+
+describe("a person's name", () => {
+  it("says name, never nickname, on the plain page", () => {
+    expect(say("chat.you", { nickname: "Curious Otter" })).toBe(
+      "Your name in this room: Curious Otter",
+    );
+    expect(say("chat.another")).toBe("Another name");
+  });
+
+  it("says name in each refusal of another name", () => {
+    expect(say("chat.another.NO_ROOM")).toBe(
+      "No new name: you are not in a room.",
+    );
+    expect(say("chat.another.WRONG_ROOM")).toBe(
+      "No new name: your room changed before the request arrived.",
+    );
+    expect(say("chat.another.NO_MORE")).toBe(
+      "No new name: you have changed it as many times as one room allows.",
+    );
+    expect(say("chat.another.INVALID_PAYLOAD")).toBe(
+      "No new name: the server refused the request as malformed.",
+    );
+    expect(say("chat.another.INTERNAL")).toBe(
+      "No new name: the server failed while handling the request.",
+    );
+    expect(say("chat.another.UNKNOWN_REQUEST")).toBe(
+      "No new name: the app and the server are different versions.",
+    );
+    expect(say("chat.another.notDelivered")).toBe(
+      "The server did not answer in time. Your name may or may not have changed.",
+    );
+  });
+
+  it("says name in the merge's line about a name already taken", () => {
+    expect(say("chat.merge.joinedOlderRenamed")).toBe(
+      "Your room joined an older room. Someone there already had your name, so you have a new one.",
+    );
+  });
+
+  it("says a request for another name is on its way", () => {
+    expect(say("name.asking")).toBe("Getting another name…");
+  });
+
+  it("says what a name is", () => {
+    expect(say("name.note")).toBe(
+      "The app gives everyone a name for each room. It changes when your room does.",
+    );
+  });
+});
+
+describe("the position report", () => {
+  it("sends nobody to the debug screen when location is refused", () => {
+    expect(say("report.permissionRefused")).toBe(
+      "The app can't put you in a room without your location. You can allow it in your phone's settings.",
+    );
+  });
+
+  it("sends nobody to the debug screen when the phone cannot find itself", () => {
+    expect(say("report.unavailable")).toBe(
+      "Your phone couldn't find where it is. The app keeps trying.",
+    );
+  });
+});
+
+describe("the room", () => {
+  it("counts who is here and who is away", () => {
+    expect(say("room.here", { count: 11 })).toBe("11 here");
+    expect(say("room.here", { count: 1 })).toBe("1 here");
+    expect(say("room.away", { count: 1 })).toBe("1 away");
+    expect(say("room.away", { count: 3 })).toBe("3 away");
+  });
+
+  it("says who the reader is here", () => {
+    expect(say("room.youAre", { nickname: "Curious Otter" })).toBe(
+      "You are Curious Otter here.",
+    );
+  });
+
+  it("counts the people in the room, one as a person", () => {
+    expect(say("room.people", { count: 12 })).toBe("12 people in this room");
+    expect(say("room.people", { count: 1 })).toBe("1 person in this room");
+  });
+
+  it("says the room's age", () => {
+    expect(say("room.age", { ageMs: 38 * 60_000 })).toBe("38 minutes old");
+    expect(say("room.age", { ageMs: 1_000 })).toBe("1 second old");
+    expect(say("room.age", { ageMs: (3 * 24 + 4) * 60 * 60_000 })).toBe(
+      "3 days 4 hours old",
+    );
+  });
+
+  it("names the way to close what is open over the page", () => {
+    expect(say("sheet.close")).toBe("Close");
+  });
+});
+
+describe("the composer and the keys", () => {
+  it("says when a person can write", () => {
+    expect(say("composer.noRoom")).toBe("You can write when you're in a room.");
+    expect(say("composer.stopped")).toBe("Nothing can be sent from here.");
+  });
+
+  it("names the polls key with no count in it", () => {
+    expect(say("polls.key")).toBe("Polls");
+  });
+
+  it("names the debug screen's row for the gallery", () => {
+    expect(say("debug.gallery")).toBe("Gallery");
+  });
+});
+
+describe("line.time", () => {
+  it("writes a line's time in hours and minutes, with no seconds", () => {
+    const atMs = Date.UTC(2026, 10, 14, 19, 5, 42);
+    expect(say("line.time", { atMs })).not.toMatch(/42/u);
   });
 });
