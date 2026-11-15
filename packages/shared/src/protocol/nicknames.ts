@@ -11,7 +11,7 @@
 
 import { z } from "zod";
 import { defineRequest } from "./common.ts";
-import { MAX_SENT_ROOM_ID_LENGTH } from "./messages.ts";
+import { sentRoomIdSchema } from "./messages.ts";
 
 /**
  * Asks for another nickname in the room the member believes they are in.
@@ -22,9 +22,7 @@ import { MAX_SENT_ROOM_ID_LENGTH } from "./messages.ts";
  */
 export const nicknameAnother = defineRequest({
   name: "nickname:another",
-  payload: z
-    .object({ roomId: z.string().max(MAX_SENT_ROOM_ID_LENGTH) })
-    .readonly(),
+  payload: z.object({ roomId: sentRoomIdSchema }).readonly(),
   data: z.object({}).readonly(),
   codes: ["NO_ROOM", "WRONG_ROOM", "NO_MORE"],
 });

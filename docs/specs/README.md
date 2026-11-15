@@ -7,6 +7,7 @@
 - `002-core-loop.md` is the least that makes the app a chat: rooms that last, and messages. It is the lead's, from the owner's answers.
 - `003-room-welcome.md` tells each member how far their room reaches from them, as the room's rough size. It is Vrishin's, cut to its welcome half by the owner.
 - `004-room-names.md` is the nicknames the server gives each member of a room. It is a teammate's (Vrishin), built in part: its first section says what is built.
+- `005-room-polls.md` lets a member ask the room a question with a few answers, and the room vote on it. It is a teammate's (Ethan), revised with his answers; each changed line says whose the change is.
 - `006-cuss-filter.md` hides listed words in what one person reads, on their own phone, while their filter is on. It is a teammate's (Ethan). Its list is generated into the app from the file it names, by `scripts/cuss-list.ts`.
 
 A spec is numbered when it lands. Two branches that meet on a number: the later one takes the next free number.

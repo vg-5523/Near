@@ -16,12 +16,19 @@
 
 import type { Position } from "@proximity/shared";
 import {
+  MIN_POLL_ANSWERS,
   REACH_CAP_M,
   REPORT_INTERVAL_MS,
   type Whoami,
 } from "@proximity/shared/protocol";
 import type { AddressParams } from "./lib/addressParams";
-import { formatDistance, formatPosition, formatTime } from "./lib/format";
+import {
+  formatDistance,
+  formatPosition,
+  formatTime,
+  formatWait,
+} from "./lib/format";
+import type { PollNotice } from "./lib/polls";
 import type { MadeUpPosition } from "./lib/positionSource";
 import type {
   DeviceAccuracy,
@@ -114,6 +121,79 @@ function diagEnded(attempt: DeviceAttempt): string {
 }
 
 // DIAG(android-position) ends.
+
+/** " <clause>" when a value is known, nothing when it is not. */
+function whenKnown<T>(value: T | null, clause: (known: T) => string): string {
+  return value === null ? "" : ` ${clause(value)}`;
+}
+
+/**
+ * What a member is told when a poll could not be asked, a vote not counted,
+ * or a poll not closed (spec 005, rule 11). A wait is worded from `nowMs`, by
+ * the server's clock; a limit or a wait that is not known is left out.
+ */
+function pollNotice(notice: PollNotice, nowMs: number): string {
+  const shared = {
+    notDelivered:
+      "The server did not answer in time. It may or may not have been done.",
+    INVALID_PAYLOAD: "Not done: the server refused the request as malformed.",
+    INTERNAL: "Not done: the server failed while handling it.",
+    UNKNOWN_REQUEST: "Not done: the app and the server are different versions.",
+    WRONG_ROOM: "Not done: your room changed before the request arrived.",
+  };
+  if (notice.kind === "vote") {
+    switch (notice.code) {
+      case "CLOSED":
+        return "Not counted: the poll has closed.";
+      case "NO_SUCH_ANSWER":
+        return "Not counted: that answer is not in the poll.";
+      default:
+        return shared[notice.code];
+    }
+  }
+  if (notice.kind === "close") {
+    switch (notice.code) {
+      case "CLOSED":
+        return "The poll had already closed.";
+      case "NOT_YOURS":
+        return "Not closed: only the member who asked can close a poll.";
+      default:
+        return shared[notice.code];
+    }
+  }
+  const { limit, liftsAtMs } = notice;
+  const wait = liftsAtMs === null ? null : formatWait(liftsAtMs - nowMs);
+  const characters = whenKnown(
+    limit,
+    (known) => `The limit is ${String(known)} characters.`,
+  );
+  switch (notice.code) {
+    case "notDelivered":
+    case "INVALID_PAYLOAD":
+    case "INTERNAL":
+    case "UNKNOWN_REQUEST":
+    case "WRONG_ROOM":
+      return shared[notice.code];
+    case "ALREADY_OPEN":
+      return `Not asked: you already have a poll open in this room.${whenKnown(wait, (known) => `It closes in ${known}.`)}`;
+    case "ROOM_FULL":
+      return `Not asked: this room is full of polls.${whenKnown(limit, (known) => `${String(known)} open is the most.`)}${whenKnown(wait, (known) => `A place is free in ${known}.`)}`;
+    case "QUESTION_EMPTY":
+      return "Not asked: the question is blank.";
+    case "QUESTION_TOO_LONG":
+      return `Not asked: the question is too long.${characters}`;
+    case "TOO_FEW_ANSWERS":
+      return `Not asked: a poll needs at least ${String(limit ?? MIN_POLL_ANSWERS)} answers.`;
+    case "TOO_MANY_ANSWERS":
+      return `Not asked: the poll has too many answers.${whenKnown(limit, (known) => `The most is ${String(known)}.`)}`;
+    case "ANSWER_EMPTY":
+      return "Not asked: an answer is blank.";
+    case "ANSWER_TOO_LONG":
+      return `Not asked: an answer is too long.${characters}`;
+    case "ANSWERS_REPEATED":
+      return "Not asked: two answers are the same.";
+  }
+}
 
 /** What follows the reader's own name, on their messages and in the member list. */
 const READER_MARK = " (you)";
@@ -208,6 +288,28 @@ const SENTENCES = {
     "The server did not answer in time. Your nickname may or may not have changed.",
   "chat.composer": () => "Message",
   "chat.send": () => "Send",
+
+  "polls.toggle": (values: { count: number | null; isShown: boolean }) =>
+    `${values.isShown ? "Hide" : "Show"} polls${values.count === null ? "" : ` (${String(values.count)} open)`}`,
+  "polls.loading": () => "Finding this room's polls…",
+  "polls.none": () => "No open polls in this room.",
+  "polls.by": (values: { nickname: string | null; closesInMs: number }) =>
+    `Asked by ${values.nickname ?? "someone no longer in the room"} · ${values.closesInMs > 0 ? `closes in ${formatWait(values.closesInMs)}` : "closing now"}`,
+  "polls.answer": (values: { text: string; count: number; isYours: boolean }) =>
+    `${values.text}: ${String(values.count)}${values.isYours ? " (your vote)" : ""}`,
+  "polls.close": () => "Close this poll",
+  "polls.closed": (values: { question: string }) =>
+    `Closed: ${values.question}`,
+  "polls.final": (values: { text: string; count: number }) =>
+    `${values.text}: ${String(values.count)}`,
+  "polls.question": () => "Question",
+  "polls.answerField": (values: { number: number }) =>
+    `Answer ${String(values.number)}`,
+  "polls.addAnswer": () => "Add an answer",
+  "polls.removeAnswer": () => "Remove the last answer",
+  "polls.ask": () => "Ask the room",
+  "polls.notice": (values: { notice: PollNotice; nowMs: number }) =>
+    pollNotice(values.notice, values.nowMs),
 
   "report.starting": () => "Finding your position…",
   "report.refused": () =>

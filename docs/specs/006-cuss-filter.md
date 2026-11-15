@@ -111,7 +111,7 @@ Defaults the lead set so that nothing blocks. Each is open to Ethan.
 - **b. Capitals.** Ignored for a to z, which is all an English list needs: "DAMN", "Damn" and "dAmN" all match "damn".
 - **c. A person's own messages.** Covered like anyone else's, once they are in the chat. What a person is typing is never changed.
 - **d. Turning it on or off.** It takes effect at once on everything on the screen, in both directions. Every phone is always sent the full text, and the hiding happens on the phone.
-- **e. What it covers today.** The room's messages. A poll's question and answers once Room polls exists: whichever of the two features is built second adds that. Names the app gives are not text a member wrote, and are not filtered.
+- **e. What it covers today.** The room's messages. A poll's question and answers once Room polls exists: whichever of the two features is built second adds that. *[Built with Room polls, 2026-11-14: the polls panel draws a poll's question and answers, open or closed, through the reader's filter, their own poll included under default c.]* Names the app gives are not text a member wrote, and are not filtered.
 - **f. Changing the list.** The list is fixed inside the app. Changing it takes a new version of the app, not a setting on a running server.
 - **g. An entry that could never match.** An entry holding a character that ends a word, such as a space or a hyphen, could never be a whole word. His file has none. If one is added later, it is a mistake in the list.
 - **h. The web build.** The choice is kept in that browser.
