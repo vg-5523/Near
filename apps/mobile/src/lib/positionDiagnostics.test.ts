@@ -209,23 +209,31 @@ describe("an attempt", () => {
   it("is not marked when an earlier choice ends, only by its own", async () => {
     const { diagnostics } = setUp();
     const handed: ChoiceHandle[] = [];
-    let finishLater: () => void = () => undefined;
-    const laterChoice = diagnostics.watchChoice((handle) => {
+    let finishOther: () => void = () => undefined;
+    let finishOwn: () => void = () => undefined;
+    const otherChoice = diagnostics.watchChoice(
+      () =>
+        new Promise<void>((resolve) => {
+          finishOther = resolve;
+        }),
+    );
+    const ownChoice = diagnostics.watchChoice((handle) => {
       handed.push(handle);
       return new Promise<void>((resolve) => {
-        finishLater = resolve;
+        finishOwn = resolve;
       });
     });
-    const [later] = handed;
-    if (later === undefined) {
+    const [own] = handed;
+    if (own === undefined) {
       throw new Error("the choice was not handed its handle");
     }
-    const attempt = diagnostics.begin(REQUEST, later);
+    const attempt = diagnostics.begin(REQUEST, own);
     void attempt.track(new Promise<FixShape>(() => undefined));
-    await diagnostics.watchChoice(() => Promise.resolve("other"));
+    finishOther();
+    await otherChoice;
     expect(only(diagnostics.attempts()).appStoppedWaitingAfterMs).toBeNull();
-    finishLater();
-    await laterChoice;
+    finishOwn();
+    await ownChoice;
     expect(only(diagnostics.attempts()).appStoppedWaitingAfterMs).toBe(0);
   });
 
