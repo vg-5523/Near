@@ -12,11 +12,15 @@
  * sheet, and never the corner.
  *
  * The insets are handed in: the safe area's on a phone, the gallery frame's
- * own in the gallery.
+ * own in the gallery. In a browser the page, the corner and the layer also
+ * give up what `useKeyboardInset` measures while the on-screen keyboard is
+ * up, so that they stand in the part of the window the browser shows; on a
+ * phone the root layout keeps them above the keyboard instead.
  */
 
-import type { ReactElement, ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { useRef, type ReactElement, type ReactNode } from "react";
+import { Pressable, View, type HostInstance } from "react-native";
+import { useKeyboardInset } from "../hooks/useKeyboardInset";
 import type { PageInsets } from "../lib/roomPage";
 import { DEBUG_CORNER, PAGE_GREATEST_WIDTH } from "../theme/parts/page";
 import { themedStyles } from "../theme/themedStyles";
@@ -58,19 +62,25 @@ export function PageFrame({
   children,
 }: PageFrameProps) {
   const styles = useStyles();
+  const ground = useRef<HostInstance>(null);
+  const keyboard = useKeyboardInset(ground);
+  const top = insets.top + keyboard.top;
   return (
-    <View style={styles.ground}>
+    <View ref={ground} style={styles.ground}>
       <View style={styles.column}>
         <View
           style={[
             styles.page,
-            { paddingTop: insets.top, paddingBottom: insets.bottom },
+            {
+              paddingTop: top,
+              paddingBottom: Math.max(insets.bottom, keyboard.bottom),
+            },
           ]}
         >
           {children}
         </View>
         <Pressable
-          style={[styles.corner, { top: insets.top }]}
+          style={[styles.corner, { top }]}
           onLongPress={openDebug}
           accessible={false}
           focusable={false}
@@ -81,7 +91,7 @@ export function PageFrame({
         />
         {over === null ? null : (
           <View
-            style={[styles.over, { top: insets.top }]}
+            style={[styles.over, { top, bottom: keyboard.bottom }]}
             pointerEvents="box-none"
           >
             {over}
