@@ -209,23 +209,31 @@ describe("an attempt", () => {
   it("is not marked when an earlier choice ends, only by its own", async () => {
     const { diagnostics } = setUp();
     const handed: ChoiceHandle[] = [];
-    let finishLater: () => void = () => undefined;
-    const laterChoice = diagnostics.watchChoice((handle) => {
+    let finishOther: () => void = () => undefined;
+    let finishOwn: () => void = () => undefined;
+    const otherChoice = diagnostics.watchChoice(
+      () =>
+        new Promise<void>((resolve) => {
+          finishOther = resolve;
+        }),
+    );
+    const ownChoice = diagnostics.watchChoice((handle) => {
       handed.push(handle);
       return new Promise<void>((resolve) => {
-        finishLater = resolve;
+        finishOwn = resolve;
       });
     });
-    const [later] = handed;
-    if (later === undefined) {
+    const [own] = handed;
+    if (own === undefined) {
       throw new Error("the choice was not handed its handle");
     }
-    const attempt = diagnostics.begin(REQUEST, later);
+    const attempt = diagnostics.begin(REQUEST, own);
     void attempt.track(new Promise<FixShape>(() => undefined));
-    await diagnostics.watchChoice(() => Promise.resolve("other"));
+    finishOther();
+    await otherChoice;
     expect(only(diagnostics.attempts()).appStoppedWaitingAfterMs).toBeNull();
-    finishLater();
-    await laterChoice;
+    finishOwn();
+    await ownChoice;
     expect(only(diagnostics.attempts()).appStoppedWaitingAfterMs).toBe(0);
   });
 
@@ -380,5 +388,33 @@ describe("the record", () => {
     expect(
       JSON.stringify(loggableAttempt(only(diagnostics.attempts()))),
     ).not.toMatch(/"position"/u);
+  });
+});
+
+describe("a reading set aside as too rough", () => {
+  it("is shown with its figure, the limit and what the person is told", async () => {
+    const { diagnostics } = setUp();
+    const attempt = diagnostics.begin(REQUEST, null);
+    await attempt.track(
+      Promise.resolve({ ...FIX, coords: { ...FIX.coords, accuracy: 800 } }),
+    );
+    expect(
+      say("debug.diag.setAside", { attempt: only(diagnostics.attempts()) }),
+    ).toBe("");
+    attempt.noteContext("setAside", { verdict: "tooRough", maxErrorM: 500 });
+    expect(
+      say("debug.diag.setAside", { attempt: only(diagnostics.attempts()) }),
+    ).toBe(
+      "Set aside as too rough: its accuracy, 800.0 m, is over the app's limit of 500 m, so it was not reported.",
+    );
+    attempt.noteContext("setAside", {
+      verdict: "needsPrecise",
+      maxErrorM: 500,
+    });
+    expect(
+      say("debug.diag.setAside", { attempt: only(diagnostics.attempts()) }),
+    ).toMatch(
+      /, and the phone allows only an approximate position, so it was not reported\.$/u,
+    );
   });
 });
