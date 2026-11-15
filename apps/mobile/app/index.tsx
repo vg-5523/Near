@@ -1,10 +1,10 @@
 /**
- * The route `/`: the chat screen.
+ * The route `/`: the room screen.
  */
 
-import { ChatScreen } from "../src/screens/ChatScreen";
+import { RoomScreen } from "../src/screens/RoomScreen";
 
 /** The route `/`. */
 export default function IndexRoute() {
-  return <ChatScreen />;
+  return <RoomScreen />;
 }

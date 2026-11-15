@@ -1,6 +1,6 @@
 /**
- * The messages of the room the user is in, and sending a new one, for the chat
- * screen (`docs/specs/002-core-loop.md`, rules 10 to 14).
+ * The messages of the room the user is in, and sending a new one, for the room
+ * page (`docs/specs/002-core-loop.md`, rules 10 to 14).
  *
  * The log follows the room state the screen holds, and also every pushed
  * `room:state` the moment it arrives, so that a message for a new room that
@@ -45,8 +45,13 @@ const log = rootLog.child({ module: "roomMessages" });
 /** The current room's messages, and the way to send one to it, for the room state the screen holds. */
 export function useRoomMessages(roomState: RoomState | null): {
   readonly entries: readonly LogEntry[];
-  /** Sends `text` to the current room, showing it at once as pending. Does nothing with no room or no usable connection. */
-  readonly send: (text: string) => void;
+  /**
+   * Sends `text` to the current room, showing it at once as pending, or as
+   * refused when it is too long to send. Returns whether it took the text:
+   * `false`, doing nothing, with no room, no usable connection or nothing to
+   * send.
+   */
+  readonly send: (text: string) => boolean;
 } {
   const { client } = useAppServices();
   const [messageLog, dispatch] = useReducer(
@@ -92,13 +97,13 @@ export function useRoomMessages(roomState: RoomState | null): {
         choice === "unavailable" ||
         choice === "empty"
       ) {
-        return;
+        return false;
       }
       const token = makeToken();
       dispatch({ type: "sent", roomId, token, text });
       if (choice === "tooLong") {
         dispatch({ type: "refused", token, code: "TOO_LONG" });
-        return;
+        return true;
       }
       void client
         .request("message:send", { roomId, text, token })
@@ -115,6 +120,7 @@ export function useRoomMessages(roomState: RoomState | null): {
             dispatch({ type: "refused", token, code: outcome.reply.code });
           }
         });
+      return true;
     },
     [client, roomId],
   );
