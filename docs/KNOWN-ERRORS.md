@@ -332,3 +332,8 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** the parts board's narrow key on `emulator-5556`, 2026-11-15: a `Figure` and an `AppText` side by side in a `KeySurface`, which lays its children in a row.
 - **Cause:** confirmed by the fix: on Android a text in a row keeps the width of its words and does not shrink to the row, so it wraps late and overflows; the browser's text box shrinks.
 - **Fix:** put the words in a box with `flexShrink: 1`. Seen right on the emulator afterwards.
+
+### Symptom: in the web build a press given `accessibilityState={{ expanded: true }}` is not announced as expanded, and its element has no `aria-expanded`
+- **Where:** the top bar's board in the browser, 2026-11-15: an open name key read `aria-expanded` as `null`.
+- **Cause:** confirmed by reading `node_modules/react-native-web/dist/modules/createDOMProps/index.js` and by the fix: react-native-web 0.21 writes `aria-expanded` from the `aria-expanded` or `accessibilityExpanded` prop, and reads `accessibilityState` only for `disabled` (`modules/AccessibilityUtil/isDisabled.js`, and `TouchableWithoutFeedback`).
+- **Fix:** give a press its state with the `aria-*` props (`aria-expanded={isOpen}`), which React Native 0.88 reads too. Seen in the browser afterwards: the open key is listed as expanded.
