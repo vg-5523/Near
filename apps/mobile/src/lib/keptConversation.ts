@@ -183,12 +183,13 @@ export interface RestoringLog {
   readonly log: MessageLog;
   /** The kept log, until the first room state; `null` once it has come, or when nothing was kept. */
   readonly kept: MessageLog | null;
-  /** The lines the log held once the first room state restored the kept log; `null` while none has been restored. */
+  /** DIAG(web-session): the lines the log held once the first room state restored the kept log; `null` while none has been restored. Read only by the session record. */
   readonly restoredLines: number | null;
 }
 
 /** An empty log, with `kept` waiting for the first room state. */
 export function startRestoring(kept: MessageLog | null): RestoringLog {
+  // DIAG(web-session): `restoredLines`
   return { log: EMPTY_MESSAGE_LOG, kept, restoredLines: null };
 }
 
@@ -232,6 +233,7 @@ export function restoringLogReducer(
   return {
     log,
     kept: null,
+    // DIAG(web-session)
     restoredLines: isSame ? log.entries.length : null,
   };
 }

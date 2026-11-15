@@ -17,16 +17,20 @@
  * A page's log starts empty when the page opens. In the web build the tab
  * may hold a kept copy (`keptConversation.ts`), given back at the first room
  * state when it names the same room and reader: an opening with a copy
- * waiting is held until then, and recorded as a restoring with its lines when
- * the copy comes back, or as an emptying, marked as having discarded a kept
- * copy, when it does not. A page closed before the first room state records
- * no opening. The log is also emptied when its room changes other than by a
- * merge, which keeps only the reader's own unsent lines.
+ * waiting is held until then, shown as waiting, and recorded as a restoring
+ * with its lines when the copy comes back, or as an emptying, marked as
+ * having discarded a kept copy, when it does not. An opening whose tab held a
+ * copy that could not be read (storage blocked, or a text that does not
+ * parse) is an emptying marked so. A page closed before the first room state
+ * records no opening. The log is also emptied when its room changes other
+ * than by a merge, which keeps only the reader's own unsent lines.
  *
  * A fall is read from the line counts a page reports: more than one line
- * down, with no emptying of that page recorded since its count before, other
- * than one of a conversation that held no lines. So a room left and come
- * back to inside one render, which no change of room shows, is still seen.
+ * down, unless an emptying of that page was recorded at that same count
+ * since the count before. The page reports its count after every change of
+ * room, so an emptying that left the count as it was excuses nothing later.
+ * So a room left and come back to inside one render, which no change of room
+ * shows, is still seen.
  *
  * A subscriber that throws is passed over, and the socket's listeners never
  * throw: they run before the client's own, which a throw would skip.
@@ -60,21 +64,41 @@ export const CONVERSATION_PAGES: readonly ConversationPage[] = [
   "plain",
 ];
 
+/** What the tab held for a page as it opened: no copy, a copy waiting for the first room state, or one that could not be read because the storage failed or the text did not parse. */
+export type KeptCopy = "none" | "waiting" | "blocked" | "unparsed";
+
+/** What became of the tab's copy at an opening that emptied the conversation: there was none, it was for another room or reader, or it could not be read. */
+export type KeptFate = "none" | "discarded" | "blocked" | "unparsed";
+
+/** What the tab held, from its read (`isFailed` when the storage threw) and whether the text parsed as a kept log. */
+export function keptCopyOf(
+  read: { readonly text: string | null; readonly isFailed: boolean },
+  isParsed: boolean,
+): KeptCopy {
+  if (read.isFailed) {
+    return "blocked";
+  }
+  if (read.text === null) {
+    return "none";
+  }
+  return isParsed ? "waiting" : "unparsed";
+}
+
 /** One time a conversation was emptied, and why. */
 export type Emptying =
-  /** The page opened for the first time since this load, its log empty; `keptDiscarded` when the tab's kept copy was for another room or reader. */
+  /** The page opened for the first time since this load, its log empty, with what became of the tab's copy. */
   | {
       readonly kind: "pageLoaded";
       readonly page: ConversationPage;
       readonly atMs: number;
-      readonly keptDiscarded: boolean;
+      readonly kept: KeptFate;
     }
   /** The page opened again in this load, its log started afresh. */
   | {
       readonly kind: "reopened";
       readonly page: ConversationPage;
       readonly atMs: number;
-      readonly keptDiscarded: boolean;
+      readonly kept: KeptFate;
     }
   /** The log's room changed from one to another, not by a merge. */
   | {
@@ -134,6 +158,8 @@ export interface SessionSnapshot {
     readonly reason: string;
   } | null;
   readonly lines: PageLines;
+  /** The pages whose kept copy waits for the first room state. */
+  readonly keptWaiting: readonly ConversationPage[];
   /** The newest `EVENT_LIMIT` conversation events since this load, newest first. */
   readonly events: readonly ConversationEvent[];
 }
@@ -157,13 +183,13 @@ export interface SessionTrace {
   subscribe(listener: () => void): () => void;
   connected(): void;
   disconnected(reason: string): void;
-  /** `page` opened, its log empty, with a kept copy waiting for the first room state when `isKeptWaiting`. */
-  pageOpened(page: ConversationPage, isKeptWaiting: boolean): void;
+  /** `page` opened, its log empty, the tab holding `kept`. */
+  pageOpened(page: ConversationPage, kept: KeptCopy): void;
   /** `page` closed. */
   pageClosed(page: ConversationPage): void;
   /** The log's room on `page` changed from `before` to `after`. */
   roomChanged(page: ConversationPage, before: LogBefore, after: LogAfter): void;
-  /** The conversation on `page` now holds `lines` lines. */
+  /** The conversation on `page` now holds `lines` lines; told after every change of room, too. */
   linesNow(page: ConversationPage, lines: number): void;
   /** The conversation on `page` was restored with `lines` lines. */
   restored(page: ConversationPage, lines: number): void;
@@ -273,25 +299,6 @@ export function browserSessionStore(): PageStore | null {
   }
 }
 
-/** The browser's navigation type for this page; `null` where there is none or it cannot be read. */
-export function browserNavigationType(): string | null {
-  try {
-    if (
-      typeof performance === "undefined" ||
-      typeof performance.getEntriesByType !== "function"
-    ) {
-      return null;
-    }
-    const entry: unknown = performance.getEntriesByType("navigation")[0];
-    if (typeof entry !== "object" || entry === null || !("type" in entry)) {
-      return null;
-    }
-    return typeof entry.type === "string" ? entry.type : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Calls `action`, passing over a throw: a diagnostic never breaks what it watches. */
 function guarded(action: () => void): void {
   try {
@@ -319,13 +326,14 @@ export function createSessionTrace(options: {
     lastConnectAtMs: null,
     lastDisconnect: null,
     lines: { room: null, plain: null },
+    keptWaiting: [],
     events: [],
   };
   const hasOpened = new Set<ConversationPage>();
   /** Openings held until the first room state decides the kept copy, by page. */
   const heldOpenings = new Map<ConversationPage, Emptying>();
-  /** Pages with an emptying of a conversation that held lines since their last count. */
-  const explained = new Set<ConversationPage>();
+  /** The count each page's conversation held at an emptying since its last count, when it held lines. */
+  const explained = new Map<ConversationPage, number>();
   const listeners = new Set<() => void>();
 
   function update(change: Partial<SessionSnapshot>): void {
@@ -343,6 +351,18 @@ export function createSessionTrace(options: {
     update({ lines: { ...snapshot.lines, [page]: lines } });
   }
 
+  /** Ends the wait of `page`'s kept copy, giving its held opening. */
+  function release(page: ConversationPage): Emptying | undefined {
+    const held = heldOpenings.get(page);
+    heldOpenings.delete(page);
+    if (snapshot.keptWaiting.includes(page)) {
+      update({
+        keptWaiting: snapshot.keptWaiting.filter((other) => other !== page),
+      });
+    }
+    return held;
+  }
+
   return {
     snapshot: () => snapshot,
     subscribe(listener) {
@@ -357,20 +377,21 @@ export function createSessionTrace(options: {
     disconnected(reason) {
       update({ lastDisconnect: { atMs: now(), reason } });
     },
-    pageOpened(page, isKeptWaiting) {
+    pageOpened(page, kept) {
       const atMs = now();
       const kind = hasOpened.has(page) ? "reopened" : "pageLoaded";
       hasOpened.add(page);
       explained.delete(page);
-      if (isKeptWaiting) {
-        heldOpenings.set(page, { kind, page, atMs, keptDiscarded: true });
+      release(page);
+      if (kept === "waiting") {
+        heldOpenings.set(page, { kind, page, atMs, kept: "discarded" });
+        update({ keptWaiting: [...snapshot.keptWaiting, page] });
       } else {
-        heldOpenings.delete(page);
-        happened({ kind, page, atMs, keptDiscarded: false });
+        happened({ kind, page, atMs, kept });
       }
     },
     pageClosed(page) {
-      heldOpenings.delete(page);
+      release(page);
       explained.delete(page);
       setLines(page, null);
     },
@@ -381,28 +402,28 @@ export function createSessionTrace(options: {
       }
       happened(emptying);
       if (before.lines > 0) {
-        explained.add(page);
+        explained.set(page, before.lines);
       }
     },
     linesNow(page, lines) {
       const previous = snapshot.lines[page];
+      const isExplained = previous !== null && explained.get(page) === previous;
+      explained.delete(page);
       if (lines === previous) {
         return;
       }
-      const fall = fallOf(page, previous, lines, explained.has(page), now());
-      explained.delete(page);
+      const fall = fallOf(page, previous, lines, isExplained, now());
       if (fall !== null) {
         happened(fall);
       }
       setLines(page, lines);
     },
     restored(page, lines) {
-      heldOpenings.delete(page);
+      release(page);
       happened({ kind: "restored", page, atMs: now(), lines });
     },
     notRestored(page) {
-      const held = heldOpenings.get(page);
-      heldOpenings.delete(page);
+      const held = release(page);
       if (held !== undefined) {
         happened(held);
       }

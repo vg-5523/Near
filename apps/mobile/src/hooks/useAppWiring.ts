@@ -16,10 +16,11 @@ import { loadIdentity } from "../lib/identity";
 // DIAG(web-keyboard)
 import { createKeyboardTrace } from "../lib/keyboardTrace";
 import { log as rootLog } from "../lib/log";
+// DIAG(web-session)
+import { browserNavigationType } from "../lib/navigationType";
 import { loadPositionStore } from "../lib/position";
 // DIAG(web-session)
 import {
-  browserNavigationType,
   browserSessionStore,
   createSessionTrace,
   tracedSocketFactory,

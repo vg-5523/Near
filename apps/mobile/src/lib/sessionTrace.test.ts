@@ -5,15 +5,15 @@
  * reason, falls nothing explains, restorings, and their limit.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   EVENT_LIMIT,
   LOADS_KEY,
   LOAD_LIMIT,
-  browserNavigationType,
   createSessionTrace,
   emptyingOf,
   fallOf,
+  keptCopyOf,
   loadsWith,
   tracedSocketFactory,
   type PageStore,
@@ -121,27 +121,6 @@ describe("the navigation type", () => {
     const notGiven = createSessionTrace({ now: () => 1, store: null });
     expect(notGiven.snapshot().navigationType).toBeNull();
   });
-
-  it("is read from the browser's navigation entry, and is null when that fails", () => {
-    try {
-      vi.stubGlobal("performance", {
-        getEntriesByType: () => [{ type: "back_forward" }],
-      });
-      expect(browserNavigationType()).toBe("back_forward");
-      vi.stubGlobal("performance", { getEntriesByType: () => [] });
-      expect(browserNavigationType()).toBeNull();
-      vi.stubGlobal("performance", {
-        getEntriesByType: () => {
-          throw new Error("blocked");
-        },
-      });
-      expect(browserNavigationType()).toBeNull();
-      vi.stubGlobal("performance", undefined);
-      expect(browserNavigationType()).toBeNull();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
 });
 
 describe("emptyingOf", () => {
@@ -232,7 +211,7 @@ describe("createSessionTrace, the conversation", () => {
   it("records the first opening as the page's load and a later one as a reopening, newest first", () => {
     let nowMs = 10;
     const trace = createSessionTrace({ now: () => nowMs, store: null });
-    trace.pageOpened("room", false);
+    trace.pageOpened("room", "none");
     trace.linesNow("room", 4);
     nowMs = 20;
     trace.roomChanged(
@@ -243,7 +222,7 @@ describe("createSessionTrace, the conversation", () => {
     trace.pageClosed("room");
     expect(trace.snapshot().lines.room).toBeNull();
     nowMs = 30;
-    trace.pageOpened("room", false);
+    trace.pageOpened("room", "none");
     expect(trace.snapshot().events.map((event) => event.kind)).toEqual([
       "reopened",
       "changed",
@@ -253,13 +232,13 @@ describe("createSessionTrace, the conversation", () => {
 
   it("keeps each page apart: the plain page opened over the room page is its own first opening", () => {
     const trace = createSessionTrace({ now: () => 1, store: null });
-    trace.pageOpened("room", false);
+    trace.pageOpened("room", "none");
     trace.linesNow("room", 6);
-    trace.pageOpened("plain", false);
+    trace.pageOpened("plain", "none");
     trace.linesNow("plain", 0);
     expect(trace.snapshot().events).toEqual([
-      { kind: "pageLoaded", page: "plain", atMs: 1, keptDiscarded: false },
-      { kind: "pageLoaded", page: "room", atMs: 1, keptDiscarded: false },
+      { kind: "pageLoaded", page: "plain", atMs: 1, kept: "none" },
+      { kind: "pageLoaded", page: "room", atMs: 1, kept: "none" },
     ]);
     expect(trace.snapshot().lines).toEqual({ room: 6, plain: 0 });
     trace.pageClosed("plain");
@@ -268,7 +247,7 @@ describe("createSessionTrace, the conversation", () => {
 
   it("records lines that fell with no change of room seen", () => {
     const trace = createSessionTrace({ now: () => 7, store: null });
-    trace.pageOpened("room", false);
+    trace.pageOpened("room", "none");
     trace.linesNow("room", 5);
     trace.linesNow("room", 0);
     expect(trace.snapshot().events[0]).toEqual({
@@ -282,7 +261,7 @@ describe("createSessionTrace, the conversation", () => {
 
   it("takes a fall that a recorded emptying explains for no fall, once", () => {
     const trace = createSessionTrace({ now: () => 7, store: null });
-    trace.pageOpened("room", false);
+    trace.pageOpened("room", "none");
     trace.linesNow("room", 5);
     trace.roomChanged(
       "room",
@@ -296,6 +275,37 @@ describe("createSessionTrace, the conversation", () => {
     ]);
     trace.linesNow("room", 4);
     trace.linesNow("room", 1);
+    expect(trace.snapshot().events[0]?.kind).toBe("fell");
+  });
+
+  it("lets a change of room that left the count as it was excuse no later fall", () => {
+    const trace = createSessionTrace({ now: () => 7, store: null });
+    trace.linesNow("room", 5);
+    trace.roomChanged(
+      "room",
+      { roomId: "a", lines: 5 },
+      { roomId: "b", mergedFrom: [] },
+    );
+    trace.linesNow("room", 5);
+    trace.linesNow("room", 0);
+    expect(trace.snapshot().events[0]).toEqual({
+      kind: "fell",
+      page: "room",
+      atMs: 7,
+      from: 5,
+      to: 0,
+    });
+  });
+
+  it("excuses a fall only from the count the emptying recorded", () => {
+    const trace = createSessionTrace({ now: () => 7, store: null });
+    trace.linesNow("room", 7);
+    trace.roomChanged(
+      "room",
+      { roomId: "a", lines: 5 },
+      { roomId: "b", mergedFrom: [] },
+    );
+    trace.linesNow("room", 0);
     expect(trace.snapshot().events[0]?.kind).toBe("fell");
   });
 
@@ -314,7 +324,7 @@ describe("createSessionTrace, the conversation", () => {
   it("records a restored conversation with its lines, and no emptying for its opening", () => {
     let nowMs = 1;
     const trace = createSessionTrace({ now: () => nowMs, store: null });
-    trace.pageOpened("room", true);
+    trace.pageOpened("room", "waiting");
     trace.linesNow("room", 0);
     expect(trace.snapshot().events).toEqual([]);
     nowMs = 3;
@@ -328,19 +338,44 @@ describe("createSessionTrace, the conversation", () => {
   it("records the opening as an emptying that discarded a kept copy when none came back", () => {
     let nowMs = 1;
     const trace = createSessionTrace({ now: () => nowMs, store: null });
-    trace.pageOpened("room", true);
+    trace.pageOpened("room", "waiting");
     nowMs = 4;
     trace.notRestored("room");
     expect(trace.snapshot().events).toEqual([
-      { kind: "pageLoaded", page: "room", atMs: 1, keptDiscarded: true },
+      { kind: "pageLoaded", page: "room", atMs: 1, kept: "discarded" },
     ]);
     trace.notRestored("room");
     expect(trace.snapshot().events).toHaveLength(1);
   });
 
+  it("shows a kept copy as waiting until the first room state decides it", () => {
+    const trace = createSessionTrace({ now: () => 1, store: null });
+    trace.pageOpened("room", "waiting");
+    expect(trace.snapshot().keptWaiting).toEqual(["room"]);
+    trace.restored("room", 3);
+    expect(trace.snapshot().keptWaiting).toEqual([]);
+    trace.pageOpened("room", "waiting");
+    trace.notRestored("room");
+    expect(trace.snapshot().keptWaiting).toEqual([]);
+    trace.pageOpened("room", "waiting");
+    trace.pageClosed("room");
+    expect(trace.snapshot().keptWaiting).toEqual([]);
+  });
+
+  it("records an opening whose tab held a copy it could not read", () => {
+    const trace = createSessionTrace({ now: () => 2, store: null });
+    trace.pageOpened("room", "blocked");
+    trace.pageOpened("plain", "unparsed");
+    expect(trace.snapshot().events).toEqual([
+      { kind: "pageLoaded", page: "plain", atMs: 2, kept: "unparsed" },
+      { kind: "pageLoaded", page: "room", atMs: 2, kept: "blocked" },
+    ]);
+    expect(trace.snapshot().keptWaiting).toEqual([]);
+  });
+
   it("records no opening for a page closed before the first room state", () => {
     const trace = createSessionTrace({ now: () => 1, store: null });
-    trace.pageOpened("room", true);
+    trace.pageOpened("room", "waiting");
     trace.pageClosed("room");
     trace.notRestored("room");
     expect(trace.snapshot().events).toEqual([]);
@@ -351,7 +386,7 @@ describe("createSessionTrace, the conversation", () => {
     const trace = createSessionTrace({ now: () => nowMs, store: null });
     for (let i = 0; i < EVENT_LIMIT + 5; i += 1) {
       nowMs = i;
-      trace.pageOpened("room", false);
+      trace.pageOpened("room", "none");
     }
     const events = trace.snapshot().events;
     expect(events).toHaveLength(EVENT_LIMIT);
@@ -386,6 +421,17 @@ describe("createSessionTrace, the conversation", () => {
     }).not.toThrow();
     expect(told).toBe(1);
     expect(trace.snapshot().lines.room).toBe(3);
+  });
+});
+
+describe("keptCopyOf", () => {
+  it("tells no copy, a copy waiting, a blocked storage and a text that did not parse apart", () => {
+    expect(keptCopyOf({ text: null, isFailed: false }, false)).toBe("none");
+    expect(keptCopyOf({ text: "{}", isFailed: false }, true)).toBe("waiting");
+    expect(keptCopyOf({ text: null, isFailed: true }, false)).toBe("blocked");
+    expect(keptCopyOf({ text: "not json", isFailed: false }, false)).toBe(
+      "unparsed",
+    );
   });
 });
 

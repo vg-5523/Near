@@ -34,17 +34,28 @@ export const TAB_KEEPS = true;
 let hasWarnedRead = false;
 let hasWarnedWrite = false;
 
-/** The text the tab keeps under `key`; `null` when there is none or it cannot be read. */
-export function readTab(key: TabKey): string | null {
+/** What a read of the tab gave: its text, `null` when there is none or it failed, and whether it failed. */
+export interface TabRead {
+  readonly text: string | null;
+  readonly isFailed: boolean;
+}
+
+/** The text the tab keeps under `key`, and whether the read failed. */
+export function readTabChecked(key: TabKey): TabRead {
   try {
-    return window.sessionStorage.getItem(key);
+    return { text: window.sessionStorage.getItem(key), isFailed: false };
   } catch (error: unknown) {
     if (!hasWarnedRead) {
       hasWarnedRead = true;
       log.warn("tab storage read failed", { key, error });
     }
-    return null;
+    return { text: null, isFailed: true };
   }
+}
+
+/** The text the tab keeps under `key`; `null` when there is none or it cannot be read. */
+export function readTab(key: TabKey): string | null {
+  return readTabChecked(key).text;
 }
 
 /** Keeps `text` under `key`, or removes what is kept when `text` is `null`. */

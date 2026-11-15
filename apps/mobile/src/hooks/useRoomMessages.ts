@@ -34,7 +34,7 @@
  * a send changes the log after that.
  */
 
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { PollsState, RoomState } from "@proximity/shared/protocol";
 import {
   keptLogWrite,
@@ -43,7 +43,9 @@ import {
   startRestoring,
 } from "../lib/keptConversation";
 import { screenRoomAction, type LogEntry } from "../lib/messageLog";
-import { TAB_KEEPS, TAB_KEYS, readTab, writeTab } from "../lib/tabStore";
+// DIAG(web-session): `keptCopyOf`
+import { keptCopyOf, type KeptCopy } from "../lib/sessionTrace";
+import { TAB_KEEPS, TAB_KEYS, readTabChecked, writeTab } from "../lib/tabStore";
 import { log as rootLog } from "../lib/log";
 import { makeToken } from "../lib/random";
 import { followRoomPushes } from "../lib/roomPushes";
@@ -69,12 +71,21 @@ export function useRoomMessages(
   readonly send: (text: string) => boolean;
 } {
   const { client } = useAppServices();
-  const [restoring, dispatch] = useReducer(restoringLogReducer, null, () =>
-    startRestoring(readKeptLog(readTab(TAB_KEYS.messageLog))),
+  const [start] = useState(() => {
+    const read = readTabChecked(TAB_KEYS.messageLog);
+    const kept = readKeptLog(read.text);
+    // DIAG(web-session): what the tab held, for the session record.
+    const keptCopy: KeptCopy = keptCopyOf(read, kept !== null);
+    return { kept, keptCopy };
+  });
+  const [restoring, dispatch] = useReducer(
+    restoringLogReducer,
+    start.kept,
+    startRestoring,
   );
   const messageLog = restoring.log;
   // DIAG(web-session)
-  useConversationTrace(restoring);
+  useConversationTrace(restoring, start.keptCopy);
   const isMounted = useRef(true);
   const action = screenRoomAction(roomState);
   const { roomId, you } = action;

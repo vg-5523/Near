@@ -325,6 +325,7 @@ describe("restoring the log at the first room state", () => {
     expect(state.log.entries).toEqual([]);
   });
 
+  // DIAG(web-session)
   it("says how many lines came back, and none when the kept log was discarded", () => {
     const log = busyLog();
     const waiting = reload(log, roomAction(null));
@@ -387,6 +388,24 @@ describe("keeping the nicknames seen", () => {
     expect(restoredSeen(kept, roomState("1-9"))).toBeNull();
     expect(restoredSeen(kept, roomState(null))).toBeNull();
     expect(restoredSeen(kept, null)).toBeNull();
+  });
+
+  it("reads names kept with no reader, as an older build kept them, as nothing", () => {
+    const older = JSON.stringify({
+      v: KEPT_VERSION,
+      roomId: ROOM,
+      roomIds: [ROOM],
+      byKey: [
+        [ME, "Quiet Otter"],
+        ["m2", "Kind Owl"],
+      ],
+    });
+    expect(readKeptSeen(older)).toBeNull();
+    expect(
+      readKeptSeen(
+        JSON.stringify({ ...(JSON.parse(older) as object), you: ME }),
+      ),
+    ).not.toBeNull();
   });
 
   it("restores them only for their own reader", () => {

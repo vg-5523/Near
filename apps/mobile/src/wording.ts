@@ -54,6 +54,7 @@ import {
   LOAD_LIMIT,
   type ConversationEvent,
   type ConversationPage,
+  type KeptFate,
   type SessionSnapshot,
 } from "./lib/sessionTrace";
 
@@ -238,9 +239,9 @@ function diagEvent(event: ConversationEvent): string {
   const at = `${diagClock(event.atMs)}, ${PAGE_NAMES[event.page]}`;
   switch (event.kind) {
     case "pageLoaded":
-      return `${at}: opened for the first time since the page loaded, its conversation empty${diagDiscarded(event.keptDiscarded)}`;
+      return `${at}: opened for the first time since the page loaded, its conversation empty${diagKept(event.kept)}`;
     case "reopened":
-      return `${at}: opened again in this load, its conversation started empty${diagDiscarded(event.keptDiscarded)}`;
+      return `${at}: opened again in this load, its conversation started empty${diagKept(event.kept)}`;
     case "changed":
       return `${at}: the room changed from ${diagRoom(event.fromRoomId)} to ${diagRoom(event.toRoomId)}; it held ${diagLines(event.linesBefore)}`;
     case "none":
@@ -252,10 +253,17 @@ function diagEvent(event: ConversationEvent): string {
   }
 }
 
-function diagDiscarded(keptDiscarded: boolean): string {
-  return keptDiscarded
-    ? "; the tab's kept conversation was not for this room and reader, and was discarded"
-    : "";
+function diagKept(kept: KeptFate): string {
+  switch (kept) {
+    case "none":
+      return "";
+    case "discarded":
+      return "; the tab's kept conversation was not for this room and reader, and was discarded";
+    case "blocked":
+      return "; the tab's storage could not be read, so no kept conversation could be restored";
+    case "unparsed":
+      return "; the tab held a kept conversation that could not be read, and it was discarded";
+  }
 }
 
 function diagPageLines(session: SessionSnapshot): string {
@@ -667,6 +675,8 @@ const SENTENCES = {
     `Conversation now: ${diagPageLines(values.session)}.`,
   "debug.session.eventsHeading": () =>
     "The conversations since this load, newest first:",
+  "debug.session.keptWaiting": (values: { session: SessionSnapshot }) =>
+    `A kept conversation is waiting for the room on the ${values.session.keptWaiting.map((page) => PAGE_NAMES[page]).join(" and the ")}: it comes back if the first room state names the same room and reader.`,
   "debug.session.eventsNone": () =>
     "No conversation emptied, fallen or restored since this load.",
   "debug.session.event": (values: { event: ConversationEvent }) =>

@@ -76,6 +76,10 @@ describe("the tab's storage in a browser", () => {
     expect(tab.readTab(tab.TAB_KEYS.messageLog)).toBeNull();
     tab.writeTab(tab.TAB_KEYS.messageLog, "kept");
     expect(tab.readTab(tab.TAB_KEYS.messageLog)).toBe("kept");
+    expect(tab.readTabChecked(tab.TAB_KEYS.messageLog)).toEqual({
+      text: "kept",
+      isFailed: false,
+    });
     tab.writeTab(tab.TAB_KEYS.messageLog, null);
     expect(tab.readTab(tab.TAB_KEYS.messageLog)).toBeNull();
     expect(warn).not.toHaveBeenCalled();
@@ -92,6 +96,10 @@ describe("the tab's storage in a browser", () => {
         tab.writeTab(tab.TAB_KEYS.seenNicknames, null);
       }).not.toThrow();
     }
+    expect(tab.readTabChecked(tab.TAB_KEYS.messageLog)).toEqual({
+      text: null,
+      isFailed: true,
+    });
     const messages = warn.mock.calls.map((call) => call[0] as unknown);
     expect(messages).toEqual([
       "tab storage read failed",

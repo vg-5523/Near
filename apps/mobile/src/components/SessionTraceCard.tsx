@@ -14,6 +14,7 @@ import { AppText } from "./AppText";
 /** The session record. */
 export function SessionTraceCard() {
   const session = useSessionSnapshot();
+  const isWaiting = session.keptWaiting.length > 0;
   return (
     <View style={styles.card} testID="diag-session">
       <AppText variant="title">{say("debug.section.session")}</AppText>
@@ -22,8 +23,15 @@ export function SessionTraceCard() {
       <AppText isSelectable>{say("debug.session.loads", { session })}</AppText>
       <AppText isSelectable>{say("debug.session.socket", { session })}</AppText>
       <AppText isSelectable>{say("debug.session.lines", { session })}</AppText>
+      {isWaiting ? (
+        <AppText isSelectable>
+          {say("debug.session.keptWaiting", { session })}
+        </AppText>
+      ) : null}
       {session.events.length === 0 ? (
-        <AppText>{say("debug.session.eventsNone")}</AppText>
+        isWaiting ? null : (
+          <AppText>{say("debug.session.eventsNone")}</AppText>
+        )
       ) : (
         <>
           <AppText variant="caption">
