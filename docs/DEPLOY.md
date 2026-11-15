@@ -2,7 +2,7 @@
 
 How the app is hosted so testers open one link in their phone's browser, on any network, with no Expo Go and no shared Wi-Fi. Written by a builder on 2026-11-15. The host, Railway, is the owner's choice of 2026-11-15; the shape below (one service for the page and the socket) is the lead's brief of the same day.
 
-**Nothing on this page has run on Railway.** What was seen is marked "seen", and it was seen on this Windows machine. What is read from Railway's and Railpack's documentation or source is marked "read", with the day it was read.
+**It has run on Railway once** (the lead, 2026-11-15, 10:26 to 10:28, from a clean export of this branch). What that run showed is under "The first deploy" at the foot of this page. Elsewhere, what was seen is marked "seen", and unless it says Railway it was seen on this Windows machine. What is read from Railway's and Railpack's documentation or source is marked "read", with the day it was read.
 
 ## The shape
 
@@ -97,3 +97,16 @@ PORT=3104 SERVER_HOST=127.0.0.1 npm run start:hosted
 ```
 
 `SERVER_HOST=127.0.0.1` keeps the server off the network here (`docs/PARALLEL.md`). Use your own slot's server port, and stop the server by the process id its `listening` line prints. On this machine's own server, short `?user=` ids in two tabs are fine; on the hosted one they are not (above). The page loaded from the server at `http://localhost:3104/`, two tabs with made-up positions were put in one room and exchanged messages both ways, `/plain` and `/debug` loaded on a refresh, and the socket upgraded to a websocket at the same address.
+
+## The first deploy
+
+Seen on Railway on 2026-11-15, by the lead, with `railway up --service blip --ci` (CLI 5.2.0, a deploy-only project token) from a `git archive` export without `docs/`, `.claude/` and `CLAUDE.md`:
+
+- **`railway.json` was not read.** The builder (Railpack 0.43.0) ran `npm install`, then `npm run build`, and the service started with `npm run start`: the root `build` and `start` scripts. So the file's build command, health check, restart policy and replica count are not in force; the service has Railway's defaults. Treat the file as a record of intent until Railway is seen to read it.
+- Node was 24.22.2, picked from `engines.node`.
+- The build took about two minutes and the export was written with `https://<the service's domain>` in it, from `RAILWAY_PUBLIC_DOMAIN`.
+- The server's log said `listening port=8080 host="0.0.0.0" webDir="/app/apps/mobile/dist"`.
+- From outside: `/whoami` answered 200 with null git fields; `/` and `/plain` answered the page; a missing `.js` and an encoded path out of the folder answered 404; a path with no file and no known type, such as `/.env`, answered the page.
+- In a real browser, two people with made-up positions and long random ids were put in one room, and a typed message was delivered.
+- The project token could set the service's `PORT` variable and make its public domain (`railway variables --set`, `railway domain --port 8080`). It could not create the service.
+- Not seen: a phone's browser, a real position, a redeploy.
