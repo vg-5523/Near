@@ -502,7 +502,7 @@ describe("unsentNotice: texts the app refuses before sending", () => {
       "Not asked: the question has a line break, a tab or a hidden control character.",
     );
     for (const character of [tab, lineFeed, override, isolate]) {
-      const answer = unsentNotice("Lunch?", ["now", `later${character}`]);
+      const answer = unsentNotice("Lunch?", ["now", `la${character}ter`]);
       expect(answer?.kind === "create" ? answer.code : null).toBe(
         "ANSWER_UNSHOWN_CHARACTER",
       );
@@ -510,6 +510,16 @@ describe("unsentNotice: texts the app refuses before sending", () => {
     expect(told(unsentNotice("Lunch?", [`${isolate}now`, "later"]))).toBe(
       "Not asked: an answer has a line break, a tab or a hidden control character.",
     );
+  });
+
+  it("lets a line break or a tab at either end through, as the server drops it there, and a text of only them goes to the server as blank", () => {
+    expect(
+      unsentNotice(`${lineFeed}Lunch?${tab}`, [`now${lineFeed}`, `${tab}later`]),
+    ).toBeNull();
+    expect(unsentNotice(`${tab}${lineFeed}`, ["now", "later"])).toBeNull();
+    expect(
+      unsentNotice(`${override}Lunch?`, ["now", "later"]),
+    ).not.toBeNull();
   });
 
   it("lets clean texts through, spaces, emoji and right-to-left letters included", () => {

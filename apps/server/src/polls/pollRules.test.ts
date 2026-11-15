@@ -174,11 +174,28 @@ describe("characters a poll's text may not hold", () => {
   const lineFeed = String.fromCodePoint(0x0a);
   const override = String.fromCodePoint(0x202e);
 
-  it("keeps a line break or a tab at either end, where the spaces are dropped", () => {
-    expect(tidyDraft(` Where?${lineFeed} `, [`${tab}here `, "there"])).toEqual({
-      question: `Where?${lineFeed}`,
-      answers: [`${tab}here`, "there"],
+  it("drops a line break or a tab at either end with the spaces, and keeps one inside", () => {
+    expect(
+      tidyDraft(` Where?${lineFeed} `, [`${tab}here `, `th${tab}ere`]),
+    ).toEqual({
+      question: "Where?",
+      answers: ["here", `th${tab}ere`],
     });
+  });
+
+  it("takes a draft whose only line breaks and tabs are at the ends, and refuses one with them inside", () => {
+    expect(
+      draftRefusal(
+        tidyDraft(`${lineFeed}Where?${lineFeed}`, [`here${tab}`, `${tab}there`]),
+        config,
+      ),
+    ).toBeNull();
+    expect(
+      draftRefusal(tidyDraft(`Wh${lineFeed}ere?`, ["here", "there"]), config),
+    ).toBe("QUESTION_UNSHOWN_CHARACTER");
+    expect(
+      draftRefusal(tidyDraft(`${tab}${lineFeed}`, ["here", "there"]), config),
+    ).toBe("QUESTION_EMPTY");
   });
 
   it("refuses them after the length of the same text, and the question before the answers (default k)", () => {
@@ -193,18 +210,18 @@ describe("characters a poll's text may not hold", () => {
     ).toBe("QUESTION_TOO_LONG");
     expect(
       draftRefusal(
-        tidyDraft(`W${override}here?`, [`here${tab}`, "there"]),
+        tidyDraft(`W${override}here?`, [`he${tab}re`, "there"]),
         config,
       ),
     ).toBe("QUESTION_UNSHOWN_CHARACTER");
     expect(
-      draftRefusal(tidyDraft("Where?", [`here${tab}`, "there"]), config),
+      draftRefusal(tidyDraft("Where?", [`he${tab}re`, "there"]), config),
     ).toBe("ANSWER_UNSHOWN_CHARACTER");
     expect(
-      draftRefusal(tidyDraft("Where?", [`here${tab}`, "a".repeat(41)]), config),
+      draftRefusal(tidyDraft("Where?", [`he${tab}re`, "a".repeat(41)]), config),
     ).toBe("ANSWER_TOO_LONG");
     expect(
-      draftRefusal(tidyDraft("Where?", [`here${tab}`, `Here${tab}`]), config),
+      draftRefusal(tidyDraft("Where?", [`he${tab}re`, `He${tab}re`]), config),
     ).toBe("ANSWER_UNSHOWN_CHARACTER");
   });
 });

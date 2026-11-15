@@ -2,7 +2,8 @@
  * Tests that a poll's question and each of its answers are refused, as a
  * nickname is, when they hold a control character (a line break and a tab
  * among them), a line or paragraph separator, or a character that sets the
- * direction of the text around it; anywhere in the text, its ends included.
+ * direction of the text around it, inside the text; a line break or a tab
+ * at either end is dropped with the spaces there.
  * On the real server, in the scene.
  *
  * Each character is built from its code point, so this file holds none of
@@ -15,16 +16,20 @@ import { CASE_POLLS, lastPolls, openPoll } from "../testing/pollCases.ts";
 
 const CASE_MS = 60_000;
 
-/** One of each kind of character refused, by its code point. */
-const REFUSED: readonly (readonly [string, number])[] = [
+/** The refused characters that are white space, and so dropped at a text's ends with the spaces, by their code points. */
+const TRIMMED: readonly (readonly [string, number])[] = [
   ["a line feed", 0x0a],
   ["a carriage return", 0x0d],
   ["a tab", 0x09],
+  ["a line separator", 0x2028],
+  ["a paragraph separator", 0x2029],
+];
+
+/** The refused characters that are not white space, and so are refused at the ends too, by their code points. */
+const KEPT: readonly (readonly [string, number])[] = [
   ["another control character", 0x01],
   ["delete", 0x7f],
   ["a C1 control character", 0x85],
-  ["a line separator", 0x2028],
-  ["a paragraph separator", 0x2029],
   ["the Arabic letter mark", 0x061c],
   ["the left-to-right mark", 0x200e],
   ["the right-to-left mark", 0x200f],
@@ -34,9 +39,15 @@ const REFUSED: readonly (readonly [string, number])[] = [
   ["the pop directional isolate", 0x2069],
 ];
 
-/** The places in a text a refused character is tried at. */
-function placed(character: string): readonly string[] {
-  return [`Lu${character}nch?`, `${character}Lunch?`, `Lunch?${character}`];
+/** One of each kind of character refused inside a text. */
+const REFUSED = [...TRIMMED, ...KEPT];
+
+/** The places in a text a refused character is tried at: inside it, and at the ends when it is not dropped there. */
+function placed(character: string, codePoint: number): readonly string[] {
+  const inside = `Lu${character}nch?`;
+  return TRIMMED.some(([, trimmed]) => trimmed === codePoint)
+    ? [inside]
+    : [inside, `${character}Lunch?`, `Lunch?${character}`];
 }
 
 const ANSWERS = ["now", "soon", "later", "never"] as const;
@@ -66,7 +77,7 @@ describe("characters a poll's text may not hold", () => {
         (await scene.roomAt(["Ana", "Ben"], ORIGIN)).room?.id ?? "";
       let sent = createReplies(scene);
       for (const [kind, codePoint] of REFUSED) {
-        for (const question of placed(String.fromCodePoint(codePoint))) {
+        for (const question of placed(String.fromCodePoint(codePoint), codePoint)) {
           expect
             .soft(
               await openPoll(scene, "Ana", roomId, question, ["now", "later"]),
@@ -94,7 +105,7 @@ describe("characters a poll's text may not hold", () => {
       for (const [kind, codePoint] of REFUSED) {
         const character = String.fromCodePoint(codePoint);
         for (let at = 0; at < ANSWERS.length; at += 1) {
-          for (const text of placed(character)) {
+          for (const text of placed(character, codePoint)) {
             const answers = ANSWERS.map((answer, i) =>
               i === at ? text : answer,
             );
@@ -111,6 +122,34 @@ describe("characters a poll's text may not hold", () => {
       }
       await scene.settle();
       expect.soft((await lastPolls(scene, "Ben", null))?.polls).toEqual([]);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    "opens a poll whose texts have line breaks and tabs only at their ends, and shows them without",
+    async () => {
+      scene = await startScene({ config: { polls: CASE_POLLS } });
+      const roomId =
+        (await scene.roomAt(["Ana", "Ben"], ORIGIN)).room?.id ?? "";
+      const ends = TRIMMED.map(([, codePoint]) =>
+        String.fromCodePoint(codePoint),
+      ).join("");
+      const reply = await openPoll(scene, "Ana", roomId, `Lunch?${ends}`, [
+        `${ends}now`,
+        `later ${ends}`,
+      ]);
+      expect.soft(reply).toMatchObject({ ok: true });
+      await scene.settle();
+      expect
+        .soft(
+          (await lastPolls(scene, "Ben", null))?.polls.map((poll) => [
+            poll.question,
+            poll.answers.map((answer) => answer.text),
+          ]),
+        )
+        .toEqual([["Lunch?", ["now", "later"]]]);
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,

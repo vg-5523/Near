@@ -279,16 +279,19 @@ export function refreshNotice(
  * The notice for a draft the app refuses before sending it: a question or an
  * answer holding a character the server refuses in them (a control
  * character, a line or paragraph separator, or one that sets the text's
- * direction). `null` when the draft may be sent.
+ * direction) inside it. White space at a text's ends, a tab or a line break
+ * among it, is not looked at, since the server drops it. `null` when the
+ * draft may be sent.
  */
 export function unsentNotice(
   question: string,
   answers: readonly string[],
 ): PollNotice | null {
+  const holdsInside = (text: string) => holdsUnshownCharacter(text.trim());
   let code: PollCreateRefusalCode | null = null;
-  if (holdsUnshownCharacter(question)) {
+  if (holdsInside(question)) {
     code = "QUESTION_UNSHOWN_CHARACTER";
-  } else if (answers.some(holdsUnshownCharacter)) {
+  } else if (answers.some(holdsInside)) {
     code = "ANSWER_UNSHOWN_CHARACTER";
   }
   return code === null

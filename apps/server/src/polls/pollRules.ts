@@ -36,37 +36,18 @@ export interface PollDraft {
   readonly answers: readonly string[];
 }
 
-/** Whether a character is a space dropped from the ends of a text: white space that `holdsUnshownCharacter` does not refuse. */
-function isDroppedSpace(character: string): boolean {
-  return /^\s$/u.test(character) && !holdsUnshownCharacter(character);
-}
-
 /**
- * A text with the spaces at either end dropped. A line break or a tab there
- * is kept, so that it is refused like one anywhere else in the text.
+ * The draft as sent, with the white space at the start and end of each text
+ * dropped: spaces, and tabs and line breaks too. One of those left inside a
+ * text is refused (`draftRefusal`).
  */
-function withoutEndSpaces(text: string): string {
-  // eslint-disable-next-line @typescript-eslint/no-misused-spread -- the ends are read by code point
-  const characters = [...text];
-  let start = 0;
-  let end = characters.length;
-  while (start < end && isDroppedSpace(characters[start] ?? "")) {
-    start += 1;
-  }
-  while (end > start && isDroppedSpace(characters[end - 1] ?? "")) {
-    end -= 1;
-  }
-  return characters.slice(start, end).join("");
-}
-
-/** The draft as sent, with the spaces at the start and end of each text dropped. */
 export function tidyDraft(
   question: string,
   answers: readonly string[],
 ): PollDraft {
   return {
-    question: withoutEndSpaces(question),
-    answers: answers.map(withoutEndSpaces),
+    question: question.trim(),
+    answers: answers.map((answer) => answer.trim()),
   };
 }
 
