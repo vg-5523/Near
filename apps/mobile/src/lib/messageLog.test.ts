@@ -1042,11 +1042,15 @@ describe("a refusal whose change of room never came", () => {
 });
 
 describe("the count of messages dropped from the front of the conversation", () => {
-  /** `count` messages delivered from another member to the room 1-7, with ids from `first` up. */
-  function many(count: number, first = 10): MessageLogAction[] {
+  /** `count` messages delivered from another member to the room `roomId`, with ids from `first` up. */
+  function many(
+    count: number,
+    roomId = "1-7",
+    first = 10,
+  ): MessageLogAction[] {
     return Array.from({ length: count }, (_, i) => ({
       type: "delivered",
-      message: delivered({ id: `1-${String(first + i)}` }),
+      message: delivered({ id: `1-${String(first + i)}`, roomId }),
     }));
   }
 
@@ -1085,23 +1089,79 @@ describe("the count of messages dropped from the front of the conversation", () 
     expect(next.droppedBefore).toBe(2);
   });
 
-  it("rises by the message the app's own delivery pushes out once its line is gone", () => {
-    // The pending line is pushed out while its token still waits; how that
-    // line counts is not asked here, only what the delivery's own cut adds.
+  it("counts a pending line a cut removes", () => {
+    const log = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "t", text: "mine" },
+      ...many(MAX_LOG_ENTRIES),
+    );
+    expect(log.entries.some((entry) => entry.kind === "pending")).toBe(false);
+    expect(log.droppedBefore).toBe(1);
+  });
+
+  it("counts a sent line a cut removes", () => {
+    const log = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "t", text: "mine" },
+      { type: "accepted", token: "t" },
+      ...many(MAX_LOG_ENTRIES),
+    );
+    expect(log.entries.some((entry) => entry.kind === "sent")).toBe(false);
+    expect(log.droppedBefore).toBe(1);
+  });
+
+  it("counts a refused line a cut removes", () => {
+    const log = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "t", text: "mine" },
+      { type: "refused", token: "t", code: "TOO_LONG" },
+      ...many(MAX_LOG_ENTRIES),
+    );
+    expect(log.entries.some((entry) => entry.kind === "refused")).toBe(false);
+    expect(log.droppedBefore).toBe(1);
+  });
+
+  it("counts a line not delivered that a cut removes", () => {
+    const log = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "t", text: "mine" },
+      { type: "notDelivered", token: "t" },
+      ...many(MAX_LOG_ENTRIES),
+    );
+    expect(log.entries.some((entry) => entry.kind === "notDelivered")).toBe(
+      false,
+    );
+    expect(log.droppedBefore).toBe(1);
+  });
+
+  it("counts a line carried from the room left that a cut removes", () => {
+    const moved = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "t", text: "mine" },
+      roomAction(roomState("1-8")),
+    );
+    expect(moved.carriedTokens.has("t")).toBe(true);
+    expect(moved.entries).toHaveLength(1);
+    const log = many(MAX_LOG_ENTRIES, "1-8").reduce(messageLogReducer, moved);
+    expect(log.entries.some((entry) => entry.kind === "pending")).toBe(false);
+    expect(log.droppedBefore).toBe(1);
+  });
+
+  it("counts twice a pending line that is cut and whose copy is delivered later: 301 messages read as 302", () => {
     const waiting = run(
       IN_ROOM,
       { type: "sent", roomId: "1-7", token: "t", text: "mine" },
       ...many(MAX_LOG_ENTRIES),
     );
-    expect(waiting.entries.some((entry) => entry.kind === "pending")).toBe(
-      false,
-    );
     expect(waiting.ownTokens.has("t")).toBe(true);
+    expect(waiting.droppedBefore).toBe(1);
     const own = messageLogReducer(waiting, {
       type: "delivered",
       message: mine({ id: "1-999", token: "t", text: "mine" }),
     });
-    expect(own.droppedBefore - waiting.droppedBefore).toBe(1);
+    expect(own.entries).toHaveLength(MAX_LOG_ENTRIES);
+    expect(own.droppedBefore).toBe(2);
+    expect(own.droppedBefore + own.entries.length).toBe(MAX_LOG_ENTRIES + 2);
   });
 
   it("rises by the message a send for another room pushes out", () => {
@@ -1120,12 +1180,7 @@ describe("the count of messages dropped from the front of the conversation", () 
     // The merge leaves the marker as the log's first line.
     const log = run(roomAction(roomState("1-7")), MERGED);
     expect(log.entries).toEqual([joinedOlder("1-3")]);
-    const inMerged = (count: number, first: number) =>
-      Array.from({ length: count }, (_, i): MessageLogAction => ({
-        type: "delivered",
-        message: delivered({ id: `1-${String(first + i)}`, roomId: "1-3" }),
-      }));
-    const markerCut = inMerged(MAX_LOG_ENTRIES, 10).reduce(
+    const markerCut = many(MAX_LOG_ENTRIES, "1-3").reduce(
       messageLogReducer,
       log,
     );
@@ -1134,7 +1189,10 @@ describe("the count of messages dropped from the front of the conversation", () 
       false,
     );
     expect(markerCut.droppedBefore).toBe(0);
-    const messageCut = inMerged(1, 900).reduce(messageLogReducer, markerCut);
+    const messageCut = many(1, "1-3", 900).reduce(
+      messageLogReducer,
+      markerCut,
+    );
     expect(messageCut.droppedBefore).toBe(1);
   });
 

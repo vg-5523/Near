@@ -55,12 +55,15 @@
  * `MIN_JOINED_SHOWN` came. A marker is a line like any other: it counts
  * toward `MAX_LOG_ENTRIES` and goes at a real change of room.
  *
- * The log counts the messages it has dropped from the front of the
- * conversation to keep `MAX_LOG_ENTRIES`, in `droppedBefore`, so that the
- * whole conversation is the lines kept and that count. A marker line a cut
- * removes is not a message and is not counted. The count is kept at a room
- * action that keeps the room and through a merge, and is 0 at a change of
- * room.
+ * The log counts in `droppedBefore` every line it has dropped from the front
+ * to keep `MAX_LOG_ENTRIES` that is not a marker: delivered messages, the
+ * reader's own lines in any state (pending, sent, refused, not delivered),
+ * and lines carried from the room left. A marker line is not counted. So a
+ * line's number in the conversation is `droppedBefore` plus its rank among
+ * the kept lines that are not markers, plus 1. A line of the reader's own
+ * that is dropped and whose copy is delivered later is counted twice, once
+ * dropped and once delivered. The count is kept at a room action that keeps
+ * the room and through a merge, and is 0 at a change of room.
  *
  * A delivered message is the user's own exactly when its member key is the
  * reader's, which the server says; while no room state has named the reader,
@@ -150,7 +153,7 @@ export interface MessageLog {
   /** The reader's member key, from the newest room state; `null` before any, and then nothing is the user's own. */
   readonly you: string | null;
   readonly entries: readonly LogEntry[];
-  /** How many messages of this conversation were dropped from the front of `entries` to keep `MAX_LOG_ENTRIES`; marker lines are not counted. */
+  /** How many lines that are not markers were dropped from the front of `entries` to keep `MAX_LOG_ENTRIES`: delivered messages, the reader's own lines in any state and carried lines all count; a marker does not. */
   readonly droppedBefore: number;
   /** The tokens of the messages this app sent in this room whose own delivery has not arrived. */
   readonly ownTokens: ReadonlySet<string>;
@@ -236,7 +239,7 @@ export function screenRoomAction(state: RoomState | null): RoomAction {
   return { ...roomAction(state), joined: [] };
 }
 
-/** Whether a cut that removes `entry` adds it to `droppedBefore`. */
+/** Whether a cut that removes `entry` adds it to `droppedBefore`: every line but a marker. */
 function isCountedMessage(entry: LogEntry): boolean {
   return entry.kind !== "marker";
 }
