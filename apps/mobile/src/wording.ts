@@ -30,8 +30,9 @@ import {
 } from "./lib/format";
 import type { PollNotice } from "./lib/polls";
 import type { MadeUpPosition } from "./lib/positionSource";
+import type { DeviceAccuracy, ProviderReport } from "./lib/deviceReading";
 import type {
-  DeviceAccuracy,
+  AccuracyChosenBy,
   DeviceAttempt,
   Probe,
   RecordedFix,
@@ -117,6 +118,27 @@ function diagEnded(attempt: DeviceAttempt): string {
       return `Ended${after} with an error: ${outcome.code === null ? "no code" : `code ${outcome.code}`}, "${outcome.message}"`;
     case "reading":
       return `Ended${after} with a reading: ${diagFix(outcome.fix, attempt.platform)}`;
+  }
+}
+
+const CHOSEN_BY: Readonly<Record<AccuracyChosenBy, string>> = {
+  networkOff: "the app's rule: network location off and gps on",
+  usual: "the app's rule: the usual setting",
+  noReport: "the app's rule: no provider report, so the usual setting",
+  notAndroid: "the app's rule: not Android, so the usual setting",
+  control: "the choice on this screen",
+};
+
+function diagProviderReport(report: ProviderReport): string {
+  switch (report.kind) {
+    case "notAsked":
+      return "not read (only read on Android)";
+    case "timedOut":
+      return `no answer within ${diagDuration(report.tookMs)}`;
+    case "failed":
+      return `${diagFailed(report)}, after ${diagDuration(report.tookMs)}`;
+    case "read":
+      return `took ${diagDuration(report.tookMs)}; network: ${diagYesNo(report.value.isNetworkAvailable, "android")}; gps: ${diagYesNo(report.value.isGpsAvailable, "android")}`;
   }
 }
 
@@ -406,16 +428,17 @@ const SENTENCES = {
   "debug.diag.accuracy": () =>
     "Accuracy the app asks for, until the app is closed",
   "debug.diag.accuracyOption": (values: {
-    accuracy: DeviceAccuracy;
-    isDefault: boolean;
+    accuracy: DeviceAccuracy | null;
     isChosen: boolean;
   }) =>
-    `${ACCURACY_NAMES[values.accuracy]}${values.isDefault ? " (the app's setting)" : ""}${values.isChosen ? ": in use" : ""}`,
+    `${values.accuracy === null ? "The app's rule (no choice)" : ACCURACY_NAMES[values.accuracy]}${values.isChosen ? ": in use" : ""}`,
   "debug.diag.noAttempt": () => "No attempt yet.",
   "debug.diag.heading": (values: { attempt: DeviceAttempt }) =>
     `Attempt ${String(values.attempt.id)}, at ${formatTime(values.attempt.startedAtMs)}, on ${values.attempt.platform}`,
   "debug.diag.asked": (values: { attempt: DeviceAttempt }) =>
-    `Asked: ${values.attempt.call}, accuracy ${ACCURACY_NAMES[values.attempt.accuracy]} (the library's value ${values.attempt.accuracyValue}), settings dialog may show: ${values.attempt.mayShowUserSettingsDialog ? "yes" : "no"}${values.attempt.platform === "web" ? " (does not apply on the web)" : ""}. Time allowed: the app waits ${diagDuration(values.attempt.appWaitMs)} for the permission check and the reading together; the call itself is given no limit.`,
+    `Asked: ${values.attempt.call}, accuracy ${ACCURACY_NAMES[values.attempt.accuracy]} (the library's value ${values.attempt.accuracyValue}), chosen by ${CHOSEN_BY[values.attempt.chosenBy]}, settings dialog may show: ${values.attempt.mayShowUserSettingsDialog ? "yes" : "no"}${values.attempt.platform === "web" ? " (does not apply on the web)" : ""}. Time allowed: the app waits ${diagDuration(values.attempt.appWaitMs)} for the permission check and the reading together; the call itself is given no limit.`,
+  "debug.diag.providerReport": (values: { attempt: DeviceAttempt }) =>
+    `Provider report before the reading: ${diagProviderReport(values.attempt.providerReport)}`,
   "debug.diag.ended": (values: { attempt: DeviceAttempt }) =>
     diagEnded(values.attempt),
   "debug.diag.stoppedWaiting": (values: { attempt: DeviceAttempt }) =>

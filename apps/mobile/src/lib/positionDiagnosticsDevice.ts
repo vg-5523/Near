@@ -9,22 +9,13 @@
  */
 
 import * as Location from "expo-location";
+import { providerSnapshot } from "./deviceReading";
 import {
   failedProbe,
   recordFix,
   recordPermission,
-  recordProviders,
-  type AccuracyValues,
   type AttemptHandle,
 } from "./positionDiagnostics";
-
-/** The library's value for each accuracy the debug screen offers. */
-export const ACCURACY_VALUES: AccuracyValues<Location.Accuracy> = {
-  balanced: Location.Accuracy.Balanced,
-  high: Location.Accuracy.High,
-  highest: Location.Accuracy.Highest,
-  bestForNavigation: Location.Accuracy.BestForNavigation,
-};
 
 /** Reads the permission, providers, services and last known position into `attempt`, each as it answers. */
 export function readAttemptContext(
@@ -46,7 +37,7 @@ export function readAttemptContext(
     (answer) => {
       attempt.noteContext("providers", {
         kind: "read",
-        value: recordProviders(answer),
+        value: providerSnapshot(answer),
       });
     },
     (error: unknown) => {

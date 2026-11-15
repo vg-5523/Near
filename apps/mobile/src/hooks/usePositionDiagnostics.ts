@@ -4,14 +4,15 @@
  */
 
 import { useCallback, useSyncExternalStore } from "react";
-import type { DeviceAccuracy, DeviceAttempt } from "../lib/positionDiagnostics";
+import type { DeviceAccuracy } from "../lib/deviceReading";
+import type { DeviceAttempt } from "../lib/positionDiagnostics";
 import { useAppServices } from "./appServices";
 
-/** The kept attempts, the accuracy in use, and the way to choose another. */
+/** The kept attempts, the accuracy chosen (`null` when the app's rule decides), and the way to choose another. */
 export interface PositionDiagnosticsView {
   readonly attempts: readonly DeviceAttempt[];
-  readonly accuracy: DeviceAccuracy;
-  readonly chooseAccuracy: (accuracy: DeviceAccuracy) => void;
+  readonly accuracy: DeviceAccuracy | null;
+  readonly chooseAccuracy: (accuracy: DeviceAccuracy | null) => void;
 }
 
 /** The record of device readings, kept current. */
@@ -28,7 +29,7 @@ export function usePositionDiagnostics(): PositionDiagnosticsView {
     diagnostics.accuracy(),
   );
   const chooseAccuracy = useCallback(
-    (chosen: DeviceAccuracy) => {
+    (chosen: DeviceAccuracy | null) => {
       diagnostics.chooseAccuracy(chosen);
     },
     [diagnostics],

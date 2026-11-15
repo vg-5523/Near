@@ -7,9 +7,16 @@
  * is reported in place of the device's position, and the override bar shows it.
  *
  * Owns: the saved made-up position, and telling subscribers when it changes.
- * Delegates: the order of the sources, to `positionSource.ts`; the device's
- * position, to `expo-location`; the record of each attempt to read it and the
- * accuracy asked for, to `positionDiagnostics.ts` (DIAG(android-position)).
+ * The accuracy a reading asks for comes from `accuracyFor` in
+ * `deviceReading.ts`, from the platform and, on Android, the provider report
+ * read just before. A failed permission question or reading is logged with
+ * the library's code and message, and the choice is "unavailable" as before.
+ *
+ * Delegates: the order of the sources, to `positionSource.ts`; which accuracy
+ * to ask for, to `deviceReading.ts`; the device's position, to
+ * `expo-location`; the record of each attempt to read it and the debug
+ * screen's accuracy choice, to `positionDiagnostics.ts`
+ * (DIAG(android-position)).
  */
 
 import * as Location from "expo-location";
@@ -17,17 +24,22 @@ import { Platform } from "react-native";
 import type { Position } from "@proximity/shared";
 import { positionSchema } from "@proximity/shared/protocol";
 import type { AddressParams } from "./addressParams";
+import {
+  PROVIDER_REPORT_WAIT_MS,
+  accuracyFor,
+  describeError,
+  fixRequest,
+  readProviderReport,
+  type AccuracyValues,
+} from "./deviceReading";
 import { log as rootLog } from "./log";
 // DIAG(android-position): the record of device readings and the accuracy choice.
 import {
+  askedAccuracy,
   createPositionDiagnostics,
-  fixRequest,
   type PositionDiagnostics,
 } from "./positionDiagnostics";
-import {
-  ACCURACY_VALUES,
-  readAttemptContext,
-} from "./positionDiagnosticsDevice";
+import { readAttemptContext } from "./positionDiagnosticsDevice";
 import {
   DEVICE_WAIT_MS,
   choosePosition,
@@ -61,6 +73,14 @@ export interface PositionStore {
   readonly diagnostics: PositionDiagnostics;
 }
 
+/** The library's value for each accuracy. */
+const ACCURACY_VALUES: AccuracyValues<Location.Accuracy> = {
+  balanced: Location.Accuracy.Balanced,
+  high: Location.Accuracy.High,
+  highest: Location.Accuracy.Highest,
+  bestForNavigation: Location.Accuracy.BestForNavigation,
+};
+
 function deviceSourceWith(diagnostics: PositionDiagnostics): DeviceSource {
   return {
     async hasPermission() {
@@ -76,6 +96,9 @@ function deviceSourceWith(diagnostics: PositionDiagnostics): DeviceSource {
     // On Android a fix may otherwise raise the system's "turn on location accuracy" dialog.
     readFixWithoutDialog: () =>
       readLocation({ mayShowUserSettingsDialog: false }, diagnostics),
+    failed(error) {
+      log.warn("device position failed", { ...describeError(error) });
+    },
   };
 }
 
@@ -83,15 +106,27 @@ async function readLocation(
   options: { readonly mayShowUserSettingsDialog: boolean },
   diagnostics: PositionDiagnostics,
 ): Promise<Position | null> {
-  // DIAG(android-position): with the default accuracy chosen, the request is
-  // `{ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog }`.
-  const request = fixRequest(
+  const providerReport = await readProviderReport(
+    Platform.OS,
+    () => Location.getProviderStatusAsync(),
+    () => Date.now(),
+    PROVIDER_REPORT_WAIT_MS,
+  );
+  // DIAG(android-position): a choice on the debug screen overrides the rule.
+  const { accuracy, chosenBy } = askedAccuracy(
     diagnostics.accuracy(),
+    accuracyFor(Platform.OS, providerReport),
+  );
+  const request = fixRequest(
+    accuracy,
     ACCURACY_VALUES,
     options.mayShowUserSettingsDialog,
   );
   const attempt = diagnostics.begin({
     call: "getCurrentPositionAsync",
+    accuracy,
+    chosenBy,
+    providerReport,
     accuracyValue: String(request.accuracy),
     mayShowUserSettingsDialog: request.mayShowUserSettingsDialog,
   });

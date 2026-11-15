@@ -1,21 +1,25 @@
 /**
  * Tests of DIAG(android-position): the record of attempts to read the
- * device's position, its bound, how it is worded, and that the default
- * accuracy leaves the request as the app makes it without the record.
+ * device's position, its bound, how it is worded, and that with no choice
+ * made the request is the rule's, as the app makes it without the record.
  */
 
 import { describe, expect, it } from "vitest";
 import { say } from "../wording";
+import {
+  APP_ACCURACY,
+  accuracyFor,
+  fixRequest,
+  providerSnapshot as recordProviders,
+} from "./deviceReading";
 import type { LogFields, Logger } from "./log";
 import {
   ATTEMPT_LIMIT,
-  DEFAULT_DEVICE_ACCURACY,
-  DEVICE_ACCURACIES,
+  askedAccuracy,
   createPositionDiagnostics,
-  fixRequest,
   loggableAttempt,
   recordPermission,
-  recordProviders,
+  type AttemptRequest,
   type DeviceAttempt,
   type FixShape,
 } from "./positionDiagnostics";
@@ -28,8 +32,15 @@ const VALUES = {
   bestForNavigation: 6,
 } as const;
 
-const REQUEST = {
+const REQUEST: AttemptRequest = {
   call: "getCurrentPositionAsync",
+  accuracy: "balanced",
+  chosenBy: "usual",
+  providerReport: {
+    kind: "read",
+    tookMs: 12,
+    value: recordProviders({ gpsAvailable: true, networkAvailable: true }),
+  },
   accuracyValue: "3",
   mayShowUserSettingsDialog: false,
 };
@@ -92,16 +103,31 @@ async function settle(): Promise<void> {
 }
 
 describe("the accuracy asked for", () => {
-  it("defaults to Balanced, the app's own setting, listed first", () => {
-    expect(DEFAULT_DEVICE_ACCURACY).toBe("balanced");
-    expect(DEVICE_ACCURACIES[0]).toBe(DEFAULT_DEVICE_ACCURACY);
-    expect(setUp().diagnostics.accuracy()).toBe("balanced");
+  it("starts with no choice, which leaves the accuracy to the app's rule", () => {
+    const { diagnostics } = setUp();
+    expect(diagnostics.accuracy()).toBeNull();
+    const usual = accuracyFor("android", REQUEST.providerReport);
+    expect(askedAccuracy(diagnostics.accuracy(), usual)).toEqual({
+      accuracy: APP_ACCURACY,
+      chosenBy: "usual",
+    });
+    expect(
+      askedAccuracy(null, { accuracy: "high", reason: "networkOff" }),
+    ).toEqual({
+      accuracy: "high",
+      chosenBy: "networkOff",
+    });
   });
 
-  it("with the default chosen, asks exactly what the app asks without the record", () => {
+  it("with no choice and the usual rule, asks exactly what the app has always asked", () => {
+    const { diagnostics } = setUp();
+    const { accuracy } = askedAccuracy(
+      diagnostics.accuracy(),
+      accuracyFor("android", REQUEST.providerReport),
+    );
     for (const mayShowUserSettingsDialog of [true, false]) {
       expect(
-        fixRequest(DEFAULT_DEVICE_ACCURACY, VALUES, mayShowUserSettingsDialog),
+        fixRequest(accuracy, VALUES, mayShowUserSettingsDialog),
       ).toStrictEqual({
         accuracy: VALUES.balanced,
         mayShowUserSettingsDialog,
@@ -109,20 +135,23 @@ describe("the accuracy asked for", () => {
     }
   });
 
-  it("asks for a sharper accuracy once chosen, and tells subscribers", () => {
+  it("overrides the rule once a choice is made, tells subscribers, and goes back to the rule", () => {
     const { diagnostics } = setUp();
     let told = 0;
     diagnostics.subscribe(() => {
       told += 1;
     });
-    diagnostics.chooseAccuracy("highest");
+    diagnostics.chooseAccuracy("balanced");
     expect(told).toBe(1);
-    expect(fixRequest(diagnostics.accuracy(), VALUES, true)).toStrictEqual({
-      accuracy: VALUES.highest,
-      mayShowUserSettingsDialog: true,
-    });
-    diagnostics.begin(REQUEST);
-    expect(only(diagnostics.attempts()).accuracy).toBe("highest");
+    expect(
+      askedAccuracy(diagnostics.accuracy(), {
+        accuracy: "high",
+        reason: "networkOff",
+      }),
+    ).toEqual({ accuracy: "balanced", chosenBy: "control" });
+    diagnostics.chooseAccuracy(null);
+    expect(told).toBe(2);
+    expect(diagnostics.accuracy()).toBeNull();
   });
 });
 
@@ -244,7 +273,7 @@ describe("an attempt", () => {
     attempt.noteContext("lastKnown", { kind: "read", value: null });
     const recorded = only(diagnostics.attempts());
     expect(say("debug.diag.asked", { attempt: recorded })).toBe(
-      "Asked: getCurrentPositionAsync, accuracy Balanced (the library's value 3), settings dialog may show: no. Time allowed: the app waits 10.0 s for the permission check and the reading together; the call itself is given no limit.",
+      "Asked: getCurrentPositionAsync, accuracy Balanced (the library's value 3), chosen by the app's rule: the usual setting, settings dialog may show: no. Time allowed: the app waits 10.0 s for the permission check and the reading together; the call itself is given no limit.",
     );
     expect(say("debug.diag.permission", { attempt: recorded })).toBe(
       "Permission: granted, granted: yes, can ask again: yes; Android precise or approximate: coarse",
@@ -257,6 +286,33 @@ describe("an attempt", () => {
     );
     expect(say("debug.diag.lastKnown", { attempt: recorded })).toBe(
       "Last known position: none",
+    );
+  });
+
+  it("words why the accuracy was asked, and the provider report with its time", () => {
+    const { diagnostics } = setUp();
+    diagnostics.begin(REQUEST);
+    expect(
+      say("debug.diag.providerReport", {
+        attempt: only(diagnostics.attempts()),
+      }),
+    ).toBe(
+      "Provider report before the reading: took 12 ms; network: yes; gps: yes",
+    );
+    const networkOff = setUp().diagnostics;
+    networkOff.begin({
+      ...REQUEST,
+      accuracy: "high",
+      chosenBy: "networkOff",
+      accuracyValue: "4",
+      providerReport: { kind: "timedOut", tookMs: 1_000 },
+    });
+    const recorded = only(networkOff.attempts());
+    expect(say("debug.diag.asked", { attempt: recorded })).toMatch(
+      /^Asked: getCurrentPositionAsync, accuracy High \(the library's value 4\), chosen by the app's rule: network location off and gps on, /u,
+    );
+    expect(say("debug.diag.providerReport", { attempt: recorded })).toBe(
+      "Provider report before the reading: no answer within 1.0 s",
     );
   });
 

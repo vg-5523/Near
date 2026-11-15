@@ -10,8 +10,10 @@
  * attempts are kept, newest first, for the debug screen.
  *
  * The accuracy choice lasts until the app is closed and is never saved. With
- * `DEFAULT_DEVICE_ACCURACY` chosen, `fixRequest` gives exactly the request the
- * app makes without this module.
+ * no choice made, the app asks for the accuracy `accuracyFor` in
+ * `deviceReading.ts` gives, exactly as it does without this module; a choice
+ * overrides that rule. Each attempt says which accuracy was asked and why,
+ * and what the provider report gave before it.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own;
  * `positionDiagnosticsDevice.ts` reads the library and hands the results in.
@@ -20,11 +22,15 @@
  */
 
 import type { Position } from "@proximity/shared";
+import {
+  describeError,
+  type AccuracyReason,
+  type DeviceAccuracy,
+  type ProviderReport,
+  type ProviderSnapshot,
+  type RuledAccuracy,
+} from "./deviceReading";
 import type { Logger } from "./log";
-
-/** The accuracies the debug screen offers: the app's own, then each sharper one the library has. */
-export type DeviceAccuracy =
-  "balanced" | "high" | "highest" | "bestForNavigation";
 
 /** Every accuracy the debug screen offers, the app's own first. */
 export const DEVICE_ACCURACIES: readonly DeviceAccuracy[] = [
@@ -34,29 +40,8 @@ export const DEVICE_ACCURACIES: readonly DeviceAccuracy[] = [
   "bestForNavigation",
 ];
 
-/** The accuracy the app asks for unless the debug screen says otherwise. */
-export const DEFAULT_DEVICE_ACCURACY: DeviceAccuracy = "balanced";
-
 /** How many attempts are kept. */
 export const ATTEMPT_LIMIT = 8;
-
-/** The library's value for each accuracy. */
-export type AccuracyValues<V> = Readonly<Record<DeviceAccuracy, V>>;
-
-/** The options handed to the library's one-reading call. */
-export interface FixRequest<V> {
-  readonly accuracy: V;
-  readonly mayShowUserSettingsDialog: boolean;
-}
-
-/** The options for one reading at `accuracy`, with nothing else in them. */
-export function fixRequest<V>(
-  accuracy: DeviceAccuracy,
-  values: AccuracyValues<V>,
-  mayShowUserSettingsDialog: boolean,
-): FixRequest<V> {
-  return { accuracy: values[accuracy], mayShowUserSettingsDialog };
-}
 
 /** A reading's shape as the library gives it, as far as the record needs. */
 export interface FixShape {
@@ -109,14 +94,8 @@ export interface PermissionSnapshot {
   readonly ios: string | null;
 }
 
-/** The location providers, as the library reports them. `null` means the library gave no value. */
-export interface ProviderSnapshot {
-  readonly isLocationServicesEnabled: boolean | null;
-  readonly isBackgroundModeEnabled: boolean | null;
-  readonly isGpsAvailable: boolean | null;
-  readonly isNetworkAvailable: boolean | null;
-  readonly isPassiveAvailable: boolean | null;
-}
+/** Why an attempt asked the accuracy it did: the rule, with its reason, or the debug screen's choice. */
+export type AccuracyChosenBy = AccuracyReason | "control";
 
 /** One attempt to read the device's position. */
 export interface DeviceAttempt {
@@ -125,6 +104,9 @@ export interface DeviceAttempt {
   readonly startedAtMs: number;
   readonly call: string;
   readonly accuracy: DeviceAccuracy;
+  readonly chosenBy: AccuracyChosenBy;
+  /** What the provider report gave before the reading, for the rule. */
+  readonly providerReport: ProviderReport;
   /** The library's own value for `accuracy`, as handed to it. */
   readonly accuracyValue: string;
   readonly mayShowUserSettingsDialog: boolean;
@@ -162,21 +144,24 @@ export interface AttemptHandle {
 /** What is asked of the device for one attempt. */
 export interface AttemptRequest {
   readonly call: string;
+  readonly accuracy: DeviceAccuracy;
+  readonly chosenBy: AccuracyChosenBy;
+  readonly providerReport: ProviderReport;
   readonly accuracyValue: string;
   readonly mayShowUserSettingsDialog: boolean;
 }
 
 /** The attempts and the accuracy choice. */
 export interface PositionDiagnostics {
-  /** The accuracy the app asks for now. */
-  accuracy(): DeviceAccuracy;
-  /** Chooses the accuracy the app asks for, until the app is closed. */
-  chooseAccuracy(accuracy: DeviceAccuracy): void;
+  /** The accuracy chosen on the debug screen. Returns `null` when none is, and the app's rule decides. */
+  accuracy(): DeviceAccuracy | null;
+  /** Chooses the accuracy the app asks for, until the app is closed; `null` leaves it to the rule. */
+  chooseAccuracy(accuracy: DeviceAccuracy | null): void;
   /** The kept attempts, newest first. The same array until something changes. */
   attempts(): readonly DeviceAttempt[];
   /** Calls `listener` whenever the attempts or the choice change. Returns the way to stop. */
   subscribe(listener: () => void): () => void;
-  /** Starts recording one attempt at the accuracy chosen now. */
+  /** Starts recording one attempt. */
   begin(request: AttemptRequest): AttemptHandle;
   /**
    * Runs `choose` and notes when the app stops waiting on it: an attempt
@@ -194,27 +179,17 @@ export interface PositionDiagnosticsSources {
   readonly log: Logger;
 }
 
-function codeOf(error: unknown): string | null {
-  if (typeof error === "object" && error !== null && "code" in error) {
-    const code: unknown = error.code;
-    if (typeof code === "string" || typeof code === "number") {
-      return String(code);
-    }
-  }
-  return null;
-}
-
-function messageOf(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  if (typeof error === "object" && error !== null && "message" in error) {
-    const message: unknown = error.message;
-    if (typeof message === "string") {
-      return message;
-    }
-  }
-  return String(error);
+/**
+ * The accuracy a reading asks for: the debug screen's choice when one is
+ * made, else the rule's. With no choice it is exactly the rule's.
+ */
+export function askedAccuracy(
+  chosen: DeviceAccuracy | null,
+  ruled: RuledAccuracy,
+): { readonly accuracy: DeviceAccuracy; readonly chosenBy: AccuracyChosenBy } {
+  return chosen === null
+    ? { accuracy: ruled.accuracy, chosenBy: ruled.reason }
+    : { accuracy: chosen, chosenBy: "control" };
 }
 
 /** A failure as recorded: the library's code, if it gave one, and its message. */
@@ -223,7 +198,7 @@ export function failedProbe(error: unknown): {
   readonly code: string | null;
   readonly message: string;
 } {
-  return { kind: "failed", code: codeOf(error), message: messageOf(error) };
+  return { kind: "failed", ...describeError(error) };
 }
 
 /** A reading as recorded, its age taken at `nowMs`. */
@@ -250,23 +225,6 @@ export function recordPermission(answer: {
     canAskAgain: answer.canAskAgain,
     android: answer.android?.accuracy ?? null,
     ios: answer.ios?.accuracy ?? null,
-  };
-}
-
-/** The providers as recorded, from the library's answer. */
-export function recordProviders(answer: {
-  readonly locationServicesEnabled?: boolean;
-  readonly backgroundModeEnabled?: boolean;
-  readonly gpsAvailable?: boolean;
-  readonly networkAvailable?: boolean;
-  readonly passiveAvailable?: boolean;
-}): ProviderSnapshot {
-  return {
-    isLocationServicesEnabled: answer.locationServicesEnabled ?? null,
-    isBackgroundModeEnabled: answer.backgroundModeEnabled ?? null,
-    isGpsAvailable: answer.gpsAvailable ?? null,
-    isNetworkAvailable: answer.networkAvailable ?? null,
-    isPassiveAvailable: answer.passiveAvailable ?? null,
   };
 }
 
@@ -300,11 +258,11 @@ export function loggableAttempt(attempt: DeviceAttempt): object {
 
 const WAITING = { kind: "waiting" } as const;
 
-/** An empty record, asking at `DEFAULT_DEVICE_ACCURACY`. */
+/** An empty record, with no accuracy chosen. */
 export function createPositionDiagnostics(
   sources: PositionDiagnosticsSources,
 ): PositionDiagnostics {
-  let accuracy = DEFAULT_DEVICE_ACCURACY;
+  let accuracy: DeviceAccuracy | null = null;
   let attempts: readonly DeviceAttempt[] = [];
   let nextId = 1;
   const listeners = new Set<() => void>();
@@ -375,7 +333,9 @@ export function createPositionDiagnostics(
         platform: sources.platform,
         startedAtMs: sources.now(),
         call: request.call,
-        accuracy,
+        accuracy: request.accuracy,
+        chosenBy: request.chosenBy,
+        providerReport: request.providerReport,
         accuracyValue: request.accuracyValue,
         mayShowUserSettingsDialog: request.mayShowUserSettingsDialog,
         appWaitMs: sources.appWaitMs,

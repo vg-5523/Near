@@ -5,8 +5,8 @@
 
 import { Platform, StyleSheet, View } from "react-native";
 import { usePositionDiagnostics } from "../hooks/usePositionDiagnostics";
+import type { DeviceAccuracy } from "../lib/deviceReading";
 import {
-  DEFAULT_DEVICE_ACCURACY,
   DEVICE_ACCURACIES,
   type DeviceAttempt,
 } from "../lib/positionDiagnostics";
@@ -14,6 +14,12 @@ import { colors, radius, space } from "../theme/tokens";
 import { say } from "../wording";
 import { AppButton } from "./AppButton";
 import { AppText } from "./AppText";
+
+/** The control's options: no choice, which leaves it to the app's rule, then each accuracy. */
+const CONTROL_OPTIONS: readonly (DeviceAccuracy | null)[] = [
+  null,
+  ...DEVICE_ACCURACIES,
+];
 
 function AttemptRow({ attempt }: { attempt: DeviceAttempt }) {
   const stopped = say("debug.diag.stoppedWaiting", { attempt });
@@ -23,6 +29,9 @@ function AttemptRow({ attempt }: { attempt: DeviceAttempt }) {
         {say("debug.diag.heading", { attempt })}
       </AppText>
       <AppText isSelectable>{say("debug.diag.asked", { attempt })}</AppText>
+      <AppText isSelectable>
+        {say("debug.diag.providerReport", { attempt })}
+      </AppText>
       <AppText isSelectable>{say("debug.diag.ended", { attempt })}</AppText>
       {stopped === "" ? null : <AppText variant="warning">{stopped}</AppText>}
       <AppText isSelectable>
@@ -46,19 +55,18 @@ export function PositionDiagnosticsCard() {
         <AppText variant="caption">{say("debug.diag.webNote")}</AppText>
       ) : null}
       <AppText variant="caption">{say("debug.diag.accuracy")}</AppText>
-      {DEVICE_ACCURACIES.map((option) => (
+      {CONTROL_OPTIONS.map((option) => (
         <AppButton
-          key={option}
+          key={option ?? "rule"}
           label={say("debug.diag.accuracyOption", {
             accuracy: option,
-            isDefault: option === DEFAULT_DEVICE_ACCURACY,
             isChosen: option === accuracy,
           })}
           onPress={() => {
             chooseAccuracy(option);
           }}
           isDisabled={option === accuracy}
-          testID={`diag-accuracy-${option}`}
+          testID={`diag-accuracy-${option ?? "rule"}`}
         />
       ))}
       {attempts.length === 0 ? (
