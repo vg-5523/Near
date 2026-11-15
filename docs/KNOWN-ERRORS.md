@@ -275,8 +275,8 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 
 ### Symptom: on the web build with the browser's own position, the position stays too rough until the page is reloaded
 - **Where:** suspected from reading, not run, 2026-11-14. `node_modules/expo-location/build/ExpoLocation.web.js:119-123`.
-- **Cause:** suspected. The library's web module asks the browser with `maximumAge: Infinity`, and the app's request carries no `maximumAge` to override it. A browser may then hand back its first reading at every later ask, so a rough first reading is set aside again at every report.
-- **Fix:** none. Reload the page, or use a made-up position.
+- **Cause:** the options confirmed on 2026-11-15; what a phone's browser then does with them not seen. The library's web module asks the browser with `maximumAge: Infinity`, and `enableHighAccuracy` only above Balanced, and the app asked at Balanced with no `maximumAge`. Wrapping `navigator.geolocation.getCurrentPosition` from the page in a worktree's web build recorded `{ maximumAge: Infinity, enableHighAccuracy: false, accuracy: 3, mayShowUserSettingsDialog: false }` at a report. A browser may then hand back its first reading at every later ask, so a rough first reading is set aside again at every report, and a person who walks never moves; and it is never asked for gps.
+- **Fix:** in a browser the app asks for High and passes `maximumAge` of 2 s (`browserFixRequest` in `apps/mobile/src/lib/deviceReading.ts`); the same wrapping then recorded `{ maximumAge: 2000, enableHighAccuracy: true, accuracy: 4, mayShowUserSettingsDialog: false }`. Not run on a phone's browser.
 
 ### Symptom: a web user lost their room while the emulator's person was being tried with rough readings
 - **Where:** the rough-positions trial on `emulator-5556`, 2026-11-14, about 22:32 to 22:35. Web user `rough-charlie` at the address's made-up position 48.8585, 2.2946; the emulator's person with a saved made-up position 48.8584, 2.2945 and a made-up figure of 30 m, about 13 m apart, in a room of 2 from 22:31.

@@ -11,8 +11,18 @@
  * apparently from the gps fix those left behind. Asked at High, the same
  * device answered from gps in about 4 s (`docs/android-position-trial.md`;
  * not run on a real phone). So on Android, with the network provider off
- * and gps on, the app asks for High. In every other case, and on every other
- * platform, it asks at `APP_ACCURACY`.
+ * and gps on, the app asks for High.
+ *
+ * In a browser the app asks for High and bounds the age of a cached
+ * position. The library's web code calls the browser with
+ * `enableHighAccuracy` only above Balanced and with `maximumAge: Infinity`,
+ * then spreads the app's options over both, so at Balanced the browser is
+ * never asked for gps and may hand back its first reading at every later
+ * ask (`node_modules/expo-location/build/ExpoLocation.web.js`,
+ * `getCurrentPositionAsync`). A request on the web therefore carries the
+ * browser's own two options as well.
+ *
+ * In every other case, and on iOS, it asks at `APP_ACCURACY`.
  *
  * The provider report is read with its own short wait. A report that fails
  * or does not come in time gives `APP_ACCURACY`, so the report never costs a
@@ -34,13 +44,36 @@ export const APP_ACCURACY: DeviceAccuracy = "balanced";
 /** How long the provider report is waited for before a reading. */
 export const PROVIDER_REPORT_WAIT_MS = 1_000;
 
+/**
+ * The oldest position a browser may hand back from its cache for a reading.
+ *
+ * It is the age the library's Android code accepts for a High reading
+ * (`setMaxUpdateAgeMillis` in
+ * `node_modules/expo-location/android/src/main/java/expo/modules/location/LocationHelpers.kt`),
+ * far below the report interval, so a position made for one report is never
+ * handed back for the next, and someone walking has moved a few metres at
+ * most since it was made. It still lets a position the browser made a moment
+ * before, such as for its own permission question, serve the reading.
+ */
+export const WEB_READING_MAX_AGE_MS = 2_000;
+
 /** The library's value for each accuracy. */
 export type AccuracyValues<V> = Readonly<Record<DeviceAccuracy, V>>;
 
-/** The options handed to the library's one-reading call. */
+/**
+ * The options handed to the library's one-reading call.
+ *
+ * On the web they also carry the browser's own two options, which the
+ * library hands to `navigator.geolocation.getCurrentPosition` over its own;
+ * off the web they carry neither.
+ */
 export interface FixRequest<V> {
   readonly accuracy: V;
   readonly mayShowUserSettingsDialog: boolean;
+  /** The browser's own option: whether it is asked for its sharpest position. Web only. */
+  readonly enableHighAccuracy?: boolean;
+  /** The browser's own option: the oldest cached position it may hand back, in milliseconds. Web only. */
+  readonly maximumAge?: number;
 }
 
 /** The options for one reading at `accuracy`, with nothing else in them. */
@@ -50,6 +83,24 @@ export function fixRequest<V>(
   mayShowUserSettingsDialog: boolean,
 ): FixRequest<V> {
   return { accuracy: values[accuracy], mayShowUserSettingsDialog };
+}
+
+/**
+ * The options for one reading at `accuracy` in a browser: those of
+ * `fixRequest`, plus the browser's high accuracy for every accuracy sharper
+ * than Balanced, as the library's own comparison makes it, and a cached
+ * position no older than `WEB_READING_MAX_AGE_MS`.
+ */
+export function browserFixRequest<V>(
+  accuracy: DeviceAccuracy,
+  values: AccuracyValues<V>,
+  mayShowUserSettingsDialog: boolean,
+): FixRequest<V> {
+  return {
+    ...fixRequest(accuracy, values, mayShowUserSettingsDialog),
+    enableHighAccuracy: accuracy !== "balanced",
+    maximumAge: WEB_READING_MAX_AGE_MS,
+  };
 }
 
 /** The library's provider report, as far as the app reads it. */
@@ -169,7 +220,8 @@ export function readProviderReport(
 }
 
 /** Why the rule chose the accuracy it did. */
-export type AccuracyReason = "networkOff" | "usual" | "noReport" | "notAndroid";
+export type AccuracyReason =
+  "networkOff" | "usual" | "noReport" | "web" | "notAndroid";
 
 /** The accuracy the rule chose, and why. */
 export interface RuledAccuracy {
@@ -178,13 +230,16 @@ export interface RuledAccuracy {
 }
 
 /**
- * The accuracy to ask for: High on Android when the report says the network
- * provider is off and gps is on, else `APP_ACCURACY`.
+ * The accuracy to ask for: High in a browser, High on Android when the report
+ * says the network provider is off and gps is on, else `APP_ACCURACY`.
  */
 export function accuracyFor(
   platform: string,
   report: ProviderReport,
 ): RuledAccuracy {
+  if (platform === "web") {
+    return { accuracy: "high", reason: "web" };
+  }
   if (platform !== "android") {
     return { accuracy: APP_ACCURACY, reason: "notAndroid" };
   }
@@ -246,16 +301,17 @@ export async function askForFix<V, F>(ask: FixAsk<V, F>): Promise<F> {
   let accuracy = ruled.accuracy;
   // DIAG(android-position): the debug screen's choice, in place of the rule's.
   accuracy = ask.override ?? accuracy;
-  return ask.read(
-    fixRequest(accuracy, ask.values, ask.mayShowUserSettingsDialog),
-    {
-      accuracy,
-      ruled,
-      // DIAG(android-position)
-      isOverridden: ask.override !== null,
-      providerReport,
-    },
-  );
+  const request =
+    ask.platform === "web"
+      ? browserFixRequest(accuracy, ask.values, ask.mayShowUserSettingsDialog)
+      : fixRequest(accuracy, ask.values, ask.mayShowUserSettingsDialog);
+  return ask.read(request, {
+    accuracy,
+    ruled,
+    // DIAG(android-position)
+    isOverridden: ask.override !== null,
+    providerReport,
+  });
 }
 
 /** Logs a failed permission question or reading: one warning with the library's code and message. */
