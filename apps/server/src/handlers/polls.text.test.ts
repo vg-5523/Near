@@ -70,7 +70,7 @@ function createReplies(room: RoomScene): number {
 
 describe("characters a poll's text may not hold", () => {
   it(
-    "refuses each kind in the question, once per request, and opens no poll",
+    "spec 005 case 17: each kind in the question is refused as the question's, once per request, and opens no poll",
     async () => {
       scene = await startScene({ config: { polls: CASE_POLLS } });
       const roomId =
@@ -99,7 +99,7 @@ describe("characters a poll's text may not hold", () => {
   );
 
   it(
-    "refuses each kind in each answer, once per request, and opens no poll",
+    "spec 005 case 17: each kind in each answer is refused as an answer's, once per request, and opens no poll",
     async () => {
       scene = await startScene({ config: { polls: CASE_POLLS } });
       const roomId =

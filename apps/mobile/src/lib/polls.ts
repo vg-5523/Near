@@ -19,7 +19,6 @@
  * are drawn through the reader's filter.
  */
 
-import { holdsUnshownCharacter } from "@proximity/shared";
 import {
   MIN_POLL_ANSWERS,
   pollChangedEvent,
@@ -241,10 +240,12 @@ export function shownNotice(
 
 /**
  * The book with its wait brought up to date from the room's polls as now
- * told (spec 005, rule 11): a "room full" or "already open" notice takes the
- * wait the open polls give now, and goes when they give none, as when a poll
- * closed early and freed a place. Every other notice, a notice of another
- * room, and a book with no polls known for its room, is returned as it is.
+ * told (spec 005, rule 11, case 18): a "room full" or "already open" notice
+ * takes the wait the open polls give now when it is sooner, and goes when
+ * they give none, as when a poll closed early and freed a place, or a later
+ * one, since the wait told has then lifted in between. A wait is only ever
+ * shortened or dropped. Every other notice, a notice of another room, and a
+ * book with no polls known for its room, is returned as it is.
  */
 export function refreshNotice(
   book: NoticeBook,
@@ -267,36 +268,18 @@ export function refreshNotice(
   } else {
     return book;
   }
-  if (liftsAtMs === null) {
+  // A wait later than the one told means it lifted in between, unseen: a
+  // place was free, or the reader's poll closed, before another took its place.
+  const hasLiftedSince =
+    liftsAtMs !== null &&
+    notice.liftsAtMs !== null &&
+    liftsAtMs > notice.liftsAtMs;
+  if (liftsAtMs === null || hasLiftedSince) {
     return { ...book, notice: null };
   }
   return liftsAtMs === notice.liftsAtMs
     ? book
     : { ...book, notice: { ...notice, liftsAtMs } };
-}
-
-/**
- * The notice for a draft the app refuses before sending it: a question or an
- * answer holding a character the server refuses in them (a control
- * character, a line or paragraph separator, or one that sets the text's
- * direction) inside it. White space at a text's ends, a tab or a line break
- * among it, is not looked at, since the server drops it. `null` when the
- * draft may be sent.
- */
-export function unsentNotice(
-  question: string,
-  answers: readonly string[],
-): PollNotice | null {
-  const holdsInside = (text: string) => holdsUnshownCharacter(text.trim());
-  let code: PollCreateRefusalCode | null = null;
-  if (holdsInside(question)) {
-    code = "QUESTION_UNSHOWN_CHARACTER";
-  } else if (answers.some(holdsInside)) {
-    code = "ANSWER_UNSHOWN_CHARACTER";
-  }
-  return code === null
-    ? null
-    : { kind: "create", code, liftsAtMs: null, limit: null };
 }
 
 /** Whether Ask can be pressed: a request can be sent and none of the reader's own is out. */
@@ -305,6 +288,25 @@ export function canAsk(state: {
   readonly isAsking: boolean;
 }): boolean {
   return state.canSend && !state.isAsking;
+}
+
+/**
+ * Claims the close of a poll as it is pressed (spec 005, case 16): `true`
+ * and the poll marked as closing when no close of it by the reader is out,
+ * `false` and nothing changed when one is. Checked at the press, since a
+ * second press can arrive before the render that turns the button off.
+ */
+export function claimClose(closing: Set<string>, pollId: string): boolean {
+  if (closing.has(pollId)) {
+    return false;
+  }
+  closing.add(pollId);
+  return true;
+}
+
+/** Releases a claimed close once its request is answered, or not answered in time. */
+export function releaseClose(closing: Set<string>, pollId: string): void {
+  closing.delete(pollId);
 }
 
 /** Whether a poll's Close can be pressed: a request can be sent and the reader's own close of it is not out. */

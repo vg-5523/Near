@@ -23,14 +23,15 @@ import {
 } from "@proximity/shared/protocol";
 import {
   NO_NOTICE,
+  claimClose,
   POLLS_SOURCE,
   closeNotice,
   createNotice,
   fileAnswer,
   keepClosing,
   refreshNotice,
+  releaseClose,
   serverNowMs,
-  unsentNotice,
   voteNotice,
   type NoticeBook,
   type PollNotice,
@@ -58,7 +59,7 @@ export interface RoomPolls {
   readonly isAsking: boolean;
   /** The polls whose close, sent by the reader, is out; a second close of one of them is not sent. */
   readonly closing: ReadonlySet<string>;
-  /** Asks the room a question, unless the app refuses its texts first. Resolves to whether the poll opened. */
+  /** Asks the room a question. Resolves to whether the poll opened. */
   readonly ask: (
     question: string,
     answers: readonly string[],
@@ -120,11 +121,6 @@ export function useRoomPolls(roomState: RoomState | null): RoomPolls {
         return false;
       }
       const filed = file(roomId);
-      const unsent = unsentNotice(question, answers);
-      if (unsent !== null) {
-        filed(unsent);
-        return false;
-      }
       setIsAsking(true);
       const outcome = await client.request("poll:create", {
         roomId,
@@ -159,15 +155,14 @@ export function useRoomPolls(roomState: RoomState | null): RoomPolls {
       if (
         client === null ||
         roomId === null ||
-        closingNow.current.has(pollId)
+        !claimClose(closingNow.current, pollId)
       ) {
         return;
       }
-      closingNow.current.add(pollId);
       setClosing(new Set(closingNow.current));
       const filed = file(roomId);
       void client.request("poll:close", { roomId, pollId }).then((outcome) => {
-        closingNow.current.delete(pollId);
+        releaseClose(closingNow.current, pollId);
         setClosing(new Set(closingNow.current));
         filed(closeNotice(outcome));
       });
