@@ -19,7 +19,9 @@
  * drop it is in now, whose start is a stand-in (`droppedForMs`); the cuss
  * filter is on, as for a reader who never changed it; the room's polls are
  * not yet told; this platform cannot open the phone's settings, since
- * nothing stands behind that key yet.
+ * nothing stands behind that key yet. What changed is noted as the page
+ * notes it, from the room before where the scene keeps one apart
+ * (`sceneChange`).
  *
  * For the gallery and its tests only: never import this from the app's own
  * screens.
@@ -27,7 +29,12 @@
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
 
-import { messageDelivered, roomStateSchema } from "@proximity/shared/protocol";
+import {
+  messageDelivered,
+  roomStateOf,
+  roomStateSchema,
+  type RoomState,
+} from "@proximity/shared/protocol";
 import type { WordHider } from "../lib/cussFilter";
 import {
   afterStoredRead,
@@ -35,6 +42,7 @@ import {
   UNREAD_CHOICE,
 } from "../lib/cussFilterChoice";
 import { NOT_YET_LISTENING, type Listening } from "../lib/listening";
+import { NO_CHANGE, noteRoomState, type RoomChange } from "../lib/roomChange";
 import type { OpenSheet, PageInsets, RoomPageInputs } from "../lib/roomPage";
 import {
   OFFLINE_AFTER_MS,
@@ -66,8 +74,9 @@ export interface LoadedScenes {
 /**
  * What the gallery holds of a scene while it is open, over the fixture's
  * own: the sheet open and the draft, which the reader changes, and the rule
- * for text and the record of what was not heard, made once when the scene
- * opens so the page keeps its rows while the rest changes.
+ * for text, the record of what was not heard and the record of what changed,
+ * made once when the scene opens so the page keeps its rows while the rest
+ * changes.
  */
 export interface SceneHeld {
   readonly open: OpenSheet | null;
@@ -75,6 +84,7 @@ export interface SceneHeld {
   /** The rule a text is drawn with. */
   readonly hide: WordHider;
   readonly listening: Listening;
+  readonly change: RoomChange;
 }
 
 /** The cuss filter's choice in every scene: read, with nothing stored, so on. */
@@ -207,6 +217,55 @@ function sceneListening(fixture: SceneFixture): Listening {
 }
 
 /**
+ * The room state before `fixture`'s, made from what the scene keeps apart;
+ * `null` when it keeps none. With a room before, the reader alone in it under
+ * the name they had there. With a name just changed, the scene's own room
+ * with the reader under no name, which no part draws.
+ */
+function sceneBefore(fixture: SceneFixture): RoomState | null {
+  const { roomState, apart, nowMs } = fixture;
+  if (roomState === null) {
+    return null;
+  }
+  const { you, room } = roomState;
+  if (apart.previous !== null) {
+    const reader = {
+      memberKey: you,
+      nickname: apart.previous.readerNickname,
+      isLive: true,
+    };
+    return roomStateOf({
+      reason: "reply",
+      you,
+      room: { id: apart.previous.roomId, beganAtMs: nowMs, members: [reader] },
+      reachM: null,
+    });
+  }
+  if (apart.isNameJustChanged && room !== null) {
+    const members = room.members.map((member) =>
+      member.memberKey === you ? { ...member, nickname: "" } : member,
+    );
+    return roomStateOf({
+      reason: "reply",
+      you,
+      room: { ...room, members },
+      reachM: null,
+    });
+  }
+  return null;
+}
+
+/** What the page has noted of `fixture`'s room states: the room before, where the scene keeps one, then its own, both at the scene's present. */
+function sceneChange(fixture: SceneFixture): RoomChange {
+  const before = sceneBefore(fixture);
+  const noted =
+    before === null
+      ? NO_CHANGE
+      : noteRoomState(NO_CHANGE, before, fixture.nowMs);
+  return noteRoomState(noted, fixture.roomState, fixture.nowMs);
+}
+
+/**
  * The room page's inputs for `fixture`, with what the gallery holds of it:
  * held, with what the app holds today; as the mockup has it, with the
  * fixture's figure numbers and room name as well.
@@ -236,6 +295,7 @@ export function sceneInputs(
     canOpenSettings: false,
     cues: isMock ? fixture.apart.figureNumbers : null,
     roomName: isMock ? fixture.apart.roomName : null,
+    change: held.change,
   };
 }
 
@@ -244,13 +304,14 @@ export function sceneHide(hider: WordHider): WordHider {
   return ruleFor(SCENE_FILTER, hider);
 }
 
-/** What the gallery holds of `fixture` when it opens: the fixture's own sheet and draft, `hide`, and the record of what was not heard. */
+/** What the gallery holds of `fixture` when it opens: the fixture's own sheet and draft, `hide`, the record of what was not heard, and what changed. */
 export function sceneStart(fixture: SceneFixture, hide: WordHider): SceneHeld {
   return {
     open: fixture.open,
     draft: fixture.draft,
     hide,
     listening: sceneListening(fixture),
+    change: sceneChange(fixture),
   };
 }
 

@@ -23,11 +23,15 @@
  * closed whenever the room id changes, to none or to another: a sheet left
  * open never shows again in the next room. The draft stays through a change
  * of room. The list always follows the newest line, and nothing stands behind
- * reading older, the card, Try again, Open settings, Use it here or the first
- * screen yet, so their keys are absent from the model and their actions do
- * nothing.
+ * reading older, Try again, Open settings, Use it here or the first screen
+ * yet, so their keys are absent from the model and their actions do nothing.
  *
- * Owns: the draft, which sheet is open, and the order of the hooks.
+ * Each room state the page holds is noted once, as it arrives, at the
+ * server's time then (`noteRoomState`), so the change it tells is told
+ * against the one before; Close on the card closes it in that record.
+ *
+ * Owns: the draft, which sheet is open, the record of what changed, and the
+ * order of the hooks.
  * Delegates: every decision about the page to `roomPage.ts`, sending to
  * `useRoomMessages`, the record of what was not heard to `useListening`, the
  * clock to `usePageClock`.
@@ -37,6 +41,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { WordHider } from "../lib/cussFilter";
 import type { SeenNicknames } from "../lib/memberList";
+import { closeCard, NO_CHANGE, noteRoomState } from "../lib/roomChange";
 import {
   nextRoomPage,
   type OpenSheet,
@@ -44,6 +49,7 @@ import {
   type RoomPageModel,
   type RoomPageResult,
 } from "../lib/roomPage";
+import { serverNowMs } from "../lib/serverClock";
 import { useAnotherNickname } from "./useAnotherNickname";
 import { useConnection } from "./useConnection";
 import { useCussFilter } from "./useCussFilter";
@@ -83,7 +89,7 @@ interface OpenedSheet {
 
 /** An action with nothing behind it yet; no part offers its key. */
 function nothing() {
-  // Reading older, the card, Try again, Open settings, Use it here and the first screen are not built.
+  // Reading older, Try again, Open settings, Use it here and the first screen are not built.
 }
 
 /** The room page's model, actions, draft and polls, from the app's services. */
@@ -106,6 +112,16 @@ export function useRoomPage(): RoomPageWiring {
     setOpened({ roomId, sheet: null });
   }
   const open = opened.roomId === roomId ? opened.sheet : null;
+  const [change, setChange] = useState(NO_CHANGE);
+  if (change.last !== roomState) {
+    setChange(
+      noteRoomState(
+        change,
+        roomState,
+        serverNowMs(connection?.lastWelcome ?? null, Date.now()),
+      ),
+    );
+  }
   const listening = useListening(entries);
   const nowMs = usePageClock(
     roomState?.room?.beganAtMs ?? null,
@@ -135,6 +151,7 @@ export function useRoomPage(): RoomPageWiring {
       canOpenSettings: false,
       cues: null,
       roomName: null,
+      change,
     });
     previous.current = next;
     return next.model;
@@ -154,6 +171,7 @@ export function useRoomPage(): RoomPageWiring {
     draft,
     nowMs,
     open,
+    change,
   ]);
 
   const actions = useMemo<RoomPageActions>(
@@ -177,7 +195,9 @@ export function useRoomPage(): RoomPageWiring {
       askAnotherName: ask,
       switchFilter: toggle,
       goToNewest: nothing,
-      closeCard: nothing,
+      closeCard: () => {
+        setChange(closeCard);
+      },
       tryAgain: nothing,
       openSettings: nothing,
       connectHere: nothing,

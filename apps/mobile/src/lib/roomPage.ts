@@ -43,7 +43,9 @@
  * Delegates: the rows to `transcriptRows.ts`, the strip to `standing.ts`, the
  * composer to `composerLook.ts`, the room or its absence to `roomSummary`
  * (`chatSummary.ts`), the page with no room to `beforeRoomPage.ts`, keeping
- * a part to `keep.ts`, the gauge to `gaugeOf`, every figure's number to
+ * a part to `keep.ts`, what changed for the reader (the card, the quiet
+ * rows, the page of a room that ended) to `roomChange.ts`, the gauge to
+ * `gaugeOf`, every figure's number to
  * `memberFigure`: the server's number for the member when the inputs carry
  * one, the stand-in `memberCue` when they do not.
  *
@@ -65,6 +67,15 @@ import { memberChips, readerNickname, type SeenNicknames } from "./memberList";
 import type { LogEntry } from "./messageLog";
 import { resultTone, type AnotherResult } from "./nicknameChoice";
 import type { Piles } from "./pile";
+import {
+  changeCardOf,
+  quietRowsOf,
+  roomEndedOf,
+  type ChangeCardPart,
+  type QuietRow,
+  type RoomChange,
+  type RoomEndedPart,
+} from "./roomChange";
 import type { ReportStatus } from "./positionKeeper";
 import { isConnectionStopped, type ConnectionState } from "./socketClient";
 import { standingOf, type Standing } from "./standing";
@@ -132,16 +143,16 @@ export interface TranscriptPart {
   readonly tail: TranscriptTail | null;
   /** The sentence of a conversation with no message yet; `null` once there is one. */
   readonly emptySentence: "chat.noMessages" | null;
-  /** Who came and went, in quiet rows at the foot: not told yet, so it has no form. */
-  readonly quiet: null;
+  /** The quiet rows at the foot, under the row to the present, that tell the newest change of who is here (`roomChange.ts`); `null` with none. */
+  readonly quiet: readonly QuietRow[] | null;
 }
 
 /** The stack over the conversation's foot: its places, each `null` while empty. */
 export interface OverlayPart {
   /** The count of messages below the view, to go to the newest: the list always follows the newest, so it has no form yet. */
   readonly newBelow: null;
-  /** The card that tells a change of room: not told yet, so it has no form. */
-  readonly card: null;
+  /** The card that tells a change of room (`roomChange.ts`); `null` with none. */
+  readonly card: ChangeCardPart | null;
 }
 
 /** One member in the members sheet. */
@@ -210,8 +221,8 @@ export interface RoomPageModel {
   readonly composer: ComposerLook;
   /** The page with no room; `null` in a room. */
   readonly beforeRoom: BeforeRoomPart | null;
-  /** The page of a room that ended: not told yet, so it has no form. */
-  readonly roomEnded: null;
+  /** The page of a room that ended, in place of the page with no room while it says nobody is near; `null` otherwise. */
+  readonly roomEnded: RoomEndedPart | null;
   /** The first screen, before the location question: not shown yet, so it has no form. */
   readonly intro: null;
   /** The sheet over the page; `null` with none, and always with no room. */
@@ -282,6 +293,8 @@ export interface RoomPageInputs {
   readonly cues: MemberCues | null;
   /** The room's name as the server gives it; `null` while it gives none. */
   readonly roomName: string | null;
+  /** What the page has noted of the reader's room states, to tell what changed. */
+  readonly change: RoomChange;
 }
 
 /** How many figures the members key draws, at most. */
@@ -292,9 +305,6 @@ const CLOCK_STEP_IN_SECONDS_MS = 1_000;
 
 /** The clock's step once the room's age reads in minutes or more. */
 const CLOCK_STEP_MS = 15_000;
-
-/** The stack over the foot while all its places are empty. */
-const EMPTY_OVERLAY: OverlayPart = { newBelow: null, card: null };
 
 /**
  * How long the page's clock waits before its next step, for a room
@@ -419,6 +429,9 @@ interface KeptParts {
   readonly transcript: Kept<TranscriptPart | null>;
   readonly composer: Kept<ComposerLook>;
   readonly beforeRoom: Kept<BeforeRoomPart | null>;
+  readonly quiet: Kept<readonly QuietRow[] | null>;
+  readonly overlay: Kept<OverlayPart | null>;
+  readonly roomEnded: Kept<RoomEndedPart | null>;
   readonly members: Kept<MembersSheetPart | null>;
   readonly name: Kept<NameSheetPart | null>;
 }
@@ -494,8 +507,8 @@ function keepRoomParts(
 function keepTranscript(
   was: KeptParts | undefined,
   { inputs, room, you, name }: PageContext,
-): Pick<KeptParts, "rows" | "tail" | "transcript"> {
-  const { entries, seen, hide, listening, nowMs, cues } = inputs;
+): Pick<KeptParts, "rows" | "tail" | "quiet" | "transcript"> {
+  const { entries, seen, hide, listening, nowMs, cues, change } = inputs;
   const isDense = room !== null && isDenseRoom(room.members.length);
   const rows = keep(
     was?.rows,
@@ -524,9 +537,17 @@ function keepTranscript(
     () =>
       room === null ? null : transcriptTail({ entries, listening, nowMs }),
   );
+  const quiet = keep(
+    was?.quiet,
+    [change, room, you, entries, seen, cues],
+    () =>
+      room === null
+        ? null
+        : quietRowsOf({ change, room, you, cues, entries, seen }),
+  );
   const transcript = keep<TranscriptPart | null>(
     was?.transcript,
-    [rows.value, tail.value],
+    [rows.value, tail.value, quiet.value],
     () =>
       rows.value === null
         ? null
@@ -536,10 +557,10 @@ function keepTranscript(
             emptySentence: rows.value.some((row) => row.kind === "message")
               ? null
               : "chat.noMessages",
-            quiet: null,
+            quiet: quiet.value,
           },
   );
-  return { rows, tail, transcript };
+  return { rows, tail, quiet, transcript };
 }
 
 /**
@@ -597,22 +618,33 @@ export function nextRoomPage(
             canOpenSettings: inputs.canOpenSettings,
           }),
   );
+  const { change, cues } = inputs;
+  const overlay = keep(was?.overlay, [change, room, you, cues], () =>
+    room === null
+      ? null
+      : { newBelow: null, card: changeCardOf({ change, room, you, cues }) },
+  );
+  const roomEnded = keep(was?.roomEnded, [change, beforeRoom.value], () =>
+    beforeRoom.value === null ? null : roomEndedOf(change, beforeRoom.value),
+  );
   const kept: KeptParts = {
     ...roomParts,
     ...conversation,
     composer,
     beforeRoom,
+    overlay,
+    roomEnded,
   };
   const model: RoomPageModel = {
     bar: kept.bar.value,
     pollsKey: kept.pollsKey.value,
     strip: kept.strip.value,
     transcript: kept.transcript.value,
-    overlay: room === null ? null : EMPTY_OVERLAY,
+    overlay: overlay.value,
     piles: null,
     composer: composer.value,
-    beforeRoom: beforeRoom.value,
-    roomEnded: null,
+    beforeRoom: roomEnded.value === null ? beforeRoom.value : null,
+    roomEnded: roomEnded.value,
     intro: null,
     open: context.open,
     members: kept.members.value,

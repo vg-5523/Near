@@ -8,8 +8,9 @@
  * The still line is drawn here and nowhere else, as the lowest layer. The
  * rows lie over it and are see-through but for what they draw; a silence and
  * a not-heard stretch cover it and draw their own piece. Under the last row
- * stand the row to the present, the sentence of a conversation with no
- * message yet, and the space for the stack. A short conversation stands at the
+ * stand the row to the present, the quiet rows that tell the newest change of
+ * who is here, the sentence of a conversation with no message yet, and the
+ * space for the stack. A short conversation stands at the
  * foot, with the line running on above it.
  *
  * The list draws only the rows near the view, each keyed by its row's key and
@@ -76,6 +77,7 @@ import { say } from "../wording";
 import { LineSegment } from "./LineSegment";
 import { MarkerRow } from "./MarkerRow";
 import { MessageRow } from "./MessageRow";
+import { QuietRow } from "./QuietRow";
 import { SilenceRow } from "./SilenceRow";
 import { isScrollBarShown } from "./transcriptScrollBar";
 
@@ -139,16 +141,25 @@ function renderRow(
 /** Props of `Foot`. */
 interface FootProps {
   readonly tail: TranscriptTail | null;
+  readonly quiet: TranscriptPart["quiet"];
   readonly emptySentence: TranscriptPart["emptySentence"];
   readonly footInset: number;
 }
 
-/** What stands under the last row: the row to the present, the sentence of a conversation with no message, and the space for the stack. */
-const Foot = memo(function Foot({ tail, emptySentence, footInset }: FootProps) {
+/** What stands under the last row: the row to the present, the quiet rows of the newest change, the sentence of a conversation with no message, and the space for the stack. */
+const Foot = memo(function Foot({
+  tail,
+  quiet,
+  emptySentence,
+  footInset,
+}: FootProps) {
   const styles = useStyles();
   return (
     <View style={styles.foot}>
       {tail === null ? null : <SilenceRow quiet={tail} />}
+      {quiet?.map((row) => (
+        <QuietRow key={row.kind} row={row} />
+      ))}
       {emptySentence === null ? null : (
         <View style={styles.empty}>
           <Text style={styles.emptyText} testID="no-messages">
@@ -283,11 +294,12 @@ function TranscriptView({ transcript, actions, footInset }: TranscriptProps) {
     () => (
       <Foot
         tail={transcript.tail}
+        quiet={transcript.quiet}
         emptySentence={transcript.emptySentence}
         footInset={footInset}
       />
     ),
-    [transcript.tail, transcript.emptySentence, footInset],
+    [transcript.tail, transcript.quiet, transcript.emptySentence, footInset],
   );
   return (
     <View style={styles.conversation}>

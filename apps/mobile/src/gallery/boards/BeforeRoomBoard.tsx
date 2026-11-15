@@ -23,6 +23,7 @@ import { UNREAD_CHOICE } from "../../lib/cussFilterChoice";
 import { NOT_YET_LISTENING } from "../../lib/listening";
 import { NO_NICKNAMES_SEEN } from "../../lib/memberList";
 import type { ReportStatus } from "../../lib/positionKeeper";
+import { NO_CHANGE } from "../../lib/roomChange";
 import {
   roomPageModel,
   type RoomPageActions,
@@ -206,6 +207,7 @@ const NOTHING_ELSE: Omit<
   canOpenSettings: false,
   cues: null,
   roomName: null,
+  change: NO_CHANGE,
 };
 
 /** The page `page` stands for, as the room page's model makes it. Returns `null` when the model puts the reader in a room, which no room state here can. */

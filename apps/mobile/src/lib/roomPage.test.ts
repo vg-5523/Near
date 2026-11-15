@@ -26,6 +26,7 @@ import { memberCue } from "./memberCue";
 import { NO_NICKNAMES_SEEN, rememberNicknames } from "./memberList";
 import type { LogEntry } from "./messageLog";
 import type { ReportStatus } from "./positionKeeper";
+import { NO_CHANGE } from "./roomChange";
 import {
   MEMBERS_KEY_FIGURES,
   clockStepMs,
@@ -137,6 +138,7 @@ function inputs(change: Partial<RoomPageInputs> = {}): RoomPageInputs {
     canOpenSettings: false,
     cues: null,
     roomName: null,
+    change: NO_CHANGE,
     ...change,
   };
 }

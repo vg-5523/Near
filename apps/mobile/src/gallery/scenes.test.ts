@@ -13,10 +13,10 @@
  * cuss filter: no vector holds a text.
  *
  * What is left out of the comparison is named with its reason: a whole scene
- * the model has no form for yet (`LEFT_OUT`); rows that tell a change of room
- * (`isLeftOutRow`) and the mark above a join (`withoutJoinMark`), each tied
- * by `hasForm` to the field of the model it waits on, so the day a task gives
- * that field a form this file stops compiling until the rule goes; and, where
+ * the model has no form for yet (`LEFT_OUT`); the mark above a join
+ * (`withoutJoinMark`), tied by `hasForm` to the field of the model it waits
+ * on, so the day a task gives that field a form this file stops compiling
+ * until the rule goes; and, where
  * the owner's answer differs from the drawing, the owner's values in place of
  * the drawing's (`OWNERS_ANSWERS`). No vector holds the piles or anything a
  * component measures. A difference that is the model's to cure is held in
@@ -32,7 +32,6 @@ import {
   nextRoomPage,
   roomPageModel,
   type RoomPageModel,
-  type TranscriptPart,
 } from "../lib/roomPage";
 import { canPressSend, chooseSend } from "../lib/sendChoice";
 import { OFFLINE_AFTER_MS } from "../lib/socketClient";
@@ -112,29 +111,6 @@ function hasForm(field: null): boolean {
 }
 
 /**
- * Whether a row the mockup drew is left out of the comparison: who came and
- * went, the reader moved or joined here, the rows that tell a change of room,
- * left out while the model's quiet rows have no form.
- */
-function isLeftOutRow(
-  row: SceneRowVector,
-  transcript: TranscriptPart | null,
-): boolean {
-  switch (row.kind) {
-    case "arrived":
-    case "left":
-    case "moved":
-    case "joined":
-      return transcript === null || !hasForm(transcript.quiet);
-    case "message":
-    case "silence":
-    case "join":
-    case "none":
-      return false;
-  }
-}
-
-/**
  * A row as the mockup drew it, without whether it stands above a join while
  * the model's mark for it, `beforeJoin`, has no form.
  */
@@ -148,7 +124,7 @@ function withoutJoinMark(
     : row;
 }
 
-/** The model's conversation as rows: its rows, then the quiet to the present, then the sentence of a conversation with no message. */
+/** The model's conversation as rows: its rows, then the quiet to the present, the quiet rows of the newest change, and the sentence of a conversation with no message. */
 function drawnRows(
   model: RoomPageModel,
   fixture: SceneFixture,
@@ -191,12 +167,21 @@ function drawnRows(
     );
     expect(last).toBeGreaterThanOrEqual(0);
     rows = rows.slice(0, last + 1);
-  } else if (transcript.tail !== null) {
-    rows.push(
-      transcript.tail.kind === "silence"
-        ? { kind: "silence", ticks: transcript.tail.ticks, isBeforeJoin: false }
-        : { kind: "notHeard" },
-    );
+  } else {
+    if (transcript.tail !== null) {
+      rows.push(
+        transcript.tail.kind === "silence"
+          ? {
+              kind: "silence",
+              ticks: transcript.tail.ticks,
+              isBeforeJoin: false,
+            }
+          : { kind: "notHeard" },
+      );
+    }
+    for (const row of transcript.quiet ?? []) {
+      rows.push({ kind: row.kind });
+    }
   }
   if (transcript.emptySentence !== null) {
     rows.push({ kind: "none" });
@@ -221,31 +206,29 @@ function drawnOf(model: RoomPageModel, fixture: SceneFixture): Drawn {
 }
 
 /**
- * What the mockup drew for `vector`'s scene, without the rows left out while
- * `model`'s parts wait for a form, with the owner's values where they stand
- * in place of the drawing's, and with the model's value where a mismatch is
- * held.
+ * What the mockup drew for `vector`'s scene, without the mark above a join
+ * while the model's waits for a form, with the owner's values where they
+ * stand in place of the drawing's, and with the model's value where a
+ * mismatch is held.
  */
-function expectedOf(vector: SceneVector, model: RoomPageModel): Drawn {
+function expectedOf(vector: SceneVector): Drawn {
   const owners = OWNERS_ANSWERS.find((each) => each.scene === vector.name);
   const mismatches = MISMATCHES.filter((each) => each.scene === vector.name);
   return {
     ...vector,
     rows:
-      vector.rows
-        ?.filter((row) => !isLeftOutRow(row, model.transcript))
-        .map((row) => {
-          const mismatch =
-            row.kind === "message"
-              ? mismatches.find((each) => each.key === row.key)
-              : undefined;
-          return withoutJoinMark(
-            mismatch === undefined || row.kind !== "message"
-              ? row
-              : { ...row, [mismatch.field]: mismatch.model },
-            null,
-          );
-        }) ?? null,
+      vector.rows?.map((row) => {
+        const mismatch =
+          row.kind === "message"
+            ? mismatches.find((each) => each.key === row.key)
+            : undefined;
+        return withoutJoinMark(
+          mismatch === undefined || row.kind !== "message"
+            ? row
+            : { ...row, [mismatch.field]: mismatch.model },
+          null,
+        );
+      }) ?? null,
     send: owners?.send ?? vector.send,
     line: owners?.line ?? vector.line,
   };
@@ -296,7 +279,7 @@ describe("the room page's model of each scene, against what the mockup drew", ()
   it.each(COMPARED.map((fixture) => fixture.name))("%s", (name) => {
     const fixture = fixtureOf(name);
     const model = modelOf(fixture, "held");
-    expect(drawnOf(model, fixture)).toEqual(expectedOf(vectorOf(name), model));
+    expect(drawnOf(model, fixture)).toEqual(expectedOf(vectorOf(name)));
   });
 
   for (const mismatch of MISMATCHES) {
