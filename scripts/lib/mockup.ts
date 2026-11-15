@@ -340,7 +340,7 @@ function rectOf(element: StandInElement): Rect {
  * element's classes, so that a part the mockup renamed or added is never read
  * as absent.
  */
-function kindOf<K extends string>(
+export function kindOf<K extends string>(
   element: StandInElement,
   kinds: readonly K[],
   where: string,
@@ -469,11 +469,59 @@ export function readGauge(strata: StandInElement): DrawnValues {
 }
 
 /**
+ * The parts the script adds to a silence before a join, after its own: a
+ * second cover, the room's own line dashed in grey, and the older room's line
+ * beside it.
+ */
+const BEFORE_JOIN_PARTS = [
+  "e-cover-join",
+  "e-vline-old-dashed",
+  "e-vline-room",
+] as const;
+
+/**
+ * The silence's own line: its one line, or, in a silence before a join, the
+ * first of three, the other two being `BEFORE_JOIN_PARTS`'s lines after it.
+ *
+ * @throws ToolError when the lines are not those of either form.
+ */
+function silenceLine(
+  row: StandInElement,
+  lines: readonly StandInElement[],
+  where: string,
+): StandInElement {
+  const [line, ...rest] = lines;
+  if (!row.classList.contains("e-before-join")) {
+    if (line === undefined || rest.length > 0) {
+      throw new ToolError(
+        `${where} draws ${String(lines.length)} lines, not one`,
+      );
+    }
+    return line;
+  }
+  const added = row.children.slice(-BEFORE_JOIN_PARTS.length);
+  const isJoinForm =
+    line !== undefined &&
+    rest.length === 2 &&
+    added.length === BEFORE_JOIN_PARTS.length &&
+    added.every((part, i) =>
+      part.classList.contains(BEFORE_JOIN_PARTS[i] ?? ""),
+    );
+  if (!isJoinForm) {
+    throw new ToolError(
+      `${where} before a join does not end in ${BEFORE_JOIN_PARTS.join(", ")} after its own line`,
+    );
+  }
+  return line;
+}
+
+/**
  * What the script set on one silence's row (`.e-silence`); null when no row
- * was drawn.
+ * was drawn. A silence before a join is read by its own line.
  *
  * @throws ToolError when the row holds anything but its cover, one line and
- * its ticks, or the ticks drawn are not the number it says.
+ * its ticks (and, before a join, the parts the script adds there), or the
+ * ticks drawn are not the number it says.
  */
 export function readSilence(row: StandInElement | null): DrawnValues {
   if (row === null) {
@@ -491,12 +539,7 @@ export function readSilence(row: StandInElement | null): DrawnValues {
   const ticks = Number(
     need(row.getAttribute("data-silence-ticks"), "data-silence-ticks"),
   );
-  const [line] = lines;
-  if (line === undefined || lines.length > 1) {
-    throw new ToolError(
-      `${where} draws ${String(lines.length)} lines, not one`,
-    );
-  }
+  const line = silenceLine(row, lines, where);
   if (tickParts.length !== ticks) {
     throw new ToolError(
       `${where} says ${String(ticks)} ticks and draws ${String(tickParts.length)}`,
