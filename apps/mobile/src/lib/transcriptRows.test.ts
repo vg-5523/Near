@@ -1,0 +1,546 @@
+/**
+ * Tests of the conversation's rows: heads and times, silences between lines
+ * with times and none before an unsent line, a not-heard stretch in place of
+ * a silence, a marker as a row, the text as the reader is shown it, each
+ * figure from the reader's room now, the same row objects when nothing of
+ * theirs changed, and the row at the foot.
+ *
+ * The figure numbers are worked by hand (FNV-1a of "<room id>|<member key>",
+ * mod 930): in room 1794387600000-12, m7 is 660 and m8 is 793; in room
+ * 1794387600000-13, m7 is 403.
+ */
+
+import { describe, expect, it } from "vitest";
+import { SHOW_EVERYTHING } from "./cussFilter";
+import {
+  NOT_YET_LISTENING,
+  listeningReducer,
+  type Listening,
+} from "./listening";
+import type { SeenNicknames } from "./memberList";
+import type { LogEntry } from "./messageLog";
+import {
+  transcriptRows,
+  transcriptTail,
+  type MessageRow,
+  type TranscriptInput,
+  type TranscriptRow,
+} from "./transcriptRows";
+
+const ROOM = "1794387600000-12";
+const MERGED_INTO = "1794387600000-13";
+const READER = "m7";
+const OTHER = "m8";
+const READER_NAME = "Calm Heron";
+const OTHER_NAME = "Lucky Wren";
+
+const SECOND_MS = 1_000;
+const MINUTE_MS = 60 * SECOND_MS;
+const T0 = 1_794_390_000_000;
+
+const SEEN: SeenNicknames = {
+  roomId: ROOM,
+  roomIds: new Set([ROOM]),
+  byKey: new Map([
+    [READER, READER_NAME],
+    [OTHER, OTHER_NAME],
+  ]),
+};
+
+function delivered(
+  id: string,
+  sentAtMs: number,
+  memberKey: string,
+  change: {
+    readonly roomId?: string;
+    readonly text?: string;
+    readonly isOwn?: boolean;
+  } = {},
+): LogEntry {
+  return {
+    kind: "delivered",
+    isOwn: change.isOwn ?? memberKey === READER,
+    message: {
+      id,
+      sentAtMs,
+      roomId: change.roomId ?? ROOM,
+      memberKey,
+      nickname: memberKey === READER ? READER_NAME : OTHER_NAME,
+      text: change.text ?? `text of ${id}`,
+      token: `token${id}`,
+    },
+  };
+}
+
+function pending(token: string): LogEntry {
+  return { kind: "pending", token, text: `text of ${token}` };
+}
+
+function input(
+  entries: readonly LogEntry[],
+  change: Partial<TranscriptInput> = {},
+): TranscriptInput {
+  return {
+    entries,
+    roomId: ROOM,
+    you: READER,
+    readerName: READER_NAME,
+    seen: SEEN,
+    hide: SHOW_EVERYTHING,
+    isDense: false,
+    listening: NOT_YET_LISTENING,
+    ...change,
+  };
+}
+
+/** The message rows of `rows`. */
+function messages(rows: readonly TranscriptRow[]): readonly MessageRow[] {
+  return rows.filter((row): row is MessageRow => row.kind === "message");
+}
+
+/** A record with the connection down from `fromMs` to `toMs`, or still down. */
+function downBetween(fromMs: number, toMs: number | null): Listening {
+  const up = listeningReducer(NOT_YET_LISTENING, {
+    type: "connection",
+    state: "connected",
+    atMs: 0,
+  });
+  const down = listeningReducer(up, {
+    type: "connection",
+    state: "reconnecting",
+    atMs: fromMs,
+  });
+  return toMs === null
+    ? down
+    : listeningReducer(down, {
+        type: "connection",
+        state: "connected",
+        atMs: toMs,
+      });
+}
+
+describe("transcriptRows, heads, names, figures and times", () => {
+  it("heads the first message and each change of sender, and times the first", () => {
+    const rows = transcriptRows(
+      input([
+        delivered("1-1", T0, OTHER),
+        delivered("1-2", T0 + 10 * SECOND_MS, OTHER),
+        delivered("1-3", T0 + 20 * SECOND_MS, READER),
+        pending("p1"),
+      ]),
+    );
+    expect(rows).toEqual([
+      {
+        kind: "message",
+        key: "1-1",
+        isOwn: false,
+        isHead: true,
+        isDense: false,
+        name: OTHER_NAME,
+        figure: 793,
+        sentAtMs: T0,
+        isTimeShown: true,
+        text: "text of 1-1",
+        state: null,
+        stateSentence: null,
+        beforeJoin: null,
+      },
+      {
+        kind: "message",
+        key: "1-2",
+        isOwn: false,
+        isHead: false,
+        isDense: false,
+        name: OTHER_NAME,
+        figure: 793,
+        sentAtMs: T0 + 10 * SECOND_MS,
+        isTimeShown: false,
+        text: "text of 1-2",
+        state: null,
+        stateSentence: null,
+        beforeJoin: null,
+      },
+      {
+        kind: "message",
+        key: "1-3",
+        isOwn: true,
+        isHead: true,
+        isDense: false,
+        name: READER_NAME,
+        figure: 660,
+        sentAtMs: T0 + 20 * SECOND_MS,
+        isTimeShown: false,
+        text: "text of 1-3",
+        state: null,
+        stateSentence: null,
+        beforeJoin: null,
+      },
+      {
+        kind: "message",
+        key: "p1",
+        isOwn: true,
+        isHead: false,
+        isDense: false,
+        name: READER_NAME,
+        figure: 660,
+        sentAtMs: null,
+        isTimeShown: false,
+        text: "text of p1",
+        state: "pending",
+        stateSentence: "chat.pending",
+        beforeJoin: null,
+      },
+    ]);
+  });
+
+  it("gives each of the reader's lines not yet delivered its state and sentence", () => {
+    const rows = messages(
+      transcriptRows(
+        input([
+          { kind: "sent", token: "s", text: "a" },
+          { kind: "notDelivered", token: "n", text: "b" },
+          { kind: "refused", token: "r", text: "c", code: "TOO_FAST" },
+        ]),
+      ),
+    );
+    expect(rows.map((row) => [row.state, row.stateSentence])).toEqual([
+      ["sent", "chat.sent"],
+      ["notDelivered", "chat.notDelivered"],
+      ["refused", "chat.refused.TOO_FAST"],
+    ]);
+  });
+
+  it("shows a sender who changed name under the name now, by member key", () => {
+    const renamed: SeenNicknames = {
+      ...SEEN,
+      byKey: new Map([
+        [READER, READER_NAME],
+        [OTHER, "Bold Otter"],
+      ]),
+    };
+    const [row] = messages(
+      transcriptRows(input([delivered("1-1", T0, OTHER)], { seen: renamed })),
+    );
+    expect(row?.name).toBe("Bold Otter");
+  });
+
+  it("hashes every line's figure with the reader's room now, never the line's own", () => {
+    const fromBefore = [
+      delivered("1-1", T0, READER),
+      delivered("1-2", T0 + SECOND_MS, READER, { roomId: MERGED_INTO }),
+    ];
+    const asReader = messages(
+      transcriptRows(input(fromBefore, { roomId: MERGED_INTO })),
+    );
+    expect(asReader.map((row) => row.figure)).toEqual([403, 403]);
+    const asOther = messages(
+      transcriptRows(
+        input(
+          [
+            delivered("1-1", T0, READER, { isOwn: false }),
+            delivered("1-2", T0 + SECOND_MS, READER, { isOwn: false }),
+          ],
+          { roomId: MERGED_INTO, you: OTHER, readerName: OTHER_NAME },
+        ),
+      ),
+    );
+    expect(asOther.map((row) => row.figure)).toEqual([403, 403]);
+  });
+
+  it("carries the text as the reader is shown it, and leaves the log's text as it was", () => {
+    const entry = delivered("1-1", T0, OTHER, { text: "a blorp day" });
+    const hide = (text: string) => text.replace("blorp", "*****");
+    const [row] = messages(transcriptRows(input([entry], { hide })));
+    expect(row?.text).toBe("a ***** day");
+    expect(entry.kind === "delivered" ? entry.message.text : "").toBe(
+      "a blorp day",
+    );
+  });
+
+  it("marks every message dense in a dense room", () => {
+    const rows = messages(
+      transcriptRows(
+        input([delivered("1-1", T0, OTHER), delivered("1-2", T0 + 1, OTHER)], {
+          isDense: true,
+        }),
+      ),
+    );
+    expect(rows.map((row) => [row.isDense, row.isHead])).toEqual([
+      [true, true],
+      [true, false],
+    ]);
+  });
+
+  it("times the first message only when it has a time", () => {
+    const rows = messages(
+      transcriptRows(input([pending("p1"), delivered("1-1", T0, OTHER)])),
+    );
+    expect(rows.map((row) => [row.isHead, row.isTimeShown])).toEqual([
+      [true, false],
+      [true, false],
+    ]);
+  });
+});
+
+describe("transcriptRows, silences", () => {
+  it("draws a silence between two lines 9 minutes apart, and heads and times the next", () => {
+    const rows = transcriptRows(
+      input([
+        delivered("1-1", T0, OTHER),
+        delivered("1-2", T0 + 9 * MINUTE_MS, OTHER),
+      ]),
+    );
+    expect(rows.map((row) => row.kind)).toEqual([
+      "message",
+      "silence",
+      "message",
+    ]);
+    expect(rows[1]).toEqual({
+      kind: "silence",
+      key: "silence:1-2",
+      ticks: 3,
+      beforeJoin: null,
+    });
+    expect(rows[2]).toMatchObject({ isHead: true, isTimeShown: true });
+  });
+
+  it("draws none for a gap of 89 seconds, and one tick from 90", () => {
+    const short = transcriptRows(
+      input([
+        delivered("1-1", T0, OTHER),
+        delivered("1-2", T0 + 89 * SECOND_MS, OTHER),
+      ]),
+    );
+    expect(short.map((row) => row.kind)).toEqual(["message", "message"]);
+    expect(short[1]).toMatchObject({ isHead: false, isTimeShown: false });
+    const long = transcriptRows(
+      input([
+        delivered("1-1", T0, OTHER),
+        delivered("1-2", T0 + 90 * SECOND_MS, OTHER),
+      ]),
+    );
+    expect(long[1]).toMatchObject({ kind: "silence", ticks: 1 });
+  });
+
+  it("draws no silence before an unsent line, and measures the next silence from the last time", () => {
+    const rows = transcriptRows(
+      input([
+        delivered("1-1", T0, OTHER),
+        pending("p1"),
+        delivered("1-2", T0 + 30 * MINUTE_MS, OTHER),
+      ]),
+    );
+    expect(rows.map((row) => row.kind)).toEqual([
+      "message",
+      "message",
+      "silence",
+      "message",
+    ]);
+    expect(rows[2]).toMatchObject({ kind: "silence", ticks: 5 });
+  });
+
+  it("draws a silence across a marker line, after the marker", () => {
+    const rows = transcriptRows(
+      input([
+        delivered("1-1", T0, OTHER),
+        {
+          kind: "marker",
+          key: "joined:1794387600000-9",
+          marker: { code: "roomJoined", count: 5 },
+        },
+        delivered("1-2", T0 + 60 * MINUTE_MS, OTHER),
+      ]),
+    );
+    expect(rows.map((row) => row.kind)).toEqual([
+      "message",
+      "marker",
+      "silence",
+      "message",
+    ]);
+    expect(rows[2]).toMatchObject({ ticks: 6 });
+  });
+});
+
+describe("transcriptRows, not heard", () => {
+  it("stands a not-heard stretch in place of a silence when the phone was not listening in the gap", () => {
+    const rows = transcriptRows(
+      input(
+        [
+          delivered("1-1", T0, OTHER),
+          delivered("1-2", T0 + 30 * MINUTE_MS, OTHER),
+        ],
+        {
+          listening: downBetween(T0 + 5 * MINUTE_MS, T0 + 6 * MINUTE_MS),
+        },
+      ),
+    );
+    expect(rows.map((row) => row.kind)).toEqual([
+      "message",
+      "notHeard",
+      "message",
+    ]);
+    expect(rows[1]).toEqual({
+      kind: "notHeard",
+      key: "notHeard:1-2",
+      beforeJoin: null,
+    });
+    expect(rows[2]).toMatchObject({ isHead: true, isTimeShown: true });
+  });
+
+  it("stands one for a drop of two seconds between two lines a minute apart", () => {
+    const rows = transcriptRows(
+      input(
+        [delivered("1-1", T0, OTHER), delivered("1-2", T0 + MINUTE_MS, OTHER)],
+        {
+          listening: downBetween(T0 + 20 * SECOND_MS, T0 + 22 * SECOND_MS),
+        },
+      ),
+    );
+    expect(rows.map((row) => row.kind)).toEqual([
+      "message",
+      "notHeard",
+      "message",
+    ]);
+  });
+
+  it("draws the silence when the stretch ended as the gap began", () => {
+    const rows = transcriptRows(
+      input(
+        [
+          delivered("1-1", T0, OTHER),
+          delivered("1-2", T0 + 30 * MINUTE_MS, OTHER),
+        ],
+        { listening: downBetween(T0 - MINUTE_MS, T0) },
+      ),
+    );
+    expect(rows[1]).toMatchObject({ kind: "silence", ticks: 5 });
+  });
+});
+
+describe("transcriptRows, markers", () => {
+  it("makes a marker line one row with its sentence, and heads the message after it", () => {
+    const rows = transcriptRows(
+      input([
+        delivered("1-1", T0, OTHER),
+        {
+          kind: "marker",
+          key: "joined:1794387600000-9",
+          marker: { code: "roomJoined", count: 5 },
+        },
+        delivered("1-2", T0 + 10 * SECOND_MS, OTHER),
+        {
+          kind: "marker",
+          key: `merged:${MERGED_INTO}`,
+          marker: { code: "joinedOlder", isRenamed: true },
+        },
+        {
+          kind: "marker",
+          key: "merged:1794387600000-14",
+          marker: { code: "joinedOlder", isRenamed: false },
+        },
+      ]),
+    );
+    expect(rows[1]).toEqual({
+      kind: "marker",
+      key: "joined:1794387600000-9",
+      sentence: "chat.merge.roomJoined",
+      count: 5,
+    });
+    expect(rows[2]).toMatchObject({ isHead: true, isTimeShown: false });
+    expect(rows[3]).toEqual({
+      kind: "marker",
+      key: `merged:${MERGED_INTO}`,
+      sentence: "chat.merge.joinedOlderRenamed",
+      count: null,
+    });
+    expect(rows[4]).toMatchObject({ sentence: "chat.merge.joinedOlder" });
+  });
+});
+
+describe("transcriptRows, the same rows", () => {
+  const entries = [
+    delivered("1-1", T0, OTHER),
+    delivered("1-2", T0 + 9 * MINUTE_MS, READER),
+  ];
+
+  it("returns the previous rows themselves when nothing of theirs changed", () => {
+    const first = transcriptRows(input(entries));
+    const again = transcriptRows(input([...entries]), first);
+    expect(again).toBe(first);
+  });
+
+  it("keeps each row that did not change as the same object when a line arrives", () => {
+    const first = transcriptRows(input(entries));
+    const next = transcriptRows(
+      input([...entries, delivered("1-3", T0 + 10 * MINUTE_MS, OTHER)]),
+      first,
+    );
+    expect(next).not.toBe(first);
+    expect(next.length).toBe(first.length + 1);
+    first.forEach((row, i) => {
+      expect(next[i]).toBe(row);
+    });
+  });
+
+  it("makes again only the rows of a sender whose name changed", () => {
+    const first = transcriptRows(input(entries));
+    const renamed: SeenNicknames = {
+      ...SEEN,
+      byKey: new Map([
+        [READER, READER_NAME],
+        [OTHER, "Bold Otter"],
+      ]),
+    };
+    const next = transcriptRows(input(entries, { seen: renamed }), first);
+    expect(next[0]).not.toBe(first[0]);
+    expect(next[1]).toBe(first[1]);
+    expect(next[2]).toBe(first[2]);
+  });
+});
+
+describe("transcriptTail", () => {
+  const entries = [delivered("1-1", T0, OTHER), pending("p1")];
+
+  it("draws the quiet from the last line with a time to the present", () => {
+    expect(
+      transcriptTail({
+        entries,
+        listening: NOT_YET_LISTENING,
+        nowMs: T0 + 30 * MINUTE_MS,
+      }),
+    ).toEqual({ kind: "silence", ticks: 5 });
+  });
+
+  it("draws nothing for a quiet under 90 seconds, or with no line with a time", () => {
+    expect(
+      transcriptTail({
+        entries,
+        listening: NOT_YET_LISTENING,
+        nowMs: T0 + 89 * SECOND_MS,
+      }),
+    ).toBeNull();
+    expect(
+      transcriptTail({
+        entries: [pending("p1")],
+        listening: NOT_YET_LISTENING,
+        nowMs: T0 + 30 * MINUTE_MS,
+      }),
+    ).toBeNull();
+  });
+
+  it("stands a not-heard stretch while the connection is down, however long", () => {
+    expect(
+      transcriptTail({
+        entries,
+        listening: downBetween(T0 + MINUTE_MS, null),
+        nowMs: T0 + 5 * 60 * MINUTE_MS,
+      }),
+    ).toEqual({ kind: "notHeard" });
+  });
+
+  it("is the same object for the same foot", () => {
+    const at = (nowMs: number) =>
+      transcriptTail({ entries, listening: NOT_YET_LISTENING, nowMs });
+    expect(at(T0 + 30 * MINUTE_MS)).toBe(at(T0 + 31 * MINUTE_MS));
+  });
+});

@@ -32,7 +32,7 @@ import {
 } from "@proximity/shared/protocol";
 import type { WordHider } from "./cussFilter";
 import type { FeatureStateSource } from "./featureStateKeeper";
-import type { ConnectionSnapshot, RequestOutcome } from "./socketClient";
+import type { RequestOutcome } from "./socketClient";
 
 /** The polls' state source: `poll:changed`, and `poll:state` to catch up. A module-level constant, as `useFeatureState` needs. */
 export const POLLS_SOURCE: FeatureStateSource<PollsState> = {
@@ -42,16 +42,6 @@ export const POLLS_SOURCE: FeatureStateSource<PollsState> = {
     return outcome.isDelivered && outcome.reply.ok ? outcome.reply.data : null;
   },
 };
-
-/** The server's time now, from the last welcome; the phone's own time before any. */
-export function serverNowMs(
-  lastWelcome: ConnectionSnapshot["lastWelcome"],
-  phoneNowMs: number,
-): number {
-  return lastWelcome === null
-    ? phoneNowMs
-    : lastWelcome.serverTimeMs + (phoneNowMs - lastWelcome.receivedAtMs);
-}
 
 /**
  * When a room holding these open polls will have fewer than `max`, if no
