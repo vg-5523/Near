@@ -34,8 +34,9 @@
  *
  * `nextRoomPage` joins the parts and keeps each one that its own inputs did
  * not change, the same object: the rows change only with the log's lines,
- * the names seen, the room and the reader, `hide`, the room's size class or
- * the not-heard record, never with the draft, the clock or the scroll.
+ * the names seen, the room and the reader, `hide`, the room's size class,
+ * the not-heard record or the figure numbers, never with the draft, the
+ * clock or the scroll.
  *
  * Owns: the page's model, which part stands, and when the page's clock
  * steps.
@@ -43,7 +44,8 @@
  * composer to `composerLook.ts`, the room or its absence to `roomSummary`
  * (`chatSummary.ts`), the page with no room to `beforeRoomPage.ts`, keeping
  * a part to `keep.ts`, the gauge to `gaugeOf`, every figure's number to
- * `memberCue`.
+ * `memberFigure`: the server's number for the member when the inputs carry
+ * one, the stand-in `memberCue` when they do not.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
@@ -59,16 +61,18 @@ import type { FilterChoice } from "./cussFilterChoice";
 import { AGE_IN_SECONDS_UNDER_MS } from "./format";
 import { isSameFields, keep, type Kept } from "./keep";
 import type { Listening } from "./listening";
-import { memberCue } from "./memberCue";
 import { memberChips, readerNickname, type SeenNicknames } from "./memberList";
 import type { LogEntry } from "./messageLog";
 import { resultTone, type AnotherResult } from "./nicknameChoice";
+import type { Piles } from "./pile";
 import type { ReportStatus } from "./positionKeeper";
 import { isConnectionStopped, type ConnectionState } from "./socketClient";
 import { standingOf, type Standing } from "./standing";
 import {
+  memberFigure,
   transcriptRows,
   transcriptTail,
+  type MemberCues,
   type TranscriptRow,
   type TranscriptTail,
 } from "./transcriptRows";
@@ -194,8 +198,8 @@ export interface RoomPageModel {
   readonly transcript: TranscriptPart | null;
   /** The stack over the conversation's foot; `null` with no room. */
   readonly overlay: OverlayPart | null;
-  /** The two piles beside the line, the head's and the foot's: not drawn yet, so it has no form. */
-  readonly piles: null;
+  /** The two piles beside the line, the head's and the foot's; `null` while they are not drawn, which is always yet. */
+  readonly piles: Piles | null;
   readonly composer: ComposerLook;
   /** The page with no room; `null` in a room. */
   readonly beforeRoom: BeforeRoomPart | null;
@@ -267,6 +271,10 @@ export interface RoomPageInputs {
   readonly lastKeyInView: string | null;
   /** Whether this platform can open the phone's settings for the app. */
   readonly canOpenSettings: boolean;
+  /** Each member's figure number as the server gives it, by member key; `null` while it gives none, when every figure is the stand-in `memberCue`. */
+  readonly cues: MemberCues | null;
+  /** The room's name as the server gives it; `null` while it gives none. */
+  readonly roomName: string | null;
 }
 
 /** How many figures the members key draws, at most. */
@@ -308,20 +316,21 @@ function readerName(room: Room, you: string): string {
 function topBarOf(
   room: Room,
   you: string,
-  nowMs: number,
+  inputs: Pick<RoomPageInputs, "nowMs" | "cues" | "roomName">,
   isAsking: boolean,
   open: OpenSheet | null,
 ): TopBarPart {
+  const { nowMs, cues } = inputs;
   const ageMs = Math.max(0, nowMs - room.beganAtMs);
   const chips = memberChips(room, you);
   const hereCount = chips.filter((chip) => !chip.isAway).length;
   return {
-    roomName: null,
+    roomName: inputs.roomName,
     ageMs,
     gauge: gaugeOf(ageMs),
     nameKey: {
       name: readerName(room, you),
-      figure: memberCue(room.id, you),
+      figure: memberFigure(cues, room.id, you),
       isAsking,
       isOpen: open === "name",
     },
@@ -331,7 +340,7 @@ function topBarOf(
       figures: chips
         .filter((chip) => !chip.isReader && !chip.isAway)
         .slice(0, MEMBERS_KEY_FIGURES)
-        .map((chip) => memberCue(room.id, chip.memberKey)),
+        .map((chip) => memberFigure(cues, room.id, chip.memberKey)),
       isOpen: open === "members",
     },
   };
@@ -341,6 +350,7 @@ function membersSheetOf(
   room: Room,
   you: string,
   reachM: number | null,
+  cues: MemberCues | null,
 ): MembersSheetPart {
   return {
     count: room.members.length,
@@ -348,7 +358,7 @@ function membersSheetOf(
     reachM,
     members: memberChips(room, you).map((chip) => ({
       ...chip,
-      figure: memberCue(room.id, chip.memberKey),
+      figure: memberFigure(cues, room.id, chip.memberKey),
     })),
   };
 }
@@ -358,11 +368,12 @@ function nameSheetOf(
   you: string,
   another: RoomPageInputs["another"],
   filter: FilterChoice,
+  cues: MemberCues | null,
 ): NameSheetPart {
   const { result } = another;
   return {
     name: readerName(room, you),
-    figure: memberCue(room.id, you),
+    figure: memberFigure(cues, room.id, you),
     canAsk: another.canAsk,
     isAsking: another.isAsking,
     result:
@@ -413,12 +424,18 @@ function keepRoomParts(
   was: KeptParts | undefined,
   { inputs, room, you, open }: PageContext,
 ): Pick<KeptParts, "bar" | "pollsKey" | "strip" | "members" | "name"> {
-  const { another, connectionState, reportStatus, nowMs, filter } = inputs;
+  const { another, connectionState, reportStatus, nowMs, filter, cues } =
+    inputs;
   const reachM = inputs.roomState?.reachM ?? null;
   const pollsCount = inputs.polls?.polls.length ?? null;
   return {
-    bar: keep(was?.bar, [room, you, nowMs, another.isAsking, open], () =>
-      room === null ? null : topBarOf(room, you, nowMs, another.isAsking, open),
+    bar: keep(
+      was?.bar,
+      [room, you, nowMs, another.isAsking, open, cues, inputs.roomName],
+      () =>
+        room === null
+          ? null
+          : topBarOf(room, you, inputs, another.isAsking, open),
     ),
     pollsKey: keep(was?.pollsKey, [room === null, pollsCount, open], () =>
       room === null
@@ -431,27 +448,36 @@ function keepRoomParts(
       () =>
         room === null ? null : standingOf({ connectionState, reportStatus }),
     ),
-    members: keep(was?.members, [room, you, reachM], () =>
-      room === null ? null : membersSheetOf(room, you, reachM),
+    members: keep(was?.members, [room, you, reachM, cues], () =>
+      room === null ? null : membersSheetOf(room, you, reachM, cues),
     ),
     name: keep(
       was?.name,
-      [room, you, another.canAsk, another.isAsking, another.result, filter],
-      () => (room === null ? null : nameSheetOf(room, you, another, filter)),
+      [
+        room,
+        you,
+        another.canAsk,
+        another.isAsking,
+        another.result,
+        filter,
+        cues,
+      ],
+      () =>
+        room === null ? null : nameSheetOf(room, you, another, filter, cues),
     ),
   };
 }
 
-/** The conversation: its rows, kept while the log's lines, the names, the room and its reader, `hide`, the room's size class and the not-heard record are the same; its foot, kept while it reads the same. */
+/** The conversation: its rows, kept while the log's lines, the names, the room and its reader, `hide`, the room's size class, the not-heard record and the figure numbers are the same; its foot, kept while it reads the same. */
 function keepTranscript(
   was: KeptParts | undefined,
   { inputs, room, you, name }: PageContext,
 ): Pick<KeptParts, "rows" | "tail" | "transcript"> {
-  const { entries, seen, hide, listening, nowMs } = inputs;
+  const { entries, seen, hide, listening, nowMs, cues } = inputs;
   const isDense = room !== null && isDenseRoom(room.members.length);
   const rows = keep(
     was?.rows,
-    [entries, room?.id, you, name, seen, hide, isDense, listening],
+    [entries, room?.id, you, name, seen, hide, isDense, listening, cues],
     () =>
       room === null
         ? null
@@ -465,6 +491,7 @@ function keepTranscript(
               hide,
               isDense,
               listening,
+              cues,
             },
             was?.rows.value ?? [],
           ),

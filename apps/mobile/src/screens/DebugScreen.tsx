@@ -2,7 +2,7 @@
  * The debug screen: which worktree, slot and branch this bundle was served for,
  * which server it talks to and what that server says it is, who this user is,
  * the controls for the made-up position, and the record of device readings
- * (DIAG(android-position)).
+ * (DIAG(android-position)). In a development bundle it also opens the gallery.
  *
  * It is what proves a result on a device came from the right app and server
  * (`docs/PARALLEL.md`).
@@ -20,6 +20,7 @@ import { connectionWords, useConnection } from "../hooks/useConnection";
 import { useMadeUpPosition } from "../hooks/useMadeUpPosition";
 import { useSavedPositionEditor } from "../hooks/useSavedPositionEditor";
 import { useGoBack } from "../hooks/useGoBack";
+import { useOpenGallery } from "../hooks/useOpenGallery";
 import { useWhoami, type WhoamiState } from "../hooks/useWhoami";
 import { space } from "../theme/tokens";
 import { say } from "../wording";
@@ -50,6 +51,19 @@ function Section({ title }: { title: string }) {
   return <AppText variant="title">{title}</AppText>;
 }
 
+/** The way to the gallery, in a development bundle only, as the gallery's route draws it only there. */
+function GalleryRow() {
+  const openGallery = useOpenGallery();
+  return __DEV__ ? (
+    <AppButton
+      label={say("debug.gallery")}
+      kind="secondary"
+      onPress={openGallery}
+      testID="debug-gallery"
+    />
+  ) : null;
+}
+
 /** The debug screen. */
 export function DebugScreen() {
   const { config, identity, addressParams } = useAppServices();
@@ -63,6 +77,7 @@ export function DebugScreen() {
   return (
     <ScreenFrame title={say("debug.title")}>
       <AppButton label={say("debug.back")} onPress={goBack} />
+      <GalleryRow />
 
       <Section title={say("debug.section.bundle")} />
       <Row label={say("debug.worktree")} value={config.dev.worktree} />

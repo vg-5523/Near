@@ -96,6 +96,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Fix:** read the variable through a function (`const hasClosed = () => isClosed`), which is not narrowed, and say why beside it. Do not delete the check or disable the rule.
 - **Also seen,** worded "Unnecessary conditional, comparison is always true, since `null === null` is true", in `apps/mobile/src/lib/positionDiagnostics.test.ts`, 2026-11-14: a `let` set to `null` and assigned inside a callback, then checked. The compiler does not see the callback's assignment. The fix there was to push into an array and take its first item.
 - **Also seen** in `apps/mobile/src/lib/roomPage.ts`, 2026-11-15: a constant typed `true` by a compile-time check (`[Missing] extends [never] ? true : never`) was read in a condition so that it counted as used. Here the rule is right: the value cannot be false. The fix was to drop the list the check guarded and compare the two objects' fields with `Object.entries`, which needs no list.
+- **Also seen,** worded "Unnecessary conditional, comparison is always false, since `null !== null` is false", in `apps/mobile/src/gallery/scenes.test.ts`, 2026-11-15: `row.beforeJoin !== null` on a field typed `null`, a place in the room page's model for a mark a later task gives its form. The rule is right for today's type, and the check is wanted for the day the field widens. The fix was a function whose parameter is typed `null` and which returns `Boolean(field)` (`hasForm`): the rule does not flag it, and the day the field widens its call stops compiling, which is wanted there. `apps/mobile/src/components/RoomPage.tsx` places such parts through a generic `placed<P>(part, draw)`, whose `part === null` the rule does not flag.
 
 ### Error: EPERM, Permission denied: 'C:\Users\leofo\AppData\Local\Temp\dev-test-<random>'
 - **Where:** `npm run check`, test run, in `scripts/lib/dev.test.ts` > "real starts and stops of a stand-in service" > "proves by answers, naming it the weaker proof", at `rmSync(root, …)` in its `afterEach`, 2026-11-15, in a builder's worktree whose change touched nothing in `scripts/`. The test itself had passed its assertions and its `stopLeftovers`.
@@ -229,6 +230,22 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** not confirmed. `python` on this machine is likely the Windows Store's stand-in, which waits instead of running the script.
 - **Fix:** edit a file with the Edit or Write tool; for a script, use `py -3 -I` with a file, never bare `python`.
 - **Also seen:** 2026-11-15, `python3 - <<'EOF'` from the Bash tool: Python started its interactive prompt instead, failed with "OSError: [WinError 123]" from `_pyrepl`, and sat until the tool moved it to the background, where it was stopped.
+- **Also seen:** 2026-11-15, a stray `python - 2>/dev/null;` with no heredoc at the head of a Bash command: it waited on standard input until the tool moved the command to the background, and was stopped by the task's own id. `py -3 -I -c "…"` answered at once.
+
+### Runtime.evaluate got no answer within 40 s
+- **Where:** the Chromaphore browser's `eval_js`, 2026-11-15, on an expression that awaited a loop over the gallery's 35 scenes, about two seconds each.
+- **Cause:** the tool gives up on an evaluation after 40 s. The page went on running it.
+- **Fix:** start long work in the page without awaiting it, keep its result on `window` (`window.__result`), and read that with a later `eval_js`.
+
+### Symptom: a full-page screenshot of the gallery stops at the bottom of the view
+- **Where:** the Chromaphore browser's `screenshot` with `full_page`, on `/gallery?scene=…`, 2026-11-15.
+- **Cause:** the app's screens scroll inside their own scroll view, so the document itself is only as tall as the view.
+- **Fix:** scroll the part into view first (`document.querySelector('[data-testid="gallery-phone"]').scrollIntoView()`) and take a picture of the view.
+
+### Symptom: the Chromaphore browser opens with a view too short for a gallery frame
+- **Where:** `browser_open` with no `seed`, 2026-11-15: the view was 1280 x 585, and a scene's 915-high frame could not be pictured whole.
+- **Cause:** each launch's fingerprint, the window's size among it, comes from its seed, which is random when none is given.
+- **Fix:** open again with a seed whose view is tall enough; seed 1072721960 gave 1920 x 993.
 
 ## Devices and networks
 
