@@ -6,8 +6,8 @@
  * Each composer is drawn from `composerLook`, as the page draws it, and holds
  * its own draft, so typing in one grows its field. Each strip is drawn from
  * `standingOf` where the model gives that strip, and stands where the page
- * puts it, from `PAGE.keysLeft`. Two strips carry the strip's stand-ins, a
- * key's word and a second sentence, which the strip's part does not hold. The
+ * puts it, from `PAGE.keysLeft`. One strip carries a key the model does not
+ * give yet, and two carry the strip's stand-in, a second sentence. The
  * stack is shown with made-up boxes in its places, with the height it tells.
  */
 
@@ -114,19 +114,19 @@ const COMPOSERS: readonly {
     draft: THREE_LINES,
   },
   {
-    label: "No room: the dotted thread, the field off",
+    label: "No room: the dotted thread, the reason in the empty field",
     connectionState: "connected",
     roomId: null,
     draft: "",
   },
   {
-    label: "Opened elsewhere: the field off",
+    label: "Opened elsewhere: the reason in the empty field",
     connectionState: "replaced",
     roomId: "r1",
     draft: "",
   },
   {
-    label: "Opened elsewhere, with a draft",
+    label: "Opened elsewhere, with a draft still to change or copy",
     connectionState: "replaced",
     roomId: "r1",
     draft: ONE_LINE,
@@ -169,11 +169,10 @@ const STRIPS: readonly {
     strip: strip("replaced", REPORTED),
   },
   {
-    label: "Danger: opened elsewhere, with its key (its word a stand-in)",
+    label: "Danger: opened elsewhere, with its key",
     strip: {
       ...strip("replaced", REPORTED),
       action: "connectHere",
-      keyWord: "Use it here",
     },
   },
   {

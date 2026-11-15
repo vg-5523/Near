@@ -8,29 +8,40 @@
  * which does not turn and starts at the gutter's edge. Send is filled in ink
  * when a press does something, and only then can be pressed; filled grey when
  * there is nothing to send; outlined dashed with a grey word when nothing can
- * be sent. A hint other than the field's label says why nothing can be
- * written: the field is then off, a box that holds the draft or that sentence
- * and takes no typing. A dashed line and Send's dashed outline are drawn as
- * pieces (`LineSegment`, `LineTurn`): Android draws a dashed border with a
- * turned corner solid.
+ * be sent. A dashed line and Send's dashed outline are drawn as pieces
+ * (`LineSegment`, `LineTurn`): Android draws a dashed border with a turned
+ * corner solid.
  *
- * Its height follows the draft: one line of draft stands at
- * `COMPOSER.height`; a longer one grows the field upward a line at a time,
- * with `COMPOSER.wrappedExtra` more above it once it wraps, up to
- * `COMPOSER.draftLinesShown` lines, after which the field scrolls inside
- * itself; Send stays at the foot and the turn stretches down to the line.
- * While it scrolls, the field's foot under the draft is covered with paper:
- * a browser's text area draws its text through its own padding as it
- * scrolls, where a phone's field clips it there. The lines are counted from a copy of the draft, set alike at the field's width
- * and never seen: a field's own content size does not shrink in the web
- * build, where it is read from the text area's scroll height. The page keeps
- * the composer clear of the bottom inset, so it knows nothing of insets.
+ * The field is a text field in every state, so the keyboard stays open and
+ * the draft can be changed and copied whatever the connection or the room
+ * does. While it is empty its hint stands in it, in the hint's own role: the
+ * field's label as a draft is set, or the smaller sentence that says why
+ * nothing can be sent.
  *
- * Owns: the height of the draft as last laid out.
+ * Its height follows the text in the field (`composerHeight`), counted in
+ * lines from a copy of that text set alike at the field's width and never
+ * seen: a field's own content size does not shrink in the web build, where it
+ * is the text area's scroll height. The draft and the hint each have their
+ * copy, so neither is counted at the other's line. Send stays at the foot and
+ * the turn stretches down to the line; the field and the line end beside Send
+ * as it was last laid out, so a Send widened by a larger text covers nothing.
+ * While the field scrolls, its foot under the text is covered with paper: a
+ * browser's text area draws its text through its own padding as it scrolls,
+ * where a phone's field clips it there. The page keeps the composer clear of
+ * the bottom inset, so it knows nothing of insets.
+ *
+ * Owns: the heights of the draft and the hint, and Send's width, as last laid
+ * out.
  */
 
 import { MAX_TEXT_TRANSPORT_LENGTH } from "@proximity/shared/protocol";
-import { useCallback, useState } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from "react";
 import {
   Pressable,
   Text,
@@ -38,11 +49,17 @@ import {
   View,
   type LayoutChangeEvent,
 } from "react-native";
-import type { ComposerLook, SendLook } from "../lib/composerLook";
+import { useHiddenScrollbar } from "../hooks/useHiddenScrollbar";
+import {
+  besideSend,
+  composerHeight,
+  drawnLineHeight,
+} from "../lib/composerHeight";
+import type { ComposerHint, ComposerLook, SendLook } from "../lib/composerLook";
 import type { RoomPageActions } from "../lib/roomPage";
 import { COMPOSER } from "../theme/parts/composer";
 import { COMPOSER_TURN } from "../theme/parts/drawn";
-import { typeStyle } from "../theme/theme";
+import { typeStyle, type TypeStyle } from "../theme/theme";
 import { themedStyles } from "../theme/themedStyles";
 import { useTheme } from "../theme/ThemeProvider";
 import {
@@ -66,38 +83,33 @@ export interface ComposerProps {
   readonly draft: string;
 }
 
+/** The role each hint is set in: the field's label as the draft is, a sentence that says why nothing can be sent in the smaller face (`.e-hint`, `.e-hint-why`). */
+const HINT_ROLES: Readonly<Record<ComposerHint, "draft" | "hintWhy">> = {
+  "chat.composer": "draft",
+  "composer.noRoom": "hintWhy",
+  "composer.stopped": "hintWhy",
+};
+
+/** A character no one sees, which takes no width. */
+const NO_WIDTH = String.fromCodePoint(0x200b);
+
 const useStyles = themedStyles((theme) => ({
   bar: { backgroundColor: theme.palette.paper, overflow: "hidden" },
   field: {
     position: "absolute",
     left: COMPOSER.fieldLeft,
-    right: COMPOSER.fieldRight,
     top: COMPOSER.fieldTop,
     bottom: 0,
     margin: 0,
     paddingLeft: COMPOSER.fieldPadLeft,
     paddingRight: 0,
-    paddingTop: COMPOSER.fieldPadTop,
     paddingBottom: COMPOSER.fieldPadBottom,
     textAlignVertical: "top",
     color: theme.palette.ink,
   },
-  fieldWrapped: { paddingTop: COMPOSER.fieldPadTop + COMPOSER.wrappedExtra },
-  fieldOff: {
-    position: "absolute",
-    left: COMPOSER.fieldLeft,
-    right: COMPOSER.fieldRight,
-    top: COMPOSER.fieldTop,
-    bottom: 0,
-    paddingLeft: COMPOSER.fieldPadLeft,
-    paddingBottom: COMPOSER.fieldPadBottom,
-    justifyContent: "flex-end",
-    overflow: "hidden",
-  },
   fieldFoot: {
     position: "absolute",
     left: COMPOSER.fieldLeft,
-    right: COMPOSER.fieldRight,
     bottom: 0,
     height: COMPOSER.fieldPadBottom,
     backgroundColor: theme.palette.paper,
@@ -106,7 +118,6 @@ const useStyles = themedStyles((theme) => ({
   line: {
     position: "absolute",
     left: ROOM_LINE_LEFT + COMPOSER_TURN.width,
-    right: COMPOSER.lineRight,
     bottom: COMPOSER.lineBottom,
     height: STROKE.line,
   },
@@ -117,6 +128,7 @@ const useStyles = themedStyles((theme) => ({
     bottom: COMPOSER.sendBottom,
     minWidth: COMPOSER.sendWidth,
     height: PRESS_MIN,
+    paddingHorizontal: COMPOSER.sendPadX,
     alignItems: "center",
     justifyContent: "center",
     borderBottomLeftRadius: TURN.block,
@@ -135,37 +147,55 @@ const useStyles = themedStyles((theme) => ({
   copy: {
     position: "absolute",
     left: COMPOSER.fieldLeft + COMPOSER.fieldPadLeft,
-    right: COMPOSER.fieldRight,
     top: 0,
     opacity: 0,
   },
 }));
 
-/** How many lines a draft laid out `height` high takes at `lineHeight` a line: at least one. */
-function linesOf(height: number, lineHeight: number): number {
-  return Math.max(1, Math.round(height / lineHeight));
-}
-
-/**
- * How far the composer grows past `COMPOSER.height` for `shown` lines of
- * draft at `lineHeight` a line: the lines past the draft role's one line,
- * and `COMPOSER.wrappedExtra` once the draft wraps. A text scale above 1
- * grows it at one line too, so a line set larger is not cut.
- */
-function growFor(shown: number, lineHeight: number): number {
-  return (
-    shown * lineHeight -
-    TYPE.draft.line +
-    (shown > 1 ? COMPOSER.wrappedExtra : 0)
-  );
-}
-
-/** A character no one sees, which takes no width. */
-const NO_WIDTH = String.fromCodePoint(0x200b);
-
 /** What the copy of the draft holds: the draft, with a character no one sees after a last line break, which a field shows as a line of its own and a text does not. */
 function copyOf(draft: string): string {
   return draft.endsWith("\n") ? draft + NO_WIDTH : draft;
+}
+
+/** The height a text's copy was last laid out at, and the handler that learns it. */
+function useLaidOutHeight(): readonly [
+  number,
+  (event: LayoutChangeEvent) => void,
+] {
+  const [height, setHeight] = useState(0);
+  const onLayout = useCallback((event: LayoutChangeEvent) => {
+    setHeight(event.nativeEvent.layout.height);
+  }, []);
+  return [height, onLayout];
+}
+
+/** A copy of a text in the field, set as the field sets it at the field's width, laid out only to be measured. */
+function Copy({
+  right,
+  setting,
+  onLayout,
+  children,
+}: {
+  readonly right: number;
+  readonly setting: TypeStyle;
+  readonly onLayout: (event: LayoutChangeEvent) => void;
+  readonly children: ReactNode;
+}) {
+  const styles = useStyles();
+  return (
+    <View
+      style={[styles.copy, { right }]}
+      pointerEvents="none"
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {/* Never seen, so a plain text: it takes the field's break strategy on Android, where a text's own differs. */}
+      <Text style={setting} textBreakStrategy="simple" onLayout={onLayout}>
+        {children}
+      </Text>
+    </View>
+  );
 }
 
 /** Send's outline while nothing can be sent: the faint dashed line, round the box with its one turned corner, in pieces. */
@@ -186,9 +216,11 @@ function OffOutline() {
 function SendKey({
   look,
   send,
+  onLayout,
 }: {
   readonly look: SendLook;
   readonly send: () => void;
+  readonly onLayout: (event: LayoutChangeEvent) => void;
 }) {
   const styles = useStyles();
   const isReady = look === "ready";
@@ -198,6 +230,7 @@ function SendKey({
       accessibilityState={{ disabled: !isReady }}
       disabled={!isReady}
       onPress={send}
+      onLayout={onLayout}
       style={({ pressed }) => [
         styles.send,
         styles[look],
@@ -213,82 +246,61 @@ function SendKey({
   );
 }
 
-/** The field while it is off: the draft, or else the sentence that says why nothing can be written. */
-function FieldOff({
-  hint,
-  draft,
-}: {
-  readonly hint: ComposerLook["hint"];
-  readonly draft: string;
-}) {
-  const styles = useStyles();
-  return (
-    <View style={styles.fieldOff} testID="composer">
-      {draft === "" ? (
-        <AppText role="hintWhy" variant="caption">
-          {say(hint)}
-        </AppText>
-      ) : (
-        <AppText role="draft">{draft}</AppText>
-      )}
-    </View>
-  );
-}
-
 /** The composer. */
 export function Composer({ composer, actions, draft }: ComposerProps) {
   const theme = useTheme();
   const styles = useStyles();
-  const [copyHeight, setCopyHeight] = useState(0);
-  const onCopyLayout = useCallback((event: LayoutChangeEvent) => {
-    setCopyHeight(event.nativeEvent.layout.height);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  useHiddenScrollbar(field);
+  const [draftHeight, onDraftLayout] = useLaidOutHeight();
+  const [hintHeight, onHintLayout] = useLaidOutHeight();
+  const [sendWidth, setSendWidth] = useState<number>(COMPOSER.sendWidth);
+  const onSendLayout = useCallback((event: LayoutChangeEvent) => {
+    setSendWidth(event.nativeEvent.layout.width);
   }, []);
-  const setting = typeStyle(TYPE.draft, theme);
-  const lines = draft === "" ? 1 : linesOf(copyHeight, setting.lineHeight);
-  const shown = Math.min(lines, COMPOSER.draftLinesShown);
-  const grow = growFor(shown, setting.lineHeight);
-  const isFieldOn = composer.hint === "chat.composer";
+  const isEmpty = draft === "";
+  const hint = say(composer.hint);
+  const hintRole = TYPE[HINT_ROLES[composer.hint]];
+  const role = isEmpty ? hintRole : TYPE.draft;
+  const draftSetting = typeStyle(TYPE.draft, theme);
+  const hintSetting = typeStyle(hintRole, theme);
+  const { height, grow, padTop, isScrolling } = composerHeight({
+    textHeight: isEmpty ? hintHeight : draftHeight,
+    lineHeight: drawnLineHeight(role, theme),
+  });
+  const { fieldRight, lineRight } = besideSend(sendWidth);
   return (
-    <View
-      style={[styles.bar, { height: COMPOSER.height + grow }]}
-      testID="composer-bar"
-    >
-      <View
-        style={styles.copy}
-        pointerEvents="none"
-        aria-hidden
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        {/* Never seen: it is laid out only to count the draft's lines, so it is a plain text set as the field is. */}
-        <Text
-          style={setting}
-          textBreakStrategy="simple"
-          onLayout={onCopyLayout}
-        >
-          {copyOf(draft)}
-        </Text>
-      </View>
-      {isFieldOn ? (
-        <TextInput
-          value={draft}
-          onChangeText={actions.changeDraft}
-          accessibilityLabel={say("chat.composer")}
-          placeholder={say("chat.composer")}
-          placeholderTextColor={theme.palette.grey}
-          multiline
-          submitBehavior="newline"
-          maxLength={MAX_TEXT_TRANSPORT_LENGTH}
-          autoCapitalize="sentences"
-          autoCorrect
-          style={[styles.field, setting, shown > 1 && styles.fieldWrapped]}
-          testID="composer"
+    <View style={[styles.bar, { height }]} testID="composer-bar">
+      <Copy right={fieldRight} setting={draftSetting} onLayout={onDraftLayout}>
+        {copyOf(draft)}
+      </Copy>
+      <Copy right={fieldRight} setting={hintSetting} onLayout={onHintLayout}>
+        {hint}
+      </Copy>
+      <TextInput
+        ref={field}
+        value={draft}
+        onChangeText={actions.changeDraft}
+        accessibilityLabel={say("chat.composer")}
+        placeholder={hint}
+        placeholderTextColor={theme.palette.grey}
+        multiline
+        submitBehavior="newline"
+        maxLength={MAX_TEXT_TRANSPORT_LENGTH}
+        autoCapitalize="sentences"
+        autoCorrect
+        style={[
+          styles.field,
+          isEmpty ? hintSetting : draftSetting,
+          { right: fieldRight, paddingTop: padTop },
+        ]}
+        testID="composer"
+      />
+      {isScrolling ? (
+        <View
+          style={[styles.fieldFoot, { right: fieldRight }]}
+          pointerEvents="none"
         />
-      ) : (
-        <FieldOff hint={composer.hint} draft={draft} />
-      )}
-      {isFieldOn && lines > shown ? (
-        <View style={styles.fieldFoot} pointerEvents="none" />
       ) : null}
       {composer.line === "dotted" ? null : (
         <View style={styles.turn} pointerEvents="none">
@@ -301,7 +313,11 @@ export function Composer({ composer, actions, draft }: ComposerProps) {
         </View>
       )}
       <View
-        style={[styles.line, composer.line === "dotted" && styles.lineNoRoom]}
+        style={[
+          styles.line,
+          composer.line === "dotted" && styles.lineNoRoom,
+          { right: lineRight },
+        ]}
         pointerEvents="none"
       >
         <LineSegment
@@ -311,7 +327,11 @@ export function Composer({ composer, actions, draft }: ComposerProps) {
           testID="composer-line"
         />
       </View>
-      <SendKey look={composer.send} send={actions.send} />
+      <SendKey
+        look={composer.send}
+        send={actions.send}
+        onLayout={onSendLayout}
+      />
     </View>
   );
 }

@@ -14,43 +14,37 @@
  * It holds numbers only, never a colour: colours come through the theme.
  */
 
-import { TYPE } from "../tokens";
-
-/** The composer's height at one line of draft (`.e-composer-inner`). */
-const COMPOSER_HEIGHT = 56;
-
-/** The field's top edge, from the composer's (`.e-field`'s `top`). */
-const FIELD_TOP = 6;
-
-/** The space under the draft's last line in the field (`.e-field`'s `padding-bottom`). */
-const FIELD_PAD_BOTTOM = 15;
-
 /**
  * The composer: its height at one line of draft; the line the reader writes
- * on, `lineBottom` above the composer's foot and ending `lineRight` from its
- * right edge (the script's `.e-baseline`, `bottom: 10`, `right: 72`); the
- * field, `fieldTop` below the composer's top, from `fieldLeft` to
- * `fieldRight` from the right, with the draft `fieldPadLeft` in from its left
- * and `fieldPadBottom` above its foot (`.e-field`); `fieldPadTop`, what is
- * left above one line of draft, the height less the field's top, its space
- * below and the draft's line; Send, `sendWidth` wide and `sendBottom` above
- * the composer's foot (`.e-send`).
+ * on, `lineBottom` above the composer's foot (the script's `.e-baseline`,
+ * `bottom: 10`); the field, `fieldTop` below the composer's top and from
+ * `fieldLeft`, with its text `fieldPadLeft` in from its left and
+ * `fieldPadBottom` above its foot (`.e-field`); Send, at least `sendWidth`
+ * wide and `sendBottom` above the composer's foot (`.e-send`), with
+ * `sendPadX` on each side of its word, the app's own, which a word of 35 at a
+ * text scale of 1 fits inside the 56. The field ends `fieldToSend` short of
+ * Send's left edge and the line `lineToSend` short of it, so both follow Send
+ * when a larger text widens it: `.e-field`'s `right: 76` and the script's
+ * `right: 72` for the line, each less `.e-send`'s `right: 12` and its 56.
  *
- * A draft longer than a line grows the field upward a line at a time, with
+ * A text longer than a line grows the field upward a line at a time, with
  * `wrappedExtra` more above it once it wraps, up to `draftLinesShown` lines,
- * after which the field scrolls inside itself (the script's `composer`).
+ * after which the field scrolls inside itself (the script's `composer`). The
+ * turn of the line (`COMPOSER_TURN` in `drawn.ts`) is `height` less
+ * `lineBottom` high at one line, which `src/lib/composerHeight.test.ts`
+ * holds.
  */
 export const COMPOSER = {
-  height: COMPOSER_HEIGHT,
+  height: 56,
   lineBottom: 10,
-  lineRight: 72,
-  fieldTop: FIELD_TOP,
+  fieldTop: 6,
   fieldLeft: 44,
-  fieldRight: 76,
   fieldPadLeft: 6,
-  fieldPadBottom: FIELD_PAD_BOTTOM,
-  fieldPadTop: COMPOSER_HEIGHT - FIELD_TOP - FIELD_PAD_BOTTOM - TYPE.draft.line,
+  fieldPadBottom: 15,
+  fieldToSend: 8,
+  lineToSend: 4,
   sendWidth: 56,
+  sendPadX: 10,
   sendBottom: 4,
   wrappedExtra: 6,
   draftLinesShown: 5,

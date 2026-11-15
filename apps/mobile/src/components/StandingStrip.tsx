@@ -11,11 +11,10 @@
  * border is drawn with longer dashes on Android than in a browser. The square
  * stands centred on the words, as the key does.
  *
- * The strip's part names its key's action and not its word, and holds one
- * sentence. Two stand-ins, which the gallery's board gives and the room page
- * never does, show what it would draw with each: `keyWord`, the key's word,
- * without which no key is drawn; and `report`, the last report's sentence,
- * under the connection's.
+ * The strip's part names its key by its action; the key's word is keyed by
+ * that action here, beside what it calls. The part holds one sentence: a
+ * stand-in, `report`, which the gallery's board gives and the room page never
+ * does, shows the last report's sentence under the connection's.
  *
  * Owns: the strip's size as last laid out, for its dashed outline.
  */
@@ -36,8 +35,6 @@ import { StateSquare } from "./StateSquare";
 
 /** What the strip's part does not carry, which the gallery's board hands in its stead; the room page never does. */
 export interface StripStandIns {
-  /** The key's word: no key is drawn without it. */
-  readonly keyWord?: string;
   /** The last report's sentence, drawn under the connection's; none when absent or `null`. */
   readonly report?: ReportSentence | null;
 }
@@ -115,6 +112,14 @@ const PRESSES: Readonly<
   connectHere: (actions) => actions.connectHere,
 };
 
+/** The code of a key's word. */
+type StripKeyWord = "strip.useHere";
+
+/** The word each key says. */
+const KEY_WORDS: Readonly<Record<StripAction, StripKeyWord>> = {
+  connectHere: "strip.useHere",
+};
+
 /** A box's size once laid out. */
 interface Size {
   readonly width: number;
@@ -190,7 +195,7 @@ export function StandingStrip({ strip, actions }: StandingStripProps) {
         : { width, height },
     );
   }, []);
-  const { tone, action, keyWord, report } = strip;
+  const { tone, action, report } = strip;
   const isOnInk = tone === "danger";
   const words = WORDS[tone];
   return (
@@ -217,9 +222,9 @@ export function StandingStrip({ strip, actions }: StandingStripProps) {
             </AppText>
           )}
         </View>
-        {action === null || keyWord === undefined ? null : (
+        {action === null ? null : (
           <StripKey
-            word={keyWord}
+            word={say(KEY_WORDS[action])}
             isOnInk={isOnInk}
             onPress={PRESSES[action](actions)}
           />
