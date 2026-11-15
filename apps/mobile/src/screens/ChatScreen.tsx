@@ -2,8 +2,8 @@
  * The chat screen: the connection, how the position report went, the user's
  * room with when it began and its members, live or away and the reader's own
  * marked, the reader's own nickname with a control to ask for another, the
- * room's messages with how each of the user's own is going, and a box to write
- * one.
+ * conversation's messages with how each of the user's own is going, a line
+ * among them where a merge joined it to another, and a box to write one.
  *
  * A nickname is the server's text, shown as an identifier, never wording of
  * the app's own; a message shows its sender's nickname as it is now while the
@@ -170,15 +170,17 @@ function RoomHeader({
 /** A line that marks a merge, among the messages. */
 function MarkerLine({ marker }: { readonly marker: MergeMarker }) {
   return (
-    <AppText variant="caption" testID="merge-marker">
-      {marker.code === "roomJoined"
-        ? say("chat.merge.roomJoined", { count: marker.count })
-        : say(
-            marker.isRenamed
-              ? "chat.merge.joinedOlderRenamed"
-              : "chat.merge.joinedOlder",
-          )}
-    </AppText>
+    <View style={styles.marker} testID="merge-marker">
+      <AppText variant="caption">
+        {marker.code === "roomJoined"
+          ? say("chat.merge.roomJoined", { count: marker.count })
+          : say(
+              marker.isRenamed
+                ? "chat.merge.joinedOlderRenamed"
+                : "chat.merge.joinedOlder",
+            )}
+      </AppText>
+    </View>
   );
 }
 
@@ -189,7 +191,7 @@ function Entry({
 }: {
   readonly entry: Exclude<LogEntry, { kind: "marker" }>;
   readonly hide: CussFilter["hide"];
-  /** The last nickname seen for each member of the reader's room. */
+  /** The last nickname seen for each member of the reader's conversation. */
   readonly seen: SeenNicknames;
 }) {
   const text = entry.kind === "delivered" ? entry.message.text : entry.text;
@@ -389,6 +391,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   ownMessage: { backgroundColor: colors.surface },
+  // The same spacing as a message box, so a marker never sits flush against one.
+  marker: { paddingHorizontal: space.sm, marginBottom: space.sm },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
   composerField: { flex: 1 },
 });

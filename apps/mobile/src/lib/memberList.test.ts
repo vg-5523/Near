@@ -92,6 +92,12 @@ describe("senderNickname", () => {
     );
   });
 
+  it("carries the names on when the room seen is the first of two merged out of while away", () => {
+    const merged: Room = { ...renamed("Two Merges On"), id: "1-2" };
+    const seen = rememberNicknames(after(ROOM), merged, ["1-7", "1-3"]);
+    expect(senderNickname(message, seen)).toBe("Two Merges On");
+  });
+
   it("shows a sender who stayed behind at a merge under the last nickname seen", () => {
     const merged: Room = {
       ...ROOM,

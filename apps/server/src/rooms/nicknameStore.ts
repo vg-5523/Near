@@ -133,11 +133,15 @@ export class NicknameStore {
    * another. A user who crossed by a merge keeps theirs unless the room they
    * joined has ever given it, in which case they alone are given a new one,
    * which spends none of their changes and is none another crosser into the
-   * same room brings; their count in the room they joined
-   * is the larger of the one they bring and any they had there. Every name
-   * ever given in the room they left that nobody still named there holds is
-   * reserved in the room they joined, so no name on their old lines passes to
-   * someone else. Crossers are settled in the order of `changes`, before any
+   * same room brings; their count in the room they joined is the larger of
+   * the one they bring and any they had there. Every name ever given in the
+   * room they left that nobody still named there holds at this calculation is
+   * reserved in the room they joined, before any crosser is settled: so a
+   * crosser can be renamed on a name released in another room absorbed at
+   * the same calculation, though nobody in the room joined held it. A name
+   * still held in the room left (by a member who stays behind) and one
+   * released there after the last crossing are not reserved, and can be
+   * drawn in the room joined. Crossers are settled in the order of `changes`, before any
    * user who entered is named, so a newcomer never takes a name a crosser
    * brings. A user who moves directly from one room to another at this
    * calculation is never given the nickname they held in the room they left.

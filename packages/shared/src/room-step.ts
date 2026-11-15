@@ -373,6 +373,12 @@ function countedSizeOf(
 }
 
 /**
+ * The fewest counted members each half of an even split must hold for the
+ * split to be drawn: halves of one claim nothing (spec 002 rule 6c).
+ */
+const MIN_HALF_COUNTED = 2;
+
+/**
  * For each room parted into two exact halves of at least two counted members
  * each, the index of the group holding its keeper (`evenSplitKeeper`). Worked
  * out once per room, before any group's claim, so both halves agree.
@@ -389,7 +395,7 @@ function evenSplitKeepers(
   shares.forEach((groupShares, index) => {
     for (const [roomId, counted] of groupShares) {
       const countedSize = countedSizeOf(roomById(rooms, roomId), liveCountOf);
-      if (counted >= 2 && 2 * counted === countedSize) {
+      if (counted >= MIN_HALF_COUNTED && 2 * counted === countedSize) {
         halvesOf.set(roomId, [...(halvesOf.get(roomId) ?? []), index]);
       }
     }
@@ -772,7 +778,7 @@ function joinedInto(
   after: RoomStepState,
   merged: ReadonlyMap<string, string>,
   roomAfter: ReadonlyMap<string, RoomRecord>,
-): Map<string, JoinedRoomChange[]> {
+): Map<string, readonly JoinedRoomChange[]> {
   const counts = new Map<string, Map<string, number>>();
   for (const [userId, fromRoomId] of merged) {
     const toRoomId = roomAfter.get(userId)?.id;
@@ -801,13 +807,16 @@ function joinedInto(
   const counterOf = new Map(
     before.rooms.map((room) => [room.id, room.counter]),
   );
-  const joined = new Map<string, JoinedRoomChange[]>();
+  const joined = new Map<string, readonly JoinedRoomChange[]>();
   for (const [toRoomId, byFrom] of counts) {
     joined.set(
       toRoomId,
-      [...byFrom]
-        .sort(([a], [b]) => (counterOf.get(a) ?? 0) - (counterOf.get(b) ?? 0))
-        .map(([fromRoomId, count]) => Object.freeze({ fromRoomId, count })),
+      // Frozen: one array is handed to the change of every member of the room.
+      Object.freeze(
+        [...byFrom]
+          .sort(([a], [b]) => (counterOf.get(a) ?? 0) - (counterOf.get(b) ?? 0))
+          .map(([fromRoomId, count]) => Object.freeze({ fromRoomId, count })),
+      ),
     );
   }
   return joined;

@@ -56,8 +56,9 @@ export function readerNickname(room: Room, you: string): string | null {
 
 /**
  * The nickname to show a delivered message under: the last one `seen` holds
- * for its sender when `seen` is of the message's room, which is the nickname
- * now while the sender is a member; otherwise the one it was delivered with.
+ * for its sender when `seen` is of the message's conversation (its room, or a
+ * room it was carried on from by a merge), which is the nickname now while
+ * the sender is a member; otherwise the one it was delivered with.
  */
 export function senderNickname(
   message: Pick<
@@ -74,7 +75,7 @@ export function senderNickname(
 
 /** The last nickname the app saw for each member key in one conversation. */
 export interface SeenNicknames {
-  /** The room they were seen in; `null` with no room. */
+  /** The room the conversation is in now; `null` with no room. */
   readonly roomId: string | null;
   /** Every id this conversation has had while the app watched: `roomId`, and each room it was carried on from by a merge. Empty with no room. */
   readonly roomIds: ReadonlySet<string>;

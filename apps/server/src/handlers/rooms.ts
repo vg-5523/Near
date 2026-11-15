@@ -17,8 +17,10 @@
  * that moved someone has been sent, and its `messageDelivered` listeners after
  * a delivery and before its reply.
  *
- * Owns: wiring the store, the room step and the transport together, and
- * replacing the view whenever what it shows changes.
+ * Owns: wiring the store, the room step and the transport together,
+ * replacing the view whenever what it shows changes, and the even split's
+ * seed: the config's, or drawn once from the server's `Random` as the
+ * feature starts, `below(2 ** 32)`, and never sent or logged.
  * Delegates: every rule about rooms, to `advanceRooms` and `needsCalculation`
  * in `@proximity/shared`; a member's message, to `deliverMessage`;
  * a request for another nickname, to `changeNickname`; nicknames, to the

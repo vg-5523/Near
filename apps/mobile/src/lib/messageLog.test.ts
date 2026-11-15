@@ -151,17 +151,25 @@ describe("a merge", () => {
     expect(log.entries).toEqual([joinedOlder("1-3")]);
   });
 
-  it("says the reader has a new nickname exactly when the stored one and the new one differ, by push and by reply", () => {
-    for (const reason of ["merged", "reply"] as const) {
+  it("says the reader has a new nickname exactly when the stored one and the new one differ, by a push and by the screen's action for a reply", () => {
+    // The screen's action for a reply is the reply's room action with `joined` empty.
+    const asReply = (action: MessageLogAction): MessageLogAction =>
+      action.type === "room" ? { ...action, joined: [] } : action;
+    for (const [reason, by] of [
+      ["merged", (action: MessageLogAction) => action],
+      ["reply", asReply],
+    ] as const) {
       const same = run(
         IN_ROOM,
-        roomAction(mergedState("1-3", ["1-7"], { reason })),
+        by(roomAction(mergedState("1-3", ["1-7"], { reason }))),
       );
       expect(same.entries).toEqual([joinedOlder("1-3")]);
       const renamed = run(
         IN_ROOM,
-        roomAction(
-          mergedState("1-3", ["1-7"], { reason, nickname: "Bold Lynx" }),
+        by(
+          roomAction(
+            mergedState("1-3", ["1-7"], { reason, nickname: "Bold Lynx" }),
+          ),
         ),
       );
       expect(renamed.entries).toEqual([joinedOlder("1-3", true)]);
@@ -312,6 +320,55 @@ describe("a merge", () => {
         kind: "marker",
         key: "joined:1-8",
         marker: { code: "roomJoined", count: 4 },
+      },
+    ]);
+  });
+
+  it("treats a state with no room as leaving, whatever its mergedFrom says", () => {
+    const before = run(IN_ROOM, { type: "delivered", message: delivered() });
+    const log = messageLogReducer(before, {
+      ...roomAction(roomState(null)),
+      mergedFrom: ["1-7"],
+    });
+    expect(log.roomId).toBeNull();
+    expect(log.entries).toEqual([]);
+  });
+
+  it("keeps the conversation when the held room is the first of two merged out of while away", () => {
+    const before = run(IN_ROOM, { type: "delivered", message: delivered() });
+    const log = messageLogReducer(
+      before,
+      roomAction(mergedState("1-2", ["1-7", "1-3"], { reason: "reply" })),
+    );
+    expect(log.entries).toEqual([...before.entries, joinedOlder("1-2")]);
+  });
+
+  it("stores the reader's nickname on an action for the same room, so a later merge compares with the newest", () => {
+    // The reader asked for another nickname in 1-7, then the room merged with it kept.
+    const log = run(
+      IN_ROOM,
+      roomAction({
+        ...mergedState("1-7", [], { reason: "members", nickname: "Bold Lynx" }),
+      }),
+      roomAction(mergedState("1-3", ["1-7"], { nickname: "Bold Lynx" })),
+    );
+    expect(log.entries).toEqual([joinedOlder("1-3", false)]);
+  });
+
+  it("shows a room that joined with exactly two", () => {
+    const log = run(
+      IN_ROOM,
+      roomAction({
+        ...roomState("1-7"),
+        reason: "members",
+        joined: [{ fromRoomId: "1-8", count: 2 }],
+      }),
+    );
+    expect(log.entries).toEqual([
+      {
+        kind: "marker",
+        key: "joined:1-8",
+        marker: { code: "roomJoined", count: 2 },
       },
     ]);
   });

@@ -3,7 +3,9 @@
  * exact calculation at which a hold frees, a hold restarting, "a new room" as
  * one destination, holds carrying on into a room that began, counted members
  * when nobody is live, ids compared as numbers, which room survives when a
- * group may claim several, and rule 5's skip test.
+ * group may claim several, an even split and its keeper, the merge tag and
+ * the kept tag with what each tells (`merged` and `joined`), and rule 5's
+ * skip test.
  *
  * The spec's own cases run on the real server, in `apps/server`.
  */
@@ -150,13 +152,13 @@ describe("advanceRooms: the hold", () => {
     }
 
     state = step(state, reports, splitMs + HOLD_MS);
-    const newRooms = new Set(
-      ids.map((id) => roomIdOf(state, id)).filter((id) => id !== null),
-    );
-    expect(newRooms.size).toBe(3);
-    expect(roomIdOf(state, "b")).toBe(roomIdOf(state, "a"));
-    expect(roomIdOf(state, "d")).toBe(roomIdOf(state, "c"));
-    expect(roomIdOf(state, "f")).toBe(roomIdOf(state, "e"));
+    // The marked groups begin their rooms in spec 001's group order.
+    expect(roomIdOf(state, "a")).toBe(`${String(START_MS)}-2`);
+    expect(roomIdOf(state, "b")).toBe(`${String(START_MS)}-2`);
+    expect(roomIdOf(state, "c")).toBe(`${String(START_MS)}-3`);
+    expect(roomIdOf(state, "d")).toBe(`${String(START_MS)}-3`);
+    expect(roomIdOf(state, "e")).toBe(`${String(START_MS)}-4`);
+    expect(roomIdOf(state, "f")).toBe(`${String(START_MS)}-4`);
     expect(state.rooms.map((r) => r.id)).not.toContain(room);
     expect(state.holds.size).toBe(0);
   });
@@ -726,6 +728,27 @@ describe("advanceRooms: an even split", () => {
     }
   });
 
+  it("keeps an uneven split with the larger part, under a seed whose keeper is in the smaller", () => {
+    const five = ["a", "b", "c", "d", "e"];
+    const seed = seedKeeping(room, five, ["d", "e"]);
+    const nowMs = START_MS + 60_000;
+    const state = stateWith([
+      { counter: 1, beganAtMs: START_MS, memberIds: five },
+    ]);
+    const reports = newReports();
+    place(reports, ["a", "b", "c"], NORTH, nowMs);
+    place(reports, ["d", "e"], SOUTH, nowMs);
+    const next = step(state, reports, nowMs, STARTING_ROOM_SETTINGS, seed);
+    for (const id of ["a", "b", "c"]) {
+      expect.soft(next.holds.has(id), id).toBe(false);
+    }
+    for (const id of ["d", "e"]) {
+      expect
+        .soft(next.holds.get(id)?.destination, id)
+        .toEqual({ kind: "newRoom" });
+    }
+  });
+
   it("lets halves of one counted member claim nothing", () => {
     // b and d have closed their apps, so a and c are the counted members.
     const nowMs = START_MS + 300_000;
@@ -824,6 +847,9 @@ describe("advanceRooms: a merge", () => {
         joined: [{ fromRoomId: younger, count: 3 }],
       });
     }
+    // One array is handed to every member of the room, so it is frozen.
+    const told = changeOf(result, "h");
+    expect(told?.kind === "members" && Object.isFrozen(told.joined)).toBe(true);
   });
 
   it("merges at once with a ROOM_HOLD of 0", () => {
@@ -948,6 +974,89 @@ describe("advanceRooms: a merge", () => {
       }
     });
   }
+
+  it("merges the people of a younger room that the keeper's exact half walks into, and moves the half that stayed", () => {
+    const four = ["a", "b", "c", "d"];
+    const room4 = `${String(START_MS)}-1`;
+    const youngRoom = `${String(START_MS)}-2`;
+    const seed = seedKeeping(room4, four, ["a", "b"]);
+    const state = stateWith([
+      { counter: 1, beganAtMs: START_MS, memberIds: four },
+      { counter: 2, beganAtMs: START_MS + 10_000, memberIds: ["j", "k"] },
+    ]);
+    const reports = newReports();
+    place(reports, ["j", "k", "a", "b"], ORIGIN, t0);
+    place(reports, ["c", "d"], NORTH, t0);
+    const held = step(state, reports, t0, STARTING_ROOM_SETTINGS, seed);
+    refresh(reports, t0 + HOLD_MS);
+    const result = stepResult(
+      held,
+      reports,
+      t0 + HOLD_MS,
+      STARTING_ROOM_SETTINGS,
+      seed,
+    );
+    for (const id of ["j", "k"]) {
+      expect.soft(changeOf(result, id), id).toEqual({
+        kind: "merged",
+        roomId: room4,
+        fromRoomId: youngRoom,
+      });
+    }
+    expect.soft(changeOf(result, "a")).toMatchObject({
+      kind: "members",
+      roomId: room4,
+      arrivedIds: ["j", "k"],
+      leftIds: ["c", "d"],
+      joined: [{ fromRoomId: youngRoom, count: 2 }],
+    });
+    for (const id of ["c", "d"]) {
+      const change = changeOf(result, id);
+      expect.soft(change?.kind, id).toBe("entered");
+      expect
+        .soft(change?.kind === "entered" ? change.roomId : null)
+        .not.toBe(room4);
+    }
+  });
+
+  it("keeps a tag only for a crossing out of the member's own room", () => {
+    // Rooms Y and Z both walk to the older O; Y's people cross first.
+    const roomY = `${String(START_MS)}-2`;
+    const t1 = t0 + 20_000;
+    const state = stateWith([
+      { counter: 1, beganAtMs: START_MS, memberIds: ["h", "i"] },
+      { counter: 2, beganAtMs: START_MS + 10_000, memberIds: ["a", "b"] },
+      { counter: 3, beganAtMs: START_MS + 20_000, memberIds: ["p", "q", "r"] },
+    ]);
+    const reports = newReports();
+    place(reports, ["h", "i", "a", "b"], ORIGIN, t0);
+    place(reports, ["p", "q", "r"], FAR_EAST, t0);
+    let next = step(state, reports, t0);
+    refresh(reports, t1);
+    place(reports, ["p", "q", "r"], positionAt(ORIGIN, 40, 90), t1);
+    next = step(next, reports, t1);
+    refresh(reports, t0 + HOLD_MS);
+    const yCrosses = stepResult(next, reports, t0 + HOLD_MS);
+    expect(changeOf(yCrosses, "a")).toMatchObject({
+      kind: "merged",
+      fromRoomId: roomY,
+    });
+    // Nobody of Z has crossed: their holds keep no tag.
+    for (const id of ["p", "q", "r"]) {
+      expect.soft(yCrosses.state.holds.get(id)?.isMergeKept, id).toBe(false);
+    }
+    // q and r turn back; p goes on alone and is moved.
+    const backMs = t0 + HOLD_MS + 5_000;
+    refresh(reports, backMs);
+    place(reports, ["q", "r"], FAR_EAST, backMs);
+    next = step(yCrosses.state, reports, backMs);
+    refresh(reports, t1 + HOLD_MS);
+    const pGoes = stepResult(next, reports, t1 + HOLD_MS);
+    expect(changeOf(pGoes, "p")).toEqual({
+      kind: "entered",
+      roomId: `${String(START_MS)}-1`,
+    });
+  });
 
   it("keeps the tag on a member still held once a fellow has crossed, and not before", () => {
     const t1 = t0 + 10_000;
@@ -1089,10 +1198,11 @@ describe("advanceRooms: a merge", () => {
     const reports = newReports();
     const state = stateWith([
       { counter: 1, beganAtMs: START_MS, memberIds: ["h", "i"] },
-      { counter: 9, beganAtMs: START_MS + 10_000, memberIds: ["a", "b"] },
+      // Room 9's ids sort after room 10's, so crossers noted in id order come room 10 first.
+      { counter: 9, beganAtMs: START_MS + 10_000, memberIds: ["x", "y"] },
       { counter: 10, beganAtMs: START_MS + 20_000, memberIds: ["c", "d", "e"] },
     ]);
-    place(reports, ["e", "d", "c", "b", "a", "i", "h"], ORIGIN, t0);
+    place(reports, ["e", "d", "c", "y", "x", "i", "h"], ORIGIN, t0);
     const held = step(state, reports, t0);
     refresh(reports, t0 + HOLD_MS);
     const result = stepResult(held, reports, t0 + HOLD_MS);

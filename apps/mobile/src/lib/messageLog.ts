@@ -21,8 +21,9 @@
  * `WRONG_ROOM` or `NO_ROOM` as carried, so that one whose change of room never
  * came goes at the next change instead of heading a later conversation. That
  * is safe only while no room action for the room left comes between such a
- * refusal and its change. The screen dispatches only when its room id or
- * reader changes, so a reply naming the room it already shows marks nothing.
+ * refusal and its change. The screen dispatches only when its room id, its
+ * reader or its lineage (`mergedFrom`) changes, so a reply naming the room it
+ * already shows marks nothing.
  * The server can push a room state for that room after the refusal when it
  * puts the user back into it (spec 002 case 11, or a bounce). Alone that is
  * harmless: the line is marked and stays for the rest of that stay. In one
@@ -343,7 +344,11 @@ function delivered(log: MessageLog, message: DeliveredMessage): MessageLog {
 }
 
 /** The log of the merged room `action` names, continuing `log`'s conversation with one marker after it. */
-function mergedRoom(log: MessageLog, action: RoomAction): MessageLog {
+function mergedRoom(
+  log: MessageLog,
+  action: RoomAction,
+  roomId: string,
+): MessageLog {
   const marked = sameRoom(log, action.you);
   const isRenamed =
     log.nickname !== null &&
@@ -351,12 +356,12 @@ function mergedRoom(log: MessageLog, action: RoomAction): MessageLog {
     log.nickname !== action.nickname;
   const marker: LogEntry = {
     kind: "marker",
-    key: `merged:${String(action.roomId)}`,
+    key: `merged:${roomId}`,
     marker: { code: "joinedOlder", isRenamed },
   };
   return {
     ...marked,
-    roomId: action.roomId,
+    roomId,
     entries: newest([...marked.entries, marker]),
   };
 }
@@ -405,8 +410,12 @@ function followRoom(log: MessageLog, action: RoomAction): MessageLog {
   let next: MessageLog;
   if (action.roomId === log.roomId) {
     next = sameRoom(log, action.you);
-  } else if (log.roomId !== null && action.mergedFrom.includes(log.roomId)) {
-    next = mergedRoom(log, action);
+  } else if (
+    log.roomId !== null &&
+    action.roomId !== null &&
+    action.mergedFrom.includes(log.roomId)
+  ) {
+    next = mergedRoom(log, action, action.roomId);
   } else {
     next = changedRoom(log, action.roomId, action.you);
   }

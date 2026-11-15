@@ -16,8 +16,8 @@
  * pushed room state reaches the log before what follows it. That this hook
  * calls it is held by no test. The screen's state reaches the log a render
  * later, so a `send` can name the room the log has just left; the log keeps
- * that line as carried. The screen's room is dispatched only when its id or
- * reader changes, which the log's handling of a refusal relies on
+ * that line as carried. The screen's room is dispatched only when its id,
+ * reader or lineage changes, which the log's handling of a refusal relies on
  * (`messageLog.ts`).
  * The rules of the log are `messageLog.ts`'s; whether a text goes, and as
  * what, is `sendChoice.ts`'s.

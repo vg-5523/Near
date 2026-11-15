@@ -223,6 +223,30 @@ describe("RoomStore nicknames through a merge", () => {
     expect(store.nicknameChangesOf("d", "r1")).toBe(0);
   });
 
+  it("keeps the larger count of changes when a member is merged back into a room they spent changes in", () => {
+    const store = storeWith();
+    store.setStepState(stateWith({ r1: ["a", "b"] }), [
+      entered("a", "r1"),
+      entered("b", "r1"),
+    ]);
+    for (let i = 0; i < 3; i += 1) {
+      store.giveAnotherNickname("b");
+    }
+    expect(store.nicknameChangesOf("b", "r1")).toBe(3);
+    // b is moved to r2, then merged back into r1, where the count lasts.
+    store.setStepState(stateWith({ r1: ["a"], r2: ["b", "c"] }), [
+      entered("b", "r2"),
+      entered("c", "r2"),
+    ]);
+    expect(store.nicknameChangesOf("b", "r2")).toBe(0);
+    store.setStepState(stateWith({ r1: ["a", "b", "c"] }), [
+      members("a", "r1"),
+      merged("b", "r1", "r2"),
+      merged("c", "r1", "r2"),
+    ]);
+    expect(store.nicknameChangesOf("b", "r1")).toBe(3);
+  });
+
   it("renames a crosser whose name the room has already released", () => {
     const store = storeWith(createRepeatingRandom([0, 0, 1, 1, 1, 1]), 1);
     store.setStepState(stateWith({ r1: ["a", "b"] }), [
