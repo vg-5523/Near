@@ -9,7 +9,8 @@
  * Times the server sends are its own clock's. The app counts from them with
  * the server time its last welcome carried, so a phone whose clock is off
  * still says how long until something happens. A wait is kept as the instant
- * it lifts and worded from the present each time it is shown.
+ * it lifts, worked out again each time the room's polls are told
+ * (`refreshNotice`), and worded from the present each time it is shown.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own.
  *
@@ -237,12 +238,83 @@ export function shownNotice(
   return hasLifted ? null : notice;
 }
 
+/**
+ * The book with its wait brought up to date from the room's polls as now
+ * told (spec 005, rule 11, case 18): a "room full" or "already open" notice
+ * takes the wait the open polls give now when it is sooner, and goes when
+ * they give none, as when a poll closed early and freed a place, or a later
+ * one, since the wait told has then lifted in between. A wait is only ever
+ * shortened or dropped. Every other notice, a notice of another room, and a
+ * book with no polls known for its room, is returned as it is.
+ */
+export function refreshNotice(
+  book: NoticeBook,
+  held: { readonly state: PollsState | null; readonly you: string | null },
+): NoticeBook {
+  const { notice } = book;
+  const { state, you } = held;
+  if (
+    notice?.kind !== "create" ||
+    state === null ||
+    state.roomId !== book.roomId
+  ) {
+    return book;
+  }
+  let liftsAtMs: number | null;
+  if (notice.code === "ROOM_FULL") {
+    liftsAtMs = placeFreeAtMs(state.polls, state.limits.maxOpenPolls);
+  } else if (notice.code === "ALREADY_OPEN" && you !== null) {
+    liftsAtMs = ownPollsCloseAtMs(state.polls, you);
+  } else {
+    return book;
+  }
+  // A wait later than the one told means it lifted in between, unseen: a
+  // place was free, or the reader's poll closed, before another took its place.
+  const hasLiftedSince =
+    liftsAtMs !== null &&
+    notice.liftsAtMs !== null &&
+    liftsAtMs > notice.liftsAtMs;
+  if (liftsAtMs === null || hasLiftedSince) {
+    return { ...book, notice: null };
+  }
+  return liftsAtMs === notice.liftsAtMs
+    ? book
+    : { ...book, notice: { ...notice, liftsAtMs } };
+}
+
 /** Whether Ask can be pressed: a request can be sent and none of the reader's own is out. */
 export function canAsk(state: {
   readonly canSend: boolean;
   readonly isAsking: boolean;
 }): boolean {
   return state.canSend && !state.isAsking;
+}
+
+/**
+ * Claims the close of a poll as it is pressed (spec 005, case 16): `true`
+ * and the poll marked as closing when no close of it by the reader is out,
+ * `false` and nothing changed when one is. Checked at the press, since a
+ * second press can arrive before the render that turns the button off.
+ */
+export function claimClose(closing: Set<string>, pollId: string): boolean {
+  if (closing.has(pollId)) {
+    return false;
+  }
+  closing.add(pollId);
+  return true;
+}
+
+/** Releases a claimed close once its request is answered, or not answered in time. */
+export function releaseClose(closing: Set<string>, pollId: string): void {
+  closing.delete(pollId);
+}
+
+/** Whether a poll's Close can be pressed: a request can be sent and the reader's own close of it is not out. */
+export function canClose(
+  state: { readonly canSend: boolean; readonly closing: ReadonlySet<string> },
+  pollId: string,
+): boolean {
+  return state.canSend && !state.closing.has(pollId);
 }
 
 /** How many final counts are kept: no room holds more open polls than this would ever show. */

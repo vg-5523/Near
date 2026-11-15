@@ -10,7 +10,8 @@ import { StyleSheet, View } from "react-native";
 import { useMadeUpPosition } from "../hooks/useMadeUpPosition";
 // DIAG(android-position)
 import { usePositionDiagnostics } from "../hooks/usePositionDiagnostics";
-import { borderWidth, colors, space } from "../theme/tokens";
+import { OVERRIDE_BAR } from "../theme/parts/shared";
+import { colors, STROKE } from "../theme/tokens";
 import { say } from "../wording";
 import { AppText } from "./AppText";
 
@@ -43,8 +44,8 @@ const styles = StyleSheet.create({
   bar: {
     backgroundColor: colors.warningSurface,
     borderBottomColor: colors.warning,
-    borderBottomWidth: borderWidth.thin,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.sm,
+    borderBottomWidth: STROKE.hair,
+    paddingHorizontal: OVERRIDE_BAR.padX,
+    paddingVertical: OVERRIDE_BAR.padY,
   },
 });

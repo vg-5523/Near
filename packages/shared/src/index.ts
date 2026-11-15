@@ -28,6 +28,7 @@ export {
 } from "./groups.ts";
 export { InvalidParameterError, RepeatedUserError } from "./refusal.ts";
 export { countCodePoints } from "./code-points.ts";
+export { holdsUnshownCharacter } from "./shown-text.ts";
 export {
   STARTING_PRIVACY_CELL_M,
   STARTING_REACH_STEP_M,
