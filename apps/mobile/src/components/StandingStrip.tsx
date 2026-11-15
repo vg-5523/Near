@@ -1,7 +1,8 @@
 /**
  * The strip over the top of the conversation that says where the reader
  * stands with the app when it is not simply fine: its state square, its
- * sentence and its key, on a band of paper so it covers what it lies on.
+ * sentence, the last report's sentence under it and its key, on a band of
+ * paper so it covers what it lies on.
  *
  * Three tones, as the model gives them. Quiet: a raised strip outlined dashed
  * in grey, its words grey. Warning: outlined in ink, its words in ink and
@@ -12,16 +13,15 @@
  * stands centred on the words, as the key does.
  *
  * The strip's part names its key by its action; the key's word is keyed by
- * that action here, beside what it calls. The part holds one sentence: a
- * stand-in, `report`, which the gallery's board gives and the room page never
- * does, shows the last report's sentence under the connection's.
+ * that action here, beside what it calls. The part's `report`, the last
+ * report's sentence while the connection is down, is the strip's second
+ * sentence, in the strip's regular weight under the connection's.
  *
  * Owns: the strip's size as last laid out, for its dashed outline.
  */
 
 import { memo, useCallback, useMemo, useState } from "react";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
-import type { ReportSentence } from "../lib/chatSummary";
 import { dashesOf, straightPieces } from "../lib/brokenLine";
 import type { RoomPageActions } from "../lib/roomPage";
 import type { Standing, StripAction, StripTone } from "../lib/standing";
@@ -33,15 +33,9 @@ import { say } from "../wording";
 import { AppText, type TextVariant } from "./AppText";
 import { StateSquare } from "./StateSquare";
 
-/** What the strip's part does not carry, which the gallery's board hands in its stead; the room page never does. */
-export interface StripStandIns {
-  /** The last report's sentence, drawn under the connection's; none when absent or `null`. */
-  readonly report?: ReportSentence | null;
-}
-
 /** Props of `StandingStrip`. */
 export interface StandingStripProps {
-  readonly strip: Standing & StripStandIns;
+  readonly strip: Standing;
   readonly actions: RoomPageActions;
 }
 
@@ -216,7 +210,7 @@ export function StandingStrip({ strip, actions }: StandingStripProps) {
           >
             {say(strip.sentence)}
           </AppText>
-          {report === undefined || report === null ? null : (
+          {report === null ? null : (
             <AppText role="strip" variant={words}>
               {say(report)}
             </AppText>

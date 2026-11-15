@@ -7,7 +7,7 @@
  * its own draft, so typing in one grows its field. Each strip is drawn from
  * `standingOf` where the model gives that strip, and stands where the page
  * puts it, from `PAGE.keysLeft`. One strip carries a key the model does not
- * give yet, and two carry the strip's stand-in, a second sentence. The
+ * give yet, and two carry the report's sentence under the connection's. The
  * stack is shown with made-up boxes in its places, with the height it tells.
  */
 
@@ -16,10 +16,7 @@ import { View } from "react-native";
 import { AppText } from "../../components/AppText";
 import { Composer } from "../../components/Composer";
 import { Overlay } from "../../components/Overlay";
-import {
-  StandingStrip,
-  type StripStandIns,
-} from "../../components/StandingStrip";
+import { StandingStrip } from "../../components/StandingStrip";
 import { composerLook } from "../../lib/composerLook";
 import type { ReportStatus } from "../../lib/positionKeeper";
 import type { RoomPageActions } from "../../lib/roomPage";
@@ -150,7 +147,7 @@ function strip(
 /** The strips drawn. */
 const STRIPS: readonly {
   readonly label: string;
-  readonly strip: Standing & StripStandIns;
+  readonly strip: Standing;
 }[] = [
   {
     label: "Quiet: reconnecting",
@@ -184,15 +181,12 @@ const STRIPS: readonly {
     strip: strip("connected", { kind: "needsPrecise" }),
   },
   {
-    label: "Warning, with the report's sentence under it (a stand-in)",
-    strip: {
-      ...strip("offline", REPORTED),
-      report: "report.permissionRefused",
-    },
+    label: "Warning: offline, with the refused permission's sentence under it",
+    strip: strip("offline", { kind: "permissionRefused" }),
   },
   {
-    label: "Quiet, with the report's sentence under it (a stand-in)",
-    strip: { ...strip("reconnecting", REPORTED), report: "report.tooRough" },
+    label: "Quiet: reconnecting, with the rough position's sentence under it",
+    strip: strip("reconnecting", { kind: "tooRough" }),
   },
 ];
 
