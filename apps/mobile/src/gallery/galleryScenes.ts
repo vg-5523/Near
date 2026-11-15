@@ -76,7 +76,7 @@ export interface SceneHeld {
   /** The rule a text is drawn with. */
   readonly hide: WordHider;
   readonly listening: Listening;
-  /** Where the conversation's list stands: the fixture's place, never sent to the newest. */
+  /** Where the conversation's list stands: the fixture's place, the list sent to its last row in view. */
   readonly list: ListHold;
 }
 
@@ -261,7 +261,7 @@ export function sceneStart(fixture: SceneFixture, hide: WordHider): SceneHeld {
               lastKeyInView: fixture.list.lastKeyInView,
               lastSeenKey: fixture.list.lastSeenKey,
             },
-            pulls: 0,
+            pull: { count: 0, toKey: fixture.list.lastKeyInView },
           }
         : FIRST_HOLD,
   };

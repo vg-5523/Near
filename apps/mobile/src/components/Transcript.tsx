@@ -205,20 +205,17 @@ function useShownAtTarget(rowCount: number, targetKey: string | null) {
 function TranscriptView({ transcript, actions, footInset }: TranscriptProps) {
   const styles = useStyles();
   const { openSheet } = actions;
+  // One function while the actions last, so a marker row is not drawn again.
+  const openPolls = useCallback(() => {
+    openSheet("polls");
+  }, [openSheet]);
   const renderItem = useCallback(
-    (info: ListRenderItemInfo<TranscriptRow>) =>
-      renderRow(info, () => {
-        openSheet("polls");
-      }),
-    [openSheet],
+    (info: ListRenderItemInfo<TranscriptRow>) => renderRow(info, openPolls),
+    [openPolls],
   );
   const list = useRef<ComponentRef<typeof FlatList<TranscriptRow>>>(null);
   const lastKey = transcript.rows.at(-1)?.key ?? null;
-  const [startKey] = useState(() =>
-    transcript.list.place.kind === "older"
-      ? transcript.list.place.lastKeyInView
-      : null,
-  );
+  const [startKey] = useState(() => transcript.pull.toKey);
   // A list that starts at a row is shown when it has gone there, by the timer.
   const { isShown, noteViewable: noteShown } = useShownAtTarget(
     transcript.rows.length,
@@ -233,7 +230,7 @@ function TranscriptView({ transcript, actions, footInset }: TranscriptProps) {
   } = useTranscriptFollow({
     list,
     rows: transcript.rows,
-    hold: transcript.list,
+    pull: transcript.pull,
     footInset,
     startKey,
     noteView: actions.noteView,

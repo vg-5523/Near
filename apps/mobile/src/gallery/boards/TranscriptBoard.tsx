@@ -132,7 +132,7 @@ function conversationOf(sample: {
       ? null
       : "chat.noMessages",
     quiet: null,
-    list: FIRST_HOLD,
+    pull: FIRST_HOLD.pull,
   };
 }
 

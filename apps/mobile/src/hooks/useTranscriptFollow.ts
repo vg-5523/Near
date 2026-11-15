@@ -60,6 +60,7 @@ import {
   nextListPlace,
   pulledToNewest,
   type ListHold,
+  type ListPull,
   type ListView,
 } from "../lib/listPlace";
 import type { TranscriptRow } from "../lib/transcriptRows";
@@ -72,7 +73,8 @@ type TranscriptList = ComponentRef<typeof FlatList<TranscriptRow>>;
 export interface TranscriptFollowInput {
   readonly list: RefObject<TranscriptList | null>;
   readonly rows: readonly TranscriptRow[];
-  readonly hold: ListHold;
+  /** Where the page has last sent the list. */
+  readonly pull: ListPull;
   /** The height of the stack over the conversation's foot. */
   readonly footInset: number;
   /** The key of the row the list starts at, last in view; `null` to start at the newest. */
@@ -181,13 +183,13 @@ function useStartRow(
  * the list refuses a new `onViewableItemsChanged`.
  */
 export function useTranscriptFollow(input: TranscriptFollowInput) {
-  const { list, rows, hold, footInset, startKey, noteView } = input;
+  const { list, rows, pull, footInset, startKey, noteView } = input;
   const isAtEnd = useRef(startKey === null);
   const laidOutLength = useRef<number | null>(null);
   const lastInView = useRef<string | null>(null);
   const told = useRef<ListView | null>(null);
   const lastKeyBefore = useRef(rows.at(-1)?.key ?? null);
-  const pullsSeen = useRef(hold.pulls);
+  const pullsSeen = useRef(pull.count);
   const now = useRef<DrawnNow>({ rows, footInset, noteView });
   useLayoutEffect(() => {
     now.current = { rows, footInset, noteView };
@@ -198,14 +200,12 @@ export function useTranscriptFollow(input: TranscriptFollowInput) {
     startKey,
   );
 
+  // Away from the end with no row told in view yet is still away from it.
   const tell = useCallback(() => {
-    const key = lastInView.current;
-    const view: ListView | null = isAtEnd.current
+    const view: ListView = isAtEnd.current
       ? AT_END
-      : key === null
-        ? null
-        : { isAtEnd: false, lastKeyInView: key };
-    if (view === null || isSameView(told.current, view)) {
+      : { isAtEnd: false, lastKeyInView: lastInView.current };
+    if (isSameView(told.current, view)) {
       return;
     }
     told.current = view;
@@ -231,25 +231,28 @@ export function useTranscriptFollow(input: TranscriptFollowInput) {
   // that would read as short of the end; a line the reader has just written
   // takes the list to the newest wherever it stood.
   useLayoutEffect(() => {
-    const lastKey = rows.at(-1)?.key ?? null;
-    const isSend =
-      lastKey !== lastKeyBefore.current &&
-      isNewSend(lastKeyBefore.current, rows);
-    lastKeyBefore.current = lastKey;
+    const isSend = isNewSend(lastKeyBefore.current, rows);
+    lastKeyBefore.current = rows.at(-1)?.key ?? null;
     if (isSend || (isAtEnd.current && aimKey.current === null)) {
       goToEnd();
     }
   }, [rows, aimKey, goToEnd]);
 
-  // The page's pull takes the list to the newest.
+  // The page's pull takes the list where it says: to the newest, or to a
+  // row, once.
   useLayoutEffect(() => {
-    if (hold.pulls === pullsSeen.current) {
+    if (pull.count === pullsSeen.current) {
       return;
     }
-    pullsSeen.current = hold.pulls;
-    goToEnd();
-    told.current = AT_END;
-  }, [hold.pulls, goToEnd]);
+    pullsSeen.current = pull.count;
+    if (pull.toKey === null) {
+      goToEnd();
+      told.current = AT_END;
+    } else {
+      isAtEnd.current = false;
+      aim(pull.toKey);
+    }
+  }, [pull, aim, goToEnd]);
 
   const noteContentSize = useCallback(
     (_width: number, height: number) => {
@@ -342,7 +345,7 @@ export function useListHold(
       const place = nextListPlace(was.hold.place, view, rowsOf.current());
       return place === was.hold.place
         ? was
-        : { roomId: was.roomId, hold: { place, pulls: was.hold.pulls } };
+        : { roomId: was.roomId, hold: { place, pull: was.hold.pull } };
     });
   }, []);
   const goToNewest = useCallback(() => {

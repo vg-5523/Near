@@ -4,8 +4,11 @@
  * messages arrived below the newest row the reader has seen.
  *
  * The list tells the page where it stands (`ListView`): at its end, or not,
- * with the key of the last row in view. `nextListPlace` turns that into the
- * place the page holds. Leaving the end, the newest row seen is the newest
+ * with the key of the last row in view, or none while no row has been told
+ * in view. `nextListPlace` turns that into the place the page holds. Away
+ * from the end is reading older, whether or not a row is known to be in
+ * view, so the key counts and the list stops following from the first
+ * scroll away. Leaving the end, the newest row seen is the newest
  * settled row there is; reading on down, it moves to the newest settled row
  * at or above the last row in view, and never back up. A settled row keeps its
  * place in the conversation: a delivered message or a marker line. The
@@ -19,12 +22,14 @@
  * not a message and is not counted; the reader's own message is not new to
  * them.
  *
- * The page sends the list to the newest itself (`ListHold.pulls`) when the
- * reader asks for the newest, and when a new conversation begins: a change of
- * room that is not a merge (`continuesConversation`), whose log starts again.
- * A merge keeps the conversation, and the place in it. A line the reader
- * writes takes the list to the newest wherever it stands (`isNewSend`): a
- * person who sends expects to see what they sent.
+ * The page sends the list itself (`ListHold.pull`): to the newest when the
+ * reader asks for it, and when a new conversation begins, a change of room
+ * that is not a merge (`continuesConversation`), whose log starts again; or,
+ * in the gallery, to a scene's own row. A merge keeps the conversation, and
+ * the place in it. The pull changes only when the page sends the list, never
+ * as the reader scrolls, so the conversation's part carries the pull and not
+ * the place. A line the reader writes takes the list to the newest wherever
+ * it stands (`isNewSend`): a person who sends expects to see what they sent.
  *
  * Owns: the place's rule, the count below and when the list goes to the
  * newest.
@@ -39,8 +44,8 @@ export type ListPlace =
   | { readonly kind: "newest" }
   | {
       readonly kind: "older";
-      /** The key of the last row in view. */
-      readonly lastKeyInView: string;
+      /** The key of the last row in view; `null` while the list has told none. It can be a silence's or a not-heard stretch's key, which names the line after it, and can name a row no longer among the rows. */
+      readonly lastKeyInView: string | null;
       /** The key of the newest settled row the reader has seen; `null` when none was, and every row is below it. */
       readonly lastSeenKey: string | null;
     };
@@ -48,20 +53,30 @@ export type ListPlace =
 /** The place at the newest. */
 export const AT_NEWEST: ListPlace = { kind: "newest" };
 
-/** What the list tells of where it stands: at its end, or away from it with this row last in view. */
+/** What the list tells of where it stands: at its end, or away from it with this row last in view, `null` while it knows of none. */
 export type ListView =
   | { readonly isAtEnd: true }
-  | { readonly isAtEnd: false; readonly lastKeyInView: string };
+  | { readonly isAtEnd: false; readonly lastKeyInView: string | null };
 
-/** Where the list stands as the page holds it: the place, and how many times the page has sent the list to the newest itself. */
-export interface ListHold {
-  readonly place: ListPlace;
-  /** Grows by one each time the page sends the list to the newest; the list goes there whenever it grows. */
-  readonly pulls: number;
+/** Where the page has last sent the list itself, and how many times it has. */
+export interface ListPull {
+  /** Grows by one each time the page sends the list; the list goes when it grows. */
+  readonly count: number;
+  /** The key of the row the list goes to, last in view; `null` for the newest. A list drawn afresh starts there. */
+  readonly toKey: string | null;
 }
 
+/** Where the list stands as the page holds it: the place, and where the page has last sent the list. */
+export interface ListHold {
+  readonly place: ListPlace;
+  readonly pull: ListPull;
+}
+
+/** The pull before the page has sent the list anywhere: to the newest, never. */
+const NO_PULL: ListPull = { count: 0, toKey: null };
+
 /** The hold before the list has said anything: at the newest, never sent there. */
-export const FIRST_HOLD: ListHold = { place: AT_NEWEST, pulls: 0 };
+export const FIRST_HOLD: ListHold = { place: AT_NEWEST, pull: NO_PULL };
 
 /** Whether `row` keeps its place in the conversation: a delivered message or a marker line. */
 function isSettled(row: TranscriptRow): boolean {
@@ -188,5 +203,8 @@ export function continuesConversation(
 
 /** `hold` sent to the newest by the page: at the newest, with one pull more. */
 export function pulledToNewest(hold: ListHold): ListHold {
-  return { place: AT_NEWEST, pulls: hold.pulls + 1 };
+  return {
+    place: AT_NEWEST,
+    pull: { count: hold.pull.count + 1, toKey: null },
+  };
 }

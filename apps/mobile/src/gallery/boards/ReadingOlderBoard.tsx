@@ -157,7 +157,7 @@ function placeWords(place: ListPlace | null): string {
   }
   return place.kind === "newest"
     ? "at the newest"
-    : `reading older, ${place.lastKeyInView} last in view, ${place.lastSeenKey ?? "nothing"} the newest seen`;
+    : `reading older, ${place.lastKeyInView ?? "no row"} last in view, ${place.lastSeenKey ?? "nothing"} the newest seen`;
 }
 
 /** How many lines of `entries` are not markers. */
@@ -330,7 +330,7 @@ function PlayedScene({ fixture }: { readonly fixture: SceneFixture }) {
         />
       </View>
       <AppText variant="caption">
-        {`The list: ${placeWords(model.transcript?.list.place ?? null)}; new below: ${String(model.overlay?.newBelow ?? "none")}. The log keeps ${String(linesIn(log.entries))} lines and has dropped ${String(log.droppedBefore)}.`}
+        {`The list: ${placeWords(model.transcript === null ? null : hold.place)}; new below: ${String(model.overlay?.newBelow ?? "none")}. The log keeps ${String(linesIn(log.entries))} lines and has dropped ${String(log.droppedBefore)}.`}
       </AppText>
       <PhoneFrame frame={GALLERY_FRAMES["412x915"]}>
         <OwnScroll>

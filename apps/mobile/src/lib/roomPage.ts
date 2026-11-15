@@ -64,7 +64,12 @@ import type { FilterChoice } from "./cussFilterChoice";
 import { AGE_IN_SECONDS_UNDER_MS } from "./format";
 import { isSameFields, keep, type Kept } from "./keep";
 import type { Listening } from "./listening";
-import { newBelowOf, type ListHold, type ListView } from "./listPlace";
+import {
+  newBelowOf,
+  type ListHold,
+  type ListPull,
+  type ListView,
+} from "./listPlace";
 import { memberChips, readerNickname, type SeenNicknames } from "./memberList";
 import type { LogEntry } from "./messageLog";
 import { resultTone, type AnotherResult } from "./nicknameChoice";
@@ -138,8 +143,8 @@ export interface TranscriptPart {
   readonly emptySentence: "chat.noMessages" | null;
   /** Who came and went, in quiet rows at the foot: not told yet, so it has no form. */
   readonly quiet: null;
-  /** Where the list stands as the page holds it (`listPlace.ts`); the list goes to the newest whenever its pulls grow. */
-  readonly list: ListHold;
+  /** Where the page has last sent the list (`listPlace.ts`): the list goes there whenever its count grows, and a list drawn afresh starts there. Never the place, which changes as the reader scrolls. */
+  readonly pull: ListPull;
 }
 
 /** The stack over the conversation's foot: its places, each `null` while empty. */
@@ -532,7 +537,7 @@ function keepTranscript(
   );
   const transcript = keep<TranscriptPart | null>(
     was?.transcript,
-    [rows.value, tail.value, inputs.list],
+    [rows.value, tail.value, inputs.list.pull],
     () =>
       rows.value === null
         ? null
@@ -543,7 +548,7 @@ function keepTranscript(
               ? null
               : "chat.noMessages",
             quiet: null,
-            list: inputs.list,
+            pull: inputs.list.pull,
           },
   );
   const newBelow =

@@ -334,7 +334,7 @@ describe("roomPageModel, in a room", () => {
       tail: null,
       emptySentence: "chat.noMessages",
       quiet: null,
-      list: FIRST_HOLD,
+      pull: FIRST_HOLD.pull,
     });
     const markerOnly = roomPageModel(
       inputs({
@@ -470,30 +470,45 @@ describe("nextRoomPage, the same parts", () => {
     });
   });
 
-  it("keeps the rows, and every part but the conversation's, when only the scroll changed", () => {
+  it("keeps the whole model when only the scroll changed and the count below did not", () => {
     const { counted, base, first, made } = counting();
-    const list: ListHold = {
-      place: { kind: "older", lastKeyInView: "1-1", lastSeenKey: "1-2" },
-      pulls: 0,
-    };
-    const scrolled = nextRoomPage(first, { ...base, list });
+    const scrolled = nextRoomPage(first, {
+      ...base,
+      list: {
+        place: { kind: "older", lastKeyInView: "1-1", lastSeenKey: "1-2" },
+        pull: base.list.pull,
+      },
+    });
     expect(counted.calls() - made).toBe(0);
-    expect(scrolled.model.transcript?.rows).toBe(first.model.transcript?.rows);
-    expect(scrolled.model.transcript?.list).toBe(list);
-    expect(scrolled.model.overlay).toBe(first.model.overlay);
-    expect(scrolled.model.bar).toBe(first.model.bar);
-    expect(scrolled.model.members).toBe(first.model.members);
-    expect(scrolled.model.name).toBe(first.model.name);
-    expect(scrolled.model.strip).toBe(first.model.strip);
-    expect(scrolled.model.composer).toBe(first.model.composer);
-    const still = nextRoomPage(scrolled, { ...base, list });
-    expect(still.model).toBe(scrolled.model);
+    expect(scrolled.model).toBe(first.model);
+    const further = nextRoomPage(scrolled, {
+      ...base,
+      list: {
+        place: { kind: "older", lastKeyInView: "1-2", lastSeenKey: "1-2" },
+        pull: base.list.pull,
+      },
+    });
+    expect(further.model).toBe(first.model);
+  });
+
+  it("makes the conversation's part again, its rows kept, when the page sends the list", () => {
+    const { counted, base, first, made } = counting();
+    const pulled: ListHold = {
+      place: { kind: "newest" },
+      pull: { count: 1, toKey: null },
+    };
+    const sent = nextRoomPage(first, { ...base, list: pulled });
+    expect(counted.calls() - made).toBe(0);
+    expect(sent.model.transcript).not.toBe(first.model.transcript);
+    expect(sent.model.transcript?.rows).toBe(first.model.transcript?.rows);
+    expect(sent.model.transcript?.pull).toBe(pulled.pull);
+    expect(sent.model.bar).toBe(first.model.bar);
   });
 
   it("counts in the stack over the foot the messages that arrived below the newest row seen, and keeps the stack while the count is the same", () => {
     const list: ListHold = {
       place: { kind: "older", lastKeyInView: "1-1", lastSeenKey: "1-2" },
-      pulls: 0,
+      pull: { count: 0, toKey: null },
     };
     const reading = nextRoomPage(null, { ...withLines, list });
     expect(reading.model.overlay).toEqual({ newBelow: null, card: null });
@@ -505,7 +520,7 @@ describe("nextRoomPage, the same parts", () => {
     expect(arrived.model.overlay).toEqual({ newBelow: 2, card: null });
     const readDown: ListHold = {
       place: { kind: "older", lastKeyInView: "1-2", lastSeenKey: "1-2" },
-      pulls: 0,
+      pull: list.pull,
     };
     const scrolled = nextRoomPage(arrived, {
       ...withLines,

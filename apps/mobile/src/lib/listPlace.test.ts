@@ -191,6 +191,26 @@ describe("nextListPlace", () => {
     });
   });
 
+  it("is reading older away from the end before any row has been told in view, and counts from there", () => {
+    const left = nextListPlace(
+      AT_NEWEST,
+      { isAtEnd: false, lastKeyInView: null },
+      rows,
+    );
+    expect(left).toEqual({
+      kind: "older",
+      lastKeyInView: null,
+      lastSeenKey: "a6",
+    });
+    expect(newBelowOf(rowsOf(others(8)), left)).toBe(2);
+    expect(
+      nextListPlace(left, { isAtEnd: false, lastKeyInView: null }, rows),
+    ).toBe(left);
+    expect(
+      nextListPlace(left, { isAtEnd: false, lastKeyInView: "a3" }, rows),
+    ).toEqual({ kind: "older", lastKeyInView: "a3", lastSeenKey: "a6" });
+  });
+
   it("keeps the newest row seen when the row in view is not among the rows", () => {
     const left: ListPlace = {
       kind: "older",
@@ -326,16 +346,19 @@ describe("the count below, in the mockup's scenes of reading older", () => {
 });
 
 describe("pulledToNewest", () => {
-  it("stands at the newest with one pull more", () => {
+  it("stands at the newest, sent there with one pull more, from a pull to a row too", () => {
     const older = {
       place: {
         kind: "older",
         lastKeyInView: "a1",
         lastSeenKey: "a3",
       } as const,
-      pulls: 2,
+      pull: { count: 2, toKey: "a1" },
     };
-    expect(pulledToNewest(older)).toEqual({ place: AT_NEWEST, pulls: 3 });
-    expect(pulledToNewest(FIRST_HOLD).pulls).toBe(1);
+    expect(pulledToNewest(older)).toEqual({
+      place: AT_NEWEST,
+      pull: { count: 3, toKey: null },
+    });
+    expect(pulledToNewest(FIRST_HOLD).pull).toEqual({ count: 1, toKey: null });
   });
 });
