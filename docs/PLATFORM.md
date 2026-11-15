@@ -26,6 +26,11 @@ The stack is the lead's decision, 2026-11-13, under the owner's delegation. `doc
 | No background location | Not available in Expo Go. The app does not need it | confirmed |
 | No iPhone simulator on Windows | It runs only on macOS | confirmed |
 
+On Android with the network provider off (Google's Location Accuracy off), a reading asked at Balanced did not come in five attempts on an emulator: the library answered after about 30 s that the current location is unavailable. It came twice just after High readings, apparently from the gps fix those left behind. The app asks for High in that case only (2026-11-14, `docs/android-position-trial.md`). Seen on an Android emulator only: not run on a real Android phone, not run on an iPhone, and not run with the network provider on. Two limits of that evidence:
+
+- The network provider was never varied. An emulator whose Google dialog was accepted asks Balanced and may still get nothing, since only gps knows a `geo fix` position; a real phone has wifi and cell positions too.
+- High answered in about 4 s because the emulator's gps answers at once. A phone's time to a first gps fix with the network off can be longer than the app's 10 seconds, and the reading is then thrown away.
+
 Foreground location (with its accuracy in metres), secure storage, maps through `react-native-maps` and WebSockets all work in Expo Go on both platforms (confirmed, except WebSockets, which are part of React Native: unverified on this version).
 
 A fallback for notifications without a membership: show a local notification when a message arrives while the app is open.
@@ -122,7 +127,7 @@ The first run anywhere but a browser: two emulators of a Pixel 9 with Android 37
 - socket.io connects from inside Expo Go: "Connected to the server", and the debug screen named this checkout's server process. Seen.
 - `10.0.2.2` does not reach this machine from Expo Go, though it does from `adb shell`; `adb reverse` with `127.0.0.1` does (`docs/zones/tools.md`). Seen.
 - Android asks for location for **Expo Go**, not the app, with Precise or Approximate and "While using the app". Opening the same project at a new address asks again, through Expo Go's own dialog, worded "coarse location". Seen.
-- The first position read raised Google's "Location Accuracy" dialog, whose "Turn on" agrees to Google processing wireless data: it was answered No thanks. After that the device's position never reached the app ("The device could not find its position"), though Android's location service held the fix set with `adb emu geo fix` (`gps 45.500998,-73.566998`). Not confirmed why; the made-up position on the Debug screen works.
+- The first position read raised Google's "Location Accuracy" dialog, whose "Turn on" agrees to Google processing wireless data: it was answered No thanks. After that the device's position never reached the app ("The device could not find its position"), though Android's location service held the fix set with `adb emu geo fix` (`gps 45.500998,-73.566998`). The cause was confirmed later the same day: the network provider was off, and a Balanced reading does not come then; the app now asks for High in that case (above, and `docs/android-position-trial.md`).
 - Two emulators with made-up positions 3 m apart were put in one room of 2 within one recalculation, each with a nickname, and a message reached the other at once. Seen.
 - Unlike the web build: with the keyboard open, the composer and the focused Debug field sit just above the keyboard, fully visible. The latitude and longitude fields open a letter keyboard, not a numeric one. Expo Go adds a floating developer button over the top-right corner, covering the end of the made-up position banner, and a developer-menu introduction sheet on first open; the emulator command's launch parameters keep both off. Nothing was cut off at 1080 by 2424 in the screens seen (main, room, debug); text sizes were not compared side by side with the web build. Seen.
 
@@ -130,6 +135,5 @@ The first run anywhere but a browser: two emulators of a Pixel 9 with Android 37
 
 - Whether the newest Expo Go on Google Play supports the pinned SDK.
 - Which tunnel `expo start --tunnel` uses on this SDK, and how well it holds on a restrictive network.
-- Whether the device's own position reaches the app on an emulator. It did not on 2026-11-14 (below, "Seen on an Android emulator"); why is not confirmed.
 - Faking an iPhone's position from Windows over USB. Tools exist (reported), but the in-app override makes them unnecessary.
 - Prices and minimum terms for rented Macs, which matter only if the recommendation above is rejected.
