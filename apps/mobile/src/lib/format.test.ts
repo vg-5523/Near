@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { formatAge, formatShortTime } from "./format";
+import { formatAge, formatShortTime, formatWait } from "./format";
 
 const SECOND_MS = 1_000;
 const MINUTE_MS = 60 * SECOND_MS;
@@ -96,5 +96,23 @@ describe("formatShortTime", () => {
 
   it("writes no seconds in the phone's own form", () => {
     expect(formatShortTime(EVENING_MS)).not.toMatch(/42/u);
+    expect(formatShortTime(EVENING_MS)).toMatch(/\d{1,2}\D\d{2}/u);
+  });
+});
+
+describe("formatWait", () => {
+  it("writes under a minute in whole seconds, rounded up, at least one", () => {
+    expect(formatWait(0)).toBe("1 second");
+    expect(formatWait(1_000)).toBe("1 second");
+    expect(formatWait(1_001)).toBe("2 seconds");
+    expect(formatWait(30_000)).toBe("30 seconds");
+    expect(formatWait(59_001)).toBe("60 seconds");
+  });
+
+  it("writes from a minute in minutes, rounded to the nearest", () => {
+    expect(formatWait(60_000)).toBe("1 minute");
+    expect(formatWait(89_999)).toBe("1 minute");
+    expect(formatWait(90_000)).toBe("2 minutes");
+    expect(formatWait(180_000)).toBe("3 minutes");
   });
 });

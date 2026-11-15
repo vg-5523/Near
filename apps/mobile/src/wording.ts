@@ -5,7 +5,7 @@
  * into words. A screen writes `say("connection.offline")`, never a sentence of
  * its own, so all wording can be read and changed here.
  *
- * Times, positions and distances are written here too, by `format.ts`, since
+ * Times, ages, positions and distances are written here too, by `format.ts`, since
  * how a number reads is wording.
  *
  * Owns: the app's wording.
@@ -327,7 +327,7 @@ const SENTENCES = {
   "room.away": (values: { count: number }) => `${String(values.count)} away`,
   "room.youAre": (values: { nickname: string }) =>
     `You are ${values.nickname} here.`,
-  "room.people": (values: { count: number }) =>
+  "room.members": (values: { count: number }) =>
     values.count === 1
       ? "1 person in this room"
       : `${String(values.count)} people in this room`,

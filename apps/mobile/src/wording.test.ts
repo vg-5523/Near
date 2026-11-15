@@ -48,7 +48,7 @@ describe("formatDistance", () => {
 });
 
 describe("a person's name", () => {
-  it("says name, never nickname, on the plain page", () => {
+  it("says name, never nickname, on the chat screen", () => {
     expect(say("chat.you", { nickname: "Curious Otter" })).toBe(
       "Your name in this room: Curious Otter",
     );
@@ -125,8 +125,8 @@ describe("the room", () => {
   });
 
   it("counts the people in the room, one as a person", () => {
-    expect(say("room.people", { count: 12 })).toBe("12 people in this room");
-    expect(say("room.people", { count: 1 })).toBe("1 person in this room");
+    expect(say("room.members", { count: 12 })).toBe("12 people in this room");
+    expect(say("room.members", { count: 1 })).toBe("1 person in this room");
   });
 
   it("says the room's age", () => {
@@ -161,5 +161,6 @@ describe("line.time", () => {
   it("writes a line's time in hours and minutes, with no seconds", () => {
     const atMs = Date.UTC(2026, 10, 14, 19, 5, 42);
     expect(say("line.time", { atMs })).not.toMatch(/42/u);
+    expect(say("line.time", { atMs })).toMatch(/\d{1,2}\D\d{2}/u);
   });
 });

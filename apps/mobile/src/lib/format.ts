@@ -27,37 +27,6 @@ export function formatTime(epochMs: number): string {
   return new Date(epochMs).toLocaleTimeString();
 }
 
-/** How many milliseconds a minute is. */
-const MINUTE_MS = 60_000;
-
-/** A wait still to come as whole minutes from a minute on, else whole seconds, at least one. */
-export function formatWait(ms: number): string {
-  if (ms >= MINUTE_MS) {
-    const minutes = Math.round(ms / MINUTE_MS);
-    return `${String(minutes)} minute${minutes === 1 ? "" : "s"}`;
-  }
-  const seconds = Math.max(1, Math.ceil(ms / 1_000));
-  return `${String(seconds)} second${seconds === 1 ? "" : "s"}`;
-}
-
-/** The locale and time zone a time is written in, when not the phone's own. */
-export interface TimeForm {
-  readonly locale: string;
-  readonly timeZone: string;
-}
-
-/**
- * An epoch time as hours and minutes in the phone's own form: `19:05` on a
- * 24-hour phone, `7:05 PM` on a 12-hour one. `form` fixes the locale and time
- * zone, for a test or a drawn scene; left out, they are the phone's.
- */
-export function formatShortTime(epochMs: number, form?: TimeForm): string {
-  return new Date(epochMs).toLocaleTimeString(form?.locale, {
-    timeStyle: "short",
-    ...(form === undefined ? {} : { timeZone: form.timeZone }),
-  });
-}
-
 /** `1 <one>` or `<n> <many>`. */
 function count(n: number, one: string, many: string): string {
   return n === 1 ? `1 ${one}` : `${String(n)} ${many}`;
@@ -80,6 +49,38 @@ const HOURS: readonly [string, string] = ["hour", "hours"];
 const DAYS: readonly [string, string] = ["day", "days"];
 const WEEKS: readonly [string, string] = ["week", "weeks"];
 
+/** How many milliseconds a second is. */
+const SECOND_MS = 1_000;
+
+/** How many milliseconds a minute is. */
+const MINUTE_MS = 60_000;
+
+/** A wait still to come as whole minutes from a minute on, else whole seconds, at least one. */
+export function formatWait(ms: number): string {
+  if (ms >= MINUTE_MS) {
+    return count(Math.round(ms / MINUTE_MS), ...MINUTES);
+  }
+  return count(Math.max(1, Math.ceil(ms / SECOND_MS)), ...SECONDS);
+}
+
+/** The locale and time zone a time is written in, when not the phone's own. */
+export interface TimeForm {
+  readonly locale: string;
+  readonly timeZone: string;
+}
+
+/**
+ * An epoch time as hours and minutes, in the form of the phone's language and
+ * region: `19:05` in British English, `7:05 PM` in American English. `form`
+ * fixes the locale and time zone, for a test; left out, they are the phone's.
+ */
+export function formatShortTime(epochMs: number, form?: TimeForm): string {
+  return new Date(epochMs).toLocaleTimeString(form?.locale, {
+    timeStyle: "short",
+    ...(form === undefined ? {} : { timeZone: form.timeZone }),
+  });
+}
+
 const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
@@ -95,7 +96,7 @@ const DAYS_PER_WEEK = 7;
  * left out at 0, and an age below zero is 0 seconds. It is the mockup's rule.
  */
 export function formatAge(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / 1_000));
+  const seconds = Math.max(0, Math.floor(ms / SECOND_MS));
   if (seconds < SECONDS_PER_MINUTE) {
     return count(seconds, ...SECONDS);
   }
