@@ -186,7 +186,10 @@ describe("characters a poll's text may not hold", () => {
   it("takes a draft whose only line breaks and tabs are at the ends, and refuses one with them inside", () => {
     expect(
       draftRefusal(
-        tidyDraft(`${lineFeed}Where?${lineFeed}`, [`here${tab}`, `${tab}there`]),
+        tidyDraft(`${lineFeed}Where?${lineFeed}`, [
+          `here${tab}`,
+          `${tab}there`,
+        ]),
         config,
       ),
     ).toBeNull();

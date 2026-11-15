@@ -77,7 +77,10 @@ describe("characters a poll's text may not hold", () => {
         (await scene.roomAt(["Ana", "Ben"], ORIGIN)).room?.id ?? "";
       let sent = createReplies(scene);
       for (const [kind, codePoint] of REFUSED) {
-        for (const question of placed(String.fromCodePoint(codePoint), codePoint)) {
+        for (const question of placed(
+          String.fromCodePoint(codePoint),
+          codePoint,
+        )) {
           expect
             .soft(
               await openPoll(scene, "Ana", roomId, question, ["now", "later"]),

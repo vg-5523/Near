@@ -514,12 +514,13 @@ describe("unsentNotice: texts the app refuses before sending", () => {
 
   it("lets a line break or a tab at either end through, as the server drops it there, and a text of only them goes to the server as blank", () => {
     expect(
-      unsentNotice(`${lineFeed}Lunch?${tab}`, [`now${lineFeed}`, `${tab}later`]),
+      unsentNotice(`${lineFeed}Lunch?${tab}`, [
+        `now${lineFeed}`,
+        `${tab}later`,
+      ]),
     ).toBeNull();
     expect(unsentNotice(`${tab}${lineFeed}`, ["now", "later"])).toBeNull();
-    expect(
-      unsentNotice(`${override}Lunch?`, ["now", "later"]),
-    ).not.toBeNull();
+    expect(unsentNotice(`${override}Lunch?`, ["now", "later"])).not.toBeNull();
   });
 
   it("lets clean texts through, spaces, emoji and right-to-left letters included", () => {
