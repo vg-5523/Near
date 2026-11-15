@@ -12,10 +12,10 @@
  * sheet, and never the corner.
  *
  * The insets are handed in: the safe area's on a phone, the gallery frame's
- * own in the gallery. In a browser the page, the corner and the layer also
- * give up what `useKeyboardInset` measures while the on-screen keyboard is
- * up, so that they stand in the part of the window the browser shows; on a
- * phone the root layout keeps them above the keyboard instead.
+ * own in the gallery. The page, the corner and the layer also give up what
+ * `useKeyboardInset` gives for the on-screen keyboard, which is nothing on
+ * either platform: on a phone the root layout keeps them above the keyboard,
+ * and in a browser the browser does whatever it does by itself.
  */
 
 import { useRef, type ReactElement, type ReactNode } from "react";
