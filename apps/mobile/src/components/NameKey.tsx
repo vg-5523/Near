@@ -3,44 +3,51 @@
  * are … here." with the name in bold, a press that opens the name sheet. It
  * takes the width the keys' row leaves it.
  *
- * Its words take one of three forms, by the width they are given: the
- * sentence on one line when it fits there; else broken before the name, so
- * that the name and what follows it stay together on the second line, when
- * that part fits on one line and no other name is being asked for; else the
- * name alone, on up to two lines, with the sentence as its spoken label. From
- * the text scale at which the bar sheds (`barShedding`'s `isNameAlone`) the
- * name stands alone whatever the width. While another name is asked for, a
- * line under the words says so, and the name alone takes one line.
+ * Its words take the form `nameKeyForm` chooses from what the key measured:
+ * the sentence on one line, broken before the name, or the name alone, on up
+ * to two lines, with the sentence as its spoken label. While another name is
+ * asked for, a line under the words says so, and the name alone takes one
+ * line.
  *
  * The width is measured, never counted in characters: the sentence, and the
  * part of it from the name on, are laid out unseen at the words' own width,
- * and their heights say how many lines each fills. Until they have been laid
- * out the name stands alone, which fits any width.
+ * and each height, in lines of `keySentence` as drawn, says how many lines it
+ * fills. Each is measured at once after every commit, which the platform
+ * lays out before the screen is painted (a browser's element and React
+ * Native's element both answer `getBoundingClientRect` there), and again on
+ * every layout after, which is how a later change of width or face arrives.
+ * A count is kept with its text; until both are known for the text drawn, no
+ * words are shown rather than a wrong form.
  *
  * Open, or pressed, the key fills with ink and what it holds is drawn in
  * paper.
  *
- * Owns: which form the words take, from what was measured.
- * Delegates: the key's surface to `KeySurface`, the figure to `Figure`, the
- * sentences to the wording module.
+ * Owns: the two counts as last measured.
+ * Delegates: the form to `nameKeyForm`, the key's surface to `KeySurface`,
+ * the figure to `Figure`, the sentences to the wording module.
  */
 
-import { memo, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   Pressable,
   Text,
   View,
-  type LayoutChangeEvent,
+  type HostInstance,
   type StyleProp,
   type TextStyle,
 } from "react-native";
 import { isSameFields } from "../lib/keep";
-import type { NameKeyPart, RoomPageActions } from "../lib/roomPage";
 import {
-  KEY_FIGURE,
-  NAME_KEY_FITS_LINES,
-  NAME_KEY_LINES,
-} from "../theme/parts/topBar";
+  linesFor,
+  linesIn,
+  nameKeyForm,
+  sentenceParts,
+  type MeasuredLines,
+  type NameForm,
+  type SentenceParts,
+} from "../lib/nameKeyForm";
+import type { NameKeyPart, RoomPageActions } from "../lib/roomPage";
+import { KEY_FIGURE, NAME_KEY_LINES } from "../theme/parts/topBar";
 import { typeStyle } from "../theme/theme";
 import { themedStyles } from "../theme/themedStyles";
 import { useTheme } from "../theme/ThemeProvider";
@@ -57,27 +64,17 @@ export interface NameKeyProps {
   readonly isNameAlone: boolean;
 }
 
-/** The form the name key's words take. */
-type NameForm = "oneLine" | "broken" | "nameAlone";
-
-/** The sentence, cut round the reader's name in it. */
-interface SentenceParts {
-  readonly sentence: string;
-  /** What comes before the name; the whole sentence when the name is not in it. */
-  readonly before: string;
-  readonly after: string;
-  /** Whether the name was found in the sentence. */
-  readonly isNamed: boolean;
-}
-
-/** How many lines each measured text fills at the words' width; `null` until it has been laid out. */
-interface Fit {
-  readonly sentenceLines: number | null;
-  readonly fromNameLines: number | null;
-}
-
 /** A text's colour, from the key's styles. */
 type Tone = StyleProp<TextStyle>;
+
+/** A text laid out unseen, and the lines it fills. */
+interface Measuring {
+  readonly ref: RefObject<HostInstance | null>;
+  /** The lines the text drawn now fills; `null` while unknown. */
+  readonly lines: number | null;
+  /** Measures again, after the text's box was laid out anew. */
+  readonly measure: () => void;
+}
 
 const useStyles = themedStyles((theme) => ({
   key: { flex: 1, minWidth: 0 },
@@ -98,77 +95,110 @@ const useStyles = themedStyles((theme) => ({
   paper: { color: theme.palette.paper },
 }));
 
-/** `sentence` cut round the first place `name` stands in it. */
-function sentenceParts(sentence: string, name: string): SentenceParts {
-  const at = name === "" ? -1 : sentence.indexOf(name);
-  if (at < 0) {
-    return { sentence, before: sentence, after: "", isNamed: false };
-  }
-  return {
-    sentence,
-    before: sentence.slice(0, at),
-    after: sentence.slice(at + name.length),
-    isNamed: true,
-  };
-}
-
 /**
- * The form the words take, from the bar's shedding, whether another name is
- * asked for, and what was measured. The broken form needs words before the
- * name to stand on its first line.
+ * The lines `text`, laid out in the box the returned `ref` is given, fills at
+ * lines `line` high: measured after every commit, before the screen is
+ * painted, and again when `measure` is called on a later layout. A count is
+ * kept with the text it was measured for, so the count of other text reads
+ * as unknown.
  */
-function formOf(
-  isNameAlone: boolean,
-  isAsking: boolean,
-  parts: SentenceParts,
-  fit: Fit,
-): NameForm {
-  if (isNameAlone) {
-    return "nameAlone";
-  }
-  if (fit.sentenceLines === NAME_KEY_FITS_LINES) {
-    return "oneLine";
-  }
-  if (
-    !isAsking &&
-    parts.isNamed &&
-    parts.before.trim() !== "" &&
-    fit.sentenceLines !== null &&
-    fit.fromNameLines === NAME_KEY_FITS_LINES
-  ) {
-    return "broken";
-  }
-  return "nameAlone";
+function useMeasuredLines(text: string, line: number): Measuring {
+  const ref = useRef<HostInstance>(null);
+  const drawn = useRef({ text, line });
+  const [measured, setMeasured] = useState<MeasuredLines | null>(null);
+  const measure = () => {
+    const node = ref.current;
+    if (node === null) {
+      return;
+    }
+    const now = drawn.current;
+    const lines = linesIn(node.getBoundingClientRect().height, now.line);
+    setMeasured((was) =>
+      was !== null && was.text === now.text && was.lines === lines
+        ? was
+        : { text: now.text, lines },
+    );
+  };
+  useLayoutEffect(() => {
+    drawn.current = { text, line };
+    measure();
+  });
+  return { ref, lines: linesFor(measured, text), measure };
 }
 
-/** How many lines of `lineHeight` a laid-out text of this height fills. */
-function linesOf(event: LayoutChangeEvent, lineHeight: number): number {
-  return Math.round(event.nativeEvent.layout.height / lineHeight);
+/** The words as `form` draws them; nothing while no form is chosen. */
+function Words({
+  form,
+  parts,
+  name,
+  isAsking,
+  ink,
+}: {
+  readonly form: NameForm | null;
+  readonly parts: SentenceParts;
+  readonly name: string;
+  readonly isAsking: boolean;
+  readonly ink: Tone;
+}) {
+  const styles = useStyles();
+  switch (form) {
+    case null:
+      return null;
+    case "nameAlone":
+      return (
+        <Text
+          style={[styles.nameAlone, ink]}
+          numberOfLines={
+            isAsking ? NAME_KEY_LINES.nameAloneAsking : NAME_KEY_LINES.nameAlone
+          }
+          testID="name-key-words"
+        >
+          {name}
+        </Text>
+      );
+    case "oneLine":
+    case "broken":
+      return (
+        <Text
+          style={[styles.sentence, ink]}
+          numberOfLines={NAME_KEY_LINES.sentence}
+          testID="name-key-words"
+        >
+          {form === "broken" ? `${parts.before.trimEnd()}\n` : parts.before}
+          {parts.isNamed ? (
+            <Text style={[styles.name, ink]}>{name}</Text>
+          ) : null}
+          {parts.after}
+        </Text>
+      );
+  }
 }
 
 function NameKeyView({ nameKey, actions, isNameAlone }: NameKeyProps) {
   const styles = useStyles();
   const theme = useTheme();
-  const [sentenceLines, setSentenceLines] = useState<number | null>(null);
-  const [fromNameLines, setFromNameLines] = useState<number | null>(null);
   const { name, figure, isAsking, isOpen } = nameKey;
   const parts = sentenceParts(say("room.youAre", { nickname: name }), name);
+  // The line as drawn: the web build sets the role's line times the text
+  // factor, and a phone scales the role's line by its own scale itself.
+  const line = TYPE.keySentence.line * theme.fontScale;
+  const sentence = useMeasuredLines(parts.sentence, line);
+  const fromName = useMeasuredLines(parts.fromName, line);
   const asking = isAsking ? say("name.asking") : null;
-  const form = formOf(isNameAlone, isAsking, parts, {
-    sentenceLines,
-    fromNameLines,
+  const form = nameKeyForm({
+    isNameAlone,
+    isAsking,
+    parts,
+    sentenceLines: sentence.lines,
+    fromNameLines: fromName.lines,
   });
-  const lineHeight = typeStyle(TYPE.keySentence, theme).lineHeight;
-  // The name drawn alone is spoken as the whole sentence.
-  const label =
-    form !== "nameAlone"
-      ? undefined
-      : asking === null
-        ? parts.sentence
-        : `${parts.sentence} ${asking}`;
-  const nameInBold = (tone: Tone) => (
-    <Text style={[styles.name, tone]}>{name}</Text>
-  );
+  // The name drawn alone, or no words yet, is spoken as the whole sentence.
+  const isSentenceDrawn = form === "oneLine" || form === "broken";
+  const label = isSentenceDrawn
+    ? undefined
+    : asking === null
+      ? parts.sentence
+      : `${parts.sentence} ${asking}`;
   return (
     <Pressable
       style={styles.key}
@@ -200,51 +230,35 @@ function NameKeyView({ nameKey, actions, isNameAlone }: NameKeyProps) {
                 aria-hidden
               >
                 <Text
+                  ref={sentence.ref}
                   style={styles.sentence}
-                  onLayout={(event) => {
-                    setSentenceLines(linesOf(event, lineHeight));
-                  }}
+                  onLayout={sentence.measure}
                 >
                   {parts.before}
-                  {parts.isNamed ? nameInBold(ink) : null}
+                  {parts.isNamed ? (
+                    <Text style={styles.name}>{name}</Text>
+                  ) : null}
                   {parts.after}
                 </Text>
                 <Text
+                  ref={fromName.ref}
                   style={styles.sentence}
-                  onLayout={(event) => {
-                    setFromNameLines(linesOf(event, lineHeight));
-                  }}
+                  onLayout={fromName.measure}
                 >
-                  {nameInBold(ink)}
+                  {parts.isNamed ? (
+                    <Text style={styles.name}>{name}</Text>
+                  ) : null}
                   {parts.after}
                 </Text>
               </View>
-              {form === "nameAlone" ? (
-                <Text
-                  style={[styles.nameAlone, ink]}
-                  numberOfLines={
-                    isAsking
-                      ? NAME_KEY_LINES.nameAloneAsking
-                      : NAME_KEY_LINES.nameAlone
-                  }
-                  testID="name-key-words"
-                >
-                  {name}
-                </Text>
-              ) : (
-                <Text
-                  style={[styles.sentence, ink]}
-                  numberOfLines={NAME_KEY_LINES.sentence}
-                  testID="name-key-words"
-                >
-                  {form === "broken"
-                    ? `${parts.before.trimEnd()}\n`
-                    : parts.before}
-                  {parts.isNamed ? nameInBold(ink) : null}
-                  {parts.after}
-                </Text>
-              )}
-              {asking === null ? null : (
+              <Words
+                form={form}
+                parts={parts}
+                name={name}
+                isAsking={isAsking}
+                ink={ink}
+              />
+              {asking === null || form === null ? null : (
                 <Text
                   style={[styles.asking, grey]}
                   numberOfLines={NAME_KEY_LINES.asking}

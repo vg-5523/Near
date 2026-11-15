@@ -1,8 +1,9 @@
 /**
  * The top bar's own measures, in density-independent pixels: where the room's
  * name row stands, the gaps in it and in the keys' row, the age's place, the
- * widths the two keys' figures are drawn at, and how many lines each form of
- * the name key's words may take.
+ * widths the two keys' figures are drawn at, how many lines each form of the
+ * name key's words may take, and what the rule of the members' figures
+ * (`barFit.ts`) makes room for.
  *
  * A measure read from the mockup's stylesheet names its selector. The rows'
  * heights and the keys' top are `barShedding`'s, from `BAR` in `tokens.ts`;
@@ -19,10 +20,13 @@ import type { FigureWidth } from "../tokens";
 /**
  * The room's name row (`.e-roomline`): its top, 1 under the bar's; the least
  * space between the room's name and the age at the row's two ends; and the
- * one line the room's name takes, cut short at its end (`white-space:
- * nowrap`, `.e-room-name`'s `text-overflow: ellipsis`). The age is never cut
- * and keeps its own width (`.e-age`'s `flex: none`), as the members key's
- * counts do (`.e-counts`), so neither is clamped to a line.
+ * one line the room's name and the age each take (`white-space: nowrap`),
+ * the name cut short at its end (`.e-room-name`'s `text-overflow:
+ * ellipsis`). Beside a name the age keeps its own width (`.e-age`'s `flex:
+ * none`); alone in its row it is cut short too, at a large text scale on a
+ * narrow bar, the app's own, since the gauge tells the age as well. The
+ * members key's counts keep their own width (`.e-counts`) and are not
+ * clamped.
  */
 export const NAME_ROW = { top: 1, gap: 16, lines: 1 } as const;
 
@@ -66,5 +70,17 @@ export const NAME_KEY_LINES = {
   asking: 1,
 } as const;
 
-/** How many lines the sentence fills in the name key's one-line form, and the part from the name on in its broken form. */
-export const NAME_KEY_FITS_LINES = 1;
+/**
+ * The least width the name key's words keep beside the members' figures, at
+ * a text scale of 1: below it the members key drops its figures. It is the
+ * line that says another name is being asked for, the widest text the key
+ * must hold whole, measured at 131.4 in the fact face. The app's own.
+ */
+export const NAME_WORDS_LEAST = 132;
+
+/**
+ * The count the members key's words are measured at for that rule: the
+ * mockup's largest room, `two-hundred`, whose counts are three digits. A
+ * count of four digits is wider than the rule allows for. The app's own.
+ */
+export const WIDEST_COUNT = 200;

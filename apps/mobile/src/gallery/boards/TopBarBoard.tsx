@@ -10,18 +10,26 @@
  *
  * Its second section is the bar of `busy-twelve`, as the mockup has it, at
  * each text scale the bar sheds at, as the mockup's `shed.png` draws it. Its
- * third is every state of the bar and its keys, from made-up parts: the name
- * key's three forms, asking, a key open, no room name, a long age, nobody
- * away, and no figures; the width and the third key are the switches'.
+ * third is the rule of the members' figures: at each phone width, with and
+ * without the polls key, at a text scale of 1 and of 1.6, the board calls
+ * `showsMemberFigures` with the inputs the bar measures (its width, the
+ * scale, the third key's width and the counts at their widest, the last two
+ * laid out unseen here), says what the rule answers, and draws the bar
+ * beside it, so the two can be seen to agree. Its fourth is every state of
+ * the bar and its keys, from made-up parts: the name key's three forms,
+ * asking, a key open, no room name, a long age, nobody away, and no figures;
+ * the width and the third key are the switches'.
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { AppButton } from "../../components/AppButton";
 import { AppText } from "../../components/AppText";
+import { MemberCounts } from "../../components/MembersKey";
 import { PollsKey } from "../../components/PollsKey";
 import { TopBar } from "../../components/TopBar";
 import { gaugeOf } from "../../lib/ageGauge";
+import { showsMemberFigures } from "../../lib/barFit";
 import { barShedding } from "../../lib/barShedding";
 import { createWordHider } from "../../lib/cussFilter";
 import { CUSS_LIST } from "../../lib/cussList";
@@ -36,6 +44,7 @@ import {
   GALLERY_SCALES,
   GALLERY_SPACE,
 } from "../../theme/parts/gallery";
+import { WIDEST_COUNT } from "../../theme/parts/topBar";
 import { themedStyles } from "../../theme/themedStyles";
 import { ThemeProvider, useTheme } from "../../theme/ThemeProvider";
 import type { GalleryScale, SceneData } from "../galleryControls";
@@ -168,6 +177,7 @@ const useStyles = themedStyles(() => ({
     gap: GALLERY_SPACE.controlGap,
   },
   sample: { gap: GALLERY_SPACE.labelGap },
+  unseen: { position: "absolute", left: 0, top: 0, opacity: 0 },
 }));
 
 /** A press that does nothing on the board. */
@@ -195,6 +205,9 @@ function boardActions(openSheet: (sheet: OpenSheet) => void): RoomPageActions {
 }
 
 const STILL_ACTIONS = boardActions(nothing);
+
+/** The polls key's part on the board: two polls open. */
+const POLLS_SAMPLE = { openCount: 2, isOpen: false } as const;
 
 /** The fixture of a scene this board measures. */
 function fixtureOf(name: SceneName): SceneFixture | null {
@@ -240,7 +253,7 @@ function AtScale({
   scale,
   children,
 }: {
-  readonly scale: GalleryScale | null;
+  readonly scale: number | null;
   readonly children: ReactNode;
 }) {
   const theme = useTheme();
@@ -280,10 +293,7 @@ function BarSample({
           actions={STILL_ACTIONS}
           thirdKey={
             hasThirdKey ? (
-              <PollsKey
-                pollsKey={{ openCount: 2, isOpen: false }}
-                actions={STILL_ACTIONS}
-              />
+              <PollsKey pollsKey={POLLS_SAMPLE} actions={STILL_ACTIONS} />
             ) : null
           }
         />
@@ -318,11 +328,12 @@ function MeasuredBar({
   );
   const model = roomPageModel(sceneInputs(fixture, { ...start, open }, data));
   const { bar, pollsKey } = model;
-  const topInset = fixture.frame.topInset;
-  const height = topInset + barShedding(theme.fontScale).height;
   if (bar === null) {
     return <AppText variant="caption">The scene has no room.</AppText>;
   }
+  const topInset = fixture.frame.topInset;
+  const height =
+    topInset + barShedding(theme.fontScale, bar.roomName !== null).height;
   return (
     <PhoneFrame frame={{ width, height }}>
       <View style={{ paddingTop: topInset }}>
@@ -337,6 +348,91 @@ function MeasuredBar({
         />
       </View>
     </PhoneFrame>
+  );
+}
+
+/** The text scales the rule of the members' figures is shown at. */
+const FIT_SCALES = [1, 1.6] as const;
+
+/** One case of that rule: the bar `widthName` wide, with the polls key or none, at the text scale in force. */
+function FitCase({
+  widthName,
+  hasThirdKey,
+}: {
+  readonly widthName: WidthName;
+  readonly hasThirdKey: boolean;
+}) {
+  const styles = useStyles();
+  const theme = useTheme();
+  const [countsWidth, setCountsWidth] = useState<number | null>(null);
+  const [thirdWidth, setThirdWidth] = useState<number | null>(null);
+  const width = GALLERY_FRAMES[widthName].width;
+  const shows = showsMemberFigures({
+    barWidth: width,
+    textScale: theme.fontScale,
+    thirdKey: hasThirdKey ? { width: thirdWidth } : null,
+    widestCountsWidth: countsWidth,
+  });
+  const third = hasThirdKey ? "the polls key" : "no third key";
+  const answer = shows ? "draws" : "drops";
+  return (
+    <View>
+      <View
+        style={styles.unseen}
+        pointerEvents="none"
+        aria-hidden
+        onLayout={(event) => {
+          setCountsWidth(event.nativeEvent.layout.width);
+        }}
+      >
+        <MemberCounts
+          hereCount={WIDEST_COUNT}
+          awayCount={WIDEST_COUNT}
+          isOnInk={false}
+          testIDs={null}
+        />
+      </View>
+      {hasThirdKey ? (
+        <View
+          style={styles.unseen}
+          pointerEvents="none"
+          aria-hidden
+          onLayout={(event) => {
+            setThirdWidth(event.nativeEvent.layout.width);
+          }}
+        >
+          <PollsKey pollsKey={POLLS_SAMPLE} actions={STILL_ACTIONS} />
+        </View>
+      ) : null}
+      <BarSample
+        label={`${String(width)} wide, scale ${String(theme.fontScale)}, ${third}: the rule ${answer} the figures`}
+        bar={BASE}
+        width={width}
+        hasThirdKey={hasThirdKey}
+      />
+    </View>
+  );
+}
+
+/** The rule of the members' figures, beside the bars it is for. */
+function FitRule() {
+  const styles = useStyles();
+  return (
+    <View style={styles.section}>
+      <AppText variant="title">The members' figures, by the rule</AppText>
+      {FIT_SCALES.map((scale) =>
+        WIDTHS.map((widthName) =>
+          [false, true].map((hasThirdKey) => (
+            <AtScale
+              key={`${String(scale)}:${widthName}:${String(hasThirdKey)}`}
+              scale={scale}
+            >
+              <FitCase widthName={widthName} hasThirdKey={hasThirdKey} />
+            </AtScale>
+          )),
+        ),
+      )}
+    </View>
   );
 }
 
@@ -429,6 +525,7 @@ export function TopBarBoard() {
               </AtScale>
             ))}
       </View>
+      <FitRule />
       <View style={styles.section}>
         <AppText variant="title">Every state</AppText>
         {STATES.map((state) => (
