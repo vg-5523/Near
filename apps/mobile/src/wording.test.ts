@@ -159,6 +159,11 @@ describe("the composer and the keys", () => {
   it("names the debug screen's row for the gallery", () => {
     expect(say("debug.gallery")).toBe("Gallery");
   });
+
+  // DIAG(audio-trial)
+  it("names the debug screen's row for the recording trial", () => {
+    expect(say("debug.recordingTrial")).toBe("Recording trial");
+  });
 });
 
 describe("line.time", () => {
