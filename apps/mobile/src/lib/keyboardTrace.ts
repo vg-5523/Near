@@ -5,12 +5,15 @@
  * Each sample holds what the web twin of `useKeyboardInset` measured: the
  * shown part of the window (`visualViewport`), the window's and the
  * document's heights, the page's scroll, the room page's frame, whether a
- * text field had focus, and the inset `keyboardInsetOf` would have given. The
+ * text field had focus and where the focused element stood, and the inset
+ * `keyboardInsetOf` would have given. The
  * inset is not applied. A sample the same as the newest kept, but for its
  * time, is not kept. The newest `KEYBOARD_SAMPLE_LIMIT` are kept, newest
  * first, in memory only, and nothing is sent anywhere.
  *
- * It reads no browser: the hook hands each sample in.
+ * It reads no browser: the hook hands each sample in. A subscriber that
+ * throws is passed over, so a fault in the debug screen never reaches the
+ * page the hook measures.
  *
  * Owns: the samples, and telling subscribers of a new one.
  */
@@ -42,6 +45,8 @@ export interface KeyboardSample {
   /** The frame's `getBoundingClientRect().bottom`. */
   readonly frameBottom: number;
   readonly hasTextFocus: boolean;
+  /** The focused element's `getBoundingClientRect()`, top and bottom; `null` with nothing focused but the page. */
+  readonly focused: { readonly top: number; readonly bottom: number } | null;
   /** What `keyboardInsetOf` gives for this measure; not applied. */
   readonly wouldInset: KeyboardInset;
 }
@@ -68,6 +73,8 @@ export function isSameMeasure(a: KeyboardSample, b: KeyboardSample): boolean {
     a.frameTop === b.frameTop &&
     a.frameBottom === b.frameBottom &&
     a.hasTextFocus === b.hasTextFocus &&
+    a.focused?.top === b.focused?.top &&
+    a.focused?.bottom === b.focused?.bottom &&
     a.wouldInset.top === b.wouldInset.top &&
     a.wouldInset.bottom === b.wouldInset.bottom
   );
@@ -86,7 +93,11 @@ export function createKeyboardTrace(): KeyboardTrace {
       }
       kept = [sample, ...kept].slice(0, KEYBOARD_SAMPLE_LIMIT);
       for (const listener of listeners) {
-        listener();
+        try {
+          listener();
+        } catch {
+          // A diagnostic never breaks what it watches; the subscriber is passed over.
+        }
       }
     },
     subscribe(listener) {

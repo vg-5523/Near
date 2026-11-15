@@ -32,9 +32,11 @@ import {
   logDeviceFailure,
   type AccuracyValues,
 } from "./deviceReading";
+import type { DevicePermission } from "./browserCheckRecorder";
 import { log as rootLog } from "./log";
 // DIAG(android-position): the record of device readings and the accuracy choice.
 import {
+  browserCheckRecorder,
   createPositionDiagnostics,
   type AttemptHandle,
   type ChoiceHandle,
@@ -55,7 +57,6 @@ import {
   type PositionChoice,
   type SavedPosition,
 } from "./positionSource";
-import { permissionAnswer } from "./roughReading";
 import { STORAGE_KEYS, readStored, removeStored, writeStored } from "./storage";
 
 const log = rootLog.child({ module: "position" });
@@ -91,23 +92,20 @@ const ACCURACY_VALUES: AccuracyValues<Location.Accuracy> = {
 // DIAG(android-position): `diagnostics`, `choice`, `maxPositionErrorM` and
 // the attempt kept here are for the record only.
 function deviceSourceWith(
+  permission: DevicePermission,
   diagnostics: PositionDiagnostics,
   choice: ChoiceHandle,
   maxPositionErrorM: number,
 ): DeviceSource {
   let attempt: AttemptHandle | null = null;
+  const record = browserCheckRecorder(diagnostics, choice, () => Date.now());
   const noteAttempt = (begun: AttemptHandle): void => {
     attempt = begun;
   };
   return {
-    async hasPermission() {
-      return permissionAnswer(await Location.getForegroundPermissionsAsync());
-    },
-    async requestPermission() {
-      return permissionAnswer(
-        await Location.requestForegroundPermissionsAsync(),
-      );
-    },
+    // In a browser the browser's own call decides (`devicePermission.web.ts`).
+    hasPermission: () => permission.read(record),
+    requestPermission: () => permission.ask(record),
     readFix: () =>
       readLocation(
         { mayShowUserSettingsDialog: true },
@@ -124,6 +122,7 @@ function deviceSourceWith(
         noteAttempt,
       ),
     failed(error) {
+      permission.readingFailed(error);
       logDeviceFailure(log, error);
     },
     // DIAG(android-position)
@@ -195,11 +194,13 @@ async function logged(
 /**
  * Builds the store, reading the saved made-up position from storage. A
  * reading, real or made up, whose figure is over `maxPositionErrorM` metres
- * is not reported.
+ * is not reported. The permission is asked and read through `permission`,
+ * the platform's (`devicePermission.native.ts`, `devicePermission.web.ts`).
  */
 export async function loadPositionStore(
   addressParams: AddressParams,
   maxPositionErrorM: number,
+  permission: DevicePermission,
 ): Promise<PositionStore> {
   const address = addressParams.position;
   let saved = parseSavedPosition(await readStored(STORAGE_KEYS.savedPosition));
@@ -247,7 +248,12 @@ export async function loadPositionStore(
           choosePosition({
             address,
             saved,
-            device: deviceSourceWith(diagnostics, choice, maxPositionErrorM),
+            device: deviceSourceWith(
+              permission,
+              diagnostics,
+              choice,
+              maxPositionErrorM,
+            ),
             maxPositionErrorM,
           }),
         ),
@@ -258,7 +264,12 @@ export async function loadPositionStore(
           choosePositionWithoutAsking({
             address,
             saved,
-            device: deviceSourceWith(diagnostics, choice, maxPositionErrorM),
+            device: deviceSourceWith(
+              permission,
+              diagnostics,
+              choice,
+              maxPositionErrorM,
+            ),
             maxPositionErrorM,
           }),
         ),

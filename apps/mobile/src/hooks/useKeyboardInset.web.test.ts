@@ -9,7 +9,9 @@ import { NO_KEYBOARD_INSET } from "../lib/keyboardInset";
 import { useKeyboardInset } from "./useKeyboardInset.web";
 
 // DIAG(web-keyboard)
-vi.mock("./useKeyboardTrace", () => ({ useKeyboardTrace: () => undefined }));
+vi.mock("./useKeyboardTrace.web", () => ({
+  useKeyboardTrace: () => undefined,
+}));
 
 describe("useKeyboardInset in a browser", () => {
   it("gives no inset with no frame", () => {

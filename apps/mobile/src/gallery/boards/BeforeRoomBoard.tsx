@@ -46,6 +46,8 @@ interface BoardPage {
   readonly connection: ConnectionState | null;
   /** Whether it is drawn as on the smallest phone the gallery has, rather than the mockup's. */
   readonly isOnSmallestPhone?: boolean;
+  /** In a browser, Try again: ready, or off while its report is on its way; absent on a phone. */
+  readonly askAgain?: "ready" | "asking";
 }
 
 const PAGES: readonly BoardPage[] = [
@@ -146,6 +148,29 @@ const PAGES: readonly BoardPage[] = [
     connection: "offline",
   },
   {
+    label: "Refused, in a browser: Try again",
+    roomState: "none",
+    report: { kind: "permissionRefused" },
+    connection: "connected",
+    askAgain: "ready",
+  },
+  {
+    label: "Refused, in a browser: Try again off while it asks",
+    roomState: "none",
+    report: { kind: "permissionRefused" },
+    connection: "connected",
+    askAgain: "asking",
+  },
+  {
+    label:
+      "Refused, in a browser, needs precise location, on the smallest phone",
+    roomState: "none",
+    report: { kind: "needsPrecise" },
+    connection: "offline",
+    isOnSmallestPhone: true,
+    askAgain: "ready",
+  },
+  {
     label: "Nobody near (no-room)",
     roomState: "noRoom",
     report: { kind: "reported" },
@@ -204,6 +229,8 @@ const NOTHING_ELSE: Omit<
   open: null,
   lastKeyInView: null,
   canOpenSettings: false,
+  canAskLocationAgain: false,
+  isAskingLocationAgain: false,
   cues: null,
   roomName: null,
 };
@@ -215,6 +242,8 @@ function partOf(page: BoardPage): BeforeRoomPart | null {
     connectionState: page.connection,
     roomState: page.roomState === "none" ? null : NO_ROOM,
     reportStatus: page.report,
+    canAskLocationAgain: page.askAgain !== undefined,
+    isAskingLocationAgain: page.askAgain === "asking",
   }).beforeRoom;
 }
 
@@ -247,6 +276,7 @@ const ACTIONS: RoomPageActions = {
   closeCard: nothing,
   tryAgain: nothing,
   openSettings: nothing,
+  askLocationAgain: nothing,
   connectHere: nothing,
   goOn: nothing,
   openDebug: nothing,

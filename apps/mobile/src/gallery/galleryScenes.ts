@@ -235,6 +235,8 @@ export function sceneInputs(
     lastKeyInView:
       fixture.list.kind === "older" ? fixture.list.lastKeyInView : null,
     canOpenSettings: false,
+    canAskLocationAgain: false,
+    isAskingLocationAgain: false,
     cues: isMock ? fixture.apart.figureNumbers : null,
     roomName: isMock ? fixture.apart.roomName : null,
   };

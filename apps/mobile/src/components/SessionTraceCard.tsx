@@ -1,6 +1,7 @@
 /**
  * DIAG(web-session): the debug screen's record of this page's loads, its
- * connection, and each time the chat page's conversation was emptied. The
+ * connection, and each time a page's conversation was emptied, fell or was
+ * restored. The
  * debug screen shows it on the web only.
  */
 
@@ -13,6 +14,7 @@ import { AppText } from "./AppText";
 /** The session record. */
 export function SessionTraceCard() {
   const session = useSessionSnapshot();
+  const isWaiting = session.keptWaiting.length > 0;
   return (
     <View style={styles.card} testID="diag-session">
       <AppText variant="title">{say("debug.section.session")}</AppText>
@@ -21,19 +23,26 @@ export function SessionTraceCard() {
       <AppText isSelectable>{say("debug.session.loads", { session })}</AppText>
       <AppText isSelectable>{say("debug.session.socket", { session })}</AppText>
       <AppText isSelectable>{say("debug.session.lines", { session })}</AppText>
-      {session.emptied.length === 0 ? (
-        <AppText>{say("debug.session.emptiedNone")}</AppText>
+      {isWaiting ? (
+        <AppText isSelectable>
+          {say("debug.session.keptWaiting", { session })}
+        </AppText>
+      ) : null}
+      {session.events.length === 0 ? (
+        isWaiting ? null : (
+          <AppText>{say("debug.session.eventsNone")}</AppText>
+        )
       ) : (
         <>
           <AppText variant="caption">
-            {say("debug.session.emptiedHeading")}
+            {say("debug.session.eventsHeading")}
           </AppText>
-          {session.emptied.map((emptying) => (
+          {session.events.map((event, index) => (
             <AppText
-              key={`${emptying.kind}-${String(emptying.atMs)}`}
+              key={`${event.kind}-${String(event.atMs)}-${String(index)}`}
               isSelectable
             >
-              {say("debug.session.emptying", { emptying })}
+              {say("debug.session.event", { event })}
             </AppText>
           ))}
         </>

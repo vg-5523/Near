@@ -124,6 +124,50 @@ async function settle(): Promise<void> {
   }
 }
 
+describe("createPositionKeeper, Try again", () => {
+  it("runs one report that asks, and says it went", async () => {
+    const h = harness({ choice: { kind: "permissionRefused" } });
+    h.keeper.open();
+    await settle();
+    expect(h.keeper.askAgain()).toBe(true);
+    await settle();
+    expect(h.asked).toEqual(["asking", "asking"]);
+    expect(h.statuses).toEqual(["permissionRefused", "permissionRefused"]);
+  });
+
+  it("does not go while another report is on its way, nor once closed", async () => {
+    const h = harness();
+    h.keeper.open();
+    await settle();
+    expect(h.keeper.askAgain()).toBe(false);
+    await h.answer();
+    h.keeper.close();
+    expect(h.keeper.askAgain()).toBe(false);
+    expect(h.asked).toEqual(["asking"]);
+  });
+
+  it("leaves the interval and the return to the front without asking", async () => {
+    const h = harness();
+    h.keeper.open();
+    await settle();
+    await h.answer();
+    h.keeper.askAgain();
+    await settle();
+    await h.answer();
+    h.tick();
+    await settle();
+    await h.answer();
+    h.keeper.returnedToFront();
+    await settle();
+    expect(h.asked).toEqual([
+      "asking",
+      "asking",
+      "without asking",
+      "without asking",
+    ]);
+  });
+});
+
 describe("createPositionKeeper", () => {
   it("starts one interval, of the interval it is given", async () => {
     const h = harness();

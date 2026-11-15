@@ -13,12 +13,16 @@ import {
 import {
   KEPT_VERSION,
   keptLogText,
+  keptLogWrite,
   keptSeenText,
+  keptSeenWrite,
   readKeptLog,
   readKeptSeen,
   restoredSeen,
   restoringLogReducer,
   revivedLog,
+  startRestoring,
+  type KeptEntry,
   type RestoringLog,
 } from "./keptConversation";
 import { NO_NICKNAMES_SEEN, rememberNicknames } from "./memberList";
@@ -118,11 +122,21 @@ function reload(
   kept: MessageLog | null,
   ...actions: MessageLogAction[]
 ): RestoringLog {
-  return actions.reduce(restoringLogReducer, {
-    log: EMPTY_MESSAGE_LOG,
-    kept: readKeptLog(kept === null ? null : keptLogText(kept)),
-  });
+  return actions.reduce(
+    restoringLogReducer,
+    startRestoring(readKeptLog(kept === null ? null : keptLogText(kept))),
+  );
 }
+
+/** Whether `A` and `B` are each assignable to the other. */
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+/**
+ * Fails the type check when a line or a marker kind is added to the log and
+ * not to the kept schema, or the other way round: the schema would then
+ * discard every kept log holding one.
+ */
+const keptEntryIsLogEntry: Same<KeptEntry, LogEntry> = true;
 
 /** The key each line's row is drawn under. */
 function rowKeys(entries: readonly LogEntry[]): readonly string[] {
@@ -135,7 +149,28 @@ function rowKeys(entries: readonly LogEntry[]): readonly string[] {
   );
 }
 
+describe("the kept schema", () => {
+  it("reads every kind of line the log has", () => {
+    expect(keptEntryIsLogEntry).toBe(true);
+  });
+});
+
 describe("keeping the log", () => {
+  it("brings back the tokens of lines carried from a room left", () => {
+    const log = run(
+      roomAction(roomState(ROOM)),
+      { type: "sent", roomId: ROOM, token: "moved", text: "fourth" },
+      { type: "refused", token: "moved", code: "WRONG_ROOM" },
+      roomAction(roomState(ROOM)),
+    );
+    expect([...log.carriedTokens]).toEqual(["moved"]);
+    expect([...(readKeptLog(keptLogText(log))?.carriedTokens ?? [])]).toEqual([
+      "moved",
+    ]);
+    const restored = reload(log, roomAction(roomState(ROOM))).log;
+    expect([...restored.carriedTokens]).toEqual(["moved"]);
+  });
+
   it("reads back a log equal to the one kept", () => {
     const log = busyLog();
     expect(readKeptLog(keptLogText(log))).toEqual(log);
@@ -290,6 +325,17 @@ describe("restoring the log at the first room state", () => {
     expect(state.log.entries).toEqual([]);
   });
 
+  // DIAG(web-session)
+  it("says how many lines came back, and none when the kept log was discarded", () => {
+    const log = busyLog();
+    const waiting = reload(log, roomAction(null));
+    expect(waiting.restoredLines).toBeNull();
+    const restored = reload(log, roomAction(roomState(ROOM)));
+    expect(restored.restoredLines).toBe(log.entries.length);
+    expect(reload(log, roomAction(roomState("1-9"))).restoredLines).toBeNull();
+    expect(reload(null, roomAction(roomState(ROOM))).restoredLines).toBeNull();
+  });
+
   it("leaves a log with nothing waiting as it is", () => {
     const log = run(roomAction(roomState(ROOM)), {
       type: "delivered",
@@ -299,30 +345,93 @@ describe("restoring the log at the first room state", () => {
   });
 });
 
+describe("writing the log to the tab", () => {
+  it("writes nothing while the kept log waits for the first room state, which it would wipe", () => {
+    const state = reload(busyLog(), roomAction(null));
+    expect(keptLogWrite(state, true)).toBeNull();
+  });
+
+  it("writes the log once the first room state has decided, and removes what is kept with no room", () => {
+    const restored = reload(busyLog(), roomAction(roomState(ROOM)));
+    expect(keptLogWrite(restored, true)).toEqual({
+      text: keptLogText(restored.log),
+    });
+    const none = reload(busyLog(), roomAction(roomState(null)));
+    expect(keptLogWrite(none, true)).toEqual({ text: null });
+  });
+
+  it("builds and writes nothing where the tab keeps nothing", () => {
+    const restored = reload(busyLog(), roomAction(roomState(ROOM)));
+    expect(keptLogWrite(restored, false)).toBeNull();
+  });
+});
+
 describe("keeping the nicknames seen", () => {
   const seen = rememberNicknames(NO_NICKNAMES_SEEN, room(ROOM), []);
 
-  it("reads back what was kept", () => {
-    expect(readKeptSeen(keptSeenText(seen))).toEqual(seen);
+  it("reads back what was kept, with its reader", () => {
+    expect(readKeptSeen(keptSeenText(seen, ME))).toEqual({ you: ME, seen });
   });
 
-  it("keeps nothing with no room, and discards what does not parse", () => {
-    expect(keptSeenText(NO_NICKNAMES_SEEN)).toBeNull();
+  it("keeps nothing with no room or no reader, and discards what does not parse", () => {
+    expect(keptSeenText(NO_NICKNAMES_SEEN, ME)).toBeNull();
+    expect(keptSeenText(seen, null)).toBeNull();
     expect(readKeptSeen("[")).toBeNull();
-    const text = keptSeenText(seen) ?? "";
+    const text = keptSeenText(seen, ME) ?? "";
     const other = { ...(JSON.parse(text) as object), v: KEPT_VERSION + 1 };
     expect(readKeptSeen(JSON.stringify(other))).toBeNull();
   });
 
   it("restores them only into their own room", () => {
-    const kept = readKeptSeen(keptSeenText(seen));
-    expect(restoredSeen(kept, room(ROOM))).toEqual(seen);
-    expect(restoredSeen(kept, room("1-9"))).toBeNull();
+    const kept = readKeptSeen(keptSeenText(seen, ME));
+    expect(restoredSeen(kept, roomState(ROOM))).toEqual(seen);
+    expect(restoredSeen(kept, roomState("1-9"))).toBeNull();
+    expect(restoredSeen(kept, roomState(null))).toBeNull();
     expect(restoredSeen(kept, null)).toBeNull();
   });
 
+  it("reads names kept with no reader, as an older build kept them, as nothing", () => {
+    const older = JSON.stringify({
+      v: KEPT_VERSION,
+      roomId: ROOM,
+      roomIds: [ROOM],
+      byKey: [
+        [ME, "Quiet Otter"],
+        ["m2", "Kind Owl"],
+      ],
+    });
+    expect(readKeptSeen(older)).toBeNull();
+    expect(
+      readKeptSeen(
+        JSON.stringify({ ...(JSON.parse(older) as object), you: ME }),
+      ),
+    ).not.toBeNull();
+  });
+
+  it("restores them only for their own reader", () => {
+    const kept = readKeptSeen(keptSeenText(seen, ME));
+    expect(restoredSeen(kept, roomState(ROOM, "m9"))).toBeNull();
+  });
+
+  it("writes nothing to the tab before the first room state, which would wipe the kept copy", () => {
+    expect(keptSeenWrite(seen, ME, true, true)).toBeNull();
+    expect(keptSeenWrite(seen, ME, false, true)).toEqual({
+      text: keptSeenText(seen, ME),
+    });
+    expect(keptSeenWrite(NO_NICKNAMES_SEEN, null, false, true)).toEqual({
+      text: null,
+    });
+  });
+
+  it("builds and writes nothing where the tab keeps nothing", () => {
+    expect(keptSeenWrite(seen, ME, false, false)).toBeNull();
+  });
+
   it("keeps the name of a member who has left, once restored", () => {
-    const restored = restoredSeen(readKeptSeen(keptSeenText(seen)), room(ROOM));
+    const restored = restoredSeen(
+      readKeptSeen(keptSeenText(seen, ME)),
+      roomState(ROOM),
+    );
     const after = rememberNicknames(
       restored ?? NO_NICKNAMES_SEEN,
       { ...room(ROOM), members: room(ROOM).members.slice(0, 1) },

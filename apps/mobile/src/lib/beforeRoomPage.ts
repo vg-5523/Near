@@ -14,6 +14,12 @@
  * page with no room that has one, but "finding your position" beside nobody
  * near.
  *
+ * The refused page, for refused permission and for needs precise location,
+ * has one key slot: "Open settings" where the platform can open the phone's
+ * settings, else "Try again" in a browser, which runs one report that may
+ * ask, and is off while that report is on its way. In a browser its words
+ * say to allow location for the site, then press Try again.
+ *
  * Owns: the page with no room, and the connection's sentence.
  * Extend: a new kind of report or state of the connection fails to compile
  * here until it is given its page or its sentence.
@@ -32,7 +38,12 @@ export type BeforeRoomState =
 
 /** The code of a sentence on a page with no room. */
 export type BeforeRoomSentence =
-  ReportSentence | "chat.waiting" | "chat.unknownRoom" | "chat.noRoom";
+  | ReportSentence
+  | "chat.waiting"
+  | "chat.unknownRoom"
+  | "chat.noRoom"
+  | "report.permissionRefusedInBrowser"
+  | "report.needsPreciseInBrowser";
 
 /** The code of the sentence the connection is told with. */
 export type ConnectionSentence =
@@ -50,8 +61,12 @@ export interface ConnectionLine {
   readonly square: StateSquareKind;
 }
 
-/** A key on a page with no room, named as the callback it calls. */
-export type BeforeRoomKey = "openSettings";
+/**
+ * The key in the refused page's one key slot, named as the callback it
+ * calls; `askingLocationAgain` is Try again, off while its report is on its way.
+ */
+export type BeforeRoomKey =
+  "openSettings" | "askLocationAgain" | "askingLocationAgain";
 
 /** A page with no room. */
 export interface BeforeRoomPart {
@@ -123,7 +138,7 @@ function connectionLine(
 /** A page with no room whose words are the report's own sentence. */
 function reportPage(
   state: "noPosition" | "refused",
-  headline: ReportSentence,
+  headline: BeforeRoomSentence,
   key: BeforeRoomKey | null,
 ): Omit<BeforeRoomPart, "connection"> {
   return { state, headline, sub: null, key };
@@ -158,13 +173,27 @@ function nobodyNearPage(
  */
 function unknownRoomPage(
   status: ReportStatus,
-  settingsKey: BeforeRoomKey | null,
+  key: BeforeRoomKey | null,
 ): Omit<BeforeRoomPart, "connection"> {
+  const isAskingInBrowser =
+    key === "askLocationAgain" || key === "askingLocationAgain";
   switch (status.kind) {
     case "permissionRefused":
-      return reportPage("refused", "report.permissionRefused", settingsKey);
+      return reportPage(
+        "refused",
+        isAskingInBrowser
+          ? "report.permissionRefusedInBrowser"
+          : "report.permissionRefused",
+        key,
+      );
     case "needsPrecise":
-      return reportPage("refused", "report.needsPrecise", settingsKey);
+      return reportPage(
+        "refused",
+        isAskingInBrowser
+          ? "report.needsPreciseInBrowser"
+          : "report.needsPrecise",
+        key,
+      );
     case "unavailable":
       return reportPage("noPosition", "report.unavailable", null);
     case "tooRough":
@@ -179,6 +208,23 @@ function unknownRoomPage(
   }
 }
 
+/** The refused page's key: Open settings where it can open, else Try again where it can ask, off while it asks. */
+function refusedKey(input: {
+  readonly canOpenSettings: boolean;
+  readonly canAskLocationAgain: boolean;
+  readonly isAskingLocationAgain: boolean;
+}): BeforeRoomKey | null {
+  if (input.canOpenSettings) {
+    return "openSettings";
+  }
+  if (!input.canAskLocationAgain) {
+    return null;
+  }
+  return input.isAskingLocationAgain
+    ? "askingLocationAgain"
+    : "askLocationAgain";
+}
+
 /** The page with no room, for what stands in for the room (`roomSummary`'s sentence) and the last report. */
 export function beforeRoomOf(input: {
   readonly summary: "chat.waiting" | "chat.unknownRoom" | "chat.noRoom";
@@ -187,9 +233,13 @@ export function beforeRoomOf(input: {
   readonly connectionState: ConnectionState | null;
   /** Whether this platform can open the phone's settings for the app. */
   readonly canOpenSettings: boolean;
+  /** Whether this platform asks again by a press on the refused page: the web build. */
+  readonly canAskLocationAgain: boolean;
+  /** Whether a report that press started is on its way. */
+  readonly isAskingLocationAgain: boolean;
 }): BeforeRoomPart {
   const { summary, reportStatus } = input;
-  const settingsKey = input.canOpenSettings ? "openSettings" : null;
+  const key = refusedKey(input);
   let page: Omit<BeforeRoomPart, "connection">;
   switch (summary) {
     case "chat.noRoom":
@@ -199,7 +249,7 @@ export function beforeRoomOf(input: {
       page = lookingPage(reportSentence(reportStatus), summary);
       break;
     case "chat.unknownRoom":
-      page = unknownRoomPage(reportStatus, settingsKey);
+      page = unknownRoomPage(reportStatus, key);
       break;
   }
   return {
