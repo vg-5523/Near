@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   adbEndpoint,
   askAdbServer,
+  realAdb,
   checkEmulator,
   findAdb,
   openOnEmulator,
@@ -172,7 +173,7 @@ describe("asking the adb server, without starting or restarting it", () => {
     const answers: readonly [AdbServerAnswer, RegExp][] = [
       [
         { kind: "refused" },
-        /No adb server answers at 127\.0\.0\.1:5037\. Any adb command would start one.*Nothing was started\./u,
+        /No adb server answers at 127\.0\.0\.1:5037\. Any adb command would start one, which the tools never do: the adb server is shared\. Tell the lead, who starts it\. Nothing was started\./u,
       ],
       [
         { kind: "silent" },
@@ -197,6 +198,65 @@ describe("asking the adb server, without starting or restarting it", () => {
       ).rejects.toThrow(message);
       expect(calls).toEqual(["version"]);
     }
+  });
+});
+
+describe("what the adb server says, read without running adb", () => {
+  it("names a reply that is not adb's, a FAIL reply, and a port that closes at once", async () => {
+    // A port that accepts and closes at once resets the connection: not an
+    // adb server, whatever the system's words for it.
+    const cases: readonly [string, Partial<AdbServerAnswer>][] = [
+      [
+        "HTTP/1.1 400 Bad Request\r\n\r\n",
+        { kind: "other", detail: "a reply that is not adb's" },
+      ],
+      ["FAIL0005nope!", { kind: "other", detail: "a failure: nope!" }],
+      ["close", { kind: "other" }],
+    ];
+    for (const [reply, expected] of cases) {
+      const server = createServer((socket) => {
+        if (reply === "close") {
+          socket.destroy();
+          return;
+        }
+        socket.on("data", () => {
+          socket.write(reply);
+        });
+        socket.on("error", () => undefined);
+      });
+      await new Promise<void>((resolve) => {
+        server.listen(0, "127.0.0.1", resolve);
+      });
+      const address = server.address();
+      const port =
+        address !== null && typeof address === "object" ? address.port : 0;
+      try {
+        expect(
+          await askAdbServer({ host: "127.0.0.1", port }, 2000),
+        ).toMatchObject(expected);
+      } finally {
+        await closed(server);
+      }
+    }
+  });
+});
+
+describe("running adb", () => {
+  it("gives up on a command that does not answer within its limit, and says so", () => {
+    // Node stands in for an adb that never answers.
+    const run = realAdb(process.execPath, () => 500);
+    const started = Date.now();
+    const result = run(["-e", "setTimeout(() => {}, 20000)"]);
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(result.status).toBeNull();
+    expect(result.stderr).toMatch(/adb gave no answer within 0\.5 s/u);
+  });
+
+  it("says plainly when adb cannot be run at all", () => {
+    const result = realAdb(join(folder, "no-adb-here.exe"))(["devices"]);
+    expect(result.status).toBeNull();
+    expect(result.stderr).toMatch(/^adb could not be run: /u);
+    expect(result.stderr).not.toMatch(/null/u);
   });
 });
 

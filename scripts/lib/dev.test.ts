@@ -667,6 +667,7 @@ const STAND_IN = [
   "  createServer((request, response) => {",
   '    response.setHeader("content-type", "application/json");',
   '    response.setHeader("x-project-root", "C:%5Cwork%5Ctree");',
+  '    if (mode === "manifest-500" && request.headers["expo-platform"] !== undefined) { response.statusCode = 500; response.end("TypeError: fetch failed"); return; }',
   "    const file = process.env.STAND_IN_ANNOUNCE_FILE;",
   '    const hostUri = file !== undefined && existsSync(file) ? readFileSync(file, "utf8") : request.headers.host;',
   '    response.end(JSON.stringify({ pid: mode === "other-pid" ? process.pid + 1 : process.pid, extra: { expoClient: { hostUri }, expoGo: process.env.STAND_IN_USERNAME === undefined ? {} : { username: process.env.STAND_IN_USERNAME } } }));',
@@ -1008,6 +1009,27 @@ describe("the host a manifest announces", () => {
       expect(lines.join("\n")).toMatch(
         /expo: its manifest announces 127\.0\.0\.1/u,
       );
+    } finally {
+      await stopLeftovers();
+    }
+  }, 60_000);
+
+  it("says what the manifest answered when it is not a manifest, rather than blaming an address", async () => {
+    const input = await standIn(
+      "expo",
+      "manifest-500",
+      { kind: "whoami" },
+      15_000,
+      { announcesHost: true },
+    );
+    const system = loggingRealSystem();
+    try {
+      expect(await startServices(input, system)).toBe(false);
+      const text = lines.join("\n");
+      expect(text).toMatch(
+        /expo: its manifest request answered 500: TypeError: fetch failed\. Online, with someone signed in, Expo reaches its servers for every manifest: phone mode then needs the internet/u,
+      );
+      expect(text).not.toMatch(/started for another address/u);
     } finally {
       await stopLeftovers();
     }

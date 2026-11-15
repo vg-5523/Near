@@ -40,6 +40,9 @@ describe("the phone guide", () => {
       'the address of "Ethernet", Realtek PCIe 2.5GbE Family Controller (given with --address)',
     );
     expect(text).toMatch(/does not prove a phone can reach them/u);
+    expect(text).toMatch(
+      /Windows may show a "Windows Security" window[\s\S]*allowing it needs an administrator\. Nobody has seen it here\./u,
+    );
     expect(text).toMatch(/Nothing here changes the firewall/u);
     expect(text).toMatch(/worktree C:\/work\/tree, slot 1, branch t3\/x/u);
     expect(text).toMatch(/No QR code/u);

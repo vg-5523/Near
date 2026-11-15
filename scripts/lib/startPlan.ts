@@ -6,7 +6,8 @@
  * to phones, and no `adb` command runs before the rest is settled.
  *
  * Phone mode needs the app and the server together, since its guide tells a
- * person that both answered; an emulator needs the app.
+ * person that both answered; an emulator needs both too, since the app reaches
+ * its server through a reverse rule that must not point at a closed port.
  *
  * Owns: the order of those decisions and the refusal of services that do not
  * suit the mode.
@@ -30,7 +31,7 @@ import type { StartArgs } from "./startArgs.ts";
 export interface StartPlanDeps {
   readonly services: readonly DevService[];
   readonly interfaces: () => Interfaces;
-  readonly descriptions: () => AdapterDescriptions;
+  readonly descriptions: () => AdapterDescriptions | null;
   readonly prepareEmulator: (
     serial: string,
     expoGoApk: string | null,
@@ -63,15 +64,18 @@ function requireServicesForMode(
 ): void {
   const starting = servicesToStart(services, args.names).map((s) => s.name);
   const has = (name: string) => starting.includes(name);
-  if (args.phone && !(has("app") && has("server"))) {
-    const missing = ["app", "server"].filter((name) => !has(name));
+  const missing = ["app", "server"]
+    .filter((name) => !has(name))
+    .map((name) => `the ${name}`)
+    .join(" and ");
+  if (args.phone && missing !== "") {
     throw new ToolError(
-      `Phone mode serves the app and the server together; asked for ${listed(starting)}, without ${missing.map((name) => `the ${name}`).join(" and ")}. Name both, or no service. Nothing was started.`,
+      `Phone mode serves the app and the server together; asked for ${listed(starting)}, without ${missing}. Name both, or no service. Nothing was started.`,
     );
   }
-  if (args.emulator !== null && !has("app")) {
+  if (args.emulator !== null && missing !== "") {
     throw new ToolError(
-      `--emulator opens the app, which is not among the services asked for (${listed(starting)}). Name it, or no service. Nothing was started.`,
+      `--emulator opens the app, which reaches its server through a reverse rule, so it needs the app and the server together; asked for ${listed(starting)}, without ${missing}. Name both, or no service. Nothing was started.`,
     );
   }
 }

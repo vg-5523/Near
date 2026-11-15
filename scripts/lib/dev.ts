@@ -416,33 +416,57 @@ async function networkAnswer(
 async function announcedHost(
   host: string,
   port: number,
-): Promise<string | null> {
-  const hostUri = manifestText(
-    await fetchManifest(host, port),
-    "expoClient",
-    "hostUri",
-  );
-  return hostUri === null ? null : (hostUri.split(":")[0] ?? null);
+): Promise<{ readonly host: string | null; readonly problem: string | null }> {
+  const { manifest, problem } = await fetchManifest(host, port);
+  const hostUri = manifestText(manifest, "expoClient", "hostUri");
+  return {
+    host: hostUri === null ? null : (hostUri.split(":")[0] ?? null),
+    problem,
+  };
 }
+
+/** How much of an answer that is not a manifest is shown. */
+const ANSWER_SHOWN_CHARS = 200;
 
 /**
  * The Expo dev server's manifest, asked for at `host` as Expo Go asks for it,
- * or null when no JSON came back.
+ * or null with what came back instead.
  */
-async function fetchManifest(host: string, port: number): Promise<unknown> {
+async function fetchManifest(
+  host: string,
+  port: number,
+): Promise<{ readonly manifest: unknown; readonly problem: string | null }> {
+  let response: Response;
   try {
-    const response = await fetch(urlOf(host, port, "/"), {
+    response = await fetch(urlOf(host, port, "/"), {
       headers: {
         "expo-platform": "android",
         accept: "application/expo+json,application/json",
       },
       signal: AbortSignal.timeout(MANIFEST_TIMEOUT_MS),
     });
-    const body: unknown = await response.json();
-    return body;
+  } catch (error) {
+    return {
+      manifest: null,
+      problem: `no answer (${error instanceof Error ? error.message : String(error)})`,
+    };
+  }
+  const text = await response.text();
+  if (!response.ok) {
+    return {
+      manifest: null,
+      problem: `${String(response.status)}: ${text.trim().slice(0, ANSWER_SHOWN_CHARS)}`,
+    };
+  }
+  try {
+    const manifest: unknown = JSON.parse(text);
+    return { manifest, problem: null };
   } catch {
-    // No answer, or not a manifest.
-    return null;
+    // An answer that is not JSON is not a manifest; it is shown instead.
+    return {
+      manifest: null,
+      problem: `${String(response.status)}, not JSON: ${text.trim().slice(0, ANSWER_SHOWN_CHARS)}`,
+    };
   }
 }
 
@@ -479,7 +503,11 @@ export async function manifestAccount(
   host: string,
   port: number,
 ): Promise<string | null> {
-  return manifestText(await fetchManifest(host, port), "expoGo", "username");
+  return manifestText(
+    (await fetchManifest(host, port)).manifest,
+    "expoGo",
+    "username",
+  );
 }
 
 /**
@@ -509,7 +537,13 @@ async function servedAsAsked(
     return true;
   }
   const expected = proofHost(input.reach);
-  const announced = await announcedHost(expected, port);
+  const { host: announced, problem } = await announcedHost(expected, port);
+  if (problem !== null) {
+    system.log(
+      `${service.name}: its manifest request answered ${problem}. Online, with someone signed in, Expo reaches its servers for every manifest: phone mode then needs the internet.`,
+    );
+    return false;
+  }
   if (announced !== expected) {
     system.log(
       `${service.name}: its manifest announces ${announced ?? "no host"}, not ${expected}, so an app loaded from it would look for the server elsewhere (it may have been started for another address)`,

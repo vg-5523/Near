@@ -1,5 +1,5 @@
 /**
- * What the dev tools leave on an emulator, and how they close it.
+ * What the dev tools leave on an emulator, and how they remove it.
  *
  * `dev:start -- --emulator` reverses the slot's app and server ports on the
  * emulator, and Expo Go keeps retrying both through those rules. When the
@@ -7,24 +7,36 @@
  * closed port on its main thread; on Windows a refused connection takes about
  * two seconds, and back-to-back retries keep the server from answering anyone.
  * So the serial, the `adb` it was reached with and the ports are recorded in
- * `.dev/emulators.json` before the first reverse, and closed before the
- * services stop, or as soon as an open fails: Expo Go is force-stopped on that
- * serial (no data is cleared) and only this slot's two rules are removed,
- * never every rule, since another slot may have its own on the same emulator.
+ * `.dev/emulators.json` before the first reverse, and the rules for exactly
+ * those ports are removed before the services stop, or as soon as an open
+ * fails; never every rule, since another slot may have its own on the same
+ * emulator. Removing the rules ends the retries through `adb`. The app on the
+ * emulator is left as it is: by the time a slot stops, the emulator may show
+ * another slot's app. An emulator is one slot's at a time (`docs/PARALLEL.md`).
  * A phone in phone mode has no reverse and no record, so nothing here runs
  * for it.
  *
- * Owns: the record and the order of the close.
+ * The record is written to a temporary file and renamed into place, so a kill
+ * mid-write cannot leave half a file. A record that cannot be read does not
+ * stop the services from stopping.
+ *
+ * Owns: the record and the order of the removal.
  * Delegates: the `adb` commands, to the runner it is handed; the open, to
  * `emulator.ts`.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import {
   adbServerProblem,
   askAdbServer,
-  EXPO_GO_PACKAGE,
+  isEmulatorSerial,
   openOnEmulator,
   realAdb,
   type AdbResult,
@@ -71,9 +83,12 @@ function isSession(value: unknown): value is EmulatorSession {
     "adbPath" in value &&
     "ports" in value &&
     typeof value.serial === "string" &&
+    isEmulatorSerial(value.serial) &&
     typeof value.adbPath === "string" &&
     Array.isArray(value.ports) &&
-    value.ports.every((port) => Number.isInteger(port))
+    value.ports.every(
+      (port) => Number.isInteger(port) && port >= 1 && port <= 65_535,
+    )
   );
 }
 
@@ -109,8 +124,10 @@ function writeEmulatorSessions(
   sessions: readonly EmulatorSession[],
 ): void {
   const path = emulatorSessionsPath(root);
+  const partial = `${path}.${String(process.pid)}.partial`;
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(sessions, null, 2)}\n`);
+  writeFileSync(partial, `${JSON.stringify(sessions, null, 2)}\n`);
+  renameSync(partial, path);
 }
 
 function sameSession(a: EmulatorSession, b: EmulatorSession): boolean {
@@ -125,40 +142,26 @@ function portList(ports: readonly number[]): string {
   return ports.map(String).join(" and ");
 }
 
+/** The commands a person runs to remove a session's rules, and the way out. */
+function byHand(session: EmulatorSession): string {
+  const { serial, ports } = session;
+  return `By hand, once adb answers: ${ports.map((port) => `adb -s ${serial} reverse --remove tcp:${String(port)}`).join(", ")}; or start this slot's services again. When the rules are known to be gone, drop the record: npm run dev:stop -- --forget emulators.`;
+}
+
 /**
- * Closes one recorded session; says whether its record may be dropped.
+ * Removes one recorded session's reverse rules; says whether its record may
+ * be dropped.
  */
 async function closeSession(
   session: EmulatorSession,
   deps: SessionDeps,
 ): Promise<boolean> {
   const { serial, ports } = session;
-  const byHand = `By hand, once adb answers: adb -s ${serial} shell am force-stop ${EXPO_GO_PACKAGE}, then ${ports.map((port) => `adb -s ${serial} reverse --remove tcp:${String(port)}`).join(", ")}; or start this slot's services again.`;
   const adb = deps.adbAt(session.adbPath);
   const problem = await deps.serverProblem(adb);
   if (problem !== null) {
     deps.log(
-      `${serial}: could not close what dev:start opened, since ${problem}. Its reverse rules for ports ${portList(ports)} may remain, and Expo Go retrying through them keeps the adb server busy. ${byHand} Record kept.`,
-    );
-    return false;
-  }
-  const stopped = adb([
-    "-s",
-    serial,
-    "shell",
-    "am",
-    "force-stop",
-    EXPO_GO_PACKAGE,
-  ]);
-  if (stopped.status !== 0) {
-    if (/not found|no devices|offline/iu.test(said(stopped))) {
-      deps.log(
-        `${serial} is not running; its reverse rules went with it. Record dropped.`,
-      );
-      return true;
-    }
-    deps.log(
-      `${serial}: Expo Go could not be closed: ${said(stopped)}. ${byHand} Record kept.`,
+      `${serial}: could not remove the reverse rules for ports ${portList(ports)}, since ${problem}. They may remain, and Expo Go retrying through them keeps the adb server busy. ${byHand(session)} Record kept.`,
     );
     return false;
   }
@@ -171,19 +174,26 @@ async function closeSession(
       "--remove",
       `tcp:${String(port)}`,
     ]);
-    if (removed.status !== 0 && !/not found/iu.test(said(removed))) {
-      deps.log(
-        `${serial}: the reverse rule for port ${String(port)} could not be removed: ${said(removed)}.`,
-      );
-      removedAll = false;
+    if (removed.status === 0 || /listener .* not found/iu.test(said(removed))) {
+      continue;
     }
+    if (/device .* not found|no devices|offline/iu.test(said(removed))) {
+      deps.log(
+        `${serial} is not running; its reverse rules went with it. Record dropped.`,
+      );
+      return true;
+    }
+    deps.log(
+      `${serial}: the reverse rule for port ${String(port)} could not be removed: ${said(removed)}.`,
+    );
+    removedAll = false;
   }
   if (!removedAll) {
-    deps.log(`${serial}: ${byHand} Record kept.`);
+    deps.log(`${serial}: ${byHand(session)} Record kept.`);
     return false;
   }
   deps.log(
-    `${serial}: Expo Go closed and the reverse rules for ports ${portList(ports)} removed`,
+    `${serial}: the reverse rules for ports ${portList(ports)} removed; the app on it is left as it is`,
   );
   return true;
 }
@@ -228,6 +238,12 @@ export async function openRecorded(
     adbPath,
     ports: [input.appPort, input.serverPort],
   };
+  const problem = await deps.serverProblem(input.adb);
+  if (problem !== null) {
+    throw new ToolError(
+      `${session.serial}: the app was not opened, since ${problem}. The services are left running.`,
+    );
+  }
   writeEmulatorSessions(root, [
     ...readEmulatorSessions(root).filter((s) => !sameSession(s, session)),
     session,
@@ -241,18 +257,53 @@ export async function openRecorded(
 }
 
 /**
- * A stop of the dev services that first closes what was opened on an emulator,
- * when the app or the server is among the services stopped. The services are
- * stopped whether or not the close succeeded; says whether both did.
+ * Drops every recorded session without running anything, for rules a person
+ * knows are gone.
+ */
+export function forgetEmulatorSessions(
+  root: string,
+  log: (line: string) => void,
+): void {
+  const sessions = existsSync(emulatorSessionsPath(root))
+    ? readEmulatorSessions(root)
+    : [];
+  if (sessions.length === 0) {
+    log("No emulator is recorded.");
+    return;
+  }
+  writeEmulatorSessions(root, []);
+  for (const session of sessions) {
+    log(
+      `${session.serial}: record dropped. Nothing was done on the emulator: its reverse rules for ports ${portList(session.ports)} may remain (adb -s ${session.serial} reverse --list).`,
+    );
+  }
+}
+
+/**
+ * A stop of the dev services that first removes what was opened on an
+ * emulator, when the app or the server is among the services stopped. The
+ * services are stopped whatever the removal did, a failure to read the record
+ * included; says whether both succeeded.
  */
 export async function stopWithEmulators(
   names: readonly string[],
   close: () => Promise<boolean>,
   stop: () => Promise<boolean>,
+  log: (line: string) => void,
 ): Promise<boolean> {
   const touchesEmulators =
     names.length === 0 || names.includes("app") || names.includes("server");
-  const closed = touchesEmulators ? await close() : true;
+  let closed = true;
+  if (touchesEmulators) {
+    try {
+      closed = await close();
+    } catch (error) {
+      log(
+        `The emulator record could not be used: ${error instanceof Error ? error.message : String(error)} The services are stopped anyway.`,
+      );
+      closed = false;
+    }
+  }
   const stopped = await stop();
   return closed && stopped;
 }

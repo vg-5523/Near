@@ -96,10 +96,10 @@ interface Candidate extends OwnAddress {
 export type AdapterDescriptions = ReadonlyMap<string, string>;
 
 /**
- * What Windows calls each adapter's device, read with `Get-NetAdapter`; empty
- * when it cannot be read, which the rule then goes without.
+ * What Windows calls each adapter's device, read with `Get-NetAdapter`; null
+ * when it cannot be read, which the rule then goes without and says so.
  */
-export function readAdapterDescriptions(): AdapterDescriptions {
+export function readAdapterDescriptions(): AdapterDescriptions | null {
   const result = spawnSync(
     "powershell.exe",
     [
@@ -112,7 +112,7 @@ export function readAdapterDescriptions(): AdapterDescriptions {
   );
   const found = new Map<string, string>();
   if (result.status !== 0) {
-    return found;
+    return null;
   }
   try {
     const parsed: unknown = JSON.parse(result.stdout);
@@ -131,6 +131,7 @@ export function readAdapterDescriptions(): AdapterDescriptions {
     }
   } catch {
     // Output that is not the list asked for: the rule goes on names alone.
+    return null;
   }
   return found;
 }
@@ -206,8 +207,9 @@ function listing(candidates: readonly Candidate[]): string {
  *
  * The rule: an IPv4 address that is not loopback or link-local, is in a
  * private range, and whose adapter's name and device description do not mark
- * a VPN, a tunnel or a virtual adapter. Exactly one such address is chosen; none, or more than one,
- * is refused, with every address listed and why.
+ * a VPN, a tunnel or a virtual adapter. Exactly one such address is chosen;
+ * none, or more than one, is refused, with every address listed and why. When
+ * the descriptions are null, the rule goes on names alone and says so.
  *
  * @throws ToolError when the given address is not an IPv4 address of this
  *   machine, is its loopback, or when the rule finds none or several.
@@ -215,12 +217,16 @@ function listing(candidates: readonly Candidate[]): string {
 export function chooseNetworkReach(
   requested: string | null,
   interfaces: Interfaces,
-  descriptions: AdapterDescriptions,
+  descriptions: AdapterDescriptions | null,
 ): NetworkReach {
   const all: Candidate[] = ownIPv4Addresses(interfaces).map((own) => ({
     ...own,
-    description: descriptions.get(own.adapter) ?? null,
+    description: descriptions?.get(own.adapter) ?? null,
   }));
+  const namesAlone =
+    descriptions === null
+      ? " Windows did not say what each adapter's device is, so the rule went on adapter names alone: check that the adapter named is not a VPN's."
+      : "";
   if (requested !== null) {
     if (!isIPv4(requested)) {
       throw new ToolError(
@@ -253,8 +259,7 @@ export function chooseNetworkReach(
       (candidate) =>
         `${candidate.address} (${adapterLabel(candidate.adapter, candidate.description)}): ${whySkipped(candidate) ?? ""}`,
     );
-  const skippedText =
-    skipped.length === 0 ? "" : ` Passed over: ${skipped.join("; ")}.`;
+  const skippedText = `${skipped.length === 0 ? "" : ` Passed over: ${skipped.join("; ")}.`}${namesAlone}`;
   const [only, ...others] = taken;
   if (only === undefined) {
     throw new ToolError(
@@ -271,6 +276,6 @@ export function chooseNetworkReach(
     address: only.address,
     adapter: only.adapter,
     adapterDescription: only.description,
-    why: `chosen by the rule: the only private IPv4 address on an adapter that is not a VPN's or a virtual one${skipped.length === 0 ? "" : `; passed over ${String(skipped.length)} other${skipped.length === 1 ? "" : "s"}`}`,
+    why: `chosen by the rule: the only private IPv4 address on an adapter that is not a VPN's or a virtual one${skipped.length === 0 ? "" : `; passed over ${String(skipped.length)} other${skipped.length === 1 ? "" : "s"}`}${namesAlone === "" ? "" : `.${namesAlone}`}`,
   };
 }

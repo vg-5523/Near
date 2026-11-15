@@ -78,14 +78,22 @@ describe("what dev:start decides before it starts anything", () => {
     }
   });
 
-  it("refuses an emulator without the app, before asking adb anything", async () => {
-    const using = deps();
-    await expect(
-      plan(["--emulator", "emulator-5554", "server"], using),
-    ).rejects.toThrow(
-      /--emulator opens the app, which is not among the services asked for \(server\)\. Name it, or no service\. Nothing was started\./u,
-    );
-    expect(using.asked).toEqual([]);
+  it("refuses an emulator without both the app and the server, before asking adb anything", async () => {
+    for (const [names, missing] of [
+      [["server"], "the app"],
+      [["app"], "the server"],
+    ] as const) {
+      const using = deps();
+      await expect(
+        plan(["--emulator", "emulator-5554", ...names], using),
+      ).rejects.toThrow(
+        new RegExp(
+          `--emulator opens the app, which reaches its server through a reverse rule, so it needs the app and the server together; asked for ${names.join(", ")}, without ${missing}\\. Name both, or no service\\. Nothing was started\\.`,
+          "u",
+        ),
+      );
+      expect(using.asked).toEqual([]);
+    }
   });
 
   it("chooses the address with the adapters' descriptions", async () => {

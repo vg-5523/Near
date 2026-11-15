@@ -145,6 +145,22 @@ describe("the address phones are served at", () => {
     );
   });
 
+  it("says when Windows did not describe the adapters, so the rule went on names alone", () => {
+    const interfaces: Interfaces = {
+      ...LOOPBACK,
+      Ethernet: [ipv4("192.168.1.87")],
+    };
+    expect(chooseNetworkReach(null, interfaces, null).why).toMatch(
+      /Windows did not say what each adapter's device is, so the rule went on adapter names alone/u,
+    );
+    expect(() => chooseNetworkReach(null, { ...LOOPBACK }, null)).toThrow(
+      /Windows did not say what each adapter's device is/u,
+    );
+    expect(
+      chooseNetworkReach(null, interfaces, NO_DESCRIPTIONS).why,
+    ).not.toMatch(/Windows did not say/u);
+  });
+
   it("knows the private ranges and the loopback", () => {
     expect(
       ["10.1.2.3", "172.16.0.1", "172.31.255.1", "192.168.0.1"].map(

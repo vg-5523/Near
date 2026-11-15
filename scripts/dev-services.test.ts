@@ -112,4 +112,11 @@ describe("the dev services table", () => {
       expect(app.env(slot, reach)["EXPO_NO_DEPENDENCY_VALIDATION"]).toBe("1");
     }
   });
+
+  it("never hands Expo a token from the shell: online, it uses the account signed in on this machine", () => {
+    const app = row("app");
+    for (const reach of [MACHINE_REACH, network]) {
+      expect(app.env(slot, reach)["EXPO_TOKEN"]).toBe("");
+    }
+  });
 });

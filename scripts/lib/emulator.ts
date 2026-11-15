@@ -139,30 +139,35 @@ export function adbLimitMs(args: readonly string[]): number {
   return args.includes("install") ? ADB_INSTALL_LIMIT_MS : ADB_LIMIT_MS;
 }
 
-/** The real runner: `adb` at `adbPath`, with its output read as text. */
-export function realAdb(adbPath: string): AdbRunner {
+/**
+ * The real runner: `adb` at `adbPath`, with its output read as text, each
+ * command ended when it passes its time limit.
+ */
+export function realAdb(
+  adbPath: string,
+  limitFor: (args: readonly string[]) => number = adbLimitMs,
+): AdbRunner {
   return (args) => {
-    const limitMs = adbLimitMs(args);
+    const limitMs = limitFor(args);
     const result = spawnSync(adbPath, args, {
       encoding: "utf8",
       timeout: limitMs,
       windowsHide: true,
     });
-    if (result.error !== undefined && result.status === null) {
+    const stdout = typeof result.stdout === "string" ? result.stdout : "";
+    const stderr = typeof result.stderr === "string" ? result.stderr : "";
+    const { error } = result;
+    if (error !== undefined) {
       return {
         status: null,
-        stdout: result.stdout,
-        stderr: `${result.stderr}adb gave no answer within ${String(limitMs / 1000)} s (${result.error.message})`,
+        stdout,
+        stderr:
+          "code" in error && error.code === "ETIMEDOUT"
+            ? `${stderr}adb gave no answer within ${String(limitMs / 1000)} s`
+            : `adb could not be run: ${error.message}`,
       };
     }
-    return {
-      status: result.status,
-      stdout: result.stdout,
-      stderr:
-        result.error === undefined
-          ? result.stderr
-          : `${result.stderr}${result.error.message}`,
-    };
+    return { status: result.status, stdout, stderr };
   };
 }
 
@@ -319,7 +324,7 @@ function requireMatchingServer(
   const at = `${endpoint.host}:${String(endpoint.port)}`;
   if (answer.kind === "refused") {
     throw new ToolError(
-      `No adb server answers at ${at}. Any adb command would start one, which this tool does not do on its own. Start it yourself if no other session needs a different one (adb start-server), then run this again. Nothing was started.`,
+      `No adb server answers at ${at}. Any adb command would start one, which the tools never do: the adb server is shared. Tell the lead, who starts it. Nothing was started.`,
     );
   }
   if (answer.kind === "silent") {
