@@ -20,6 +20,8 @@
  *   `MAX_MESSAGE_LENGTH`, `MIN_ROOM_SIZE`, `LINK_DISTANCE_M`, `REACH_LIMIT_M` and
  *   `WIDEN_FACTOR`. They are checked here, so a bad value stops the start
  *   instead of failing every calculation.
+ * - The send limit's settings of `docs/specs/007-send-limit.md`, each
+ *   optional with its starting value: `SEND_LIMIT` and `SEND_WINDOW_MS`.
  * - The nickname settings of spec 004, each optional with its
  *   starting value: `NICKNAME_CHANGES_PER_ROOM` and `NICKNAME_TRIES`.
  * - The reach settings of `docs/specs/003-room-welcome.md`, each optional
@@ -58,6 +60,10 @@ export interface RoomConfig extends RoomSettings, ReachSettings {
   readonly nicknameChangesPerRoom: number;
   /** `NICKNAME_TRIES`: how many pairs of words are drawn for a nickname before a number is added. */
   readonly nicknameTries: number;
+  /** `SEND_LIMIT`: the most messages of one user delivered within `SEND_WINDOW` (spec 007). */
+  readonly sendLimit: number;
+  /** `SEND_WINDOW`: the time over which a user's delivered messages are counted (spec 007). */
+  readonly sendWindowMs: number;
   /**
    * The seed that decides which half keeps an evenly split room, a whole
    * number, 0 or more; `null` means the rooms feature draws one as it starts.
@@ -67,13 +73,15 @@ export interface RoomConfig extends RoomSettings, ReachSettings {
   readonly evenSplitSeed: number | null;
 }
 
-/** The starting values of the room settings, from specs 001, 002, 003 and 004. */
+/** The starting values of the room settings, from specs 001, 002, 003, 004 and 007. */
 export const STARTING_ROOM_CONFIG: RoomConfig = Object.freeze({
   ...STARTING_ROOM_SETTINGS,
   recalcIntervalMs: 5_000,
   maxMessageLength: 500,
   nicknameChangesPerRoom: 3,
   nicknameTries: 20,
+  sendLimit: 10,
+  sendWindowMs: 30_000,
   evenSplitSeed: null,
   reachStepM: STARTING_REACH_STEP_M,
   privacyCellM: STARTING_PRIVACY_CELL_M,
@@ -120,6 +128,12 @@ const MAX_NICKNAME_CHANGES_PER_ROOM = 100;
  * without an `await`, so each draw holds up every request.
  */
 const MAX_NICKNAME_TRIES = 1_000;
+
+/** The highest send limit: the server keeps that many delivery times for each user who sends. */
+const MAX_SEND_LIMIT = 1_000;
+
+/** The longest send window: a person's delivery times are kept for at least a window after their last delivery. */
+const MAX_SEND_WINDOW_MS = 3_600_000;
 const RESERVED_PORT = 8780;
 
 function isLogLevel(value: string): value is LogLevel {
@@ -240,6 +254,8 @@ function parseRoomConfig(
       start.nicknameChangesPerRoom,
     ),
     nicknameTries: numberOr(env, "NICKNAME_TRIES", start.nicknameTries),
+    sendLimit: numberOr(env, "SEND_LIMIT", start.sendLimit),
+    sendWindowMs: numberOr(env, "SEND_WINDOW_MS", start.sendWindowMs),
     evenSplitSeed: null,
     activeWindowMs: numberOr(env, "ACTIVE_WINDOW_MS", start.activeWindowMs),
     reachStepM: numberOr(env, "REACH_STEP_M", start.reachStepM),
@@ -327,6 +343,7 @@ export function checkRoomConfig(rooms: RoomConfig): void {
       `NICKNAME_TRIES is ${String(rooms.nicknameTries)}, above ${String(MAX_NICKNAME_TRIES)}; the server answers nobody while it draws.`,
     );
   }
+  checkSendLimit(rooms);
   if (
     rooms.evenSplitSeed !== null &&
     (!Number.isSafeInteger(rooms.evenSplitSeed) || rooms.evenSplitSeed < 0)
@@ -353,6 +370,32 @@ export function checkRoomConfig(rooms: RoomConfig): void {
   if (rooms.liveWindowMs < shortestLiveWindowMs) {
     throw new ConfigError(
       `LIVE_WINDOW_MS is ${String(rooms.liveWindowMs)}, below REPORT_INTERVAL (${String(REPORT_INTERVAL_MS)}) plus RECALC_INTERVAL_MS (${String(rooms.recalcIntervalMs)}), ${String(shortestLiveWindowMs)}; an open app would keep turning not live between its reports.`,
+    );
+  }
+}
+
+/**
+ * Checks the send limit's two settings.
+ *
+ * @throws ConfigError naming the first outside its valid range.
+ */
+function checkSendLimit(rooms: RoomConfig): void {
+  if (
+    !Number.isInteger(rooms.sendLimit) ||
+    rooms.sendLimit < 1 ||
+    rooms.sendLimit > MAX_SEND_LIMIT
+  ) {
+    throw new ConfigError(
+      `SEND_LIMIT must be a whole number from 1 to ${String(MAX_SEND_LIMIT)}; the server keeps that many delivery times for each user who sends (got ${String(rooms.sendLimit)}).`,
+    );
+  }
+  if (
+    !Number.isInteger(rooms.sendWindowMs) ||
+    rooms.sendWindowMs < 1 ||
+    rooms.sendWindowMs > MAX_SEND_WINDOW_MS
+  ) {
+    throw new ConfigError(
+      `SEND_WINDOW_MS must be a whole number of milliseconds from 1 to ${String(MAX_SEND_WINDOW_MS)}; the server keeps a person's delivery times for at least that long after their last (got ${String(rooms.sendWindowMs)}).`,
     );
   }
 }

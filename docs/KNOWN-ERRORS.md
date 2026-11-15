@@ -158,6 +158,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** not confirmed. What was seen: the same command from the PowerShell tool, a moment later in the same worktree, started both services and proved them (`whoami`, `header`); and the lead ran `npm run dev:start 2>&1 | tail` from its own session's Bash tool in that worktree the same day, which started both and exited 0. So one session's Bash failed where another's did not, and why is not known. `powershell.exe` is on Git Bash's `PATH` there.
 - **Fix:** run it again from PowerShell. Read the exit code: a start that printed only the slot started nothing.
 
+### Error: operation has timed out ❯ Timeout._onTimeout node_modules/socket.io-client/build/esm-debug/socket.js:300:28
+- **Where:** `npm run check`, in `apps/server/src/handlers/rooms.sending.test.ts`, spec 007 case 4 (a room of 200), 2026-11-14, as first written: all 200 members' `message:send` requests sent at once with `Promise.all`. The same file passed run alone with `vitest run`, the case taking about 1.6 s.
+- **Cause:** not confirmed. What was seen: a test client's request waits `TEST_WAIT_MS` (2 s, `apps/server/src/testing/testClient.ts`) for its reply, and with 200 requests in flight each is answered only after the server has sent 200 deliveries, 40,000 events in all, while the gate runs its other test files beside it. The failing request was not named.
+- **Fix:** the case sends the 200 messages one after another, each awaited, at one instant of the scene's clock (the test asserts the clock did not move), which is what "in the same second" means on a test clock. It then passed in the gate in about 6.6 s. A case that needs many requests in flight at once on the real server should expect this wait.
+
 ### AssertionError: expected null to be 10000 // Object.is equality
 - **Where:** `apps/mobile/src/lib/positionDiagnostics.test.ts`, the test that an attempt is marked when the app stops waiting, under `npm run check`, 2026-11-14.
 - **Cause:** confirmed by the test. A call written `record.watch(choose())` runs `choose()` before `watch` notes where it starts, so whatever `choose()` does synchronously falls before the mark. In the app it happened to work only because the position choice awaits the permission before it reads the device.
