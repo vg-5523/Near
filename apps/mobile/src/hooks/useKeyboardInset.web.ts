@@ -7,8 +7,8 @@
  * page does not, the layout viewport's height from the document's root, and
  * the frame's edges from `getBoundingClientRect` of the element the frame's
  * ref is attached to, all measured from the top of the layout viewport. A
- * browser without `visualViewport` gives no inset and does whatever it does
- * by itself.
+ * browser without `visualViewport` (`visualViewportOf` gives `null`) gives
+ * no inset and does whatever it does by itself.
  *
  * Owns: the inset as last measured.
  * Lifecycle: listens from mount to unmount to the shown part's resize and
@@ -21,6 +21,7 @@ import {
   NO_KEYBOARD_INSET,
   isSameInset,
   keyboardInsetOf,
+  visualViewportOf,
   type KeyboardInset,
   type KeyboardInsetHook,
 } from "../lib/keyboardInset";
@@ -29,7 +30,7 @@ import {
 export const useKeyboardInset: KeyboardInsetHook = (frame) => {
   const [inset, setInset] = useState<KeyboardInset>(NO_KEYBOARD_INSET);
   useEffect(() => {
-    const shown = window.visualViewport;
+    const shown = visualViewportOf(window);
     if (shown === null) {
       return undefined;
     }

@@ -85,6 +85,18 @@ export function keyboardInsetOf(measure: KeyboardMeasure): KeyboardInset {
   return top === 0 && bottom === 0 ? NO_KEYBOARD_INSET : { top, bottom };
 }
 
+/**
+ * The browser's visual viewport, from its window. Returns `null` when the
+ * browser has none: the property is missing from a browser that predates it,
+ * though the DOM's types say it is always there, and `null` where it is
+ * defined so.
+ */
+export function visualViewportOf<V>(host: {
+  readonly visualViewport?: V | null;
+}): V | null {
+  return host.visualViewport ?? null;
+}
+
 /** Whether two insets give up the same at both ends. */
 export function isSameInset(a: KeyboardInset, b: KeyboardInset): boolean {
   return a.top === b.top && a.bottom === b.bottom;

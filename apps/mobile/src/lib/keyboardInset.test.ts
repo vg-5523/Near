@@ -10,6 +10,7 @@ import {
   NO_KEYBOARD_INSET,
   isSameInset,
   keyboardInsetOf,
+  visualViewportOf,
   type KeyboardMeasure,
 } from "./keyboardInset";
 
@@ -108,6 +109,19 @@ describe("keyboardInsetOf, with the keyboard up", () => {
         frame: { top: 0, bottom: 800.1 },
       }),
     ).toEqual({ top: 10, bottom: 290 });
+  });
+});
+
+describe("visualViewportOf", () => {
+  it("gives null for a browser without a visual viewport, the property missing or null", () => {
+    expect(visualViewportOf({})).toBeNull();
+    expect(visualViewportOf({ visualViewport: undefined })).toBeNull();
+    expect(visualViewportOf({ visualViewport: null })).toBeNull();
+  });
+
+  it("gives the visual viewport where the browser has one", () => {
+    const shown = { offsetTop: 0, height: 500, scale: 1 };
+    expect(visualViewportOf({ visualViewport: shown })).toBe(shown);
   });
 });
 
