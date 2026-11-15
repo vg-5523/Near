@@ -251,6 +251,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Also seen:** 2026-11-15, `python3 - <<'EOF'` from the Bash tool: Python started its interactive prompt instead, failed with "OSError: [WinError 123]" from `_pyrepl`, and sat until the tool moved it to the background, where it was stopped.
 - **Also seen:** 2026-11-15, a stray `python - 2>/dev/null;` with no heredoc at the head of a Bash command: it waited on standard input until the tool moved the command to the background, and was stopped by the task's own id. `py -3 -I -c "…"` answered at once.
 
+### Symptom: every test that fetches a file from the web folder takes about 4 s, all of it in the harness's `close()`
+- **Where:** `apps/server/src/webFiles.test.ts`, 2026-11-15: 56 s for the file, 4.0 s for each test whose answer was a file or the page, a few ms for each 404, HEAD and `/whoami`. Timed inside the test: the request 8 ms, `harness.close()` 4,016 ms.
+- **Cause:** confirmed for the test: Node's HTTP client keeps its connection alive by default, and the server's close waited for it. Sending each request on a connection of its own (`agent: false`) made the file run in 0.58 s. Not confirmed: why only a streamed answer holds the close. On a plain Node server with `webFilesIn`, `close()` after one kept-alive request took 4,005 ms for a file and for the page, both streamed with `createReadStream(...).pipe(response)`, and 0 ms for a 404 written with `response.end(text)`.
+- **Fix:** a test that fetches from the web folder sends with `agent: false`. The hosted server never closes itself (it is stopped), so nothing in the app was changed.
+
 ### Runtime.evaluate got no answer within 40 s
 - **Where:** the Chromaphore browser's `eval_js`, 2026-11-15, on an expression that awaited a loop over the gallery's 35 scenes, about two seconds each.
 - **Cause:** the tool gives up on an evaluation after 40 s. The page went on running it.

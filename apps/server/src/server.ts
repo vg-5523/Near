@@ -3,6 +3,11 @@
  * transport and every feature attached. `main.ts` and the test harness both call
  * `createServer`, so a test runs the same server that `main.ts` starts.
  *
+ * When the config names a web folder (`WEB_DIR`), every other GET and HEAD,
+ * but those under socket.io's path, is answered from it (`webFiles.ts`), so
+ * one process serves the app's web page and its socket at one address.
+ * Without one, every other request is answered 404.
+ *
  * Lifecycle: `createServer` builds every feature, which may schedule recurring
  * work from then on, and binds no port. `listen` binds the port; `close` stops
  * every schedule, closes every connection and then the port.
@@ -17,9 +22,18 @@ import type { FeatureFactory } from "./feature.ts";
 import type { Logger } from "./log.ts";
 import type { Random } from "./random.ts";
 import { attachTransport } from "./transport.ts";
+import { webFilesIn } from "./webFiles.ts";
 
 /** What `/whoami` answers with, apart from the slot, which comes from the config. */
 export type ServerIdentity = Omit<Whoami, "slot">;
+
+/** socket.io's own path, which `transport.ts` leaves at its default. */
+const SOCKET_IO_PATH = "/socket.io";
+
+/** Whether `path` is socket.io's, which the web folder never answers. */
+function isSocketIoPath(path: string): boolean {
+  return path === SOCKET_IO_PATH || path.startsWith(`${SOCKET_IO_PATH}/`);
+}
 
 /** A built server, not yet listening. */
 export interface Server {
@@ -42,16 +56,28 @@ export function createServer(options: {
   const { config, identity } = options;
   const whoami: Whoami = { ...identity, slot: config.slot };
   const body = JSON.stringify(whoami);
+  const webFiles =
+    config.webDir === undefined
+      ? null
+      : webFilesIn(config.webDir, options.logger);
 
   const http = createHttpServer((request, response) => {
     // The path is read by hand: `new URL` throws on a request target such as `//`.
-    const path = (request.url ?? "/").split("?")[0];
+    const path = (request.url ?? "/").split("?")[0] ?? "/";
     if (request.method === "GET" && path === WHOAMI_PATH) {
       response.writeHead(200, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
       });
       response.end(body);
+      return;
+    }
+    if (
+      webFiles !== null &&
+      (request.method === "GET" || request.method === "HEAD") &&
+      !isSocketIoPath(path)
+    ) {
+      webFiles.answer(path, request, response);
       return;
     }
     response.writeHead(404, { "Content-Type": "text/plain" });
