@@ -346,8 +346,8 @@ const styles = StyleSheet.create({
     paddingVertical: space.xs,
     borderRadius: radius.sm,
     borderWidth: borderWidth.thin,
-    borderColor: colors.surface,
-    backgroundColor: colors.surface,
+    borderColor: colors.background,
+    backgroundColor: colors.background,
   },
   // A mark no nickname can make: the reader's own chip is outlined.
   readerMember: { borderColor: colors.primary },
@@ -360,7 +360,7 @@ const styles = StyleSheet.create({
     borderWidth: borderWidth.thin,
     borderColor: colors.border,
   },
-  ownMessage: { backgroundColor: colors.surface },
+  ownMessage: { backgroundColor: colors.background },
   // The same spacing as a message box, so a marker never sits flush against one.
   marker: { paddingHorizontal: space.sm, marginBottom: space.sm },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },

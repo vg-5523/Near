@@ -36,6 +36,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `npm run check`, lint of a JavaScript file in the root program (`workspaces.js` and `lint/workspace-imports.js`), on `JSON.parse(...)` and on `context.options[0]` in a lint rule.
 - **Cause:** both are typed `any`. A JSDoc `@type` naming a specific type on the assignment does not stop the rule: it sees an `any` assigned to a typed variable.
 - **Fix:** annotate the variable `/** @type {unknown} */`, then narrow it with a check, or cast it with `/** @type {T} */ (value)` only where it has just been validated (a lint rule's options are validated against its `meta.schema`).
+- **Also seen:** lint of `lint/style-tokens.js`, 2026-11-14, on `Object.entries` over a union of the rule's listener objects: an interface or an object type with no index signature takes `Object.entries`'s `{}` overload, whose values are `any`. Fixed by typing the sets with a `Record` (`Listeners` in that file) before they are merged.
 
 ### Cannot find a process with the process identifier <id>.
 - **Where:** `stopRecorded` in `scripts/lib/processes.ts` (used by `npm run dev:stop`), when `Stop-Process` was called on each process of a tree in turn. Its test also found one more descendant than the processes it had started.
@@ -62,6 +63,16 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `npm run check`, lint of `apps/sandbox/src/main.ts`, on `.addEventListener` called on each value of `Object.values(form)`, where `form` is an interface whose fields are `HTMLInputElement`s.
 - **Cause:** an interface has no index signature, so `Object.values` takes its `{}` overload and returns `any[]`; every call on an element is then unsafe.
 - **Fix:** list the values by name in an array (`[form.a, form.b]`), or type the object as a `Record<K, HTMLInputElement>`.
+
+### AssertionError: A fatal parsing error occurred: Parsing error: '>' expected.
+- **Where:** `npx vitest run lint/style-tokens.test.ts`, 2026-11-14, on valid cases holding JSX whose `filename` ended in `.ts`.
+- **Cause:** typescript-eslint takes the script kind from the file's extension (`getScriptKind` in `node_modules/@typescript-eslint/typescript-estree/dist/create-program/getScriptKind.js`): `.ts`, `.mts` and `.cts` are parsed as TypeScript without JSX, and `.tsx`, `.jsx`, `.js`, `.mjs` and `.cjs` with it, whatever `ecmaFeatures.jsx` says. That setting counts only for an extension it does not know. `RuleTester` parses by the case's `filename`.
+- **Fix:** give a case that holds JSX a `.tsx` filename; a `.ts` case holds no JSX.
+
+### FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory
+- **Where:** `npx tsc -p tsconfig.json --noEmit` and the linter on `lint/`, 2026-11-15, after `lint/style-tokens.js` typed a function that merges lint listeners with ESLint's `Rule.RuleListener`: its parameter as `Rule.RuleListener[]`, `Object.entries` over each, and a `Rule.RuleListener` written by a computed key.
+- **Cause:** partly confirmed. Typing the same function with a small `Record<string, (node: never) => void>` instead made the type check finish at once, with no other change. Which of the three uses holds the cost was not isolated. `Rule.RuleListener` has a listener for every node type plus an index signature, so each check against it is large.
+- **Fix:** in a lint rule, type a listener set you build or merge yourself with a small `Record` of your own, and cast it to `Rule.RuleListener` once, where `create` returns it.
 
 ### Unsafe argument of type `any` assigned to a parameter of type `string`  @typescript-eslint/no-unsafe-argument
 - **Where:** `npm run check`, lint of `apps/mobile/src/theme/tokens.test.ts`, on a value of `Object.entries(PALETTES.light)` passed to a function taking a `string`, 2026-11-14.
@@ -134,6 +145,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `npm run check`, lint of `packages/shared/src/code-points.ts`, on `[...text].length`.
 - **Cause:** the rule wants graphemes (`Intl.Segmenter`); the specs count code points, which is exactly what spreading a string yields.
 - **Fix:** keep the spread and switch the rule off on that one line, with the reason.
+- **Also seen:** lint of `scripts/lineage-vectors.ts` and `apps/mobile/src/lib/pile.test.ts`, on `[...lines].map(...)` over a string of one-letter codes. `Array.from(lines, (letter, index) => ...)` walks the string by code points exactly as the spread does; the rule simply does not inspect it. That is safe there only because the letters are ASCII by construction (the pile's table writes them from a fixed set), so code points and characters are one.
 
 ### error: failed to delete '<the worktree's path>': Directory not empty
 - **Where:** `git worktree remove <path>` on Windows, by hand and while landing a branch. Git has already unregistered the worktree: `git worktree list` no longer shows it, and its folder is left partly deleted.
@@ -204,6 +216,19 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** a spec 005 case calling `scene.elapse(countDelayMs)` more than once, with `count_delay` at 2 s, 2026-11-14.
 - **Cause:** the scene sits 1 s past a tick; two 2 s elapses land on the next one, which the scene refuses. A delay that ends exactly as an `advance` ends also runs inside it, so a case cannot see the count not yet told.
 - **Fix:** the cases run `count_delay` at 2.5 s (`CASE_POLLS` in `apps/server/src/testing/pollCases.ts`), which keeps the scene 1 s or 3.5 s past a tick.
+
+### Error: Test timed out in 5000ms.
+- **Where:** `npm run check`, test step, on `scripts/lib/processes.test.ts > queryCreationTimes > reads this process's creation time the same twice, near its start`, three times in three worktrees' gates by 2026-11-15, none of whose branches had changed the file; the slowest took 6270 ms. It passed when run alone.
+- **Cause:** confirmed by timing it. The test starts PowerShell twice (each `queryCreationTimes` runs `Get-CimInstance Win32_Process` in a new `powershell.exe`), and a start's time grows with the machine's load, most of all for the first start in a test run, while every test file is starting. Measured on 2026-11-15: the file alone, 3080 ms on a cold first run, then 970 and 852 ms; four copies of the file at once, 1036 to 1085 ms; one whole `vitest run`, 2555 ms; two whole `vitest run`s at once, 7275 and 7322 ms. Vitest's default limit per test is 5000 ms, so two gates on the machine at once are enough. The file's other tests that start PowerShell slowed too (the next one took 2006 ms), though less, being later.
+- **Fix:** every test in `scripts/lib/processes.test.ts` that starts PowerShell passes `POWERSHELL_TEST_TIMEOUT_MS` (30 s) as its time limit, and a new test there that starts PowerShell takes the same limit (the lead's brief, 2026-11-15). 30 s is four times the slowest of these tests measured under load, and leaves about 6 s for each of the five or more PowerShell starts in the file's heaviest test. Prettier lays out a test given a named limit over several lines; it keeps the one-line `it("…", () => {` form only for a number literal.
+- **Also seen as:** `FAIL scripts/lib/processes.test.ts > queryCreationTimes > reads this process's creation time the same twice, near its start: Error: Test timed out in 5000ms.`, on 2026-11-14, on a branch that did not touch `scripts/lib/processes.ts`, recorded then with its cause not confirmed.
+- **Also seen:** 2026-11-15, once in three runs of the gate in the room polls fixes worktree, on a branch that did not touch `scripts/`; the runs before and after passed unchanged.
+
+### Symptom: a heredoc to `python` from the Bash tool never returns
+- **Where:** the Bash tool on this machine, `python - <<'EOF' ... EOF` to edit a file, 2026-11-14; the command sat until the tool's 120 s limit and was stopped.
+- **Cause:** not confirmed. `python` on this machine is likely the Windows Store's stand-in, which waits instead of running the script.
+- **Fix:** edit a file with the Edit or Write tool; for a script, use `py -3 -I` with a file, never bare `python`.
+- **Also seen:** 2026-11-15, `python3 - <<'EOF'` from the Bash tool: Python started its interactive prompt instead, failed with "OSError: [WinError 123]" from `_pyrepl`, and sat until the tool moved it to the background, where it was stopped.
 
 ## Devices and networks
 

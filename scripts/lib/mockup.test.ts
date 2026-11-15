@@ -15,6 +15,7 @@ import { ToolError } from "./git.ts";
 import {
   differences,
   headerLines,
+  kindOf,
   loadMockup,
   makeDocument,
   DIRECTION_STYLE,
@@ -380,6 +381,21 @@ function madeSilence(
   );
 }
 
+/** What the script adds to a silence before a join: a second cover, the old room's dashed line and the older room's beside it. */
+function beforeJoinParts(): readonly StandInElement[] {
+  return [
+    part("e-gutter-cover e-cover-join"),
+    part("e-vline e-vline-old-dashed", {
+      left: 19,
+      top: 0,
+      bottom: 0,
+      width: 0,
+      borderLeftWidth: 2,
+    }),
+    part("e-vline e-vline-room", { left: 31, top: 0, bottom: 0, width: 2 }),
+  ];
+}
+
 /** A page whose top bar is in the script's shape at text scale 1, with `extra` rows in the bar. */
 function madeBar(
   options: {
@@ -491,6 +507,33 @@ describe("the readers of the drawn parts", () => {
 
   it("refuse a silence whose ticks drawn are not the ticks it says", () => {
     expect(() => readSilence(madeSilence(2, 1))).toThrow("2");
+  });
+
+  it("read a silence before a join, with the old line and the room's beside its own, by its own line", () => {
+    const row = madeSilence(2, 2, beforeJoinParts());
+    row.classList.add("e-before-join");
+    expect(readSilence(row)).toMatchObject({
+      ticks: 2,
+      line: { left: 19, top: 0, height: 22, borderLeftWidth: 2 },
+    });
+  });
+
+  it("refuse the parts of a join on a silence not marked before one, and a silence before a join missing one", () => {
+    expect(() => readSilence(madeSilence(1, 1, beforeJoinParts()))).toThrow(
+      "3 lines",
+    );
+    const short = madeSilence(1, 1, beforeJoinParts().slice(0, 2));
+    short.classList.add("e-before-join");
+    expect(() => readSilence(short)).toThrow("before a join");
+  });
+
+  it("names the kind of a part that is none of those given", () => {
+    expect(() =>
+      kindOf(part("e-other"), ["e-cell", "e-mark"], "a test"),
+    ).toThrow('a test holds an element of class "e-other"');
+    expect(kindOf(part("e-mark e-cell"), ["e-cell", "e-mark"], "a test")).toBe(
+      "e-cell",
+    );
   });
 
   it("refuse a silence holding a part it does not know", () => {

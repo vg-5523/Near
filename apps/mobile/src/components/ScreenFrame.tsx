@@ -10,12 +10,16 @@
  * `ScreenFrame` that shortens the scrolling area, so any field can be scrolled
  * clear of the keyboard, and a tap reaches a field or button while the keyboard
  * is open.
+ *
+ * Both lie on the theme's paper ground.
  */
 
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { colors, maxContentWidth, space } from "../theme/tokens";
+import { FRAME } from "../theme/parts/shared";
+import { themedStyles } from "../theme/themedStyles";
+import { maxContentWidth } from "../theme/tokens";
 import { AppText } from "./AppText";
 
 /** Props of `ScreenFrame` and `FixedScreenFrame`. */
@@ -32,6 +36,7 @@ function Title({ title }: { readonly title: string | undefined }) {
 
 /** A screen's frame that scrolls, with its title above its content. */
 export function ScreenFrame({ title, children }: ScreenFrameProps) {
+  const styles = useStyles();
   return (
     <SafeAreaView style={styles.safeArea} edges={["left", "right", "bottom"]}>
       <ScrollView
@@ -54,6 +59,7 @@ export function ScreenFrame({ title, children }: ScreenFrameProps) {
  * keyboard when it is open.
  */
 export function FixedScreenFrame({ title, children }: ScreenFrameProps) {
+  const styles = useStyles();
   return (
     <SafeAreaView style={styles.safeArea} edges={["left", "right", "bottom"]}>
       <View style={styles.fixed}>
@@ -66,15 +72,15 @@ export function FixedScreenFrame({ title, children }: ScreenFrameProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
-  scroll: { flexGrow: 1, alignItems: "center", padding: space.lg },
-  column: { width: "100%", maxWidth: maxContentWidth, gap: space.md },
-  fixed: { flex: 1, alignItems: "center", padding: space.lg },
+const useStyles = themedStyles((theme) => ({
+  safeArea: { flex: 1, backgroundColor: theme.palette.paper },
+  scroll: { flexGrow: 1, alignItems: "center", padding: FRAME.pad },
+  column: { width: "100%", maxWidth: maxContentWidth, gap: FRAME.gap },
+  fixed: { flex: 1, alignItems: "center", padding: FRAME.pad },
   fixedColumn: {
     flex: 1,
     width: "100%",
     maxWidth: maxContentWidth,
-    gap: space.md,
+    gap: FRAME.gap,
   },
-});
+}));

@@ -230,6 +230,7 @@ Several builders add features on this seam at once, each on their own branch. Tw
 - **A timer set for a whole number of ticks from inside `roomsChanged` falls due at the instant of a tick.** The test clock runs the tick first, because it was set first; real timers promise no order. A feature must not rely on it.
 - **A listener holds every request on the server while it runs.** Nothing measures it.
 - **State a feature keeps per room lasts the server's life unless it drops it when the room ends.** Nothing checks that. Member keys start again at `m1` after a restart, so nothing kept for good is filed under one.
+- **`holdsUnshownCharacter` (`packages/shared/src/shown-text.ts`) is the one rule for text a member writes that others are shown:** control characters (line breaks and tabs among them), line and paragraph separators, and the direction marks, embeddings, overrides and isolates. A nickname runs it on the whole text; a poll's question and answers run it after `trim()` (`tidyDraft` in `apps/server/src/polls/pollRules.ts`). `trim()` drops spaces, tabs and line breaks at the ends, but leaves U+0085, the other controls and the direction marks there, so those are refused at the ends too. Such characters are written in source as escapes or built with `String.fromCodePoint`, never as themselves: one invisible in a file reads as nothing in review.
 
 ## What has gone wrong
 

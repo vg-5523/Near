@@ -6,7 +6,7 @@
  * Pure: every answer comes from what it is handed.
  */
 
-import { countCodePoints } from "@proximity/shared";
+import { countCodePoints, holdsUnshownCharacter } from "@proximity/shared";
 import type {
   PollCloseRefusalCode,
   PollCreateRefusalCode,
@@ -36,7 +36,11 @@ export interface PollDraft {
   readonly answers: readonly string[];
 }
 
-/** The draft as sent, with the spaces at the start and end of each text dropped. */
+/**
+ * The draft as sent, with the white space at the start and end of each text
+ * dropped: spaces, and tabs and line breaks too. One of those left inside a
+ * text is refused (`draftRefusal`).
+ */
 export function tidyDraft(
   question: string,
   answers: readonly string[],
@@ -80,7 +84,7 @@ export function createRefusal(asked: {
   return draftRefusal(draft, config);
 }
 
-/** The first thing wrong with a tidied draft: the question, then how many answers, then each answer, then a repeat. */
+/** The first thing wrong with a tidied draft: the question (blank, long, an unshown character), then how many answers, then each answer (blank, long, an unshown character), then a repeat. */
 export function draftRefusal(
   draft: PollDraft,
   config: PollConfig,
@@ -90,6 +94,9 @@ export function draftRefusal(
   }
   if (countCodePoints(draft.question) > config.questionMax) {
     return "QUESTION_TOO_LONG";
+  }
+  if (holdsUnshownCharacter(draft.question)) {
+    return "QUESTION_UNSHOWN_CHARACTER";
   }
   if (draft.answers.length < MIN_POLL_ANSWERS) {
     return "TOO_FEW_ANSWERS";
@@ -104,6 +111,9 @@ export function draftRefusal(
     draft.answers.some((answer) => countCodePoints(answer) > config.answerMax)
   ) {
     return "ANSWER_TOO_LONG";
+  }
+  if (draft.answers.some(holdsUnshownCharacter)) {
+    return "ANSWER_UNSHOWN_CHARACTER";
   }
   const seen = new Set(
     draft.answers.map((answer) => seenForm(answer).toLowerCase()),

@@ -11,6 +11,7 @@
 
 import { z } from "zod";
 import { countCodePoints } from "../code-points.ts";
+import { holdsUnshownCharacter } from "../shown-text.ts";
 import { defineEvent, serverCounterIdSchema, timeMsSchema } from "./common.ts";
 import { reachMSchema } from "./reach.ts";
 
@@ -18,18 +19,8 @@ import { reachMSchema } from "./reach.ts";
 export const MAX_NICKNAME_LENGTH = 40;
 
 /**
- * What a nickname may not hold, since other users are shown it as it is: a
- * control character (line breaks and tabs among them), a line or paragraph
- * separator, or a character that sets the direction of the text around it
- * (embeddings, overrides, isolates and marks).
- */
-const NOT_IN_A_NICKNAME =
-  // eslint-disable-next-line no-control-regex -- the control characters are refused on purpose, written as ranges because a phone's engine may not take a property escape
-  /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
-
-/**
  * A nickname: 1 to `MAX_NICKNAME_LENGTH` Unicode code points, not only
- * whitespace, with none of the characters `NOT_IN_A_NICKNAME` lists.
+ * whitespace, with none of the characters `holdsUnshownCharacter` refuses.
  */
 export const nicknameSchema = z.string().refine((nickname) => {
   const length = countCodePoints(nickname);
@@ -37,7 +28,7 @@ export const nicknameSchema = z.string().refine((nickname) => {
     length >= 1 &&
     length <= MAX_NICKNAME_LENGTH &&
     nickname.trim() !== "" &&
-    !NOT_IN_A_NICKNAME.test(nickname)
+    !holdsUnshownCharacter(nickname)
   );
 });
 

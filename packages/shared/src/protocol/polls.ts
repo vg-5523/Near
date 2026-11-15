@@ -148,8 +148,12 @@ export type ClosedPoll = z.output<typeof pollClosedEvent.payload>;
  * default k): `WRONG_ROOM` (the member has no room, or it is not this one),
  * `ALREADY_OPEN` (a poll of theirs is open in this room), `ROOM_FULL` (the
  * room has the most open polls allowed), `QUESTION_EMPTY`,
- * `QUESTION_TOO_LONG`, `TOO_FEW_ANSWERS`, `TOO_MANY_ANSWERS`, `ANSWER_EMPTY`,
- * `ANSWER_TOO_LONG`, `ANSWERS_REPEATED`.
+ * `QUESTION_TOO_LONG`, `QUESTION_UNSHOWN_CHARACTER`, `TOO_FEW_ANSWERS`,
+ * `TOO_MANY_ANSWERS`, `ANSWER_EMPTY`, `ANSWER_TOO_LONG`,
+ * `ANSWER_UNSHOWN_CHARACTER`, `ANSWERS_REPEATED`. An unshown character is one
+ * a nickname may not hold either (`holdsUnshownCharacter` in the shared
+ * package): a control character, a line or paragraph separator, or one that
+ * sets the direction of the text.
  */
 export const pollCreate = defineRequest({
   name: "poll:create",
@@ -170,10 +174,12 @@ export const pollCreate = defineRequest({
     "ROOM_FULL",
     "QUESTION_EMPTY",
     "QUESTION_TOO_LONG",
+    "QUESTION_UNSHOWN_CHARACTER",
     "TOO_FEW_ANSWERS",
     "TOO_MANY_ANSWERS",
     "ANSWER_EMPTY",
     "ANSWER_TOO_LONG",
+    "ANSWER_UNSHOWN_CHARACTER",
     "ANSWERS_REPEATED",
   ],
 });

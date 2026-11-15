@@ -10,7 +10,9 @@
  * scripts and the logging modules.
  *
  * Delegates: the workspace folders and tsconfig list, to `workspaces.js`; the
- * import layers, to `lint/workspace-imports.js`.
+ * import layers, to `lint/workspace-imports.js`; the app's sizes, faces,
+ * palettes and gallery imports, to `lint/style-tokens.js`, which chooses its
+ * own files.
  */
 
 import js from "@eslint/js";
@@ -97,6 +99,7 @@ export default defineConfig(
         "error",
         { packageAllowed: ["zod"], packageTestAllowed: ["vitest"] },
       ],
+      "proximity/style-tokens": "error",
     },
   },
   {

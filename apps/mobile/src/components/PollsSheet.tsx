@@ -31,7 +31,13 @@ import {
 import { usePanelClock, type RoomPolls } from "../hooks/useRoomPolls";
 import type { SeenNicknames } from "../lib/memberList";
 import type { WordHider } from "../lib/cussFilter";
-import { canAsk, pollAsShown, shownClosings, shownNotice } from "../lib/polls";
+import {
+  canAsk,
+  canClose,
+  pollAsShown,
+  shownClosings,
+  shownNotice,
+} from "../lib/polls";
 import { borderWidth, colors, radius, space } from "../theme/tokens";
 import { say } from "../wording";
 import { AppButton } from "./AppButton";
@@ -89,7 +95,7 @@ function PollCard({
           onPress={() => {
             polls.close(poll.pollId);
           }}
-          isDisabled={!polls.canSend}
+          isDisabled={!canClose(polls, poll.pollId)}
           testID="poll-close"
         />
       ) : null}
