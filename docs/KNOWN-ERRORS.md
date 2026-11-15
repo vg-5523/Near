@@ -63,6 +63,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** an interface has no index signature, so `Object.values` takes its `{}` overload and returns `any[]`; every call on an element is then unsafe.
 - **Fix:** list the values by name in an array (`[form.a, form.b]`), or type the object as a `Record<K, HTMLInputElement>`.
 
+### Unsafe argument of type `any` assigned to a parameter of type `string`  @typescript-eslint/no-unsafe-argument
+- **Where:** `npm run check`, lint of `apps/mobile/src/theme/tokens.test.ts`, on a value of `Object.entries(PALETTES.light)` passed to a function taking a `string`, 2026-11-14.
+- **Cause:** the same as the entry above: `Palette` is an interface, with no index signature, so `Object.entries` takes its `{}` overload and its values are `any`.
+- **Fix:** iterate an object typed as a `Record` (there, the test's own table of expected colours) and read the interface by its key.
+
 ### Symptom: a `PointerEvent` dispatched from script lands at the wrong place on the sandbox's canvas
 - **Where:** the Chromaphore browser, headless, with a device pixel ratio of 1.25, driving the sandbox page with `eval_js` and `canvas.dispatchEvent(new PointerEvent(...))`.
 - **Cause:** for a dispatched event that browser reports `offsetX` as `clientX / 1.25` minus the canvas's left edge (and the same for y), so a point aimed at by `clientX = rect.left + x` arrives at about `0.8 × x − 0.2 × rect.left`. Measured by listening to dispatched events and comparing `clientX` with `offsetX`. Real input from the browser tools is not affected.
@@ -72,6 +77,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** the Bash tool on this Windows machine.
 - **Cause:** `python3` is the Windows Store stub here, not Python; given `-` it waits on standard input that never closes, and the command runs until the tool's timeout.
 - **Fix:** use `py -3 -I`, as the owner's global rules do.
+- **Also seen:** building the Lineage vectors, 2026-11-14: `py -3 -I - <<'EOF' ... EOF` with an empty heredoc, in a Bash command that went on to other steps, never finished and was moved to the background at the tool's timeout with no output; nothing after it ran. Cause not confirmed: the `py` launcher given `-` did not see the heredoc's end. Write the script with the Write tool and run it as a file (`py -3 -I <path>`), as the heredoc entry below says.
 
 ### Unnecessary conditional, value is always truthy  @typescript-eslint/no-unnecessary-condition
 - **Where:** `npm run check`, lint of `apps/mobile/src/lib/positionKeeper.ts`, on `if (!isClosed)` after an `await`, in a function that had already returned when `isClosed` was true before the `await`.
