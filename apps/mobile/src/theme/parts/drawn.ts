@@ -1,7 +1,7 @@
 /**
  * The drawn parts' own measures, in density-independent pixels: the key's
- * surface, the state square, the knots, the composer's turn, and the parts
- * board's layout.
+ * surface, the state line and its square, the knots, the composer's turn,
+ * and the parts board's layout.
  *
  * A measure read from the mockup's stylesheet or script names its selector. A
  * figure, the age gauge, a silence and a broken line take every length from
@@ -20,6 +20,12 @@ import { KNOT, PAGE } from "../tokens";
  * `STROKE.heavy`, and its turned corner `TURN.key`.
  */
 export const KEY = { padLeft: 8, padRight: 10, gap: 8 } as const;
+
+/**
+ * A state line, a state square with its sentence beside it (`.e-status`): its
+ * space above and below, and the gap between the square and the words.
+ */
+export const STATE_LINE = { padTop: 3, padBottom: 2, gap: 8 } as const;
 
 /**
  * A message's state square (`.e-sg`, `.e-sg-half`, `.e-sg-slash`): its side,

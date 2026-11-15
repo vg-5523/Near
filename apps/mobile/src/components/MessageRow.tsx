@@ -32,7 +32,7 @@ import { PAGE, TEXT_LINE, TYPE } from "../theme/tokens";
 import { say } from "../wording";
 import { Figure } from "./Figure";
 import { Knot } from "./Knot";
-import { StateSquare } from "./StateSquare";
+import { StateLine } from "./StateLine";
 
 /** Props of `MessageRow`. */
 export interface MessageRowProps {
@@ -93,43 +93,21 @@ const useStyles = themedStyles((theme) => ({
   },
   inlineName: typeStyle(TYPE.senderInline, theme),
   inlineOwn: { textDecorationLine: "underline" },
-  status: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: MESSAGE_ROW.statusGap,
-    paddingTop: MESSAGE_ROW.statusTop,
-    paddingBottom: MESSAGE_ROW.statusBottom,
-  },
-  statusText: {
-    ...typeStyle(TYPE.status, theme),
-    color: theme.palette.grey,
-    flexShrink: 1,
-  },
-  statusFailed: {
-    ...typeStyle(TYPE.statusFailed, theme),
-    color: theme.palette.ink,
-    flexShrink: 1,
-  },
 }));
 
 type Styles = ReturnType<typeof useStyles>;
 
-/** The status row under the reader's own line not yet delivered; `null` for a delivered message. */
-function Status({
-  row,
-  styles,
-}: MessageRowProps & { readonly styles: Styles }) {
+/** The state line under the reader's own line not yet delivered; `null` for a delivered message. */
+function Status({ row }: MessageRowProps) {
   if (row.state === null || row.stateSentence === null) {
     return null;
   }
-  const isFailed = row.state === "notDelivered" || row.state === "refused";
   return (
-    <View style={styles.status} testID="message-state">
-      <StateSquare kind={row.state} />
-      <Text style={isFailed ? styles.statusFailed : styles.statusText}>
-        {say(row.stateSentence)}
-      </Text>
-    </View>
+    <StateLine
+      state={row.state}
+      sentence={say(row.stateSentence)}
+      testID="message-state"
+    />
   );
 }
 
@@ -181,7 +159,7 @@ function DenseRow({
           </Text>{" "}
           {row.text}
         </Text>
-        <Status row={row} styles={styles} />
+        <Status row={row} />
       </View>
     </View>
   );
@@ -219,7 +197,7 @@ function MessageRowView({ row }: MessageRowProps) {
         >
           {row.text}
         </Text>
-        <Status row={row} styles={styles} />
+        <Status row={row} />
       </View>
     </View>
   );

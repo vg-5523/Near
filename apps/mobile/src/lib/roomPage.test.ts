@@ -265,10 +265,10 @@ describe("roomPageModel, in a room", () => {
       name: "Calm Heron",
       figure: 660,
       canAsk: true,
-      isAsking: false,
-      result: null,
+      request: null,
       filter: { isOn: true, isSaveFailed: false },
     });
+    // A request on its way hides how the one before it ended.
     const asking = roomPageModel(
       inputs({
         another: { canAsk: false, isAsking: true, result: "notDelivered" },
@@ -276,17 +276,25 @@ describe("roomPageModel, in a room", () => {
     );
     expect(asking.name).toMatchObject({
       canAsk: false,
-      isAsking: true,
-      result: { sentence: "chat.another.notDelivered", tone: "warning" },
+      request: { state: "pending", sentence: "name.asking" },
     });
     expect(asking.bar?.nameKey.isAsking).toBe(true);
-    expect(
+    const requestFor = (result: "notDelivered" | "NO_MORE" | "INTERNAL") =>
       roomPageModel(
-        inputs({
-          another: { canAsk: false, isAsking: false, result: "NO_MORE" },
-        }),
-      ).name?.result,
-    ).toEqual({ sentence: "chat.another.NO_MORE", tone: "refusal" });
+        inputs({ another: { canAsk: true, isAsking: false, result } }),
+      ).name?.request;
+    expect(requestFor("notDelivered")).toEqual({
+      state: "notDelivered",
+      sentence: "chat.another.notDelivered",
+    });
+    expect(requestFor("NO_MORE")).toEqual({
+      state: "refused",
+      sentence: "chat.another.NO_MORE",
+    });
+    expect(requestFor("INTERNAL")).toEqual({
+      state: "refused",
+      sentence: "chat.another.INTERNAL",
+    });
   });
 
   it("gives the filter's row in each of its states, and none before the choice is read", () => {
