@@ -172,6 +172,50 @@ export function busyRetryDelayMs(attempt: number, draw: number): number {
   return Math.round(Math.min(Math.max(moved, 0), BUSY_RETRY_MAX_MS));
 }
 
+/** The asks of a busy server: one waiting at a time, each wait longer than the last until the connection opens. */
+interface BusyRetry {
+  /** Asks again after the next wait, in place of any ask waiting. */
+  schedule(): void;
+  /** Drops the ask waiting, if any, and starts the waits again from the first. */
+  reset(): void;
+  /** Drops the ask waiting, if any. */
+  cancel(): void;
+}
+
+/** Makes the asks of a busy server: `socket` connects after each wait (`busyRetryDelayMs`), unless `isStopped` by then. */
+function createBusyRetry(
+  drawJitter: () => number,
+  socket: ClientSocket,
+  isStopped: () => boolean,
+): BusyRetry {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let attempts = 0;
+  function cancel(): void {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  }
+  return {
+    schedule() {
+      cancel();
+      const delayMs = busyRetryDelayMs(attempts, drawJitter());
+      attempts += 1;
+      timer = setTimeout(() => {
+        timer = null;
+        if (!isStopped()) {
+          socket.connect();
+        }
+      }, delayMs);
+    },
+    reset() {
+      cancel();
+      attempts = 0;
+    },
+    cancel,
+  };
+}
+
 /** Whether a handshake's error is the server's refusal for being busy. */
 function isBusyRefusal(error: unknown): boolean {
   return error instanceof Error && error.message === SERVER_BUSY_CODE;
@@ -248,9 +292,8 @@ export function createSocketClient(options: {
     lastWelcome: null,
   };
   let offlineTimer: ReturnType<typeof setTimeout> | null = null;
-  let busyTimer: ReturnType<typeof setTimeout> | null = null;
-  let busyAttempts = 0;
   let isClosed = false;
+  const busyRetry = createBusyRetry(drawJitter, socket, isStopped);
 
   function isStopped(): boolean {
     return isClosed || isConnectionStopped(snapshot.state);
@@ -296,38 +339,16 @@ export function createSocketClient(options: {
     }
   }
 
-  function stopBusyTimer(): void {
-    if (busyTimer !== null) {
-      clearTimeout(busyTimer);
-      busyTimer = null;
-    }
-  }
-
-  /** Marks the connection busy and asks again after the next wait. */
-  function retryWhenBusy(): void {
-    update({ state: "busy" });
-    stopBusyTimer();
-    const delayMs = busyRetryDelayMs(busyAttempts, drawJitter());
-    busyAttempts += 1;
-    busyTimer = setTimeout(() => {
-      busyTimer = null;
-      if (!isStopped()) {
-        socket.connect();
-      }
-    }, delayMs);
-  }
-
   function stop(state: "replaced" | "stopped"): void {
     stopOfflineTimer();
-    stopBusyTimer();
+    busyRetry.cancel();
     update({ state });
     socket.disconnect();
   }
 
   socket.on("connect", () => {
     stopOfflineTimer();
-    stopBusyTimer();
-    busyAttempts = 0;
+    busyRetry.reset();
     update({ state: "connected" });
   });
   socket.on("disconnect", (reason) => {
@@ -350,8 +371,9 @@ export function createSocketClient(options: {
     }
     if (!socket.isActive()) {
       if (isBusyRefusal(error)) {
-        log.warn("server busy, trying again", { attempt: busyAttempts });
-        retryWhenBusy();
+        log.warn("server busy, trying again");
+        update({ state: "busy" });
+        busyRetry.schedule();
         return;
       }
       log.warn("server refused the connection");
@@ -394,7 +416,7 @@ export function createSocketClient(options: {
     close() {
       isClosed = true;
       stopOfflineTimer();
-      stopBusyTimer();
+      busyRetry.cancel();
       listeners.clear();
       socket.disconnect();
       stopOfflineTimer();
