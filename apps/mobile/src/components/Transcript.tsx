@@ -164,8 +164,8 @@ const Foot = memo(function Foot({ tail, emptySentence, footInset }: FootProps) {
  * Whether the list is shown yet, and the callback that is told which rows
  * are in view. A list whose rows are all among the first it draws is shown at
  * once; a longer one once the row it is going to, keyed `targetKey`, is in
- * view, or when `TRANSCRIPT_LIST.revealWithinMs` has passed. Once shown it
- * stays shown.
+ * view, or when `TRANSCRIPT_LIST.revealWithinMs` has passed, by that alone
+ * for a `targetKey` of `null`. Once shown it stays shown.
  */
 function useShownAtTarget(rowCount: number, targetKey: string | null) {
   const [isShown, setShown] = useState(
@@ -219,9 +219,10 @@ function TranscriptView({ transcript, actions, footInset }: TranscriptProps) {
       ? transcript.list.place.lastKeyInView
       : null,
   );
+  // A list that starts at a row is shown when it has gone there, by the timer.
   const { isShown, noteViewable: noteShown } = useShownAtTarget(
     transcript.rows.length,
-    startKey ?? lastKey,
+    startKey === null ? lastKey : null,
   );
   const {
     follow,
@@ -235,7 +236,6 @@ function TranscriptView({ transcript, actions, footInset }: TranscriptProps) {
     hold: transcript.list,
     footInset,
     startKey,
-    isShown,
     noteView: actions.noteView,
   });
   // One callback for the list's whole life, which refuses another.

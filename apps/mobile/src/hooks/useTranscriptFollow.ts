@@ -10,19 +10,25 @@
  * the rows in view still while the content grows round them, as when the
  * font arrives and every row grows, scrolls before the list hears of the new
  * size, and judged against the new size alone the view would be found short
- * of the end. While the view stands at the end, every new size of the list or
- * of its content takes it to the end again, so a new row, the row to the
- * present and a taller stack over the foot are followed; away from the end,
- * nothing moves it but the reader, a line the reader writes, and the page's
- * pull. The list goes to its end with the scroll view's own `scrollToEnd`,
+ * of the end. While the view stands at the end, every change of the rows and
+ * every new size of the list or of its content takes it to the end again, so
+ * a new row, the row to the present and a taller stack over the foot are
+ * followed; away from the end, nothing moves it but the reader, a line the
+ * reader writes, and the page's pull. A change of the rows is followed from
+ * where the view stood as it came, in the commit itself: at the log's limit a
+ * new row drops the oldest, the browser's scroll anchoring answers the row
+ * gone above with a scroll that reads as short of the end, and judged by
+ * that scroll the list would stop following. The list goes to its end with the scroll view's own `scrollToEnd`,
  * never the list's, which reckons the end from rows measured or guessed.
  *
  * A list that starts away from the newest, as a gallery scene of reading
  * older does, goes to the row the place names, last in view above the stack
- * over the foot, and goes there again at every new size while it is not yet
- * shown: the rows on the way are measured as they are drawn. Once shown it
- * goes there once more and stops, since the web build cannot tell the
- * reader's own scroll from the list's.
+ * over the foot, and goes there again at every new size for
+ * `TRANSCRIPT_LIST.revealWithinMs`, while it is laid out unseen: the rows on
+ * the way are measured as they are drawn. Then it goes there once more and
+ * stops, since the web build cannot tell the reader's own scroll from the
+ * list's. Meanwhile a scroll neither judges the end nor tells the page: while
+ * the list holds fewer rows than its height, every place is its end.
  *
  * The page's side holds the place from the list's word, with the rows the
  * page last made, and sends the list to the newest when the reader asks and
@@ -71,8 +77,6 @@ export interface TranscriptFollowInput {
   readonly footInset: number;
   /** The key of the row the list starts at, last in view; `null` to start at the newest. */
   readonly startKey: string | null;
-  /** Whether the list is shown yet. */
-  readonly isShown: boolean;
   readonly noteView: (view: ListView) => void;
 }
 
@@ -106,6 +110,69 @@ function lastKeyAmong(tokens: readonly ListViewToken[]): string | null {
   return lastKey;
 }
 
+/** What the callbacks of the list's side read, as last drawn. */
+interface DrawnNow {
+  readonly rows: readonly TranscriptRow[];
+  readonly footInset: number;
+  readonly noteView: (view: ListView) => void;
+}
+
+/**
+ * Going to the row the list starts at, keyed `startKey`: `aimKey`, the row
+ * while the list is still going there and `null` after; `aim`, which goes
+ * there; the answer to a scroll to a row not yet measured; and the timer
+ * that goes there once more and stops.
+ */
+function useStartRow(
+  list: RefObject<TranscriptList | null>,
+  now: RefObject<DrawnNow>,
+  startKey: string | null,
+) {
+  const aimKey = useRef(startKey);
+  const aim = useCallback(
+    (key: string) => {
+      const index = now.current.rows.findIndex((row) => row.key === key);
+      if (index < 0) {
+        aimKey.current = null;
+        return;
+      }
+      list.current?.scrollToIndex({
+        index,
+        viewPosition: 1,
+        viewOffset: -(now.current.footInset + TRANSCRIPT_FOOT.pad),
+        animated: false,
+      });
+    },
+    [list, now],
+  );
+  useLayoutEffect(() => {
+    if (aimKey.current === null) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (aimKey.current !== null) {
+        aim(aimKey.current);
+        aimKey.current = null;
+      }
+    }, TRANSCRIPT_LIST.revealWithinMs);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [aim]);
+  // A row the list has not measured yet: go to where it is reckoned to be,
+  // and to the row itself at the next new size.
+  const noteScrollToIndexFailed = useCallback(
+    ({ index, averageItemLength }: ScrollToIndexFailure) => {
+      list.current?.scrollToOffset({
+        offset: index * averageItemLength,
+        animated: false,
+      });
+    },
+    [list],
+  );
+  return { aimKey, aim, noteScrollToIndexFailed };
+}
+
 /**
  * The list's side: the callbacks the conversation's list is given, which
  * follow the newest while the view stands at the end, go to the row the
@@ -114,19 +181,22 @@ function lastKeyAmong(tokens: readonly ListViewToken[]): string | null {
  * the list refuses a new `onViewableItemsChanged`.
  */
 export function useTranscriptFollow(input: TranscriptFollowInput) {
-  const { list, rows, hold, footInset, startKey, isShown, noteView } = input;
+  const { list, rows, hold, footInset, startKey, noteView } = input;
   const isAtEnd = useRef(startKey === null);
-  const aimKey = useRef(startKey);
   const laidOutLength = useRef<number | null>(null);
   const lastInView = useRef<string | null>(null);
   const told = useRef<ListView | null>(null);
   const lastKeyBefore = useRef(rows.at(-1)?.key ?? null);
   const pullsSeen = useRef(hold.pulls);
-  // What the callbacks read, as last drawn.
-  const now = useRef({ rows, footInset, noteView });
+  const now = useRef<DrawnNow>({ rows, footInset, noteView });
   useLayoutEffect(() => {
     now.current = { rows, footInset, noteView };
   }, [rows, footInset, noteView]);
+  const { aimKey, aim, noteScrollToIndexFailed } = useStartRow(
+    list,
+    now,
+    startKey,
+  );
 
   const tell = useCallback(() => {
     const key = lastInView.current;
@@ -146,24 +216,7 @@ export function useTranscriptFollow(input: TranscriptFollowInput) {
     aimKey.current = null;
     isAtEnd.current = true;
     list.current?.getNativeScrollRef()?.scrollToEnd({ animated: false });
-  }, [list]);
-
-  const aim = useCallback(
-    (key: string) => {
-      const index = now.current.rows.findIndex((row) => row.key === key);
-      if (index < 0) {
-        aimKey.current = null;
-        return;
-      }
-      list.current?.scrollToIndex({
-        index,
-        viewPosition: 1,
-        viewOffset: -(now.current.footInset + TRANSCRIPT_FOOT.pad),
-        animated: false,
-      });
-    },
-    [list],
-  );
+  }, [list, aimKey]);
 
   const follow = useCallback(() => {
     if (aimKey.current !== null) {
@@ -171,19 +224,22 @@ export function useTranscriptFollow(input: TranscriptFollowInput) {
     } else if (isAtEnd.current) {
       goToEnd();
     }
-  }, [aim, goToEnd]);
+  }, [aim, aimKey, goToEnd]);
 
-  // A line the reader has just written takes the list to the newest.
+  // New rows are followed from where the view stood as they came, before
+  // the browser's scroll anchoring answers a row dropped above with a scroll
+  // that would read as short of the end; a line the reader has just written
+  // takes the list to the newest wherever it stood.
   useLayoutEffect(() => {
     const lastKey = rows.at(-1)?.key ?? null;
-    if (lastKey === lastKeyBefore.current) {
-      return;
-    }
-    if (isNewSend(lastKeyBefore.current, rows)) {
+    const isSend =
+      lastKey !== lastKeyBefore.current &&
+      isNewSend(lastKeyBefore.current, rows);
+    lastKeyBefore.current = lastKey;
+    if (isSend || (isAtEnd.current && aimKey.current === null)) {
       goToEnd();
     }
-    lastKeyBefore.current = lastKey;
-  }, [rows, goToEnd]);
+  }, [rows, aimKey, goToEnd]);
 
   // The page's pull takes the list to the newest.
   useLayoutEffect(() => {
@@ -195,14 +251,6 @@ export function useTranscriptFollow(input: TranscriptFollowInput) {
     told.current = AT_END;
   }, [hold.pulls, goToEnd]);
 
-  // Once shown, the list goes to the row it starts at once more, and stops.
-  useLayoutEffect(() => {
-    if (isShown && aimKey.current !== null) {
-      aim(aimKey.current);
-      aimKey.current = null;
-    }
-  }, [isShown, aim]);
-
   const noteContentSize = useCallback(
     (_width: number, height: number) => {
       laidOutLength.current = height;
@@ -213,6 +261,9 @@ export function useTranscriptFollow(input: TranscriptFollowInput) {
 
   const noteScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (aimKey.current !== null) {
+        return;
+      }
       const { contentOffset, contentSize, layoutMeasurement } =
         event.nativeEvent;
       const end = Math.min(
@@ -224,7 +275,7 @@ export function useTranscriptFollow(input: TranscriptFollowInput) {
         TRANSCRIPT_LIST.atEndWithin;
       tell();
     },
-    [tell],
+    [aimKey, tell],
   );
 
   const noteInView = useCallback(
@@ -237,18 +288,6 @@ export function useTranscriptFollow(input: TranscriptFollowInput) {
       tell();
     },
     [tell],
-  );
-
-  // A row the list has not measured yet: go to where it is reckoned to be,
-  // and to the row itself at the next new size.
-  const noteScrollToIndexFailed = useCallback(
-    ({ index, averageItemLength }: ScrollToIndexFailure) => {
-      list.current?.scrollToOffset({
-        offset: index * averageItemLength,
-        animated: false,
-      });
-    },
-    [list],
   );
 
   return {
