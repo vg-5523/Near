@@ -12,10 +12,14 @@
  * of drawing something else.
  *
  * Nothing here knows a drawing rule. A drawn element is read for its classes,
- * its style values and its attributes, as the script set them.
+ * its style values and its attributes, as the script set them. A reader names
+ * every kind of part it accepts and fails on any other, so a part the mockup
+ * renames or adds stops the table being written instead of being read as
+ * absent.
  *
- * Owns: the stand-in document, loading the folder, and the header facts a
- * generated file is checked by.
+ * Owns: the stand-in document, loading the folder, the strict readers of the
+ * drawn figure, gauge, silence and bar, and the header facts a generated file
+ * is checked by.
  * Delegates: the data hash and the guarded drawing of a scene, to the frame's
  * own `window.ScaffoldFrame`.
  */
@@ -32,7 +36,7 @@ import { ToolError } from "./git.ts";
  * The script measures text only to grow the composer for a draft, which no
  * vector holds; any width keeps it from throwing.
  */
-export const MEASURED_CHARACTER_WIDTH = 8;
+const MEASURED_CHARACTER_WIDTH = 8;
 
 /** The scripts of the folder, in the order `one.html` loads them, then the direction. */
 export const MOCKUP_SCRIPTS: readonly string[] = [
@@ -45,7 +49,7 @@ export const MOCKUP_SCRIPTS: readonly string[] = [
 ];
 
 /** The direction's script, whose SHA-256 a generated file records. */
-export const DIRECTION_SCRIPT = "e/direction.js";
+const DIRECTION_SCRIPT = "e/direction.js";
 
 /**
  * The direction's stylesheet, whose SHA-256 a generated file records.
@@ -57,7 +61,7 @@ export const DIRECTION_SCRIPT = "e/direction.js";
 export const DIRECTION_STYLE = "e/direction.css";
 
 /** The direction's key, as the frame's `drawFrame` takes it. */
-export const DIRECTION_KEY = "e";
+const DIRECTION_KEY = "e";
 
 /** The appearance every frame is drawn in: geometry does not depend on it, only the stylesheet's colours. */
 export const APPEARANCE = "light";
@@ -296,6 +300,283 @@ export function pixels(element: StandInElement, key: string): number | null {
     );
   }
   return Number(match[1]);
+}
+
+/** A rectangle as the script set it, from its parent's top left: left, top, width, height. */
+export type Rect = readonly [number, number, number, number];
+
+/**
+ * `value`, when the page has it.
+ *
+ * @throws ToolError naming `what` when it is null or missing.
+ */
+export function need<T>(value: T | null | undefined, what: string): T {
+  if (value === null || value === undefined) {
+    throw new ToolError(`the drawn page has no ${what}`);
+  }
+  return value;
+}
+
+function px(element: StandInElement, key: string): number {
+  return need(pixels(element, key), `${key} on ${element.className}`);
+}
+
+function rectOf(element: StandInElement): Rect {
+  return [
+    px(element, "left"),
+    px(element, "top"),
+    px(element, "width"),
+    px(element, "height"),
+  ];
+}
+
+/**
+ * Which of `kinds` names `element`: the first of them among its classes.
+ *
+ * @throws ToolError when it has none of them, naming `where` and the
+ * element's classes, so that a part the mockup renamed or added is never read
+ * as absent.
+ */
+function kindOf<K extends string>(
+  element: StandInElement,
+  kinds: readonly K[],
+  where: string,
+): K {
+  const kind = kinds.find((k) => element.classList.contains(k));
+  if (kind === undefined) {
+    throw new ToolError(
+      `${where} holds an element of class "${element.className}", which is none of ${kinds.join(", ")}`,
+    );
+  }
+  return kind;
+}
+
+/**
+ * What the script set on one drawn figure (`.e-mark`) for `number`.
+ *
+ * @throws ToolError when the figure holds anything but squares and, last,
+ * one bar, or its squares' borders differ.
+ */
+export function readFigure(mark: StandInElement, number: number): unknown {
+  const where = `figure ${String(number)}`;
+  const cells = mark.children.map((cell) => {
+    kindOf(cell, ["e-cell"], where);
+    return { cell, isBar: cell.classList.contains("e-cell-bar") };
+  });
+  const bars = cells.filter((c) => c.isBar);
+  if (bars.length > 1 || (bars.length === 1 && cells.at(-1)?.isBar !== true)) {
+    throw new ToolError(
+      `${where} has ${String(bars.length)} bars, or a bar before a square`,
+    );
+  }
+  const squares = cells.filter((c) => !c.isBar).map((c) => c.cell);
+  const bar = bars[0]?.cell ?? null;
+  const borders = new Set(squares.map((c) => px(c, "borderWidth")));
+  if (borders.size !== 1) {
+    throw new ToolError(
+      `${where}'s squares have borders of ${String(borders.size)} widths, not one`,
+    );
+  }
+  return {
+    number,
+    side: px(mark, "width"),
+    colour: Number(need(mark.getAttribute("data-colour"), "data-colour")),
+    squareBorderWidth: [...borders][0],
+    squares: squares.map((c) => [
+      ...rectOf(c),
+      c.classList.contains("e-cell-c"),
+    ]),
+    bar: bar === null ? null : rectOf(bar),
+    barBorderWidth: bar === null ? null : px(bar, "borderWidth"),
+  };
+}
+
+const UNIT_CLASS = "e-unit-";
+
+/** The unit a gauge piece's class names, or null when it is not a piece. */
+function unitOf(element: StandInElement): string | null {
+  const name = element.classes().find((n) => n.startsWith(UNIT_CLASS));
+  return name === undefined ? null : name.slice(UNIT_CLASS.length);
+}
+
+/**
+ * What the script set on the age gauge (`.e-strata`).
+ *
+ * @throws ToolError when its first two parts are not the line and the cap,
+ * when a later part is neither a piece nor a count square, when a piece comes
+ * after a square or holds anything but stamps, or when the unit it names is
+ * not its first piece's.
+ */
+export function readGauge(strata: StandInElement): unknown {
+  const [line, cap, ...rest] = strata.children;
+  const where = "the gauge";
+  kindOf(need(line, "gauge's line"), ["e-vline"], `${where}'s first part`);
+  const capEl = need(cap, "gauge's cap");
+  kindOf(capEl, ["e-hbar"], `${where}'s second part`);
+  if (unitOf(capEl) !== null) {
+    throw new ToolError(`${where}'s second part is a piece, not the cap`);
+  }
+  const pieces: StandInElement[] = [];
+  const squares: StandInElement[] = [];
+  for (const part of rest) {
+    kindOf(part, ["e-hbar"], where);
+    if (unitOf(part) === null) {
+      squares.push(part);
+    } else if (squares.length > 0) {
+      throw new ToolError(`${where} draws a piece after a count square`);
+    } else {
+      pieces.push(part);
+    }
+  }
+  for (const square of squares) {
+    if (square.children.length > 0) {
+      throw new ToolError(`${where}'s count square holds something`);
+    }
+  }
+  const unit = strata.getAttribute("data-unit");
+  const count = strata.getAttribute("data-count");
+  const firstUnit = pieces[0] === undefined ? null : unitOf(pieces[0]);
+  if (unit !== firstUnit || (unit === null) !== (count === null)) {
+    throw new ToolError(
+      `${where} names the unit ${String(unit)} and the count ${String(count)}, and its first piece is ${String(firstUnit)}`,
+    );
+  }
+  const lineEl = need(line, "gauge's line");
+  return {
+    unit,
+    count: count === null ? null : Number(count),
+    barHeight: px(strata, "height"),
+    line: {
+      left: px(lineEl, "left"),
+      top: px(lineEl, "top"),
+      width: px(lineEl, "width"),
+      bottom: px(lineEl, "bottom"),
+    },
+    cap: rectOf(capEl),
+    pieces: pieces.map((piece) => ({
+      unit: unitOf(piece),
+      rect: rectOf(piece),
+      stamps: piece.children.map((stamp) => {
+        kindOf(stamp, ["e-stamp"], `${where}'s ${String(unitOf(piece))} piece`);
+        return rectOf(stamp);
+      }),
+    })),
+    squares: squares.map(rectOf),
+  };
+}
+
+/**
+ * What the script set on one silence's row (`.e-silence`); null when no row
+ * was drawn.
+ *
+ * @throws ToolError when the row holds anything but its cover, one line and
+ * its ticks, or the ticks drawn are not the number it says.
+ */
+export function readSilence(row: StandInElement | null): unknown {
+  if (row === null) {
+    return { ticks: 0, height: null, line: null, tickRects: [] };
+  }
+  const where = "a silence";
+  const parts = row.children.map((part) => ({
+    part,
+    kind: kindOf(part, ["e-gutter-cover", "e-vline", "e-hbar-tick"], where),
+  }));
+  const lines = parts.filter((p) => p.kind === "e-vline").map((p) => p.part);
+  const tickParts = parts
+    .filter((p) => p.kind === "e-hbar-tick")
+    .map((p) => p.part);
+  const ticks = Number(
+    need(row.getAttribute("data-silence-ticks"), "data-silence-ticks"),
+  );
+  const [line] = lines;
+  if (line === undefined || lines.length > 1) {
+    throw new ToolError(
+      `${where} draws ${String(lines.length)} lines, not one`,
+    );
+  }
+  if (tickParts.length !== ticks) {
+    throw new ToolError(
+      `${where} says ${String(ticks)} ticks and draws ${String(tickParts.length)}`,
+    );
+  }
+  return {
+    ticks,
+    height: px(row, "height"),
+    line: {
+      left: px(line, "left"),
+      top: px(line, "top"),
+      height: px(line, "height"),
+      borderLeftWidth: px(line, "borderLeftWidth"),
+    },
+    tickRects: tickParts.map(rectOf),
+  };
+}
+
+const BAR_ROWS = [
+  "e-strata",
+  "e-roomline",
+  "e-agerow",
+  "e-reach",
+  "e-bar-row",
+] as const;
+
+/**
+ * What the script set on the top bar of a drawn page.
+ *
+ * Every part the flags are read from is named: a row of the bar, a key in
+ * its row of keys, a part of a key and what the name key's words hold. A part
+ * of none of those kinds fails, so a renamed row is never read as absent.
+ *
+ * @throws ToolError when the bar holds a part it does not know.
+ */
+export function readBar(page: StandInElement): unknown {
+  const inner = need(page.querySelector(".e-bar-inner"), "bar");
+  const rows = new Map<string, StandInElement>();
+  for (const row of inner.children) {
+    const kind = kindOf(row, BAR_ROWS, "the bar");
+    if (rows.has(kind)) {
+      throw new ToolError(`the bar draws two rows of class ${kind}`);
+    }
+    rows.set(kind, row);
+  }
+  const keys = need(rows.get("e-bar-row"), "bar's keys");
+  const keyParts = new Map<string, StandInElement>();
+  for (const key of keys.children) {
+    for (const part of key.children) {
+      keyParts.set(
+        kindOf(
+          part,
+          ["e-mark", "e-name-words", "e-few", "e-counts"],
+          "a key of the bar",
+        ),
+        part,
+      );
+    }
+    kindOf(key, ["e-name-ctl", "e-members-ctl"], "the bar's keys");
+  }
+  const words = need(keyParts.get("e-name-words"), "name key's words");
+  const wordKinds = words.children.map((w) =>
+    kindOf(
+      w,
+      ["e-name-alone", "e-you-are", "e-asking"],
+      "the name key's words",
+    ),
+  );
+  const few = need(keyParts.get("e-few"), "members key's figures");
+  for (const figure of few.children) {
+    kindOf(figure, ["e-mark"], "the members key's figures");
+  }
+  const ageRow = rows.get("e-agerow") ?? null;
+  return {
+    height: px(inner, "height"),
+    nameRowHeight: px(need(rows.get("e-roomline"), "name row"), "height"),
+    ageRowHeight: ageRow === null ? null : px(ageRow, "height"),
+    hasReachRow: rows.has("e-reach"),
+    keysTop: px(keys, "top"),
+    keysHeight: px(keys, "height"),
+    membersKeyFigures: few.children.length,
+    isNameAlone: wordKinds.includes("e-name-alone"),
+  };
 }
 
 /** A scene as the frame's `drawFrame` reads it, and the scene's name. */

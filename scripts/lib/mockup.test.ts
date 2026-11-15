@@ -1,22 +1,16 @@
 /**
- * Tests of the stand-in document, of loading a mockup folder (a made-up one,
- * since the gate reads nothing outside the repository), of the generated
- * file's header and check, and of the committed table against the numbers
- * the phase 4 plan works out by hand.
+ * Tests of the stand-in document, of loading a mockup folder, of the readers
+ * of the drawn parts, and of the generated file's header and check. The
+ * folder and the drawn parts are made up here, since the gate reads nothing
+ * outside the repository. The table itself is tested beside it, in
+ * `apps/mobile/src/lib/lineageVectors.test.ts`.
  */
 
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  BAR_VECTORS,
-  FIGURE_TABLES,
-  GAUGE_VECTORS,
-  SILENCE_VECTORS,
-  type FigureVector,
-} from "../../apps/mobile/src/lib/lineageVectors.ts";
 import { ToolError } from "./git.ts";
 import {
   differences,
@@ -26,7 +20,11 @@ import {
   DIRECTION_STYLE,
   MOCKUP_SCRIPTS,
   pixels,
+  readBar,
+  readFigure,
+  readGauge,
   readHeaderFacts,
+  readSilence,
   StandInElement,
   StandInText,
 } from "./mockup.ts";
@@ -193,10 +191,17 @@ describe("loadMockup", () => {
     rmSync(folder, { recursive: true, force: true });
   });
 
-  it("loads every script the scaffold's pages load, and only those", () => {
-    expect([...MOCKUP_SCRIPTS, DIRECTION_STYLE].sort()).toEqual(
-      Object.keys(FIXTURE).sort(),
-    );
+  it("refuses a folder without any one of the scripts it runs or the stylesheet", () => {
+    const needed = [...MOCKUP_SCRIPTS, DIRECTION_STYLE];
+    expect(needed.sort()).toEqual(Object.keys(FIXTURE).sort());
+    for (const path of needed) {
+      rmSync(join(folder, path));
+      expect(() => loadMockup(folder)).toThrow(
+        `${basename(path)} cannot be read`,
+      );
+      writeFileSync(join(folder, path), FIXTURE[path] ?? "");
+    }
+    expect(() => loadMockup(folder)).not.toThrow();
   });
 
   it("gives the frame's own hash, the scenes, the check and the script's SHA-256", () => {
@@ -255,20 +260,262 @@ describe("loadMockup", () => {
     expect(mockup.drawScene(calm).page?.style["width"]).toBe("10px");
   });
 
-  it("refuses a folder without one of the scripts", () => {
+  it("refuses a missing script as a ToolError", () => {
     rmSync(join(folder, "shared/frame.js"));
     expect(() => loadMockup(folder)).toThrow(ToolError);
-    expect(() => loadMockup(folder)).toThrow("frame.js cannot be read");
-  });
-
-  it("refuses a folder without the direction's stylesheet", () => {
-    rmSync(join(folder, DIRECTION_STYLE));
-    expect(() => loadMockup(folder)).toThrow("direction.css cannot be read");
   });
 
   it("refuses a frame that gives no ScaffoldFrame", () => {
     writeFileSync(join(folder, "shared/frame.js"), "window.DIRECTIONS = {};");
     expect(() => loadMockup(folder)).toThrow("window.ScaffoldFrame");
+  });
+});
+
+/** A made-up drawn element: its classes, its styles in pixels, its attributes and its children. */
+function part(
+  className: string,
+  styles: Readonly<Record<string, number>> = {},
+  attributes: Readonly<Record<string, string>> = {},
+  children: readonly StandInElement[] = [],
+): StandInElement {
+  const element = new StandInElement("div");
+  element.className = className;
+  for (const [key, value] of Object.entries(styles)) {
+    element.style[key] = `${String(value)}px`;
+  }
+  for (const [key, value] of Object.entries(attributes)) {
+    element.setAttribute(key, value);
+  }
+  for (const child of children) {
+    element.appendChild(child);
+  }
+  return element;
+}
+
+const box = (left: number, top: number, width: number, height: number) => ({
+  left,
+  top,
+  width,
+  height,
+});
+
+/** A figure of three squares, the last coloured, in the script's shape. */
+function madeFigure(extra: readonly StandInElement[] = []): StandInElement {
+  const cell = (left: number, isColoured: boolean) =>
+    part(isColoured ? "e-cell e-cell-c e-c0" : "e-cell", {
+      ...box(left, 8, 7, 7),
+      borderWidth: 1,
+    });
+  return part(
+    "e-mark",
+    { width: 23, height: 23 },
+    { "data-colour": "0", "data-cue": "0" },
+    [cell(0, false), cell(8, false), cell(16, true), ...extra],
+  );
+}
+
+/** A gauge at 38 minutes, in the script's shape: line, cap, one piece, two squares. */
+function madeGauge(
+  options: {
+    readonly unit?: string;
+    readonly first?: readonly StandInElement[];
+    readonly extra?: readonly StandInElement[];
+    readonly stamps?: readonly StandInElement[];
+  } = {},
+): StandInElement {
+  const line = part("e-vline e-vline-room", {
+    left: 19,
+    top: 4,
+    width: 2,
+    bottom: 0,
+  });
+  const cap = part("e-hbar e-hbar-room", box(14, 4, 12, 3));
+  const piece = part(
+    "e-hbar e-hbar-room e-unit-ten",
+    box(16, 9, 8, 2),
+    {},
+    options.stamps ?? [],
+  );
+  const square = (left: number) =>
+    part("e-hbar e-hbar-room", box(left, 14, 3, 3));
+  return part(
+    "e-strata",
+    { height: 68 },
+    { "data-unit": options.unit ?? "ten", "data-count": "3" },
+    [
+      ...(options.first ?? [line, cap]),
+      piece,
+      square(13),
+      square(23),
+      ...(options.extra ?? []),
+    ],
+  );
+}
+
+/** A silence's row in the script's shape, saying `said` ticks and drawing `drawn`. */
+function madeSilence(
+  said: number,
+  drawn: number,
+  extra: readonly StandInElement[] = [],
+): StandInElement {
+  const ticks = Array.from({ length: drawn }, (_, i) =>
+    part("e-hbar e-hbar-tick", box(24, 7 + i * 5, 8, 2)),
+  );
+  return part(
+    "e-silence",
+    { height: 12 + said * 5 },
+    { "data-silence-ticks": String(said) },
+    [
+      part("e-gutter-cover"),
+      part("e-vline e-vline-dashed", {
+        left: 19,
+        top: 0,
+        height: 12 + said * 5,
+        width: 0,
+        borderLeftWidth: 2,
+      }),
+      ...ticks,
+      ...extra,
+    ],
+  );
+}
+
+/** A page whose top bar is in the script's shape at text scale 1, with `extra` rows in the bar. */
+function madeBar(
+  options: {
+    readonly extra?: readonly StandInElement[];
+    readonly words?: readonly StandInElement[];
+    readonly few?: readonly StandInElement[];
+  } = {},
+): StandInElement {
+  const nameKey = part("e-ctl e-name-ctl", {}, {}, [
+    madeFigure(),
+    part("e-name-words", {}, {}, options.words ?? [part("e-you-are")]),
+  ]);
+  const membersKey = part("e-ctl e-members-ctl", {}, {}, [
+    part("e-few", {}, {}, options.few ?? [madeFigure(), madeFigure()]),
+    part("e-counts"),
+  ]);
+  const inner = part("e-bar-inner", { height: 68 }, {}, [
+    madeGauge(),
+    part("e-roomline", { height: 20 }),
+    ...(options.extra ?? []),
+    part("e-bar-row", { top: 20, height: 48 }, {}, [nameKey, membersKey]),
+  ]);
+  return part("e-page e-root", {}, {}, [part("e-bar", {}, {}, [inner])]);
+}
+
+describe("the readers of the drawn parts", () => {
+  it("read a figure, a gauge, a silence and a bar in the script's shapes", () => {
+    expect(readFigure(madeFigure(), 0)).toMatchObject({
+      number: 0,
+      side: 23,
+      colour: 0,
+      bar: null,
+    });
+    expect(readGauge(madeGauge())).toMatchObject({
+      unit: "ten",
+      count: 3,
+      barHeight: 68,
+      cap: [14, 4, 12, 3],
+      pieces: [{ unit: "ten", rect: [16, 9, 8, 2], stamps: [] }],
+      squares: [
+        [13, 14, 3, 3],
+        [23, 14, 3, 3],
+      ],
+    });
+    expect(readSilence(madeSilence(1, 1))).toMatchObject({
+      ticks: 1,
+      height: 17,
+      tickRects: [[24, 7, 8, 2]],
+    });
+    expect(readSilence(null)).toEqual({
+      ticks: 0,
+      height: null,
+      line: null,
+      tickRects: [],
+    });
+    expect(readBar(madeBar())).toEqual({
+      height: 68,
+      nameRowHeight: 20,
+      ageRowHeight: null,
+      hasReachRow: false,
+      keysTop: 20,
+      keysHeight: 48,
+      membersKeyFigures: 2,
+      isNameAlone: false,
+    });
+    expect(
+      readBar(
+        madeBar({
+          extra: [
+            part("e-agerow", { top: 20, height: 16 }),
+            part("e-facts e-reach"),
+          ],
+          words: [part("e-own-name e-name-alone"), part("e-asking")],
+          few: [],
+        }),
+      ),
+    ).toMatchObject({
+      ageRowHeight: 16,
+      hasReachRow: true,
+      membersKeyFigures: 0,
+      isNameAlone: true,
+    });
+  });
+
+  it("refuse a figure holding anything but squares and one bar", () => {
+    expect(() => readFigure(madeFigure([part("e-ring")]), 0)).toThrow("e-ring");
+    const bar = () =>
+      part("e-cell e-cell-bar", { ...box(0, 19, 23, 4), borderWidth: 1 });
+    expect(() => readFigure(madeFigure([bar(), bar()]), 0)).toThrow("bar");
+  });
+
+  it("refuse a gauge whose first two are not its line and cap", () => {
+    const cap = part("e-hbar e-hbar-room", box(14, 4, 12, 3));
+    expect(() => readGauge(madeGauge({ first: [cap] }))).toThrow("e-vline");
+  });
+
+  it("refuse a gauge holding a part it does not know, or a piece holding one", () => {
+    expect(() => readGauge(madeGauge({ extra: [part("e-glow")] }))).toThrow(
+      "e-glow",
+    );
+    expect(() =>
+      readGauge(madeGauge({ stamps: [part("e-rivet", box(0, 0, 1, 1))] })),
+    ).toThrow("e-rivet");
+  });
+
+  it("refuse a gauge whose unit is not its first piece's", () => {
+    expect(() => readGauge(madeGauge({ unit: "hour" }))).toThrow("hour");
+  });
+
+  it("refuse a silence whose ticks drawn are not the ticks it says", () => {
+    expect(() => readSilence(madeSilence(2, 1))).toThrow("2");
+  });
+
+  it("refuse a silence holding a part it does not know", () => {
+    expect(() =>
+      readSilence(madeSilence(1, 1, [part("e-tick-label")])),
+    ).toThrow("e-tick-label");
+  });
+
+  it("refuse a bar holding a row it does not know, as a renamed age or reach row would be", () => {
+    expect(() => readBar(madeBar({ extra: [part("e-age-row")] }))).toThrow(
+      "e-age-row",
+    );
+    expect(() =>
+      readBar(madeBar({ extra: [part("e-facts e-reach-row")] })),
+    ).toThrow("e-reach-row");
+  });
+
+  it("refuse a name key whose words are not the sentence, the name alone or the asking line", () => {
+    expect(() =>
+      readBar(madeBar({ words: [part("e-own-name e-name-only")] })),
+    ).toThrow("e-name-only");
+  });
+
+  it("refuse a members key whose figures hold anything but figures", () => {
+    expect(() => readBar(madeBar({ few: [part("e-dot")] }))).toThrow("e-dot");
   });
 });
 
@@ -332,189 +579,5 @@ describe("the generated file's header and check", () => {
     expect(differences(null, file(facts, "x"))).toEqual([
       "there is no committed file",
     ]);
-  });
-});
-
-/** The figures drawn at `width`. */
-function figuresAt(width: number): readonly FigureVector[] {
-  const table = FIGURE_TABLES.find((t) => t.width === width);
-  if (table === undefined) {
-    throw new Error(`no figures were drawn ${String(width)} wide`);
-  }
-  return table.figures;
-}
-
-/** The figure drawn for `number` at the conversation's size, 23 wide. */
-function figure(number: number): FigureVector {
-  const found = figuresAt(23).find((f) => f.number === number);
-  if (found === undefined) {
-    throw new Error(`no figure ${String(number)}`);
-  }
-  return found;
-}
-
-/** At the conversation's size a square is 7 wide and the next starts 8 further on. */
-const SQUARE = 7;
-const PITCH = 8;
-
-/**
- * The squares' places, (row, column), from their drawn edges. A figure on a
- * bar has its tops and heights squeezed by one factor, which its squares'
- * drawn height gives.
- */
-function places(f: FigureVector): readonly (readonly [number, number])[] {
-  return f.squares.map(
-    ([left, top, , height]) =>
-      [Math.round(top / ((PITCH * height) / SQUARE)), left / PITCH] as const,
-  );
-}
-
-function mask(f: FigureVector): number {
-  return places(f).reduce(
-    (m, [row, column]) => m | (1 << (row * 3 + column)),
-    0,
-  );
-}
-
-function colouredCount(f: FigureVector): number {
-  return f.squares.filter((s) => s[4]).length;
-}
-
-describe("the committed table, against the plan's hand-worked numbers", () => {
-  it("holds every figure 0 to 929 at the conversation's size, and the same handful at every other", () => {
-    expect(FIGURE_TABLES.map((t) => t.width)).toEqual([23, 20, 17, 14, 64]);
-    expect(figuresAt(23).map((f) => f.number)).toEqual(
-      Array.from({ length: 930 }, (_, n) => n),
-    );
-    const handful = [0, 1, 2, 6, 154, 155, 156, 309, 310, 403, 660, 793, 929];
-    for (const width of [20, 17, 14, 64]) {
-      expect(figuresAt(width).map((f) => f.number)).toEqual(handful);
-      for (const f of figuresAt(width)) {
-        expect(f.side).toBe(width);
-      }
-    }
-  });
-
-  it("deals the 155 masks in the plan's order, by the sizes it gives", () => {
-    const masks = Array.from({ length: 155 }, (_, n) => mask(figure(n)));
-    expect(masks.slice(0, 22)).toEqual([
-      56, 57, 182, 63, 176, 58, 376, 500, 27, 484, 423, 30, 94, 318, 316, 125,
-      122, 126, 124, 187, 186, 189,
-    ]);
-    expect(masks.slice(-5)).toEqual([472, 200, 480, 496, 416]);
-    expect(
-      Array.from({ length: 22 }, (_, n) => figure(n).squares.length),
-    ).toEqual([
-      3, 4, 5, 6, 3, 4, 5, 6, 4, 5, 6, 4, 5, 6, 5, 6, 5, 6, 5, 6, 5, 6,
-    ]);
-    expect(new Set(masks).size).toBe(155);
-  });
-
-  it("draws numbers 0, 1 and 6 as the plan works them", () => {
-    expect(places(figure(0))).toEqual([
-      [1, 0],
-      [1, 1],
-      [1, 2],
-    ]);
-    expect(colouredCount(figure(0))).toBe(1);
-    expect(figure(0).squares.at(-1)?.[4]).toBe(true);
-    expect(figure(0).colour).toBe(0);
-    expect(figure(0).bar).toBeNull();
-
-    expect(places(figure(1))).toEqual([
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [1, 2],
-    ]);
-    expect(figure(1).squares.map((s) => s[4])).toEqual([
-      false,
-      false,
-      true,
-      true,
-    ]);
-    expect(figure(1).colour).toBe(1);
-
-    expect(places(figure(6))).toEqual([
-      [1, 0],
-      [1, 1],
-      [1, 2],
-      [2, 0],
-      [2, 2],
-    ]);
-    expect(figure(6).squares.map((s) => s[4])).toEqual([
-      false,
-      false,
-      false,
-      true,
-      true,
-    ]);
-    expect(figure(6).colour).toBe(0);
-  });
-
-  it("draws 155 as 0 on a bar in colour 2, and 310 as 0 with no bar in colour 1", () => {
-    expect(places(figure(155))).toEqual(places(figure(0)));
-    expect(figure(155).bar).not.toBeNull();
-    expect(figure(155).colour).toBe(2);
-    expect(figure(310).squares).toEqual(figure(0).squares);
-    expect(figure(310).bar).toBeNull();
-    expect(figure(310).colour).toBe(1);
-  });
-
-  it("draws the stand-in cue's three numbers as the figures the plan names", () => {
-    expect(figure(660).squares).toEqual(figure(40).squares);
-    expect(figure(660).bar).toBeNull();
-    expect(figure(660).colour).toBe(0);
-    expect(mask(figure(793))).toBe(mask(figure(18)));
-    expect(figure(793).bar).not.toBeNull();
-    expect(figure(793).colour).toBe(1);
-    expect(figure(403).squares).toEqual(figure(93).squares);
-    expect(figure(403).bar).toBeNull();
-    expect(figure(403).colour).toBe(1);
-  });
-
-  it("draws the silences the plan works out, by ticks and height", () => {
-    const silence = (seconds: number) =>
-      SILENCE_VECTORS.find((s) => s.gapMs === seconds * 1000);
-    expect(silence(89)).toMatchObject({ ticks: 0, height: null });
-    const expected: readonly (readonly [number, number, number])[] = [
-      [90, 1, 17],
-      [9 * 60, 3, 27],
-      [30 * 60, 5, 37],
-      [3600, 6, 42],
-      [8 * 3600, 9, 57],
-      [46_080, 10, 62],
-      [50_000, 10, 62],
-      [86_399, 10, 62],
-    ];
-    for (const [seconds, ticks, height] of expected) {
-      expect(silence(seconds)).toMatchObject({ ticks, height });
-      expect(silence(seconds)?.tickRects).toHaveLength(ticks);
-    }
-  });
-
-  it("draws the gauges the plan works out, by pieces, squares and cap", () => {
-    const gauge = (minutes: number) =>
-      GAUGE_VECTORS.find((g) => g.ageMs === minutes * 60_000);
-    const units = (minutes: number) =>
-      gauge(minutes)?.pieces.map((p) => p.unit);
-    expect(units(9)).toEqual([]);
-    expect(gauge(9)?.squares).toEqual([]);
-    expect(gauge(9)?.cap[2]).toBe(12);
-    expect(units(38)).toEqual(["ten"]);
-    expect(gauge(38)?.squares).toHaveLength(2);
-    expect(gauge(38)?.cap[2]).toBe(12);
-    expect(units(8 * 60 + 30)).toEqual(["quarter", "hour", "ten"]);
-    expect(gauge(8 * 60 + 30)?.squares).toEqual([]);
-    expect(gauge(8 * 60 + 30)?.cap[2]).toBe(22);
-    expect(units(3 * 1440 + 4 * 60)).toEqual(["day", "quarter", "hour", "ten"]);
-    expect(gauge(3 * 1440 + 4 * 60)?.squares).toHaveLength(2);
-    expect(gauge(3 * 1440 + 4 * 60)?.cap[2]).toBe(24);
-  });
-
-  it("draws the bar's heights under the inset the plan works out", () => {
-    const height = (textScale: number) =>
-      BAR_VECTORS.find((b) => b.textScale === textScale && !b.reach)?.height;
-    expect([1, 1.3, 1.6, 2].map(height)).toEqual([68, 85, 127, 154]);
   });
 });

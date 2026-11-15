@@ -5,11 +5,13 @@
  * With `--check` before the folder it writes nothing, and fails when the
  * committed file is not what the folder gives now.
  *
- * Each table starts from the model of one scene, changes the one input its
- * rule reads (a cue number, the room's age, two message times, the bar's
- * options), has the frame draw it, and reads back what the script set on the
- * drawn elements. Nothing here computes a figure, a gauge or a tick: a value
- * in the table is a style the script wrote.
+ * Each table starts from the model of one scene, changes the inputs its rule
+ * reads (a cue number; the room's age; two message times, with the room's
+ * start and age set so that no silence follows the second; the bar's
+ * options), has the frame draw the whole page, and reads back what the script
+ * set on the drawn elements, through the readers in `lib/mockup.ts`. Nothing
+ * here computes a figure, a gauge or a tick: a value in the table is a style
+ * the script wrote.
  *
  * The file's header records the frame's data hash, which covers the scenes
  * and the model, and the SHA-256 of the direction's script and stylesheet,
@@ -19,9 +21,14 @@
  * It refuses, and writes nothing, when a scene throws while drawing, when the
  * scenes' own check refuses one, or when a changed model throws.
  *
- * Extend: a new table is a list of inputs, a function that draws one and
- * reads it, and a section in `vectorsModule`. The pile's table waits here
- * until the way it is drawn is settled (`options.stack` in the script).
+ * The pile has no table: the script draws it two ways (`options.stack`), and
+ * which way is the app's is not settled.
+ *
+ * Extend: a new table is a list of inputs, a function that draws the whole
+ * page for one and reads it with a strict reader in `lib/mockup.ts`, and a
+ * section in `vectorsModule`. The script keeps state between draws (the bar's
+ * height, which the gauge reads, and its options), so a table draws the
+ * whole page and sets the options back with `setOptions(null)` when it ends.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -34,7 +41,11 @@ import {
   differences,
   headerLines,
   loadMockup,
-  pixels,
+  need,
+  readBar,
+  readFigure,
+  readGauge,
+  readSilence,
   type Mockup,
   type MockupScene,
   type StandInElement,
@@ -74,7 +85,7 @@ const AGE_EXTRA_MINUTES: readonly number[] = [
 /** The gap from which the script draws a silence, and doubles its ticks, in seconds. */
 const SILENCE_STEP_S = 90;
 
-/** Gaps given beside each doubling's edges, in seconds: the plan's hand-worked ones, and the longest a day holds. */
+/** Gaps given beside each doubling's edges, in seconds: the ones worked out by hand, and the longest a day holds. */
 const SILENCE_EXTRA_S: readonly number[] = [
   0,
   1,
@@ -90,9 +101,6 @@ const SILENCE_EXTRA_S: readonly number[] = [
 const BAR_TEXT_SCALES: readonly number[] = [
   1, 1.1, 1.15, 1.2, 1.3, 1.4, 1.5, 1.6, 2,
 ];
-
-/** A rectangle as drawn, from its parent's top left: left, top, width, height. */
-type Rect = readonly [number, number, number, number];
 
 /** Where a figure of one size is read from: what sets its number, and the element that holds it. */
 interface FigurePlace {
@@ -117,26 +125,6 @@ function list(value: unknown, what: string): Model[] {
     throw new ToolError(`${what} is not a list in the model`);
   }
   return value.map((item, index) => record(item, `${what}[${String(index)}]`));
-}
-
-function need<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) {
-    throw new ToolError(`the drawn page has no ${what}`);
-  }
-  return value;
-}
-
-function px(element: StandInElement, key: string): number {
-  return need(pixels(element, key), `${key} on ${element.className}`);
-}
-
-function rectOf(element: StandInElement): Rect {
-  return [
-    px(element, "left"),
-    px(element, "top"),
-    px(element, "width"),
-    px(element, "height"),
-  ];
 }
 
 /** The first message of the base scene that another member sent, with its key changed. */
@@ -211,30 +199,6 @@ function draw(
   return drawn.page;
 }
 
-function readFigure(mark: StandInElement, number: number): unknown {
-  const cells = mark.children.filter((c) => c.classList.contains("e-cell"));
-  const squares = cells.filter((c) => !c.classList.contains("e-cell-bar"));
-  const bar = cells.find((c) => c.classList.contains("e-cell-bar")) ?? null;
-  const borders = new Set(squares.map((c) => px(c, "borderWidth")));
-  if (borders.size !== 1) {
-    throw new ToolError(
-      `figure ${String(number)}'s squares have borders of more than one width`,
-    );
-  }
-  return {
-    number,
-    side: px(mark, "width"),
-    colour: Number(need(mark.getAttribute("data-colour"), "data-colour")),
-    squareBorderWidth: [...borders][0],
-    squares: squares.map((c) => [
-      ...rectOf(c),
-      c.classList.contains("e-cell-c"),
-    ]),
-    bar: bar === null ? null : rectOf(bar),
-    barBorderWidth: bar === null ? null : px(bar, "borderWidth"),
-  };
-}
-
 /** Every figure, drawn at each size it is drawn at, keyed by its drawn width. */
 function figureTables(mockup: Mockup, scene: MockupScene): unknown {
   return FIGURE_PLACES.map((place) => {
@@ -287,47 +251,16 @@ function gaugeAges(): readonly number[] {
   return [...ages].sort((a, b) => a - b);
 }
 
-function readGauge(strata: StandInElement, ageMs: number): unknown {
-  const [line, cap, ...rest] = strata.children;
-  const pieces = rest.filter((c) =>
-    c.classes().some((n) => n.startsWith("e-unit-")),
-  );
-  const squares = rest.filter((c) => !pieces.includes(c));
-  const lineEl = need(line, "gauge's line");
-  return {
-    ageMs,
-    unit: strata.getAttribute("data-unit"),
-    count:
-      strata.getAttribute("data-count") === null
-        ? null
-        : Number(strata.getAttribute("data-count")),
-    height: px(strata, "height"),
-    line: {
-      left: px(lineEl, "left"),
-      top: px(lineEl, "top"),
-      width: px(lineEl, "width"),
-      bottom: px(lineEl, "bottom"),
-    },
-    cap: rectOf(need(cap, "gauge's cap")),
-    pieces: pieces.map((piece) => ({
-      unit: need(
-        piece.classes().find((n) => n.startsWith("e-unit-")),
-        "unit class",
-      ).slice("e-unit-".length),
-      rect: rectOf(piece),
-      stamps: piece.children.map(rectOf),
-    })),
-    squares: squares.map(rectOf),
-  };
-}
-
 /** The gauge at ages either side of every unit's edges, from nothing to a year. */
 function gaugeTable(mockup: Mockup, scene: MockupScene): unknown {
   return gaugeAges().map((ageMs) => {
     const model = mockup.modelOf(scene);
     record(model["room"], "room")["ageMs"] = ageMs;
     const page = draw(mockup, scene, model, `the gauge at ${String(ageMs)} ms`);
-    return readGauge(need(page.querySelector(".e-strata"), "gauge"), ageMs);
+    return {
+      ageMs,
+      ...readGauge(need(page.querySelector(".e-strata"), "gauge")),
+    };
   });
 }
 
@@ -352,48 +285,6 @@ function timeOfDay(seconds: number): string {
     .join(":");
 }
 
-function readSilence(page: StandInElement, gapS: number): unknown {
-  const rows = page.querySelectorAll(".e-silence");
-  if (rows.length > 1) {
-    throw new ToolError(
-      `a gap of ${String(gapS)} s drew more than one silence`,
-    );
-  }
-  const row = rows[0];
-  const from = timeOfDay(0);
-  const to = timeOfDay(gapS);
-  if (row === undefined) {
-    return {
-      gapMs: gapS * SECOND_MS,
-      from,
-      to,
-      ticks: 0,
-      height: null,
-      line: null,
-      tickRects: [],
-    };
-  }
-  const line = need(row.querySelector(".e-vline"), "silence's line");
-  return {
-    gapMs: gapS * SECOND_MS,
-    from,
-    to,
-    ticks: Number(
-      need(row.getAttribute("data-silence-ticks"), "data-silence-ticks"),
-    ),
-    height: px(row, "height"),
-    line: {
-      left: px(line, "left"),
-      top: px(line, "top"),
-      height: px(line, "height"),
-      borderLeftWidth: px(line, "borderLeftWidth"),
-    },
-    tickRects: row.children
-      .filter((c) => c.classList.contains("e-hbar-tick"))
-      .map(rectOf),
-  };
-}
-
 /** The silence between two messages, for gaps either side of every doubling within a day. */
 function silenceTable(mockup: Mockup, scene: MockupScene): unknown {
   return silenceGaps().map((gapS) => {
@@ -407,37 +298,20 @@ function silenceTable(mockup: Mockup, scene: MockupScene): unknown {
     const room = record(model["room"], "room");
     room["beganAt"] = timeOfDay(0);
     room["ageMs"] = gapS * SECOND_MS;
-    return readSilence(
-      draw(mockup, scene, model, `a gap of ${String(gapS)} s`),
-      gapS,
-    );
+    const page = draw(mockup, scene, model, `a gap of ${String(gapS)} s`);
+    const rows = page.querySelectorAll(".e-silence");
+    if (rows.length > 1) {
+      throw new ToolError(
+        `a gap of ${String(gapS)} s drew more than one silence`,
+      );
+    }
+    return {
+      gapMs: gapS * SECOND_MS,
+      from: timeOfDay(0),
+      to: timeOfDay(gapS),
+      ...readSilence(rows[0] ?? null),
+    };
   });
-}
-
-function readBar(
-  page: StandInElement,
-  textScale: number,
-  reach: boolean,
-): unknown {
-  const inner = need(page.querySelector(".e-bar-inner"), "bar");
-  const ageRow = page.querySelector(".e-agerow");
-  const keys = need(page.querySelector(".e-bar-row"), "bar's keys");
-  const members = need(page.querySelector(".e-members-ctl"), "members key");
-  return {
-    textScale,
-    reach,
-    height: px(inner, "height"),
-    nameRowHeight: px(
-      need(page.querySelector(".e-roomline"), "name row"),
-      "height",
-    ),
-    ageRowHeight: ageRow === null ? null : px(ageRow, "height"),
-    hasReachRow: page.querySelector(".e-reach") !== null,
-    keysTop: px(keys, "top"),
-    keysHeight: px(keys, "height"),
-    membersKeyFigures: members.querySelectorAll(".e-mark").length,
-    isNameAlone: page.querySelector(".e-name-alone") !== null,
-  };
 }
 
 /** The bar at each text scale, with and without the reach row. */
@@ -453,7 +327,7 @@ function barTable(mockup: Mockup, scene: MockupScene): unknown {
           mockup.modelOf(scene),
           `the bar at ${String(textScale)}`,
         );
-        rows.push(readBar(page, textScale, reach));
+        rows.push({ textScale, reach, ...readBar(page) });
       }
     }
   } finally {
@@ -488,16 +362,25 @@ interface Tables {
 }
 
 const TYPES = `
-/** A rectangle as drawn, from its parent's top left, in layout units: left, top, width, height. */
+/** A rectangle as the script set it in an element's style, from its parent's top left: left, top, width, height. */
 export type DrawnRect = readonly [left: number, top: number, width: number, height: number];
 
 /** One square of a figure: its rectangle, and whether it wears the figure's colour. */
 export type FigureSquare = readonly [left: number, top: number, width: number, height: number, isColoured: boolean];
 
-/** One figure as drawn for one cue number. */
+/**
+ * One figure as the script drew it for one cue number.
+ *
+ * A figure on a bar holds unrounded doubles, such as 5.913043478260869. The
+ * script first sets each square's top and height whole, then squeezes them as
+ * \`top * (side - shrink - 1) / side\` and \`cell * (side - shrink - 1) / side\`,
+ * with \`shrink = Math.round(cell / 2) + 1\`: multiplied first, divided last,
+ * left to right. A function that keeps that order gets the same doubles, so
+ * the table can be compared exactly; another order can differ in the last bit.
+ */
 export interface FigureVector {
   readonly number: number;
-  /** The figure's box, as wide as it is high. */
+  /** The width the script set on the figure's box. */
   readonly side: number;
   /** Which of the three colours it wears (the drawn \`data-colour\`). */
   readonly colour: number;
@@ -529,15 +412,19 @@ export interface GaugePiece {
   readonly stamps: readonly DrawnRect[];
 }
 
-/** The age gauge as drawn for one age of the room. */
+/** The age gauge as the script drew it for one age of the room. */
 export interface GaugeVector {
   readonly ageMs: number;
   /** The largest unit reached, or null below ten minutes. */
   readonly unit: string | null;
   /** How many of that unit have passed, or null below ten minutes. */
   readonly count: number | null;
-  /** The gauge's box height. */
-  readonly height: number;
+  /**
+   * The top bar's height under the inset, which the gauge's box is given: the
+   * bar sets it before the gauge is drawn, so it is the bar's, and no
+   * function of the age.
+   */
+  readonly barHeight: number;
   /** The room's line, running from \`top\` to the box's foot. */
   readonly line: { readonly left: number; readonly top: number; readonly width: number; readonly bottom: number };
   /** The birth cap. */
@@ -548,7 +435,7 @@ export interface GaugeVector {
   readonly squares: readonly DrawnRect[];
 }
 
-/** A silence as drawn between two messages. */
+/** A silence as the script drew it between two messages. */
 export interface SilenceVector {
   /** The second message's time less the first's. */
   readonly gapMs: number;
@@ -565,7 +452,7 @@ export interface SilenceVector {
   readonly tickRects: readonly DrawnRect[];
 }
 
-/** The top bar as drawn at one text scale. */
+/** The top bar as the script drew it at one text scale. */
 export interface BarVector {
   readonly textScale: number;
   /** Whether the script was asked for the reach row. */
@@ -593,6 +480,10 @@ function vectorsModule(mockup: Mockup, tables: Tables): string {
     " * rules: the figures, the age gauge, the silences and the top bar's rows,",
     " * as tables the app's pure functions are tested against without a browser.",
     " *",
+    " * Tests only: never import this from the app's own code. It is large, and",
+    " * a value imported from a component or a module the app loads would ship",
+    " * it to every phone.",
+    " *",
     " * Generated by `scripts/lineage-vectors.ts` from the mockup's folder. Do not",
     " * edit it by hand: run that script on the folder again. Run with `--check`,",
     " * it says whether this file is still what the folder gives.",
@@ -604,15 +495,16 @@ function vectorsModule(mockup: Mockup, tables: Tables): string {
       scriptSha256: mockup.scriptSha256,
       styleSha256: mockup.styleSha256,
     }),
-    ` * Base scene: ${BASE_SCENE}, appearance ${APPEARANCE}; each table changes only the input it names.`,
+    ` * Base scene: ${BASE_SCENE}, appearance ${APPEARANCE}. Each table changes the input its rule`,
+    " * reads; the silences also set the room's start and age, so that no",
+    " * silence follows the second message.",
     " * Options: none (the script's defaults) for the figures, the gauge and the",
     " * silences; the bar's table sets `textScale` and `reach` on each row.",
     " *",
     " * Not here: the pile. The script draws it two ways (`options.stack`), and",
-    " * which way is the app's is not settled; its table is added beside these",
-    " * once it is. The gap between two times across midnight is not here either:",
-    " * the script takes the difference of two times of day, so it has no form",
-    " * for one.",
+    " * which way is the app's is not settled. Nor is a gap between two times",
+    " * across midnight: the script takes the difference of two times of day,",
+    " * so it has no form for one.",
     " */",
     TYPES,
     "/** Every figure 0 to 929 at the conversation's size, and a handful at each other size; one table per drawn width. */",
