@@ -31,6 +31,8 @@ On one Android emulator, with the network provider disabled and Google's locatio
 - The network provider was never varied. An emulator whose Google dialog was accepted asks Balanced and may still get nothing, since only gps knows a `geo fix` position; a real phone has wifi and cell positions too.
 - High answered in about 4 s because the emulator's gps answers at once. A phone's time to a first gps fix with the network off can be longer than the app's 10 seconds, and the reading is then thrown away.
 
+On one Android emulator with only approximate location allowed, a reading came with an accuracy figure of 2000.0 m and lay about 2.5 km from the position set (2026-11-14, `docs/zones/mobile.md`). The app sets aside any reading rougher than 500 m (`docs/specs/008-rough-positions.md`), so such a person is told to allow precise location. Not run on a real phone or an iPhone.
+
 Foreground location (with its accuracy in metres), secure storage, maps through `react-native-maps` and WebSockets all work in Expo Go on both platforms (confirmed, except WebSockets, which are part of React Native: unverified on this version).
 
 A fallback for notifications without a membership: show a local notification when a message arrives while the app is open.

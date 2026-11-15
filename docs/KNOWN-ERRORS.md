@@ -172,6 +172,16 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 
 ## Devices and networks
 
+### cat: C:/Program: No such file or directory
+- **Where:** `adb -s emulator-5556 shell cat /sdcard/ui.xml` from the Bash tool, 2026-11-14, reading a `uiautomator dump`.
+- **Cause:** confirmed. Git Bash rewrites an argument that starts with `/` into a Windows path before `adb.exe` sees it, so the device was asked for `C:/Program Files/Git/sdcard/ui.xml`.
+- **Fix:** `export MSYS_NO_PATHCONV=1` before any `adb shell` command that names a path on the device.
+
+### Symptom: text typed with `adb shell input text` lands in the wrong field, or loses a character
+- **Where:** the debug screen's position fields in Expo Go on `emulator-5556`, 2026-11-14. "800" meant for the made-up accuracy field went into Longitude; "30" typed after three deletes arrived as "0".
+- **Cause:** confirmed for the first, not for the second. The keyboard opened by the first tap pushed the fields up the screen, so the next tap, at coordinates read before, hit the field above. The lost character came straight after a run of key events; not confirmed why.
+- **Fix:** one field at a time: tap, type, read the screen again with `uiautomator dump`, and close the keyboard (`input keyevent 4`, only while `dumpsys input_method` says `mInputShown=true`, or it navigates back) before reading the next field's place. Read each field's value back before saving.
+
 ### Symptom: "The device could not find its position" on Android, with a position set on the device
 - **Where:** the chat screen in Expo Go on both Android emulators, 2026-11-14, with `adb emu geo fix` set and reported by `dumpsys location`.
 - **Cause:** confirmed on `emulator-5556` (`docs/android-position-trial.md`). The network provider was off; that answering "No thanks" to Google's Location Accuracy turned it off is a suspicion, not seen. In seven attempts at Balanced the reading did not come: no answer for 30 s, then `ERR_CURRENT_LOCATION_IS_UNAVAILABLE`, "Current location is unavailable. Make sure that location services are enabled". The app had already given up at its own 10 s. Balanced did get a reading twice, just after High readings, apparently from the gps fix those left behind (reasoned, not confirmed). The app threw the library's error away, which is why nothing showed it. Seen on an Android emulator only: not run on a real Android phone, not run on an iPhone, and not run with the network provider on.
