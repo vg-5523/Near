@@ -188,6 +188,16 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** the scene sits 1 s past a tick; two 2 s elapses land on the next one, which the scene refuses. A delay that ends exactly as an `advance` ends also runs inside it, so a case cannot see the count not yet told.
 - **Fix:** the cases run `count_delay` at 2.5 s (`CASE_POLLS` in `apps/server/src/testing/pollCases.ts`), which keeps the scene 1 s or 3.5 s past a tick.
 
+### FAIL scripts/lib/processes.test.ts > queryCreationTimes > reads this process's creation time the same twice, near its start: Error: Test timed out in 5000ms.
+- **Where:** `npm run check`, the test run, on a branch that did not touch `scripts/lib/processes.ts` (2026-11-14, while other sessions worked on the machine).
+- **Cause:** not confirmed. The test asks the system twice for this process's creation time, and the two asks took longer than the runner's 5 s. Run alone a minute later the file passed, 25 of 25, and the whole gate then passed.
+- **Fix:** run the gate again and read whether this test alone fails. If it fails again on a quiet machine, time `queryCreationTimes` alone before changing any timeout.
+
+### Symptom: a heredoc to `python` from the Bash tool never returns
+- **Where:** the Bash tool on this machine, `python - <<'EOF' ... EOF` to edit a file, 2026-11-14; the command sat until the tool's 120 s limit and was stopped.
+- **Cause:** not confirmed. `python` on this machine is likely the Windows Store's stand-in, which waits instead of running the script.
+- **Fix:** edit a file with the Edit or Write tool; for a script, use `py -3 -I` with a file, never bare `python`.
+
 ## Devices and networks
 
 ### Symptom: `npm run dev:start` served the slot's app and server to the whole network, while the app's log said `Waiting on http://localhost:8101`
