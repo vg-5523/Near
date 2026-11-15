@@ -62,6 +62,12 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `npm run check`, lint of `apps/sandbox/src/main.ts`, on `.addEventListener` called on each value of `Object.values(form)`, where `form` is an interface whose fields are `HTMLInputElement`s.
 - **Cause:** an interface has no index signature, so `Object.values` takes its `{}` overload and returns `any[]`; every call on an element is then unsafe.
 - **Fix:** list the values by name in an array (`[form.a, form.b]`), or type the object as a `Record<K, HTMLInputElement>`.
+- **Also seen:** lint of `lint/style-tokens.js`, 2026-11-14, with `Unsafe assignment of an \`any\` value`, on `Object.entries` over a union of handler objects built to merge lint listeners. Fixed by naming the one shared listener, `CallExpression`, and calling each set's by name.
+
+### AssertionError: A fatal parsing error occurred: Parsing error: '>' expected.
+- **Where:** `npx vitest run lint/style-tokens.test.ts`, 2026-11-14, on valid cases holding JSX whose `filename` ended in `.ts`.
+- **Cause:** typescript-eslint's parser reads JSX only in a file whose name ends in `x` (`.tsx`, `.jsx`), whatever `ecmaFeatures.jsx` says, and `RuleTester` parses by the case's `filename`.
+- **Fix:** give a case that holds JSX a `.tsx` filename; a `.ts` case holds no JSX.
 
 ### Unsafe argument of type `any` assigned to a parameter of type `string`  @typescript-eslint/no-unsafe-argument
 - **Where:** `npm run check`, lint of `apps/mobile/src/theme/tokens.test.ts`, on a value of `Object.entries(PALETTES.light)` passed to a function taking a `string`, 2026-11-14.
