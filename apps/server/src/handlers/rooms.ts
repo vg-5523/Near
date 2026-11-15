@@ -30,6 +30,9 @@
  * Invariants: this feature logs room ids and counts only. The step's state and
  * its changes hold user ids as values and as keys, and the logger drops fields
  * by name only, so neither is ever logged. A nickname is never logged either.
+ * A calculation that takes longer than `CALCULATION_BUDGET_MS`, by two
+ * readings of the server's clock around it, is logged as a warning with its
+ * duration and the number of reports it read.
  */
 
 import {
@@ -55,6 +58,30 @@ import { SEND_LIMIT_FORGOT, SendLimitStore } from "../rooms/sendLimitStore.ts";
 
 /** How many seeds the feature draws its even split's seed from when none is given. */
 const EVEN_SPLIT_SEEDS = 2 ** 32;
+
+/** The longest one calculation of the rooms may take before it is logged as slow. */
+export const CALCULATION_BUDGET_MS = 250;
+
+/** The warning a slow calculation is logged with. */
+export const CALCULATION_SLOW = "rooms calculation slow";
+
+/**
+ * The fields of the warning for a calculation that took `durationMs` over
+ * `userCount` reports. Returns `null` when it took `CALCULATION_BUDGET_MS` or
+ * less.
+ */
+export function slowCalculation(
+  durationMs: number,
+  userCount: number,
+): {
+  readonly durationMs: number;
+  readonly budgetMs: number;
+  readonly users: number;
+} | null {
+  return durationMs > CALCULATION_BUDGET_MS
+    ? { durationMs, budgetMs: CALCULATION_BUDGET_MS, users: userCount }
+    : null;
+}
 
 /** Answers `position:report`, `message:send` and `nickname:another`, recalculates the rooms every `RECALC_INTERVAL`, and offers the rooms to every later feature. */
 export const roomsFeature: FeatureFactory = (start) => {
@@ -88,7 +115,15 @@ export const roomsFeature: FeatureFactory = (start) => {
     if (!needsCalculation(before, input)) {
       return;
     }
+    const calculatingFromMs = start.clock.now();
     const result = advanceRooms(before, input);
+    const slow = slowCalculation(
+      start.clock.now() - calculatingFromMs,
+      input.reports.length,
+    );
+    if (slow !== null) {
+      log.warn(CALCULATION_SLOW, slow);
+    }
     store.setStepState(result.state, result.changes);
     view = createRoomView(store, result.state, settings);
     let sent = 0;

@@ -123,7 +123,13 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Also seen:** the Android position fix's review round, 2026-11-14: a `py -3 -I - <<'PYEOF'` heredoc of doc edits holding backticks and quotes; nothing was applied. Written with the Write tool and run as a file, it applied.
 - **Cause:** not confirmed. The same text written with the Write tool and applied by a script file worked.
 - **Also seen:** building phone mode, 2026-11-14, on a `python3 - <<'EOF'` heredoc whose strings held backticks and `${...}`; nothing was applied.
+- **Also seen:** building the room width limit, 2026-11-15, twice: `python3 - <<'EOF'` and `python3 - <<'PYEOF'` heredocs of TypeScript edits whose strings held backticks and `${...}`; nothing was applied. Written with the Write tool and run as files, both applied.
 - **Fix:** write a long file, or a script that edits one, with the Write tool, and run it as a file (`py -3 -I <path>`).
+
+### Symptom: spec 007 case 4 and spec 005 case 2 fail once a room is no wider than 1 km
+- **Where:** `npm run check`, `apps/server/src/handlers/rooms.sending.test.ts` (a room of 200) and `apps/server/src/handlers/polls.cases.test.ts` (a room of 180), building the room width limit, 2026-11-15.
+- **Cause:** confirmed by running `formGroups` on the same layout: the scene's `roomAt` placed its users in one row 10 m apart, so 200 users stood 1,990 m end to end and came out as rooms of 90, 91 and 19; 180 came out as two rooms of 90.
+- **Fix:** `row` in `apps/server/src/testing/roomScene.ts` turns 10 m north after every 50 places, so a room built with `roomAt` stays well inside the width limit at any size. A test that needs one room of many people builds it compact, never in one long line.
 
 ### Symptom: a file edited by a Python script shows as every line changed, and git warns `CRLF will be replaced by LF`
 - **Where:** a Python script run from the Bash tool that read and wrote a source file with `open(p, 'w')`, 2026-11-14.
