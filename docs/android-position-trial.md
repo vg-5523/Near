@@ -52,6 +52,11 @@ The fix asks for High on Android when the provider report says network is off an
 
 The provider report took 5 to 67 ms in the seven reports seen (67, 44, 16, 24, 5, 13 and 12 ms), well inside its 1 s wait.
 
+## After the review round, on the emulator (2026-11-14, 21:56 to 21:57, commit `4d1ec7c`)
+
+- With no made-up position and no choice, after `geo fix 2.3376 48.8606`, attempts 2 and 3 asked "accuracy High (the library's value 4), chosen by the app's rule: network location off and gps on", and each "Ended … with a reading: 48.860598, 2.337600, accuracy 5.0 m" in 4.6 s and 4.2 s; the provider report took 123 and 18 ms. The app's log had the rule's line, `device reading accuracy chosen {"accuracy": "high", "reason": "networkOff", "report": "read", "reportTookMs": 53}`, and the chat screen said "You are not in a room" (`diag-10-rule-reading-after-review.png`). The first read on opening raised Google's dialog again and, after "No thanks", logged `device position failed {"code": "ERR_LOCATION_SETTINGS_UNSATISFIED", …}`.
+- With High chosen on the debug screen, the chat screen's bar said "Diagnostic: the debug screen has the app ask the phone for High accuracy, in place of its own rule." (`diag-11-bar-line-while-choice-set.png`).
+
 ## Where it ran, and the limits of the evidence
 
 Seen on one Android emulator only: not run on a real Android phone, not run on an iPhone, not run with the network provider on.
