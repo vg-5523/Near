@@ -39,3 +39,6 @@ export const PLACEHOLDER = {
   /** The polls key: a key's height, and a width of the app's own. */
   pollsKeyWidth: 72,
 } as const;
+
+/** The polls panel's body in its sheet: above its first line, under the sheet's head; its sides are `PAGE.sheetSide`, as the name sheet's are. The app's own. */
+export const POLLS_BODY = { padTop: 16 } as const;

@@ -21,6 +21,7 @@ import { useMadeUpPosition } from "../hooks/useMadeUpPosition";
 import { useSavedPositionEditor } from "../hooks/useSavedPositionEditor";
 import { useGoBack } from "../hooks/useGoBack";
 import { useOpenGallery } from "../hooks/useOpenGallery";
+import { useOpenPlainPage } from "../hooks/useOpenPlainPage";
 import { useWhoami, type WhoamiState } from "../hooks/useWhoami";
 import { space } from "../theme/tokens";
 import { say } from "../wording";
@@ -64,6 +65,19 @@ function GalleryRow() {
   ) : null;
 }
 
+/** The way to the plain chat screen, kept as a fallback beside the room page. */
+function PlainPageRow() {
+  const openPlainPage = useOpenPlainPage();
+  return (
+    <AppButton
+      label={say("debug.plainPage")}
+      kind="secondary"
+      onPress={openPlainPage}
+      testID="debug-plain-page"
+    />
+  );
+}
+
 /** The debug screen. */
 export function DebugScreen() {
   const { config, identity, addressParams } = useAppServices();
@@ -78,6 +92,7 @@ export function DebugScreen() {
     <ScreenFrame title={say("debug.title")}>
       <AppButton label={say("debug.back")} onPress={goBack} />
       <GalleryRow />
+      <PlainPageRow />
 
       <Section title={say("debug.section.bundle")} />
       <Row label={say("debug.worktree")} value={config.dev.worktree} />

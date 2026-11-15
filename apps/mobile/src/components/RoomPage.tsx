@@ -30,6 +30,7 @@ import type {
   RoomPageActions,
   RoomPageModel,
 } from "../lib/roomPage";
+import { POLLS_BODY } from "../theme/parts/page";
 import { themedStyles } from "../theme/themedStyles";
 import { PAGE } from "../theme/tokens";
 import { say } from "../wording";
@@ -69,6 +70,13 @@ const useStyles = themedStyles(() => ({
   strip: { position: "absolute", top: 0, left: PAGE.keysLeft, right: 0 },
   overlay: { position: "absolute", bottom: 0, left: 0, right: 0 },
   intro: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  // The polls panel's body has no side inset of its own: it takes the name
+  // sheet's sides here.
+  pollsBody: {
+    flex: 1,
+    paddingTop: POLLS_BODY.padTop,
+    paddingHorizontal: PAGE.sheetSide,
+  },
 }));
 
 /**
@@ -88,6 +96,7 @@ function openSheet(
   actions: RoomPageActions,
   pollsPanel: ReactNode,
   bottomInset: number,
+  styles: ReturnType<typeof useStyles>,
 ): ReactElement | null {
   switch (model.open) {
     case null:
@@ -112,7 +121,7 @@ function openSheet(
           form="tall"
           bottomInset={bottomInset}
         >
-          {pollsPanel}
+          <View style={styles.pollsBody}>{pollsPanel}</View>
         </Sheet>
       );
   }
@@ -132,7 +141,7 @@ export function RoomPage({
     <PageFrame
       insets={insets}
       openDebug={actions.openDebug}
-      over={openSheet(model, actions, pollsPanel, insets.bottom)}
+      over={openSheet(model, actions, pollsPanel, insets.bottom, styles)}
     >
       {placed(model.bar, (bar) => (
         <TopBar

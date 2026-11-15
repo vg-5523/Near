@@ -415,6 +415,7 @@ const SENTENCES = {
 
   "debug.title": () => "Debug",
   "debug.gallery": () => "Gallery",
+  "debug.plainPage": () => "Plain page",
   "debug.section.bundle": () => "This bundle",
   "debug.section.server": () => "The server",
   "debug.section.user": () => "This user",
