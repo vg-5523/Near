@@ -93,7 +93,7 @@ export function useRoomPage(): RoomPageWiring {
   const polls = useRoomPolls(roomState);
   const reportStatus = usePositionKeeper(replies);
   const roomId = roomState?.room?.id ?? null;
-  const { entries, send } = useRoomMessages(roomState);
+  const { entries, send } = useRoomMessages(roomState, polls.state);
   const another = useAnotherNickname(roomId);
   const seen = useSeenNicknames(roomState);
   const cussFilter = useCussFilter();

@@ -33,7 +33,10 @@ import type { ConnectionSnapshot } from "../lib/socketClient";
  * scene shows a merge), the reader, the room's lineage and how many lines
  * were dropped before the first.
  */
-export type SceneLog = Omit<MessageLog, "ownTokens" | "carriedTokens">;
+export type SceneLog = Omit<
+  MessageLog,
+  "ownTokens" | "carriedTokens" | "toldPolls"
+>;
 
 /** Asking for another nickname, as the page is handed it. */
 export interface SceneAnotherName {

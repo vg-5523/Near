@@ -495,6 +495,60 @@ describe("transcriptRows, markers", () => {
   });
 });
 
+describe("transcriptRows, poll lines", () => {
+  const pollLine: LogEntry = {
+    kind: "marker",
+    key: `poll:${ROOM}.1`,
+    marker: {
+      code: "pollOpened",
+      pollId: `${ROOM}.1`,
+      question: "Where should we eat, darn it?",
+      creator: OTHER,
+    },
+  };
+
+  it("names the asker as the panel does and draws the question through the filter", () => {
+    const rows = transcriptRows(
+      input([pollLine], {
+        hide: (text) => text.replace("darn", "****"),
+      }),
+    );
+    expect(rows).toEqual([
+      {
+        kind: "marker",
+        key: `poll:${ROOM}.1`,
+        sentence: "chat.pollOpened",
+        count: null,
+        nickname: OTHER_NAME,
+        question: "Where should we eat, **** it?",
+      },
+    ]);
+  });
+
+  it("names an asker never seen in this room as no one known", () => {
+    const rows = transcriptRows(
+      input([pollLine], { seen: { ...SEEN, byKey: new Map() } }),
+    );
+    expect(rows[0]).toMatchObject({ nickname: null });
+  });
+
+  it("is not a message: it heads the message after it", () => {
+    const rows = transcriptRows(
+      input([
+        delivered("1-1", T0, OTHER),
+        pollLine,
+        delivered("1-2", T0 + 10 * SECOND_MS, OTHER),
+      ]),
+    );
+    expect(rows.map((row) => row.kind)).toEqual([
+      "message",
+      "marker",
+      "message",
+    ]);
+    expect(rows[2]).toMatchObject({ isHead: true });
+  });
+});
+
 describe("transcriptRows, the same rows", () => {
   const entries = [
     delivered("1-1", T0, OTHER),

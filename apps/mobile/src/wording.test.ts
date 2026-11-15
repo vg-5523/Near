@@ -179,3 +179,20 @@ describe("chat.title", () => {
     expect(say("chat.title")).toBe("Blip");
   });
 });
+
+describe("chat.pollOpened", () => {
+  it("says who asked and the question, and asks for a vote", () => {
+    expect(
+      say("chat.pollOpened", {
+        nickname: "Ana",
+        question: "Where should we eat?",
+      }),
+    ).toBe("Ana asked the room: \u201cWhere should we eat?\u201d Tap to vote.");
+  });
+
+  it("names an asker never seen in the room as no longer in it", () => {
+    expect(say("chat.pollOpened", { nickname: null, question: "Tea?" })).toBe(
+      "Someone no longer in the room asked the room: \u201cTea?\u201d Tap to vote.",
+    );
+  });
+});

@@ -4,7 +4,11 @@
  */
 
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { roomStateOf, type RoomState } from "@proximity/shared/protocol";
+import {
+  roomStateOf,
+  type PollsState,
+  type RoomState,
+} from "@proximity/shared/protocol";
 import {
   EMPTY_MESSAGE_LOG,
   MAX_LOG_ENTRIES,
@@ -14,6 +18,7 @@ import {
   type DeliveredMessage,
   type MessageLog,
   type MessageLogAction,
+  isCountedMessage,
 } from "./messageLog";
 
 /** The reader's member key in these tests; the default sender's differs. */
@@ -466,6 +471,7 @@ describe("messageLogReducer", () => {
       carriedTokens: new Set(),
       mergedFrom: [],
       nickname: "Quiet Otter",
+      toldPolls: new Set(),
     });
     expect(messageLogReducer(kept, roomAction(roomState(null)))).toEqual({
       roomId: null,
@@ -476,6 +482,7 @@ describe("messageLogReducer", () => {
       carriedTokens: new Set(),
       mergedFrom: [],
       nickname: null,
+      toldPolls: new Set(),
     });
   });
 
@@ -1221,5 +1228,151 @@ describe("the count of messages dropped from the front of the conversation", () 
     expect(
       messageLogReducer(full, roomAction(roomState(null))).droppedBefore,
     ).toBe(0);
+  });
+});
+
+/** The polls state of the room `roomId` with one open poll per id of `pollIds`, each asked by `m2`. */
+function pollsState(roomId: string, pollIds: readonly string[]): PollsState {
+  return {
+    roomId,
+    polls: pollIds.map((pollId) => ({
+      pollId,
+      question: `question of ${pollId}`,
+      answers: [
+        { text: "yes", count: 0 },
+        { text: "no", count: 0 },
+      ],
+      creator: "m2",
+      closesAtMs: 100,
+      yourAnswer: null,
+    })),
+    limits: {
+      maxOptions: 4,
+      maxOpenPolls: 3,
+      questionMax: 140,
+      answerMax: 60,
+      pollLengthMs: 600_000,
+    },
+  };
+}
+
+/** The keys of the poll marker lines of `log`. */
+function pollKeys(log: MessageLog): readonly string[] {
+  return log.entries.flatMap((entry) =>
+    entry.kind === "marker" && entry.marker.code === "pollOpened"
+      ? [entry.key]
+      : [],
+  );
+}
+
+describe("messageLogReducer, poll lines", () => {
+  it("adds one line per poll of the room, the polls already open when the reader comes in included", () => {
+    const log = run(IN_ROOM, {
+      type: "polls",
+      state: pollsState("1-7", ["1-7.1", "1-7.2"]),
+    });
+    expect(pollKeys(log)).toEqual(["poll:1-7.1", "poll:1-7.2"]);
+    expect(log.entries[0]).toEqual({
+      kind: "marker",
+      key: "poll:1-7.1",
+      marker: {
+        code: "pollOpened",
+        pollId: "1-7.1",
+        question: "question of 1-7.1",
+        creator: "m2",
+      },
+    });
+  });
+
+  it("adds a poll's line once, whatever later polls states say", () => {
+    const log = run(
+      IN_ROOM,
+      { type: "polls", state: pollsState("1-7", ["1-7.1"]) },
+      { type: "delivered", message: delivered() },
+      { type: "polls", state: pollsState("1-7", ["1-7.1"]) },
+      { type: "polls", state: pollsState("1-7", ["1-7.1", "1-7.2"]) },
+      { type: "polls", state: pollsState("1-7", ["1-7.2"]) },
+      { type: "polls", state: pollsState("1-7", []) },
+    );
+    expect(log.entries.map((entry) => entry.kind)).toEqual([
+      "marker",
+      "delivered",
+      "marker",
+    ]);
+    expect(pollKeys(log)).toEqual(["poll:1-7.1", "poll:1-7.2"]);
+  });
+
+  it("keeps a poll's line when the poll closes", () => {
+    const log = run(
+      IN_ROOM,
+      { type: "polls", state: pollsState("1-7", ["1-7.1"]) },
+      { type: "polls", state: pollsState("1-7", []) },
+    );
+    expect(pollKeys(log)).toEqual(["poll:1-7.1"]);
+  });
+
+  it("returns the same log when no poll is new", () => {
+    const told = run(IN_ROOM, {
+      type: "polls",
+      state: pollsState("1-7", ["1-7.1"]),
+    });
+    expect(
+      messageLogReducer(told, {
+        type: "polls",
+        state: pollsState("1-7", ["1-7.1"]),
+      }),
+    ).toBe(told);
+  });
+
+  it("adds no line for the polls of a room other than the log's, nor with no room", () => {
+    expect(
+      run(IN_ROOM, { type: "polls", state: pollsState("1-8", ["1-8.1"]) })
+        .entries,
+    ).toEqual([]);
+    expect(
+      run({ type: "polls", state: pollsState("1-7", ["1-7.1"]) }).entries,
+    ).toEqual([]);
+  });
+
+  it("drops the lines at a change of room and tells the polls of the new room", () => {
+    const log = run(
+      IN_ROOM,
+      { type: "polls", state: pollsState("1-7", ["1-7.1"]) },
+      roomAction(roomState("1-9")),
+      { type: "polls", state: pollsState("1-9", ["1-9.1"]) },
+    );
+    expect(pollKeys(log)).toEqual(["poll:1-9.1"]);
+  });
+
+  it("keeps the lines through a merge and tells only the polls new to the reader", () => {
+    const log = run(
+      IN_ROOM,
+      { type: "polls", state: pollsState("1-7", ["1-7.1"]) },
+      roomAction(mergedState("1-3", ["1-7"])),
+      { type: "polls", state: pollsState("1-3", ["1-3.1", "1-7.1"]) },
+    );
+    expect(pollKeys(log)).toEqual(["poll:1-7.1", "poll:1-3.1"]);
+  });
+
+  it("does not count a poll's line as a message, and does not add it again once cut", () => {
+    const told = run(IN_ROOM, {
+      type: "polls",
+      state: pollsState("1-7", ["1-7.1"]),
+    });
+    expect(told.entries.filter(isCountedMessage)).toEqual([]);
+    let log = told;
+    for (let i = 0; i < MAX_LOG_ENTRIES; i += 1) {
+      log = messageLogReducer(log, {
+        type: "delivered",
+        message: delivered({ id: `1-${String(i + 10)}` }),
+      });
+    }
+    expect(pollKeys(log)).toEqual([]);
+    expect(log.droppedBefore).toBe(0);
+    const again = messageLogReducer(log, {
+      type: "polls",
+      state: pollsState("1-7", ["1-7.1"]),
+    });
+    expect(again).toBe(log);
   });
 });
