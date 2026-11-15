@@ -373,9 +373,9 @@ const SENTENCES = {
   "report.unavailable": () =>
     "The device could not find its position. The app tries again by itself; a made-up position can be set on the debug screen.",
   "report.tooRough": () =>
-    "Your phone's position is too rough to place you in a room. The app tries again by itself.",
+    "Your phone's position is too rough to put you in a room. The app keeps trying.",
   "report.needsPrecise": () =>
-    "The app needs precise location to place you in a room. Your phone gives it only an approximate position: allow precise location in the phone's settings.",
+    "The app needs precise location to put you in a room. Your phone gives it only an approximate position: allow precise location in your phone's settings.",
   "report.notConfigured": () =>
     "There is no server to report to: the app does not know where its server is.",
 

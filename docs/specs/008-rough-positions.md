@@ -23,8 +23,8 @@ A room is the people around you. A reading that may be a kilometre off puts a pe
 1. When a reading comes with the phone's own figure for how accurate it is, and the figure is more than `MAX_POSITION_ERROR`, the reading is not used: the person is treated exactly as if the phone had found no position (the owner's "no position, no place" then applies; lead: not a question).
 2. A reading whose figure is `MAX_POSITION_ERROR` or less, and a reading with no figure, are used as today.
 3. *Waits for a real phone.* When a reading is too rough, the app asks the phone once more, for its sharpest reading, within `POSITION_WAIT`, and uses that one if it is within the limit. If none comes in time, the person is told as in rule 4 (B).
-4. While a person's newest reading was too rough, they are told that their phone's position is too rough to place them: a different thing from permission refused and from no position found.
-5. When a reading is too rough and the phone is allowed only an approximate position, the person is told instead that the app needs precise location to place them (lead; B; put to the owner).
+4. While a person's newest reading was too rough, they are told "Your phone's position is too rough to put you in a room. The app keeps trying." (the owner's, 2026-11-15): a different thing from permission refused and from no position found.
+5. When a reading is too rough and the phone is allowed only an approximate position, the person is told instead "The app needs precise location to put you in a room. Your phone gives it only an approximate position: allow precise location in your phone's settings." (lead; B; the words the owner's, 2026-11-15).
 6. A made-up position can carry a made-up figure, and is then judged like a reading. Without one it is used as today (lead; B).
 
 The phone decides alone: the figure never leaves it, and other people are told nothing new (lead; B).
@@ -43,7 +43,7 @@ The phone decides alone: the figure never leaves it, and other people are told n
 3. Cy's first reading is good to 900 m. The app asks again and gets one good to 25 m within 10 seconds: that one is reported, and the first is not.
 4. Cy's first reading is good to 900 m, and the second ask brings nothing within 10 seconds: nothing is reported, and Cy is told his position is too rough, not that none was found (B).
 5. A reading good to exactly 500 m is used. One good to 501 m is not.
-6. A room of 2, with nobody else within 1 km: every reading Ben's phone gives from 12:00 is rougher than 500 m, with the app open. By 12:02 Ana sees him as away. By 12:31 he has no room and is told his phone's position is too rough to place him, and a minute later Ana has no room either.
+6. A room of 2, with nobody else within 1 km: every reading Ben's phone gives from 12:00 is rougher than 500 m, with the app open. By 12:02 Ana sees him as away. By 12:31 he has no room and is told his phone's position is too rough to put him in a room (the owner's, 2026-11-15), and a minute later Ana has no room either.
 7. A room of 200: within half a minute, 20 members' phones each give a reading rougher than 500 m that lies 400 m from the crowd. Nobody's room changes and no hold starts.
 8. The room changing: Dee's last used reading was 20 m from two members of her room. She walks toward another room and her readings turn rougher than 500 m for two minutes. For those two minutes she stays a member of the room she was in (B: where the reading was).
 9. No room: Eli's only reading is good to 2,000 m. He stays with no room, is paired with nobody, and is told the position is too rough, not that nobody is near.
@@ -91,7 +91,7 @@ Rules 1, 2 and 4 (lead). It leaves out the second ask (rule 3), so one rough rea
 
 ## Demo
 
-On any phone or in a browser: set a made-up position with a made-up figure of 800 m, and the page says the position is too rough to place you. Change the figure to 30 m, and you are placed. About 30 seconds (lead; B). A real rough reading cannot be shown on demand.
+On any phone or in a browser: set a made-up position with a made-up figure of 800 m, and the page says the position is too rough to put you in a room (the owner's, 2026-11-15). Change the figure to 30 m, and you are placed. About 30 seconds (lead; B). A real rough reading cannot be shown on demand.
 
 ## Not in this spec
 

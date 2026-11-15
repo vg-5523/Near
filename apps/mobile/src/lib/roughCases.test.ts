@@ -155,6 +155,12 @@ describe("spec 008, rough readings over time", () => {
       await member.tick(1);
     }
     expect(members.flatMap((member) => member.sent)).toEqual([]);
+    for (const member of members) {
+      expect(member.statuses.map((status) => status.kind)).toEqual([
+        "tooRough",
+        "tooRough",
+      ]);
+    }
   });
 
   it("spec 008 case 8: after a reading 20 m from her room, two minutes of rough readings toward another room send nothing, so her last sent position stays with her room", async () => {
