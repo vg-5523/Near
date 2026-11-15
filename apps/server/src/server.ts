@@ -64,17 +64,18 @@ export function createServer(options: {
   const http = createHttpServer((request, response) => {
     // The path is read by hand: `new URL` throws on a request target such as `//`.
     const path = (request.url ?? "/").split("?")[0] ?? "/";
-    if (request.method === "GET" && path === WHOAMI_PATH) {
+    const isHead = request.method === "HEAD";
+    if ((request.method === "GET" || isHead) && path === WHOAMI_PATH) {
       response.writeHead(200, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
       });
-      response.end(body);
+      response.end(isHead ? undefined : body);
       return;
     }
     if (
       webFiles !== null &&
-      (request.method === "GET" || request.method === "HEAD") &&
+      (request.method === "GET" || isHead) &&
       !isSocketIoPath(path)
     ) {
       webFiles.answer(path, request, response);

@@ -6,19 +6,33 @@
  */
 
 import {
+  createReadStream,
   mkdirSync,
   mkdtempSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { request } from "node:http";
+import { createServer as createHttpServer, request } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WHOAMI_PATH, whoamiSchema } from "@proximity/shared/protocol";
-import { startTestServer, type TestServer } from "./testing/testServer.ts";
-import { contentTypeOf, segmentsOf } from "./webFiles.ts";
+import { createLogger } from "./log.ts";
+import { createTestClock } from "./testing/testClock.ts";
+import {
+  TEST_START_MS,
+  startTestServer,
+  type TestServer,
+} from "./testing/testServer.ts";
+import {
+  contentTypeOf,
+  isMissingFile,
+  segmentsOf,
+  webFilesIn,
+} from "./webFiles.ts";
 
 describe("segmentsOf", () => {
   it("splits a path into its decoded segments, dropping empty ones and `.`", () => {
@@ -254,6 +268,29 @@ describe("the server with a web folder", () => {
     expect(whoamiSchema.safeParse(JSON.parse(answer.body)).success).toBe(true);
   });
 
+  it("answers HEAD /whoami as /whoami, with no body, not with the page", async () => {
+    expect(await send(url(), WHOAMI_PATH, "HEAD")).toMatchObject({
+      status: 200,
+      type: "application/json",
+      body: "",
+    });
+  });
+
+  it("answers a name longer than a file system takes as missing, not as a failure", async () => {
+    const long = "a".repeat(300);
+    expect(await send(url(), `/${long}`)).toMatchObject({
+      status: 200,
+      body: PAGE,
+    });
+    expect(await send(url(), `/${long}.js`)).toMatchObject({
+      status: 404,
+      body: "Not found",
+    });
+    expect(
+      harness?.logLines.filter((line) => line.includes("web request failed")),
+    ).toEqual([]);
+  });
+
   it("never answers socket.io's path with the page, and socket.io still connects", async () => {
     expect(await send(url(), "/socket.io")).toMatchObject({
       status: 404,
@@ -267,6 +304,103 @@ describe("the server with a web folder", () => {
     }
     const client = await harness.connect("web-files-user");
     await client.settled();
+  });
+});
+
+describe("isMissingFile", () => {
+  it.each(["ENOENT", "ENOTDIR", "ENAMETOOLONG"])(
+    "counts %s as no file",
+    (code) => {
+      expect(isMissingFile(Object.assign(new Error("made up"), { code }))).toBe(
+        true,
+      );
+    },
+  );
+
+  it("counts any other failure, or something that is not an error, as a failure", () => {
+    expect(
+      isMissingFile(Object.assign(new Error("made up"), { code: "EACCES" })),
+    ).toBe(false);
+    expect(isMissingFile({ code: "ENOENT" })).toBe(false);
+  });
+});
+
+describe("a download dropped mid-file", () => {
+  /** Waits until `stream` has closed, or `waitMs` has passed; says which. */
+  function closedWithin(stream: Readable, waitMs: number): Promise<boolean> {
+    return new Promise((resolveClosed) => {
+      if (stream.closed) {
+        resolveClosed(true);
+        return;
+      }
+      const timer = setTimeout(() => {
+        resolveClosed(false);
+      }, waitMs);
+      stream.once("close", () => {
+        clearTimeout(timer);
+        resolveClosed(true);
+      });
+    });
+  }
+
+  it("closes the file when the client goes away before the file is sent", async () => {
+    const base = mkdtempSync(join(tmpdir(), "web-files-drop-"));
+    writeFileSync(join(base, "index.html"), PAGE);
+    // Larger than what the connection's buffers take, so the server is still
+    // sending when the client goes.
+    writeFileSync(join(base, "large.bin"), Buffer.alloc(32 * 1024 * 1024));
+    const clock = createTestClock(TEST_START_MS);
+    const opened: Readable[] = [];
+    const files = webFilesIn(
+      base,
+      createLogger({ clock, level: "error", sink: () => undefined }),
+      (path) => {
+        const stream = createReadStream(path);
+        opened.push(stream);
+        return stream;
+      },
+    );
+    const server = createHttpServer((incoming, response) => {
+      files.answer(
+        (incoming.url ?? "/").split("?")[0] ?? "/",
+        incoming,
+        response,
+      );
+    });
+    try {
+      await new Promise<void>((resolveListening) => {
+        server.listen(0, "127.0.0.1", resolveListening);
+      });
+      const { port } = server.address() as AddressInfo;
+      await new Promise<void>((resolveDropped) => {
+        const outgoing = request(
+          { hostname: "127.0.0.1", port, path: "/large.bin", agent: false },
+          (response) => {
+            response.pause();
+            setTimeout(() => {
+              outgoing.destroy();
+              resolveDropped();
+            }, 200);
+          },
+        );
+        outgoing.on("error", () => undefined);
+        outgoing.end();
+      });
+      expect(opened).toHaveLength(1);
+      const stream = opened[0];
+      if (stream === undefined) {
+        throw new Error("No file was opened.");
+      }
+      expect(await closedWithin(stream, 2_000)).toBe(true);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolveClosed) => {
+        server.close(() => {
+          resolveClosed();
+        });
+      });
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 });
 

@@ -29,6 +29,7 @@ import { createReadStream, realpathSync } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, sep } from "node:path";
+import { pipeline, type Readable } from "node:stream";
 import { WEB_INDEX_FILE } from "./config.ts";
 import type { Logger } from "./log.ts";
 
@@ -101,11 +102,22 @@ interface FoundFile {
   readonly size: number;
 }
 
-function isMissing(error: unknown): boolean {
+/** The file system's codes for a path that names no file: none there, a file where a folder was expected, a name too long for one. */
+const MISSING_CODES: ReadonlySet<unknown> = new Set([
+  "ENOENT",
+  "ENOTDIR",
+  "ENAMETOOLONG",
+]);
+
+/**
+ * Whether `error` says the path names no file, which is answered as a
+ * missing file and not as a failure. A name longer than the file system
+ * takes (255 bytes on Linux) is `ENAMETOOLONG` there and `ENOENT` on
+ * Windows.
+ */
+export function isMissingFile(error: unknown): boolean {
   return (
-    error instanceof Error &&
-    "code" in error &&
-    (error.code === "ENOENT" || error.code === "ENOTDIR")
+    error instanceof Error && "code" in error && MISSING_CODES.has(error.code)
   );
 }
 
@@ -125,7 +137,7 @@ async function fileInside(
     const info = await stat(real);
     return info.isFile() ? { path: real, size: info.size } : null;
   } catch (error: unknown) {
-    if (isMissing(error)) {
+    if (isMissingFile(error)) {
       return null;
     }
     throw error;
@@ -142,13 +154,38 @@ export interface WebFiles {
   ): void;
 }
 
+/** Opens a file for reading, as `createReadStream` does. */
+export type OpenFile = (path: string) => Readable;
+
+/**
+ * Whether what `pipeline` ended with is a failure to warn of: an error other
+ * than a stream ending before its end, as a client that goes away mid-file
+ * ends it. On success `pipeline` calls back with `undefined`, though Node's
+ * types say `null`.
+ */
+function isReadFailure(ended: unknown): ended is Error {
+  return (
+    ended instanceof Error &&
+    !("code" in ended && ended.code === "ERR_STREAM_PREMATURE_CLOSE")
+  );
+}
+
 /**
  * Serves the web export in `folder`, which the config has checked holds
- * `index.html`.
+ * `index.html`. Each file is opened with `openFile`, which a test replaces
+ * to see the file closed.
+ *
+ * A file's stream and the response are joined by `pipeline`, so when the
+ * client goes away mid-file, or the read fails, both are destroyed and the
+ * file is closed; `pipe` would leave the file open for good.
  *
  * @throws Error from the file system when `folder` cannot be read at all.
  */
-export function webFilesIn(folder: string, logger: Logger): WebFiles {
+export function webFilesIn(
+  folder: string,
+  logger: Logger,
+  openFile: OpenFile = createReadStream,
+): WebFiles {
   const log = logger.child({ module: "webFiles" });
   const root = realpathSync(folder);
 
@@ -173,12 +210,11 @@ export function webFilesIn(folder: string, logger: Logger): WebFiles {
       response.end();
       return;
     }
-    const stream = createReadStream(file.path);
-    stream.on("error", (error) => {
-      log.warn("web file read failed", { error });
-      response.destroy();
+    pipeline(openFile(file.path), response, (ended: unknown) => {
+      if (isReadFailure(ended)) {
+        log.warn("web file read failed", { error: ended });
+      }
     });
-    stream.pipe(response);
   }
 
   async function serve(
