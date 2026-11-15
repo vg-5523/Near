@@ -1,7 +1,8 @@
 /**
  * The debug screen: which worktree, slot and branch this bundle was served for,
  * which server it talks to and what that server says it is, who this user is,
- * and the controls for the made-up position.
+ * the controls for the made-up position, and the record of device readings
+ * (DIAG(android-position)).
  *
  * It is what proves a result on a device came from the right app and server
  * (`docs/PARALLEL.md`).
@@ -11,6 +12,8 @@ import { StyleSheet, View } from "react-native";
 import { AppButton } from "../components/AppButton";
 import { AppText } from "../components/AppText";
 import { AppTextField } from "../components/AppTextField";
+// DIAG(android-position)
+import { PositionDiagnosticsCard } from "../components/PositionDiagnosticsCard";
 import { ScreenFrame } from "../components/ScreenFrame";
 import { useAppServices } from "../hooks/appServices";
 import { connectionWords, useConnection } from "../hooks/useConnection";
@@ -175,6 +178,9 @@ export function DebugScreen() {
         isDisabled={editor.saved === null}
         testID="debug-clear"
       />
+
+      {/* DIAG(android-position) */}
+      <PositionDiagnosticsCard />
     </ScreenFrame>
   );
 }

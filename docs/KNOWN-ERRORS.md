@@ -77,6 +77,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `npm run check`, lint of `apps/mobile/src/lib/positionKeeper.ts`, on `if (!isClosed)` after an `await`, in a function that had already returned when `isClosed` was true before the `await`.
 - **Cause:** the compiler narrows a `let` across an `await` and does not see that another call (here `close`) can change it meanwhile; the rule trusts the narrowing. The check is needed.
 - **Fix:** read the variable through a function (`const hasClosed = () => isClosed`), which is not narrowed, and say why beside it. Do not delete the check or disable the rule.
+- **Also seen,** worded "Unnecessary conditional, comparison is always true, since `null === null` is true", in `apps/mobile/src/lib/positionDiagnostics.test.ts`, 2026-11-14: a `let` set to `null` and assigned inside a callback, then checked. The compiler does not see the callback's assignment. The fix there was to push into an array and take its first item.
 
 ### Symptom: a `\u` escape written with the Write or Edit tool lands in the file as the character itself
 - **Where:** the Write tool, writing a TypeScript test whose strings held `"\u2028"`, `"\u202E"`, `"\u200F"` and others, and a Python script holding the same escapes inside raw strings. A NUL, a tab and a C0 control written the same way stayed escaped. The Edit tool did the same to this entry when it was first written. Seen again 2026-11-14 with the Edit tool on `apps/server/src/polls/pollRules.ts` and its test (U+00AD, U+200B to U+200D, U+2060, U+FEFF); the lint rule `no-irregular-whitespace` caught two of them in the source.
@@ -91,6 +92,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 ### bash: -c: line N: unexpected EOF while looking for matching `''
 - **Where:** the Bash tool, on one command that wrote a long TypeScript file through a quoted heredoc and then ran a second heredoc.
 - **Also seen:** building the names feature, 2026-11-14, on one command that ran a `python - <<'EOF'` heredoc holding Python triple-quoted strings with backticks and `${...}` in them; nothing was applied. The same script written with the Write tool and run as a file applied every edit.
+- **Also seen:** the Android position fix's review round, 2026-11-14: a `py -3 -I - <<'PYEOF'` heredoc of doc edits holding backticks and quotes; nothing was applied. Written with the Write tool and run as a file, it applied.
 - **Cause:** not confirmed. The same text written with the Write tool and applied by a script file worked.
 - **Fix:** write a long file, or a script that edits one, with the Write tool, and run it as a file (`py -3 -I <path>`).
 
@@ -148,6 +150,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** not confirmed. What was seen: the same command from the PowerShell tool, a moment later in the same worktree, started both services and proved them (`whoami`, `header`); and the lead ran `npm run dev:start 2>&1 | tail` from its own session's Bash tool in that worktree the same day, which started both and exited 0. So one session's Bash failed where another's did not, and why is not known. `powershell.exe` is on Git Bash's `PATH` there.
 - **Fix:** run it again from PowerShell. Read the exit code: a start that printed only the slot started nothing.
 
+### AssertionError: expected null to be 10000 // Object.is equality
+- **Where:** `apps/mobile/src/lib/positionDiagnostics.test.ts`, the test that an attempt is marked when the app stops waiting, under `npm run check`, 2026-11-14.
+- **Cause:** confirmed by the test. A call written `record.watch(choose())` runs `choose()` before `watch` notes where it starts, so whatever `choose()` does synchronously falls before the mark. In the app it happened to work only because the position choice awaits the permission before it reads the device.
+- **Fix:** hand the function in, `watchChoice(() => choose())`, so the mark is taken before anything runs.
+
 ### AssertionError: expected [ 'the server log holds "a"' ] to deeply equal []
 - **Where:** `endOfCaseProblems` in a spec 005 case whose poll answers were "a" and "b", on a merge, 2026-11-14.
 - **Cause:** the privacy scan looks for every text a case handed it as a whole word in every string of the server's log, its messages included. The polls feature logs "polls carried into a merged room", which holds the word "a". Nothing private was logged.
@@ -164,3 +171,18 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Fix:** the cases run `count_delay` at 2.5 s (`CASE_POLLS` in `apps/server/src/testing/pollCases.ts`), which keeps the scene 1 s or 3.5 s past a tick.
 
 ## Devices and networks
+
+### Symptom: "The device could not find its position" on Android, with a position set on the device
+- **Where:** the chat screen in Expo Go on both Android emulators, 2026-11-14, with `adb emu geo fix` set and reported by `dumpsys location`.
+- **Cause:** confirmed on `emulator-5556` (`docs/android-position-trial.md`). The network provider was off; that answering "No thanks" to Google's Location Accuracy turned it off is a suspicion, not seen. In five attempts at Balanced the reading did not come: no answer for 30 s, then `ERR_CURRENT_LOCATION_IS_UNAVAILABLE`, "Current location is unavailable. Make sure that location services are enabled". The app had already given up at its own 10 s. Balanced did get a reading twice, just after High readings, apparently from the gps fix those left behind (reasoned, not confirmed). The app threw the library's error away, which is why nothing showed it. Seen on an Android emulator only: not run on a real Android phone, not run on an iPhone, and not run with the network provider on.
+- **Fix:** on Android the app asks for High when the provider report says network is off and gps is on (`accuracyFor` in `apps/mobile/src/lib/deviceReading.ts`), and logs the library's error code ("device position failed"). The first read on opening can still fail with `ERR_LOCATION_SETTINGS_UNSATISFIED` when Google's dialog is answered "No thanks"; the read when the app returns to the front then finds the position. The debug screen's "Device position readings" section shows each attempt.
+
+### Symptom: "The device could not find its position" at once, after agreeing to a permission or settings dialog that was open more than 10 seconds
+- **Where:** reasoned from the code and not seen, 2026-11-14, by the reviewer of the Android position fix. The places are `apps/mobile/src/lib/positionSource.ts` (`withDeadline`'s timer, in `chooseWith`) and `apps/mobile/src/lib/positionKeeper.ts` (the in-flight check in `report`).
+- **Cause:** React Native stops JavaScript timers while the activity is paused, and a system dialog pauses it (`node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/modules/core/JavaTimerManager.kt`: `onHostPause`, and `doFrame` returning while paused). A timer's due time is absolute, so the app's 10-second wait is overdue the moment the dialog closes. A person who takes more than 10 seconds over the dialog and then agrees is told at once that the device could not find its position. The read on coming back to the front is probably dropped, because that report is still in flight, so they wait for the next 30-second tick.
+- **Fix:** none yet. The Android position fix leaves it as it is.
+
+### Symptom: `adb devices` prints nothing and does not end
+- **Where:** `C:\Users\leofo\AppData\Local\Android\Sdk\platform-tools\adb.exe devices` from the Bash tool in a builder's worktree, run under `timeout 30`, at about 17:38 on 2026-11-14. It was the only adb command that builder sent. The server was process 33772, the project's own, started at 17:19: alive, reported as responding by Windows, and the one listening on 5037. A TCP connection to 5037 opened, but `host:version` got no reply within 10 s, twice, a minute apart (the second at 17:39:50). The server before it, 28524, hung the same way at about 16:54 (`docs/ANDROID-SETUP.md`).
+- **Cause:** confirmed by the lead from the server's log (`C:\Users\leofo\AppData\Local\Temp\adb.log`), which shows `services.cpp:89 failed to connect to socket 'tcp:<port>': cannot connect to 127.0.0.1:<port>` every 2 seconds. Expo Go kept retrying `adb reverse` ports whose services had stopped, and each refused connection takes about 2 seconds on Windows on the server's main thread, so nothing else was answered.
+- **Fix:** before stopping a slot's services, force-stop Expo Go on the emulator (`adb -s <serial> shell am force-stop host.exp.exponent`), remove the slot's own reverse rules (`adb -s <serial> reverse --remove tcp:<port>`), and check with `reverse --list`. Give every adb command a time limit, and never restart a server that is not yours.
