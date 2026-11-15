@@ -362,6 +362,7 @@ const SENTENCES = {
   "line.time": (values: { atMs: number }) => formatShortTime(values.atMs),
   "composer.noRoom": () => "You can write when you're in a room.",
   "composer.stopped": () => "Nothing can be sent from here.",
+  "strip.useHere": () => "Use it here",
   "sheet.close": () => "Close",
   "polls.key": () => "Polls",
 
@@ -414,6 +415,7 @@ const SENTENCES = {
 
   "debug.title": () => "Debug",
   "debug.gallery": () => "Gallery",
+  "debug.plainPage": () => "Plain page",
   "debug.section.bundle": () => "This bundle",
   "debug.section.server": () => "The server",
   "debug.section.user": () => "This user",

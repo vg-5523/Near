@@ -25,7 +25,7 @@
  * - Nothing a component measures: the name key's form by its width, the
  *   composer's height, the last line in view, the height of the stack over
  *   the conversation's foot. The text scale is the theme's, and the top bar
- *   hands it to `barShedding`.
+ *   hands it to `barShedding`, with whether its part has a room name.
  * - The present, `nowMs`, is an input in the server's clock. How often it
  *   steps is `clockStepMs`'s rule.
  * - A part that comes later has its place from the start, as a field that is
@@ -73,6 +73,7 @@ import {
   transcriptRows,
   transcriptTail,
   type MemberCues,
+  type StateSquareKind,
   type TranscriptRow,
   type TranscriptTail,
 } from "./transcriptRows";
@@ -171,17 +172,23 @@ export interface FilterRow {
   readonly isSaveFailed: boolean;
 }
 
+/**
+ * Where a request for another name stands, as a state line draws it: on its
+ * way, or how the last one in this stay ended, the square of a message's
+ * state that says the same, and the sentence beside it.
+ */
+export interface NameRequest {
+  readonly state: StateSquareKind;
+  readonly sentence: "name.asking" | AnotherSentence;
+}
+
 /** The name sheet. */
 export interface NameSheetPart {
   readonly name: string;
   readonly figure: number;
   readonly canAsk: boolean;
-  readonly isAsking: boolean;
-  /** The last request's sentence and tone in this stay; `null` when there is nothing to say. */
-  readonly result: {
-    readonly sentence: AnotherSentence;
-    readonly tone: "warning" | "refusal";
-  } | null;
+  /** Where a request stands; `null` when none is on its way and the last said nothing. */
+  readonly request: NameRequest | null;
   /** The filter's row; `null` until the stored choice has been read, when no row is drawn. */
   readonly filter: FilterRow | null;
 }
@@ -363,6 +370,26 @@ function membersSheetOf(
   };
 }
 
+/**
+ * Where a request for another name stands: on its way while one is, which
+ * hides how the one before it ended; else how the last ended, a warning as a
+ * message that may not have arrived, a refusal as a refused one; `null` with
+ * nothing to say.
+ */
+function nameRequestOf(another: RoomPageInputs["another"]): NameRequest | null {
+  const { isAsking, result } = another;
+  if (isAsking) {
+    return { state: "pending", sentence: "name.asking" };
+  }
+  if (result === null) {
+    return null;
+  }
+  return {
+    state: resultTone(result) === "warning" ? "notDelivered" : "refused",
+    sentence: `chat.another.${result}`,
+  };
+}
+
 function nameSheetOf(
   room: Room,
   you: string,
@@ -370,16 +397,11 @@ function nameSheetOf(
   filter: FilterChoice,
   cues: MemberCues | null,
 ): NameSheetPart {
-  const { result } = another;
   return {
     name: readerName(room, you),
     figure: memberFigure(cues, room.id, you),
     canAsk: another.canAsk,
-    isAsking: another.isAsking,
-    result:
-      result === null
-        ? null
-        : { sentence: `chat.another.${result}`, tone: resultTone(result) },
+    request: nameRequestOf(another),
     filter:
       filter.isOn === null
         ? null

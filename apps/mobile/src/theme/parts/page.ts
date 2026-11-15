@@ -36,19 +36,9 @@ export const PLACEHOLDER = {
   stripHeight: 51,
   /** The composer: `.e-composer-inner`. */
   composerHeight: 56,
-  /** The members sheet's top edge, from the page's under the top inset: `.e-sheet-members`'s 150 from the top of the mockup's screen, less its status bar of 40. */
-  membersSheetTop: 110,
-  /**
-   * The name sheet: `.e-sheet`'s top border of 2; `.e-sheet-head`'s padding
-   * of 18 and 12 round the Close key's 48, the head's tallest piece, since the
-   * name sheet's head holds a note beside the key and no title, and its rule
-   * of 1; `.e-name-big`'s padding of 24 and 8 round the figure of 64;
-   * `.e-name-act`'s padding of 16 and 40 round a press of 48. The filter's
-   * row, which the mockup does not draw, is not counted.
-   */
-  nameSheetHeight: 281,
-  /** A sheet round the polls panel: the app's own, since the panel's body is its own height. */
-  sheetMinHeight: 200,
   /** The polls key: a key's height, and a width of the app's own. */
   pollsKeyWidth: 72,
 } as const;
+
+/** The polls panel's body in its sheet: above its first line, under the sheet's head; its sides are `PAGE.sheetSide`, as the name sheet's are. The app's own. */
+export const POLLS_BODY = { padTop: 16 } as const;

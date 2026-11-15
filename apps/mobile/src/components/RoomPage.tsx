@@ -6,7 +6,7 @@
  * actions, and beyond those only the extra its place needs: the top bar the
  * polls key as its third key, the conversation the height of the stack over
  * its foot, the stack its three places, the composer the draft, a pile which
- * of the two it is. A part is placed only while its part of the model stands;
+ * of the two it is, a sheet the page's bottom inset, which it stands over. A part is placed only while its part of the model stands;
  * one whose part is always `null` today is placed the day its part has a
  * form, with no change here.
  *
@@ -30,6 +30,7 @@ import type {
   RoomPageActions,
   RoomPageModel,
 } from "../lib/roomPage";
+import { POLLS_BODY } from "../theme/parts/page";
 import { themedStyles } from "../theme/themedStyles";
 import { PAGE } from "../theme/tokens";
 import { say } from "../wording";
@@ -69,6 +70,13 @@ const useStyles = themedStyles(() => ({
   strip: { position: "absolute", top: 0, left: PAGE.keysLeft, right: 0 },
   overlay: { position: "absolute", bottom: 0, left: 0, right: 0 },
   intro: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  // The polls panel's body has no side inset of its own: it takes the name
+  // sheet's sides here.
+  pollsBody: {
+    flex: 1,
+    paddingTop: POLLS_BODY.padTop,
+    paddingHorizontal: PAGE.sheetSide,
+  },
 }));
 
 /**
@@ -82,27 +90,38 @@ function placed<P>(
   return part === null || part === undefined ? null : draw(part);
 }
 
-/** The open sheet, as the layer over the page; `null` with none open. */
+/** The open sheet, as the layer over the page, `bottomInset` clear at its foot; `null` with none open. */
 function openSheet(
   model: RoomPageModel,
   actions: RoomPageActions,
   pollsPanel: ReactNode,
+  bottomInset: number,
+  styles: ReturnType<typeof useStyles>,
 ): ReactElement | null {
   switch (model.open) {
     case null:
       return null;
     case "members":
       return placed(model.members, (members) => (
-        <MembersSheet members={members} actions={actions} />
+        <MembersSheet
+          members={members}
+          actions={actions}
+          bottomInset={bottomInset}
+        />
       ));
     case "name":
       return placed(model.name, (name) => (
-        <NameSheet name={name} actions={actions} />
+        <NameSheet name={name} actions={actions} bottomInset={bottomInset} />
       ));
     case "polls":
       return (
-        <Sheet title={say("polls.key")} close={actions.closeSheet}>
-          {pollsPanel}
+        <Sheet
+          title={say("polls.key")}
+          close={actions.closeSheet}
+          form="tall"
+          bottomInset={bottomInset}
+        >
+          <View style={styles.pollsBody}>{pollsPanel}</View>
         </Sheet>
       );
   }
@@ -122,7 +141,7 @@ export function RoomPage({
     <PageFrame
       insets={insets}
       openDebug={actions.openDebug}
-      over={openSheet(model, actions, pollsPanel)}
+      over={openSheet(model, actions, pollsPanel, insets.bottom, styles)}
     >
       {placed(model.bar, (bar) => (
         <TopBar
