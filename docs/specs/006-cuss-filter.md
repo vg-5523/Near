@@ -62,14 +62,14 @@ Cases 7 to 13 use a list of two entries, "damn" and "ass", so that each result c
 
 | Name | Starting value | What it controls |
 |---|---|---|
-| cuss_list | The 263 entries of Ethan's file `cuss-list-v2.txt`, handed in 2026-11-14 *[Ethan's change, approved by the owner, 2026-11-15]* | Which words are hidden |
+| cuss_list | The 263 entries of Ethan's file `cuss-list-v2.txt`, handed in 2026-11-14 *[Ethan's change, approved by the owner, 2026-11-15.]* | Which words are hidden |
 | filter_default | On (Ethan's answer 11) | Whether a new person starts with it on |
 
 The list is not copied into this spec. It is the file `C:\Users\leofo\plans\proximity-chat\specs-intake\ethan-03\cuss-list-v2.txt`, his first list less 42 entries he removed, and it is read like this: *[Ethan's change, approved by the owner, 2026-11-15.]*
 
 - A line that starts with `#` is a note or a heading, and a blank line is nothing. Neither is an entry. The file has 8 such lines and 5 blank ones.
 - Every other line is one entry: 263 of them, no two the same. *[Ethan's change, approved by the owner, 2026-11-15.]*
-- Every entry is in small letters. 258 are letters a to z only, and 5 hold one digit. No entry holds a space, a hyphen, an apostrophe or any other mark, so every entry is one whole word under rule 1a.
+- Every entry is in small letters. 258 are letters a to z only, and 5 hold one digit. No entry holds a space, a hyphen, an apostrophe or any other mark, so every entry is one whole word under rule 1a. *[Ethan's change, approved by the owner, 2026-11-15.]*
 - Entries are 2 to 13 characters long.
 - The lines end in LF. A CR before it would not be part of an entry. *[The builder's reading of the file, 2026-11-15.]*
 
