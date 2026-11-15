@@ -1,29 +1,34 @@
 /**
  * The gallery's board for the pages with no room: every state of the page,
- * each made by the page's own model from a room state, a report and a
- * connection, and drawn in a box as wide as the mockup's phone at most.
+ * each made by the page's own model (`roomPageModel`) from a room state, a
+ * report and a connection, with nothing written, seen or asked, and drawn in
+ * a box as wide as the mockup's phone at most.
  *
  * Its pages are the four the mockup draws, looking, no position, refused and
  * nobody near; the two pages of a reading set aside, too rough with no
  * position and needs precise with refused; looking's frame with each other
  * report and state of the connection that has its own sentence; and nobody
  * near with a report sentence under it and with the connection down. Its
- * last page is the longest headline on the smallest phone, in the box the
- * page has there beside the scenes' insets and the composer. A page whose
+ * last page is the longest headline on the smallest phone, in a box near the
+ * height the page has there. A page whose
  * words are longer than its box scrolls inside it, as on a phone.
  */
 
+import type { RoomState } from "@proximity/shared/protocol";
 import { View } from "react-native";
 import { AppText } from "../../components/AppText";
 import { BeforeRoomPage } from "../../components/BeforeRoomPage";
-import { beforeRoomOf, type BeforeRoomPart } from "../../lib/beforeRoomPage";
-import { roomSummary } from "../../lib/chatSummary";
+import type { BeforeRoomPart } from "../../lib/beforeRoomPage";
+import { UNREAD_CHOICE } from "../../lib/cussFilterChoice";
+import { NOT_YET_LISTENING } from "../../lib/listening";
+import { NO_NICKNAMES_SEEN } from "../../lib/memberList";
 import type { ReportStatus } from "../../lib/positionKeeper";
-import type { RoomPageActions } from "../../lib/roomPage";
 import {
-  isConnectionStopped,
-  type ConnectionState,
-} from "../../lib/socketClient";
+  roomPageModel,
+  type RoomPageActions,
+  type RoomPageInputs,
+} from "../../lib/roomPage";
+import type { ConnectionState } from "../../lib/socketClient";
 import { BEFORE_ROOM_BOARD } from "../../theme/parts/beforeRoom";
 import { GALLERY_FRAMES, GALLERY_SPACE } from "../../theme/parts/gallery";
 import { themedStyles } from "../../theme/themedStyles";
@@ -167,21 +172,50 @@ const PAGES: readonly BoardPage[] = [
   },
 ];
 
-/** The page `page` stands for, as the room page's model makes it. Returns `null` when the model would put the reader in a room, which no room state here can. */
+/** A room state that tells the reader they are in no room. */
+const NO_ROOM: RoomState = {
+  reason: "reply",
+  you: "m1",
+  room: null,
+  reachM: null,
+  arrived: [],
+  left: [],
+  joined: [],
+  mergedFrom: [],
+};
+
+/** The board's present, made up: nothing on a page with no room reads it. */
+const BOARD_NOW_MS = 1_794_674_400_000;
+
+/** What the model is made from on every page but its room state, report and connection: nothing written, seen or asked, no settings key. */
+const NOTHING_ELSE: Omit<
+  RoomPageInputs,
+  "connectionState" | "roomState" | "reportStatus"
+> = {
+  entries: [],
+  seen: NO_NICKNAMES_SEEN,
+  hide: (text) => text,
+  listening: NOT_YET_LISTENING,
+  another: { canAsk: false, isAsking: false, result: null },
+  filter: UNREAD_CHOICE,
+  polls: null,
+  draft: "",
+  nowMs: BOARD_NOW_MS,
+  open: null,
+  lastKeyInView: null,
+  canOpenSettings: false,
+  cues: null,
+  roomName: null,
+};
+
+/** The page `page` stands for, as the room page's model makes it. Returns `null` when the model puts the reader in a room, which no room state here can. */
 function partOf(page: BoardPage): BeforeRoomPart | null {
-  const summary = roomSummary<never>({
-    roomState: page.roomState === "none" ? null : { room: null },
-    status: page.report,
-    isStopped: page.connection !== null && isConnectionStopped(page.connection),
-  });
-  return summary.kind === "room"
-    ? null
-    : beforeRoomOf({
-        summary: summary.code,
-        reportStatus: page.report,
-        connectionState: page.connection,
-        canOpenSettings: false,
-      });
+  return roomPageModel({
+    ...NOTHING_ELSE,
+    connectionState: page.connection,
+    roomState: page.roomState === "none" ? null : NO_ROOM,
+    reportStatus: page.report,
+  }).beforeRoom;
 }
 
 const PARTS = PAGES.flatMap((page) => {

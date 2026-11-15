@@ -13,12 +13,13 @@
  * square and its words.
  *
  * The mark stands beside the headline's first line: it is drawn in a box as
- * high as that line, at its place in a box of the line's height at a text
- * scale of 1, centred, so at a larger text it moves down by half of what the
- * line grew and stays beside the first line's words. Gutter and column
- * scroll together, so when the words are longer than the page, at a large
- * text or on a small screen, they are scrolled to and never cut, and the
- * mark stays beside them.
+ * high as that line as drawn (`drawnLineHeight`, which the phone's own text
+ * scale enlarges as it does the line), at its place in a box of the line's
+ * height at a text scale of 1, centred, so at a larger text it moves down by
+ * half of what the line grew and stays beside the first line's words.
+ * Gutter and column scroll together, so when the words are longer than the
+ * page, at a large text or on a small screen, they are scrolled to and never
+ * cut, and the mark stays beside them.
  *
  * Its part's `key` is not drawn: the model names a key only where the
  * platform can open the phone's settings, which no caller says it can, and
@@ -31,9 +32,10 @@
  * `connection-sentence`.
  */
 
-import { memo } from "react";
+import { memo, type ReactElement } from "react";
 import { ScrollView, View } from "react-native";
 import type { BeforeRoomPart, BeforeRoomState } from "../lib/beforeRoomPage";
+import { drawnLineHeight } from "../lib/composerHeight";
 import type { RoomPageActions } from "../lib/roomPage";
 import {
   BEFORE_ROOM_COLUMN,
@@ -41,7 +43,6 @@ import {
   STATE_MARK,
   THREAD,
 } from "../theme/parts/beforeRoom";
-import { typeStyle } from "../theme/theme";
 import { themedStyles } from "../theme/themedStyles";
 import { PAGE, ROOM_LINE_LEFT, STROKE, TYPE } from "../theme/tokens";
 import { say } from "../wording";
@@ -68,13 +69,13 @@ const useStyles = themedStyles((theme) => ({
     bottom: 0,
     width: STROKE.line,
   },
-  // As high as the headline's first line, as the theme sets it.
+  // As high as the headline's first line as drawn, the phone's own scale included.
   markLine: {
     position: "absolute",
     left: 0,
     right: 0,
     top: BEFORE_ROOM_COLUMN.top,
-    height: typeStyle(TYPE.stateHeadline, theme).lineHeight,
+    height: drawnLineHeight(TYPE.stateHeadline, theme),
     justifyContent: "center",
   },
   // As high as that line at a text scale of 1: the marks' places are in it.
@@ -130,8 +131,12 @@ const useStyles = themedStyles((theme) => ({
   connectionWords: { flexShrink: 1 },
 }));
 
-/** The mark `state` puts on the reader's thread. */
-function StateMark({ state }: { readonly state: BeforeRoomState }) {
+/** The mark `state` puts on the reader's thread; a state with no mark fails to compile here. */
+function StateMark({
+  state,
+}: {
+  readonly state: BeforeRoomState;
+}): ReactElement {
   const styles = useStyles();
   switch (state) {
     case "looking":

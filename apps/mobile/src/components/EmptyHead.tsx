@@ -58,5 +58,5 @@ function EmptyHeadView() {
   );
 }
 
-/** The empty head at the top of the reader's thread; it has no props, so it is drawn once. */
+/** The empty head at the top of the reader's thread; it has no props, so it is drawn again only when the theme changes. */
 export const EmptyHead = memo(EmptyHeadView);

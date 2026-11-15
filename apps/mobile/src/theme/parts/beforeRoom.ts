@@ -120,9 +120,9 @@ export const STATE_MARK = {
 /**
  * The pages' board, the app's own: the height of the box each page is drawn
  * in, enough for the longest headline at a text scale of 1 beside its
- * connection's line; the height of the box on the smallest phone, the 640 of
- * its frame less the scenes' insets of 40 and 24 and the composer's 56; the
- * gap between a label and its page.
+ * connection's line; the height of the box on the smallest phone, the board's
+ * own number, near what the page has between the insets and the composer in
+ * the smallest frame; the gap between a label and its page.
  */
 export const BEFORE_ROOM_BOARD = {
   pageHeight: 460,
