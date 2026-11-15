@@ -17,8 +17,10 @@
  * that moved someone has been sent, and its `messageDelivered` listeners after
  * a delivery and before its reply.
  *
- * Owns: wiring the store, the room step and the transport together, and
- * replacing the view whenever what it shows changes.
+ * Owns: wiring the store, the room step and the transport together,
+ * replacing the view whenever what it shows changes, and the even split's
+ * seed: the config's, or drawn once from the server's `Random` as the
+ * feature starts, `below(2 ** 32)`, and never sent or logged.
  * Delegates: every rule about rooms, to `advanceRooms` and `needsCalculation`
  * in `@proximity/shared`; a member's message, to `deliverMessage`;
  * a request for another nickname, to `changeNickname`; nicknames, to the
@@ -49,6 +51,9 @@ import { RoomStore } from "../rooms/roomStore.ts";
 import { createRoomView } from "../rooms/roomView.ts";
 import { createRoomsOffer } from "../rooms/roomsOffer.ts";
 
+/** How many seeds the feature draws its even split's seed from when none is given. */
+const EVEN_SPLIT_SEEDS = 2 ** 32;
+
 /** Answers `position:report`, `message:send` and `nickname:another`, recalculates the rooms every `RECALC_INTERVAL`, and offers the rooms to every later feature. */
 export const roomsFeature: FeatureFactory = (start) => {
   const settings = start.config.rooms;
@@ -58,6 +63,8 @@ export const roomsFeature: FeatureFactory = (start) => {
     tries: settings.nicknameTries,
   });
   const log = start.log.child({ feature: "rooms" });
+  const evenSplitSeed =
+    settings.evenSplitSeed ?? start.random.below(EVEN_SPLIT_SEEDS);
   let view = createRoomView(store, store.stepState(), settings);
   const offer = createRoomsOffer({
     store,
@@ -70,6 +77,7 @@ export const roomsFeature: FeatureFactory = (start) => {
     const input: RoomStepInput = {
       nowMs: start.clock.now(),
       serverStartMs: store.serverStartMs,
+      evenSplitSeed,
       reports: store.newestReports(),
       settings,
     };

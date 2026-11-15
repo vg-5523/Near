@@ -46,7 +46,8 @@ The people answering are the people standing around you, so "is the dining hall 
 7. Given Fay has no room, then she cannot create or vote on any poll.
 8. Given Gus and Hal vote on the same answer at the same moment, then the count rises by 2.
 9. Given room B (5 members, one open poll) ends with 3 of its members placed in room A and 2 in room C, then B's poll ends for all 5 and none of them is told a final count. *[New, rule 8.]*
-10. Given a room of 6 with an open poll parts into 3 and 3, so that the room ends, then the poll ends for all 6 and no final count is told. *[New, rule 8.]*
+10. Given a room of 6 with an open poll parts into 3 and 3, then one half, drawn at random, keeps the room and its chat (`docs/specs/002-core-loop.md` rule 6c), and the poll stays with that half without the votes of the three who left; the three who left are told no poll, and no final count is told. Run once for each half. *[Rewritten for rule 8 and the owner's decision of 2026-11-14 that an exact half-and-half split keeps the room with one half.]*
+10a. Given a room of 6 with an open poll parts into three groups of 2, so that the room ends, then the poll ends for all 6 and no final count is told. *[What case 10 held before, rule 8.]*
 11. Given a room of 10 where all 10 voted on a poll, when 3 of them walk off together and are given a new room, then the 7 are told a count that totals 7, and the 3 are told no poll. *[New, rules 5 and 8.]*
 12. Given Ana has a poll open that closes in 3 minutes, when she tries to create another, then she cannot, and she is told she has one open and that it closes in 3 minutes. *[New, rules 10 and 11.]*
 13. Given Ben writes a question of 121 characters, then the poll is refused and he is told the question is too long and that the limit is 120. Given he writes the answers "Yes" and "yes", then it is refused and he is told two answers are the same. *[New, rules 1 and 11.]*
@@ -108,6 +109,9 @@ Added with the revision:
   - Closing has no guard while its request is out, as asking has: a double press on "Close this poll" closes it and then says "The poll had already closed."
   - A poll's question and answers take control and text-direction characters, which nicknames refuse. Should they be refused, or dropped?
   - A "room full" wait counts to when a place would free if nobody closed a poll early. If someone closes one early, the wait shown keeps counting down though a place is already free.
+- For Ethan, the reviewer's observations of 2026-11-14 on polls through the merges and even splits of `docs/specs/002-core-loop.md` rule 6c, with no change made:
+  - When the half of an evenly split room that holds the keeper walks into an older room, the poll ends for all four if both halves are freed at one calculation, and is carried into the older room with the walkers' votes if those who stayed were freed a calculation earlier.
+  - In a crossing over two calculations, the first to cross lose their votes and see the poll vanish, then get it back when the last one arrives. That shows more now that they keep their conversation through it.
 
 Defaults the lead set so that nothing blocks. Each is open to Ethan.
 

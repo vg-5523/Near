@@ -58,6 +58,13 @@ export interface RoomConfig extends RoomSettings, ReachSettings {
   readonly nicknameChangesPerRoom: number;
   /** `NICKNAME_TRIES`: how many pairs of words are drawn for a nickname before a number is added. */
   readonly nicknameTries: number;
+  /**
+   * The seed that decides which half keeps an evenly split room, a whole
+   * number, 0 or more; `null` means the rooms feature draws one as it starts.
+   * Only a test gives a number: the environment has no name for it, since a
+   * seed that is known lets anyone work out which half keeps a room.
+   */
+  readonly evenSplitSeed: number | null;
 }
 
 /** The starting values of the room settings, from specs 001, 002, 003 and 004. */
@@ -67,6 +74,7 @@ export const STARTING_ROOM_CONFIG: RoomConfig = Object.freeze({
   maxMessageLength: 500,
   nicknameChangesPerRoom: 3,
   nicknameTries: 20,
+  evenSplitSeed: null,
   reachStepM: STARTING_REACH_STEP_M,
   privacyCellM: STARTING_PRIVACY_CELL_M,
   reachCapM: REACH_CAP_M,
@@ -232,6 +240,7 @@ function parseRoomConfig(
       start.nicknameChangesPerRoom,
     ),
     nicknameTries: numberOr(env, "NICKNAME_TRIES", start.nicknameTries),
+    evenSplitSeed: null,
     activeWindowMs: numberOr(env, "ACTIVE_WINDOW_MS", start.activeWindowMs),
     reachStepM: numberOr(env, "REACH_STEP_M", start.reachStepM),
     privacyCellM: numberOr(env, "PRIVACY_CELL_M", start.privacyCellM),
@@ -316,6 +325,14 @@ export function checkRoomConfig(rooms: RoomConfig): void {
   if (rooms.nicknameTries > MAX_NICKNAME_TRIES) {
     throw new ConfigError(
       `NICKNAME_TRIES is ${String(rooms.nicknameTries)}, above ${String(MAX_NICKNAME_TRIES)}; the server answers nobody while it draws.`,
+    );
+  }
+  if (
+    rooms.evenSplitSeed !== null &&
+    (!Number.isSafeInteger(rooms.evenSplitSeed) || rooms.evenSplitSeed < 0)
+  ) {
+    throw new ConfigError(
+      `The even split's seed must be null or a whole number, 0 or more (got ${String(rooms.evenSplitSeed)}).`,
     );
   }
   if (rooms.reachCapM !== REACH_CAP_M) {

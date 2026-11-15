@@ -52,6 +52,7 @@ function time(
   let result = advanceRooms(state, {
     nowMs,
     serverStartMs: START_MS,
+    evenSplitSeed: 0,
     reports,
     settings: STARTING_ROOM_SETTINGS,
   });
@@ -60,6 +61,7 @@ function time(
     result = advanceRooms(state, {
       nowMs,
       serverStartMs: START_MS,
+      evenSplitSeed: 0,
       reports,
       settings: STARTING_ROOM_SETTINGS,
     });

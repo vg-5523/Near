@@ -56,6 +56,7 @@ import {
 
 const CASE_MS = 30_000;
 const P2 = spot(300, 0);
+const P3 = spot(300, 120);
 /** An active window short enough that a closed app times out within a case. */
 const SHORT_ACTIVE = { ...STARTING_ROOM_CONFIG, activeWindowMs: 120_000 };
 /** What case 4 is about: the delivery, the probe's mark and the reply. */
@@ -277,10 +278,10 @@ describe("the rooms offer", () => {
   );
 
   it(
-    "rooms offer case 3a: an even split ends the room into both new rooms, in room-id order",
+    "rooms offer case 3a: a split in three ends the room into the three new rooms, in room-id order",
     async () => {
       const probe = createRoomProbe();
-      const names = ["Ada", "Ben", "Cy", "Dee"];
+      const names = ["Ada", "Ben", "Cy", "Dee", "Eve", "Fay"];
       const scene = await start({
         features: [probe.factory],
         idsAgainstArrival: names,
@@ -289,16 +290,20 @@ describe("the rooms offer", () => {
       await scene.move({
         ...placesInRow(["Ada", "Ben"], ORIGIN),
         ...placesInRow(["Cy", "Dee"], P2),
+        ...placesInRow(["Eve", "Fay"], P3),
       });
       await scene.advance(scene.rooms.roomHoldMs + scene.tickMs);
       const last = probe.changes().at(-1);
-      expect
-        .soft(last?.ended)
-        .toEqual([{ roomId: roomIdOf(1), into: [roomIdOf(2), roomIdOf(3)] }]);
+      expect.soft(last?.ended).toEqual([
+        {
+          roomId: roomIdOf(1),
+          into: [roomIdOf(2), roomIdOf(3), roomIdOf(4)],
+        },
+      ]);
       // The moves are in member-key order, though the user ids sort the other way.
       expect
         .soft(movesOf(last))
-        .toEqual(["m1 1>3", "m2 1>3", "m3 1>2", "m4 1>2"]);
+        .toEqual(["m1 1>4", "m2 1>4", "m3 1>3", "m4 1>3", "m5 1>2", "m6 1>2"]);
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,

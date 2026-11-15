@@ -27,6 +27,14 @@ import { createWalkRandom } from "./testRandom.ts";
 /** The time a test server's clock starts at, unless the test gives another. */
 export const TEST_START_MS = Date.UTC(2026, 0, 1);
 
+/**
+ * The even split's seed a test server runs with when its config gives none.
+ * A fixed seed, never one drawn from the server's `Random`: a draw would move
+ * every later draw by one, and the nickname cases lay their draws out by
+ * position.
+ */
+export const TEST_EVEN_SPLIT_SEED = 1;
+
 /** The made-up identity every test server answers `/whoami` with. */
 export const TEST_IDENTITY: ServerIdentity = {
   worktree: "test-worktree",
@@ -74,14 +82,18 @@ export async function startTestServer(
     sink: (line) => logLines.push(line),
   });
   const harness = createHarnessFeature();
+  const rooms = options.config?.rooms ?? STARTING_ROOM_CONFIG;
   const server = createServer({
     config: {
       port: 0,
       host: "127.0.0.1",
       slot: null,
       logLevel,
-      rooms: STARTING_ROOM_CONFIG,
       ...options.config,
+      rooms: {
+        ...rooms,
+        evenSplitSeed: rooms.evenSplitSeed ?? TEST_EVEN_SPLIT_SEED,
+      },
     },
     clock,
     scheduler: clock,

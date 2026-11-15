@@ -2,8 +2,8 @@
  * The chat screen: the connection, how the position report went, the user's
  * room with when it began and its members, live or away and the reader's own
  * marked, the reader's own nickname with a control to ask for another, the
- * room's messages with how each of the user's own is going, and a box to write
- * one.
+ * conversation's messages with how each of the user's own is going, a line
+ * among them where a merge joined it to another, and a box to write one.
  *
  * A nickname is the server's text, shown as an identifier, never wording of
  * the app's own; a message shows its sender's nickname as it is now while the
@@ -30,7 +30,7 @@ import {
   senderNickname,
   type SeenNicknames,
 } from "../lib/memberList";
-import type { LogEntry } from "../lib/messageLog";
+import type { LogEntry, MergeMarker } from "../lib/messageLog";
 import { resultTone } from "../lib/nicknameChoice";
 import { canPressSend, chooseSend } from "../lib/sendChoice";
 import { isConnectionStopped } from "../lib/socketClient";
@@ -167,14 +167,31 @@ function RoomHeader({
   );
 }
 
+/** A line that marks a merge, among the messages. */
+function MarkerLine({ marker }: { readonly marker: MergeMarker }) {
+  return (
+    <View style={styles.marker} testID="merge-marker">
+      <AppText variant="caption">
+        {marker.code === "roomJoined"
+          ? say("chat.merge.roomJoined", { count: marker.count })
+          : say(
+              marker.isRenamed
+                ? "chat.merge.joinedOlderRenamed"
+                : "chat.merge.joinedOlder",
+            )}
+      </AppText>
+    </View>
+  );
+}
+
 function Entry({
   entry,
   seen,
   hide,
 }: {
-  readonly entry: LogEntry;
+  readonly entry: Exclude<LogEntry, { kind: "marker" }>;
   readonly hide: CussFilter["hide"];
-  /** The last nickname seen for each member of the reader's room. */
+  /** The last nickname seen for each member of the reader's conversation. */
   readonly seen: SeenNicknames;
 }) {
   const text = entry.kind === "delivered" ? entry.message.text : entry.text;
@@ -214,7 +231,14 @@ function Entry({
 }
 
 function entryKey(entry: LogEntry): string {
-  return entry.kind === "delivered" ? entry.message.id : entry.token;
+  switch (entry.kind) {
+    case "delivered":
+      return entry.message.id;
+    case "marker":
+      return entry.key;
+    default:
+      return entry.token;
+  }
 }
 
 /** The chat screen. */
@@ -226,7 +250,7 @@ export function ChatScreen() {
   const roomId = roomState?.room?.id ?? null;
   const { entries, send } = useRoomMessages(roomState);
   const another = useAnotherNickname(roomId);
-  const seen = useSeenNicknames(roomState?.room ?? null);
+  const seen = useSeenNicknames(roomState);
   const cussFilter = useCussFilter();
   const openDebug = useOpenDebug();
   const [draft, setDraft] = useState("");
@@ -292,9 +316,13 @@ export function ChatScreen() {
         style={styles.messages}
         data={entries}
         keyExtractor={entryKey}
-        renderItem={({ item }) => (
-          <Entry entry={item} seen={seen} hide={cussFilter.hide} />
-        )}
+        renderItem={({ item }) =>
+          item.kind === "marker" ? (
+            <MarkerLine marker={item.marker} />
+          ) : (
+            <Entry entry={item} seen={seen} hide={cussFilter.hide} />
+          )
+        }
         extraData={seen}
         ListEmptyComponent={
           roomId === null ? undefined : (
@@ -363,6 +391,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   ownMessage: { backgroundColor: colors.surface },
+  // The same spacing as a message box, so a marker never sits flush against one.
+  marker: { paddingHorizontal: space.sm, marginBottom: space.sm },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
   composerField: { flex: 1 },
 });

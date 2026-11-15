@@ -7,7 +7,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { positionAt } from "@proximity/shared";
-import { REPORT_INTERVAL_MS } from "@proximity/shared/protocol";
+import { REPORT_INTERVAL_MS, roomStateOf } from "@proximity/shared/protocol";
 import { STARTING_ROOM_CONFIG } from "../config.ts";
 import {
   ORIGIN,
@@ -109,7 +109,8 @@ describe("spec 002: rooms that hold", () => {
           ),
           arrived: [],
           left: [scene.keyIn(formed, "Dee")],
-          roomsEndedInto: 0,
+          joined: [],
+          mergedFrom: [],
         });
       }
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
@@ -188,13 +189,13 @@ describe("spec 002: rooms that hold", () => {
         .soft(ada.map((s) => s.reason))
         .toEqual(["members", "members", "members"]);
       expect.soft(ada[2]).toEqual({
-        reason: "members",
-        you: scene.keyIn(formed, "Ada"),
-        room: ben.room,
-        reachM: scene.expectedReachM("Ada", ["Ben"]),
+        ...roomStateOf({
+          reason: "members",
+          you: scene.keyIn(formed, "Ada"),
+          room: ben.room,
+          reachM: scene.expectedReachM("Ada", ["Ben"]),
+        }),
         arrived: [scene.keyIn(formed, "Ben")],
-        left: [],
-        roomsEndedInto: 0,
       });
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },

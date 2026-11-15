@@ -39,6 +39,7 @@ describe("parseConfig", () => {
       maxMessageLength: 500,
       nicknameChangesPerRoom: 3,
       nicknameTries: 20,
+      evenSplitSeed: null,
       reachStepM: 50,
       privacyCellM: 100,
       reachCapM: 1_000,
@@ -83,6 +84,7 @@ describe("parseConfig", () => {
       maxMessageLength: 280,
       nicknameChangesPerRoom: 0,
       nicknameTries: 1,
+      evenSplitSeed: null,
       groupParameters: {
         minRoomSize: 3,
         linkDistanceM: 75.5,
@@ -223,6 +225,23 @@ describe("parseConfig", () => {
     expect(() => {
       checkRoomConfig(STARTING_ROOM_CONFIG);
     }).not.toThrow();
+  });
+
+  it("takes the even split's seed as null or a whole number, 0 or more, and never from the environment", () => {
+    for (const seed of [null, 0, 7, 2 ** 32 - 1]) {
+      expect(() => {
+        checkRoomConfig({ ...STARTING_ROOM_CONFIG, evenSplitSeed: seed });
+      }).not.toThrow();
+    }
+    for (const seed of [-1, 1.5, Number.NaN]) {
+      expect(() => {
+        checkRoomConfig({ ...STARTING_ROOM_CONFIG, evenSplitSeed: seed });
+      }).toThrow(/even split's seed/u);
+    }
+    expect(
+      parseConfig({ SERVER_PORT: "0", EVEN_SPLIT_SEED: "5" }).rooms
+        .evenSplitSeed,
+    ).toBeNull();
   });
 
   it("takes the reach cap from the protocol, never from the environment", () => {

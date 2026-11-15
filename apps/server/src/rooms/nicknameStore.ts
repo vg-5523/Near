@@ -1,7 +1,8 @@
 /**
  * The nicknames the server gives the members of each room: two words, an
  * adjective and an animal, never given twice in one room, and new in every
- * room a member enters (spec 004, rules 1, 2, 3 and 5).
+ * room a member enters except through a merge (spec 004, rules 1, 2, 3 and
+ * 5; spec 002 rule 10).
  *
  * A nickname belongs to a member and a room. It is given when the member
  * enters the room and released when they leave it; a released nickname is never
@@ -125,18 +126,34 @@ export class NicknameStore {
   }
 
   /**
-   * Gives and releases nicknames for one calculation, from its changes alone:
-   * releases the nickname of every user who left a room or entered another,
-   * then gives one to each user who entered a room, in the order of
-   * `changes`, and forgets every room not in `roomIds`, the rooms after it.
-   * A user who moves directly from one room to another at this calculation is
-   * never given the nickname they held in the room they left. Nothing else
-   * keeps it from them: one who asks for another after a move, or who enters
-   * another room at a later calculation than the one at which they left, can
-   * draw it again. On a return to the same room, that room's record of every
-   * nickname given in it keeps it away.
+   * Gives and releases nicknames for one calculation, from its changes alone,
+   * and forgets every room not in `roomIds`, the rooms after it.
+   *
+   * It releases the nickname of every user who left a room or entered
+   * another. A user who crossed by a merge keeps theirs unless the room they
+   * joined has ever given it, in which case they alone are given a new one,
+   * which spends none of their changes and is none another crosser into the
+   * same room brings; their count in the room they joined is the larger of
+   * the one they bring and any they had there. Every name ever given in the
+   * room they left that nobody still named there holds at this calculation is
+   * reserved in the room they joined, before any crosser is settled: so a
+   * crosser can be renamed on a name released in another room absorbed at
+   * the same calculation, though nobody in the room joined held it. A name
+   * still held in the room left (by a member who stays behind) and one
+   * released there after the last crossing are not reserved, and can be
+   * drawn in the room joined. Crossers are settled in the order of `changes`, before any
+   * user who entered is named, so a newcomer never takes a name a crosser
+   * brings. A user who moves directly from one room to another at this
+   * calculation is never given the nickname they held in the room they left.
+   * Nothing else keeps it from them: one who asks for another after a move,
+   * or who enters another room at a later calculation than the one at which
+   * they left, can draw it again. On a return to the same room, that room's
+   * record of every nickname given in it keeps it away.
    *
    * Nothing changes if it throws.
+   *
+   * @throws NicknameError when a user who crossed by a merge has no
+   *   nickname, or nothing is kept for the room they left.
    */
   applyChanges(
     changes: readonly UserRoomChange[],
@@ -149,21 +166,62 @@ export class NicknameStore {
     }
     const named = new Map(this.named);
     const touched = new Map<string, RoomNames>();
+    const namesOf = (roomId: string): RoomNames => {
+      let names = touched.get(roomId);
+      if (names === undefined) {
+        names = copyOf(this.rooms.get(roomId));
+        touched.set(roomId, names);
+      }
+      return names;
+    };
     for (const { userId, change } of changes) {
-      if (change.kind !== "members") {
+      if (change.kind === "entered" || change.kind === "left") {
         named.delete(userId);
       }
+    }
+    this.reserveReleased(changes, named, namesOf);
+    // The names crossers bring into each room, so that a forced new name never
+    // takes one and forces a second.
+    const bringing = new Map<string, Set<string>>();
+    for (const { userId, change } of changes) {
+      const nickname = named.get(userId)?.nickname;
+      if (change.kind === "merged" && nickname !== undefined) {
+        const names = bringing.get(change.roomId) ?? new Set<string>();
+        names.add(nickname);
+        bringing.set(change.roomId, names);
+      }
+    }
+    for (const { userId, change } of changes) {
+      if (change.kind !== "merged") {
+        continue;
+      }
+      const brought = named.get(userId);
+      const from = this.rooms.get(change.fromRoomId);
+      if (brought === undefined || from === undefined) {
+        throw new NicknameError(
+          "A user who crossed by a merge has no nickname, or their room has nothing kept.",
+        );
+      }
+      const into = namesOf(change.roomId);
+      const brings = bringing.get(change.roomId) ?? new Set<string>();
+      const nickname = into.given.has(brought.nickname)
+        ? makeNickname(
+            this.settings,
+            (candidate) => into.given.has(candidate) || brings.has(candidate),
+          )
+        : brought.nickname;
+      into.given.add(nickname);
+      into.changes.set(
+        userId,
+        Math.max(from.changes.get(userId) ?? 0, into.changes.get(userId) ?? 0),
+      );
+      named.set(userId, { roomId: change.roomId, nickname });
     }
     for (const { userId, change } of changes) {
       if (change.kind !== "entered") {
         continue;
       }
-      let names = touched.get(change.roomId);
-      if (names === undefined) {
-        names = copyOf(this.rooms.get(change.roomId));
-        touched.set(change.roomId, names);
-      }
-      const given = names.given;
+      const given = namesOf(change.roomId).given;
       const released = this.named.get(userId)?.nickname ?? null;
       const nickname = makeNickname(
         this.settings,
@@ -179,6 +237,43 @@ export class NicknameStore {
     for (const roomId of [...this.rooms.keys()]) {
       if (!roomIds.has(roomId)) {
         this.rooms.delete(roomId);
+      }
+    }
+  }
+
+  /**
+   * For each room a user crossed out of by a merge, adds to the given names of
+   * the room they joined every name given in the room left that nobody still
+   * named there holds. Crossers are still named in the room left here, so
+   * their own names are never reserved against them.
+   */
+  private reserveReleased(
+    changes: readonly UserRoomChange[],
+    named: ReadonlyMap<string, Named>,
+    namesOf: (roomId: string) => RoomNames,
+  ): void {
+    const crossings = new Map<string, Set<string>>();
+    for (const { change } of changes) {
+      if (change.kind === "merged") {
+        const into = crossings.get(change.fromRoomId) ?? new Set<string>();
+        into.add(change.roomId);
+        crossings.set(change.fromRoomId, into);
+      }
+    }
+    for (const [fromRoomId, intoIds] of crossings) {
+      const held = new Set(
+        [...named.values()]
+          .filter((each) => each.roomId === fromRoomId)
+          .map((each) => each.nickname),
+      );
+      const released = [...(this.rooms.get(fromRoomId)?.given ?? [])].filter(
+        (nickname) => !held.has(nickname),
+      );
+      for (const roomId of intoIds) {
+        const given = namesOf(roomId).given;
+        for (const nickname of released) {
+          given.add(nickname);
+        }
       }
     }
   }
