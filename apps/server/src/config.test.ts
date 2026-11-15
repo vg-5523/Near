@@ -2,7 +2,10 @@
  * Tests of reading the server's settings from the environment.
  */
 
-import { describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   ConfigError,
   STARTING_ROOM_CONFIG,
@@ -310,6 +313,9 @@ describe("parseConfig", () => {
     ["a fractional port", { SERVER_PORT: "3101.5" }],
     ["a port above 65535", { SERVER_PORT: "65536" }],
     ["port 8780", { SERVER_PORT: "8780" }],
+    ["a host's port 8780", { PORT: "8780" }],
+    ["a host's port that is not a number", { PORT: "eighty" }],
+    ["a host's port above 65535", { PORT: "65536" }],
     ["a slot that is not a number", { SERVER_PORT: "3101", DEV_SLOT: "one" }],
     ["an unknown log level", { SERVER_PORT: "3101", LOG_LEVEL: "loud" }],
     [
@@ -361,6 +367,78 @@ describe("parseConfig", () => {
     ],
   ])("refuses %s", (_label, env) => {
     expect(() => parseConfig(env)).toThrow(ConfigError);
+  });
+});
+
+describe("a host's port", () => {
+  it("takes PORT when SERVER_PORT is absent", () => {
+    expect(parseConfig({ PORT: "8080" })).toEqual({
+      port: 8080,
+      host: "127.0.0.1",
+      slot: null,
+      logLevel: "info",
+      rooms: STARTING_ROOM_CONFIG,
+    });
+  });
+
+  it("takes SERVER_PORT over PORT, as a slot's server does", () => {
+    expect(parseConfig({ SERVER_PORT: "3104", PORT: "8080" }).port).toBe(3104);
+  });
+
+  it("names both settings when neither is set", () => {
+    expect(() => parseConfig({})).toThrow(
+      /SERVER_PORT, or PORT when SERVER_PORT is absent, must be set/u,
+    );
+  });
+
+  it("names the setting it read when the port is refused", () => {
+    expect(() => parseConfig({ PORT: "8780" })).toThrow(/^PORT is 8780/u);
+    expect(() => parseConfig({ SERVER_PORT: "8780", PORT: "8080" })).toThrow(
+      /^SERVER_PORT is 8780/u,
+    );
+  });
+});
+
+describe("the web export's folder", () => {
+  let base = "";
+
+  beforeEach(() => {
+    base = mkdtempSync(join(tmpdir(), "web-dir-config-"));
+  });
+
+  afterEach(() => {
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  it("serves no folder when WEB_DIR is unset or empty", () => {
+    expect(parseConfig({ SERVER_PORT: "0" })).not.toHaveProperty("webDir");
+    expect(parseConfig({ SERVER_PORT: "0", WEB_DIR: "" })).not.toHaveProperty(
+      "webDir",
+    );
+  });
+
+  it("takes a folder holding index.html as a full path, a relative one from where the server starts", () => {
+    writeFileSync(join(base, "index.html"), "<!doctype html>");
+    expect(parseConfig({ SERVER_PORT: "0", WEB_DIR: base }).webDir).toBe(
+      resolve(base),
+    );
+    expect(
+      parseConfig({ SERVER_PORT: "0", WEB_DIR: relative(process.cwd(), base) })
+        .webDir,
+    ).toBe(resolve(base));
+  });
+
+  it("refuses a folder that does not exist, or holds no index.html file", () => {
+    expect(() =>
+      parseConfig({ SERVER_PORT: "0", WEB_DIR: join(base, "missing") }),
+    ).toThrow(/WEB_DIR must name a folder/u);
+    expect(() => parseConfig({ SERVER_PORT: "0", WEB_DIR: base })).toThrow(
+      /WEB_DIR must name a folder/u,
+    );
+    mkdirSync(join(base, "index.html"));
+    expect(() => parseConfig({ SERVER_PORT: "0", WEB_DIR: base })).toThrow(
+      /WEB_DIR's index\.html is not a file/u,
+    );
   });
 });
 

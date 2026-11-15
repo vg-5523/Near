@@ -4,14 +4,21 @@
  * This is the only module on the server that reads `process.env`, so every
  * environment name the server knows is spelled here once.
  *
- * - `SERVER_PORT`: the port to listen on, as `parseConfig` checks it. It is
- *   required: a default could answer for another worktree's server
+ * - `SERVER_PORT`: the port to listen on, as `parseConfig` checks it. It, or
+ *   `PORT`, is required: a default could answer for another worktree's server
  *   (`docs/PARALLEL.md`). `0` means a port the system picks, which only tests use.
  *   8780 is refused: another of the owner's projects needs it.
+ * - `PORT`: the port a host gives its service, read only when `SERVER_PORT`
+ *   is absent and checked the same way. The dev tools always set
+ *   `SERVER_PORT`, so a slot never takes it.
  * - `SERVER_HOST`: the address to listen on: `127.0.0.1` for this machine
  *   only, which is what it is when unset, or `0.0.0.0` for every interface,
- *   which the dev tools set for phones. A server started by hand is therefore
- *   not on the network.
+ *   which the dev tools set for phones and the hosted start sets for its
+ *   host. A server started by hand is therefore not on the network.
+ * - `WEB_DIR`: a folder holding the app's web export, served to every GET
+ *   that is not the server's own (`webFiles.ts`). Optional: unset or empty,
+ *   the server serves no page. A relative path is taken from the folder the
+ *   server is started in, and the folder must hold `index.html`.
  * - `DEV_SLOT`: the worktree's slot number, reported by `/whoami`. Optional.
  * - `LOG_LEVEL`: one of `LOG_LEVELS`. Optional, `info` when unset.
  * - The room settings of `docs/specs/001-room-clustering.md` and
@@ -33,6 +40,8 @@
  * Owns: the environment names and how each is validated.
  */
 
+import { statSync } from "node:fs";
+import { join, resolve } from "node:path";
 import {
   InvalidParameterError,
   STARTING_PRIVACY_CELL_M,
@@ -109,6 +118,8 @@ export interface ServerConfig {
   readonly rooms: RoomConfig;
   /** Room polls' settings (spec 005), their starting values when not given. */
   readonly polls?: PollConfig;
+  /** `WEB_DIR`, as a full path to a folder holding `index.html`: the app's web export to serve. Absent: no page is served. */
+  readonly webDir?: string;
 }
 
 /** A setting in the environment is missing or malformed. */
@@ -150,21 +161,25 @@ function isLogLevel(value: string): value is LogLevel {
 export function parseConfig(
   env: Readonly<Record<string, string | undefined>>,
 ): ServerConfig {
-  const rawPort = env["SERVER_PORT"];
+  const portName =
+    env["SERVER_PORT"] === undefined && env["PORT"] !== undefined
+      ? "PORT"
+      : "SERVER_PORT";
+  const rawPort = env[portName];
   if (rawPort === undefined || !/^[0-9]+$/u.test(rawPort)) {
     throw new ConfigError(
-      `SERVER_PORT must be set to this worktree's server port, digits only (got ${JSON.stringify(rawPort ?? null)}). The server never picks a port of its own.`,
+      `SERVER_PORT, or PORT when SERVER_PORT is absent, must be set to this worktree's server port or the host's, digits only (got ${portName} ${JSON.stringify(rawPort ?? null)}). The server never picks a port of its own.`,
     );
   }
   const port = Number(rawPort);
   if (port > MAX_PORT) {
     throw new ConfigError(
-      `SERVER_PORT must be at most ${String(MAX_PORT)} (got ${rawPort}).`,
+      `${portName} must be at most ${String(MAX_PORT)} (got ${rawPort}).`,
     );
   }
   if (port === RESERVED_PORT) {
     throw new ConfigError(
-      `SERVER_PORT is ${String(RESERVED_PORT)}, which another of the owner's projects needs (docs/PARALLEL.md). Use this worktree's slot port.`,
+      `${portName} is ${String(RESERVED_PORT)}, which another of the owner's projects needs (docs/PARALLEL.md). Use this worktree's slot port.`,
     );
   }
 
@@ -197,13 +212,46 @@ export function parseConfig(
     );
   }
 
+  const webDir = parseWebDir(env["WEB_DIR"]);
   return {
     port,
     host,
     slot,
     logLevel: rawLevel,
     rooms: parseRoomConfig(env),
+    ...(webDir === null ? {} : { webDir }),
   };
+}
+
+/** The page every path the folder has no file for is answered with. */
+export const WEB_INDEX_FILE = "index.html";
+
+/**
+ * The web export's folder as a full path, taken from the folder the server is
+ * started in when relative. Returns `null` when `WEB_DIR` is unset or empty.
+ *
+ * @throws ConfigError when the folder holds no `index.html`.
+ */
+function parseWebDir(raw: string | undefined): string | null {
+  if (raw === undefined || raw === "") {
+    return null;
+  }
+  const folder = resolve(raw);
+  let hasIndex: boolean;
+  try {
+    hasIndex = statSync(join(folder, WEB_INDEX_FILE)).isFile();
+  } catch (error: unknown) {
+    throw new ConfigError(
+      `WEB_DIR must name a folder holding the app's web export, with ${WEB_INDEX_FILE} in it (got ${JSON.stringify(raw)}, read as ${folder}).`,
+      { cause: error },
+    );
+  }
+  if (!hasIndex) {
+    throw new ConfigError(
+      `WEB_DIR's ${WEB_INDEX_FILE} is not a file (got ${JSON.stringify(raw)}, read as ${folder}).`,
+    );
+  }
+  return folder;
 }
 
 /** The longest interval a Node timer takes, in milliseconds. */

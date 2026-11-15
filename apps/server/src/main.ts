@@ -3,8 +3,9 @@
  *
  * Wiring only. It makes the logger, reads the config and the server's identity,
  * builds the server with the real clock, scheduler and randomness and every feature, and
- * listens on `SERVER_PORT` at `SERVER_HOST`. The one `listening` line carries
- * the port actually bound.
+ * listens on `SERVER_PORT` (or a host's `PORT`) at `SERVER_HOST`. The one
+ * `listening` line carries the port actually bound and the web folder served,
+ * if any. On a host it is started by `npm run start:hosted` (`docs/DEPLOY.md`).
  */
 
 import { dirname } from "node:path";
@@ -64,4 +65,9 @@ const server = createServer({
 });
 
 const port = await server.listen(config.port, config.host);
-log.info("listening", { port, host: config.host, pid: process.pid });
+log.info("listening", {
+  port,
+  host: config.host,
+  pid: process.pid,
+  webDir: config.webDir ?? null,
+});

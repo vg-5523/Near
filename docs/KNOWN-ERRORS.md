@@ -251,6 +251,16 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Also seen:** 2026-11-15, `python3 - <<'EOF'` from the Bash tool: Python started its interactive prompt instead, failed with "OSError: [WinError 123]" from `_pyrepl`, and sat until the tool moved it to the background, where it was stopped.
 - **Also seen:** 2026-11-15, a stray `python - 2>/dev/null;` with no heredoc at the head of a Bash command: it waited on standard input until the tool moved the command to the background, and was stopped by the task's own id. `py -3 -I -c "…"` answered at once.
 
+### Symptom: every test that fetches a file from the web folder takes about 4 s, all of it in the harness's `close()`
+- **Where:** `apps/server/src/webFiles.test.ts`, 2026-11-15: 56 s for the file, 4.0 s for each test whose answer was a file or the page, a few ms for each 404, HEAD and `/whoami`. Timed inside the test: the request 8 ms, `harness.close()` 4,016 ms.
+- **Cause:** confirmed for the test: Node's HTTP client keeps its connection alive by default, and the server's close waited for it. Sending each request on a connection of its own (`agent: false`) made the file run in 0.58 s. Not confirmed: why only a streamed answer holds the close. On a plain Node server with `webFilesIn`, `close()` after one kept-alive request took 4,005 ms for a file and for the page, both streamed with `createReadStream(...).pipe(response)`, and 0 ms for a 404 written with `response.end(text)`.
+- **Fix:** a test that fetches from the web folder sends with `agent: false`. The hosted server never closes itself (it is stopped), so nothing in the app was changed.
+
+### TypeError: Cannot read properties of undefined (reading 'code')
+- **Where:** `npx vitest run apps/server/src/webFiles.test.ts`, 2026-11-15, as "Unhandled Errors", once for each file served, after the web folder's files were sent with `pipeline` and its callback checked `error !== null` before reading `error.code`.
+- **Cause:** confirmed by the fix: `pipeline` from `node:stream` calls back with `undefined` on success, though Node's types give the parameter as `NodeJS.ErrnoException | null`.
+- **Fix:** take the callback's parameter as `unknown` and narrow it with `instanceof Error` (`isReadFailure` in `apps/server/src/webFiles.ts`), which covers both.
+
 ### Runtime.evaluate got no answer within 40 s
 - **Where:** the Chromaphore browser's `eval_js`, 2026-11-15, on an expression that awaited a loop over the gallery's 35 scenes, about two seconds each.
 - **Cause:** the tool gives up on an evaluation after 40 s. The page went on running it.
@@ -275,8 +285,8 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 
 ### Symptom: on the web build with the browser's own position, the position stays too rough until the page is reloaded
 - **Where:** suspected from reading, not run, 2026-11-14. `node_modules/expo-location/build/ExpoLocation.web.js:119-123`.
-- **Cause:** suspected. The library's web module asks the browser with `maximumAge: Infinity`, and the app's request carries no `maximumAge` to override it. A browser may then hand back its first reading at every later ask, so a rough first reading is set aside again at every report.
-- **Fix:** none. Reload the page, or use a made-up position.
+- **Cause:** the options confirmed on 2026-11-15; what a phone's browser then does with them not seen. The library's web module asks the browser with `maximumAge: Infinity`, and `enableHighAccuracy` only above Balanced, and the app asked at Balanced with no `maximumAge`. Wrapping `navigator.geolocation.getCurrentPosition` from the page in a worktree's web build recorded `{ maximumAge: Infinity, enableHighAccuracy: false, accuracy: 3, mayShowUserSettingsDialog: false }` at a report. A browser may then hand back its first reading at every later ask, so a rough first reading is set aside again at every report, and a person who walks never moves; and it is never asked for gps.
+- **Fix:** in a browser the app asks for High and passes `maximumAge` and the browser's own `timeout`, each the report interval less five seconds, 25 s (`browserFixRequest` in `apps/mobile/src/lib/deviceReading.ts`; the lead's choice of the 25 s, 2026-11-15, over a first 2 s that would have thrown away every fix slower than the app's 10 s wait). The same wrapping, in a hosted build, then recorded `{ maximumAge: 25000, enableHighAccuracy: true, accuracy: 4, mayShowUserSettingsDialog: false, timeout: 25000 }`. Not run on a phone's browser.
 
 ### Symptom: a web user lost their room while the emulator's person was being tried with rough readings
 - **Where:** the rough-positions trial on `emulator-5556`, 2026-11-14, about 22:32 to 22:35. Web user `rough-charlie` at the address's made-up position 48.8585, 2.2946; the emulator's person with a saved made-up position 48.8584, 2.2945 and a made-up figure of 30 m, about 13 m apart, in a room of 2 from 22:31.
@@ -376,6 +386,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `/gallery?scene=two-hundred` loaded afresh, 2026-11-15: the list stood 56 above its end. Opened from the gallery's own list of scenes it stood at its end.
 - **Cause:** confirmed by the fix. The fact face arrives after the list has gone to its end, and every row grows by about a pixel. The browser keeps the rows in view where they are (scroll anchoring) and sends a scroll event before the list hears of its content's new size; judged against the new size, the view stood 56 short of the end, so the list stopped following it.
 - **Fix:** `useFollowNewest` in `apps/mobile/src/components/Transcript.tsx` counts the view at the end when it reaches the end of the content as last laid out or as it is now. Seen at its end on a fresh load afterwards.
+
+### Symptom: in the web build, with the room page following the keyboard, a click on Send sends nothing and the draft stays in the field
+- **Where:** the room page in a 390 × 844 frame in the Chromaphore browser, 2026-11-15, with the keyboard simulated by overriding `visualViewport`'s height, while `keyboardInsetOf` counted the keyboard as up only while a text field had focus.
+- **Cause:** confirmed by the fix. react-native-web calls `onPress` from the browser's `click` (`node_modules/react-native-web/dist/modules/usePressEvents/PressResponder.js`, `onClick`), and a click whose button went down and up over different elements goes to their common ancestor. Pressing the mouse on Send moved the focus off the field, the inset went to 0, and the page grew back before the button came up: the field, holding a draft of two lines, went from 408–508 to 744–844, and Send with it.
+- **Fix:** the rule never asks which field has focus: the page moves only when what the browser shows changes. The same click then sent the draft and the page stayed where it was. A layout that changes on focus or blur moves what is being pressed: keep it off a press's path.
 
 ### Symptom: in the web build a press given `accessibilityState={{ expanded: true }}` is not announced as expanded, and its element has no `aria-expanded`
 - **Where:** the top bar's board in the browser, 2026-11-15: an open name key read `aria-expanded` as `null`.

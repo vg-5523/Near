@@ -153,6 +153,7 @@ const CHOSEN_BY: Readonly<Record<AccuracyChosenBy, string>> = {
   networkOff: "the app's rule: network location off and gps on",
   usual: "the app's rule: the usual setting",
   noReport: "the app's rule: no provider report, so the usual setting",
+  web: "the app's rule: a browser, so High",
   notAndroid: "the app's rule: not Android, so the usual setting",
   control: "the choice on this screen",
 };
