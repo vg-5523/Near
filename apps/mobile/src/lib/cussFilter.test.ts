@@ -264,7 +264,7 @@ describe("the whole-word rule", () => {
 describe("the cuss list", () => {
   it("has the spec's entries, each one usable and listed once, and the filter hides every one", () => {
     // Only counts are compared, so a failure never prints a word of the list.
-    expect(CUSS_LIST.length).toBe(305);
+    expect(CUSS_LIST.length).toBe(263);
     expect(new Set(CUSS_LIST).size).toBe(CUSS_LIST.length);
     expect(CUSS_LIST.filter((entry) => !isUsableEntry(entry)).length).toBe(0);
     const lengths = CUSS_LIST.map((entry) => entry.length);

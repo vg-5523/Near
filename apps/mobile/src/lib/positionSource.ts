@@ -7,11 +7,21 @@
  * together are given `DEVICE_WAIT_MS`: on the web a permission prompt left
  * unanswered never settles.
  *
+ * A reading, real or made up, whose figure is rougher than the limit is not
+ * used, by `judgeReading` in `roughReading.ts`: the choice is then "too rough"
+ * or "needs precise", which, like "unavailable", reports nothing.
+ *
  * It imports nothing from React Native or Expo, so it is tested on its own;
  * `position.ts` hands in the real sources.
  */
 
 import type { Position } from "@proximity/shared";
+import { positionSchema } from "@proximity/shared/protocol";
+import {
+  judgeReading,
+  type PermissionAnswer,
+  type RoughVerdict,
+} from "./roughReading";
 
 /** How long the device is given to answer, permission question and fix together. */
 export const DEVICE_WAIT_MS = 10_000;
@@ -19,24 +29,33 @@ export const DEVICE_WAIT_MS = 10_000;
 /** Where a position came from. Every source but `device` is made up. */
 export type PositionSourceName = "address" | "saved" | "device";
 
+/** One reading of the device's position, with the device's own figure for how far off it may be. */
+export interface DeviceReading {
+  readonly position: Position;
+  /** The radius of uncertainty in metres; `null` when the device gave none. */
+  readonly accuracyM: number | null;
+}
+
 /** How the device is asked for its real position. */
 export interface DeviceSource {
-  /** Whether the "while using" location permission is already given, without asking. */
-  hasPermission(): Promise<boolean>;
-  /** Asks for the "while using" location permission; resolves to whether it was granted. */
-  requestPermission(): Promise<boolean>;
+  /** The "while using" location permission as it already is, without asking. */
+  hasPermission(): Promise<PermissionAnswer>;
+  /** Asks for the "while using" location permission; resolves to the answer. */
+  requestPermission(): Promise<PermissionAnswer>;
   /**
    * Reads one fix, and may show the system's own dialog asking the user to turn
    * on better location. Resolves to `null` when the fix is not a valid position.
    */
-  readFix(): Promise<Position | null>;
+  readFix(): Promise<DeviceReading | null>;
   /** Reads one fix without showing any dialog. Resolves to `null` when the fix is not a valid position. */
-  readFixWithoutDialog(): Promise<Position | null>;
+  readFixWithoutDialog(): Promise<DeviceReading | null>;
   /**
    * Told of a permission question or a fix that failed, even after the wait
    * ran out. The choice is "unavailable" all the same.
    */
   failed?(error: unknown): void;
+  /** DIAG(android-position): told of a reading set aside as too rough, with the verdict. */
+  setAside?(verdict: RoughVerdict): void;
 }
 
 /** The position to report, or why there is none. */
@@ -48,27 +67,90 @@ export type PositionChoice =
       readonly isMadeUp: boolean;
     }
   | { readonly kind: "permissionRefused" }
-  | { readonly kind: "unavailable" };
+  | { readonly kind: "unavailable" }
+  | { readonly kind: RoughVerdict };
 
-/** A made-up position in use, and where it came from. */
-export interface MadeUpPosition {
+/** The made-up position saved from the debug screen, with a made-up figure for how far off it may be. */
+export interface SavedPosition {
   readonly position: Position;
+  /** The made-up radius of uncertainty in metres; `null` for none, and a position with none is always used. */
+  readonly accuracyM: number | null;
+}
+
+/** A made-up position in use, its made-up figure, and where it came from. */
+export interface MadeUpPosition extends SavedPosition {
   readonly source: "address" | "saved";
+}
+
+/** The saved made-up position as it is stored: its coordinates, and its figure when it has one. */
+export function savedPositionText(saved: SavedPosition): string {
+  return JSON.stringify({
+    ...saved.position,
+    ...(saved.accuracyM === null ? {} : { accuracyM: saved.accuracyM }),
+  });
+}
+
+/**
+ * The saved made-up position from what is stored. Returns `null` when
+ * nothing is stored or it is not a valid position. A figure that is not a
+ * number of metres, 0 or more, is read as none.
+ */
+export function parseSavedPosition(text: string | null): SavedPosition | null {
+  if (text === null) {
+    return null;
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const position = positionSchema.safeParse(raw);
+  if (!position.success) {
+    return null;
+  }
+  const figure: unknown =
+    typeof raw === "object" && raw !== null && "accuracyM" in raw
+      ? raw.accuracyM
+      : null;
+  return {
+    position: position.data,
+    accuracyM: isAccuracyFigure(figure) ? figure : null,
+  };
+}
+
+/** Whether `value` is a made-up figure the app accepts: a finite number of metres, 0 or more. */
+export function isAccuracyFigure(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+/**
+ * A made-up figure from a typed field: `null` for an empty field, which
+ * means no figure, and `"invalid"` for anything that is not a number of
+ * metres, 0 or more.
+ */
+export function parseAccuracyInput(text: string): number | null | "invalid" {
+  if (text.trim() === "") {
+    return null;
+  }
+  const value = Number(text);
+  return isAccuracyFigure(value) ? value : "invalid";
 }
 
 /**
  * The made-up position in use: the address's, else the saved one. Returns
  * `null` when neither is set and the device's own position would be used.
+ * The address's position has no figure.
  */
 export function madeUpPosition(
   address: Position | null,
-  saved: Position | null,
+  saved: SavedPosition | null,
 ): MadeUpPosition | null {
   if (address !== null) {
-    return { position: address, source: "address" };
+    return { position: address, accuracyM: null, source: "address" };
   }
   if (saved !== null) {
-    return { position: saved, source: "saved" };
+    return { ...saved, source: "saved" };
   }
   return null;
 }
@@ -104,8 +186,8 @@ export function withDeadline<T>(
 
 /** How the device is asked: whether it may be read, and then for a fix. */
 interface DeviceQuestions {
-  readonly isAllowed: (device: DeviceSource) => Promise<boolean>;
-  readonly readFix: (device: DeviceSource) => Promise<Position | null>;
+  readonly isAllowed: (device: DeviceSource) => Promise<PermissionAnswer>;
+  readonly readFix: (device: DeviceSource) => Promise<DeviceReading | null>;
 }
 
 function chooseWith(
@@ -114,10 +196,26 @@ function chooseWith(
 ): Promise<PositionChoice> {
   const madeUp = madeUpPosition(sources.address, sources.saved);
   if (madeUp !== null) {
-    return Promise.resolve({ kind: "position", ...madeUp, isMadeUp: true });
+    // Rule 6: a made-up figure is judged like a reading. The phone's
+    // permission says nothing about a made-up position.
+    const verdict = judgeReading({
+      accuracyM: madeUp.accuracyM,
+      maxErrorM: sources.maxPositionErrorM,
+      precision: "unknown",
+    });
+    return Promise.resolve(
+      verdict === "use"
+        ? {
+            kind: "position",
+            position: madeUp.position,
+            source: madeUp.source,
+            isMadeUp: true,
+          }
+        : { kind: verdict },
+    );
   }
   return withDeadline(
-    readDevice(sources.device, questions),
+    readDevice(sources.device, questions, sources.maxPositionErrorM),
     DEVICE_WAIT_MS,
     { kind: "unavailable" },
     (error) => {
@@ -129,22 +227,41 @@ function chooseWith(
 async function readDevice(
   device: DeviceSource,
   questions: DeviceQuestions,
+  maxPositionErrorM: number,
 ): Promise<PositionChoice> {
-  if (!(await questions.isAllowed(device))) {
+  const permission = await questions.isAllowed(device);
+  if (!permission.isGranted) {
     return { kind: "permissionRefused" };
   }
-  const position = await questions.readFix(device);
-  if (position === null) {
+  const reading = await questions.readFix(device);
+  if (reading === null) {
     return { kind: "unavailable" };
   }
-  return { kind: "position", position, source: "device", isMadeUp: false };
+  const verdict = judgeReading({
+    accuracyM: reading.accuracyM,
+    maxErrorM: maxPositionErrorM,
+    precision: permission.precision,
+  });
+  if (verdict !== "use") {
+    // DIAG(android-position)
+    device.setAside?.(verdict);
+    return { kind: verdict };
+  }
+  return {
+    kind: "position",
+    position: reading.position,
+    source: "device",
+    isMadeUp: false,
+  };
 }
 
-/** Where a position may come from. */
+/** Where a position may come from, and the roughest reading that is used. */
 export interface PositionSources {
   readonly address: Position | null;
-  readonly saved: Position | null;
+  readonly saved: SavedPosition | null;
   readonly device: DeviceSource;
+  /** The roughest figure, in metres, that still places the user. */
+  readonly maxPositionErrorM: number;
 }
 
 /**
