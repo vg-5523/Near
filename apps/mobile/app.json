@@ -3,6 +3,7 @@
     "name": "proximity-chat",
     "slug": "proximity-chat",
     "scheme": "proximitychat",
+    "orientation": "portrait",
     "web": {
       "output": "single"
     },
