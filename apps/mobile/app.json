@@ -4,8 +4,16 @@
     "slug": "proximity-chat",
     "scheme": "proximitychat",
     "orientation": "portrait",
+    "icon": "./assets/brand/icon.png",
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-icon.png",
+        "backgroundColor": "#f6f4ef"
+      }
+    },
     "web": {
-      "output": "single"
+      "output": "single",
+      "favicon": "./assets/brand/favicon.png"
     },
     "plugins": ["expo-router"],
     "experiments": {
