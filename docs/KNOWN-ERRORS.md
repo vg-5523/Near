@@ -256,6 +256,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** confirmed for the test: Node's HTTP client keeps its connection alive by default, and the server's close waited for it. Sending each request on a connection of its own (`agent: false`) made the file run in 0.58 s. Not confirmed: why only a streamed answer holds the close. On a plain Node server with `webFilesIn`, `close()` after one kept-alive request took 4,005 ms for a file and for the page, both streamed with `createReadStream(...).pipe(response)`, and 0 ms for a 404 written with `response.end(text)`.
 - **Fix:** a test that fetches from the web folder sends with `agent: false`. The hosted server never closes itself (it is stopped), so nothing in the app was changed.
 
+### TypeError: Cannot read properties of undefined (reading 'code')
+- **Where:** `npx vitest run apps/server/src/webFiles.test.ts`, 2026-11-15, as "Unhandled Errors", once for each file served, after the web folder's files were sent with `pipeline` and its callback checked `error !== null` before reading `error.code`.
+- **Cause:** confirmed by the fix: `pipeline` from `node:stream` calls back with `undefined` on success, though Node's types give the parameter as `NodeJS.ErrnoException | null`.
+- **Fix:** take the callback's parameter as `unknown` and narrow it with `instanceof Error` (`isReadFailure` in `apps/server/src/webFiles.ts`), which covers both.
+
 ### Runtime.evaluate got no answer within 40 s
 - **Where:** the Chromaphore browser's `eval_js`, 2026-11-15, on an expression that awaited a loop over the gallery's 35 scenes, about two seconds each.
 - **Cause:** the tool gives up on an evaluation after 40 s. The page went on running it.

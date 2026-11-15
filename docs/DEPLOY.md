@@ -10,26 +10,63 @@ One Railway service, `blip`, running one Node process: the server in `apps/serve
 
 **Rooms live in memory.** A restart, a crash or a new deploy empties every room and every conversation. Phones reconnect by themselves and are placed again at their next report, within about 30 seconds, but nobody gets their messages back. Run **one instance only**: two would each hold half the people, and a person in one could never meet a person in the other. `railway.json` sets one replica; do not scale the service.
 
+## What a public link exposes
+
+As the app and the server are today; the choices are the owner's (the lead's list, 2026-11-15).
+
+- **Anyone who can reach the server can stand anywhere.** The server takes any position any client sends. The hosted page has the made-up position of `?lat=&lng=` and the Debug screen's position fields, and taking them out of the page would not close this, since a script can send the same. Such a person is put in a room with anyone within reach of the point they chose, sees the members' names and everything said from then on, and reads the room's rough size in steps of 50 m.
+- **Ids are free, and almost nothing is capped.** A user id is whatever a client says it is, so whoever knows or guesses someone's id becomes that member and knocks the other's tab off (`apps/server/src/transport.ts`, a newer connection replaces the older). Nothing caps connections, ids, how often a position is reported, how many polls are opened, or requests for the page's files; only a message's size and the send limit are capped. A usage limit on the host, which bounds the cost, is the owner's to set.
+- **CORS is `*`.** With the page and the socket on one origin it is not needed, and it lets any site's page use the server.
+- **Until the server has a gate, the link is for the team only.** Do not post it anywhere public.
+
 ## The files
 
 | File | What it holds |
 |---|---|
 | `railway.json` | The build command, the start command, the health check, one replica, always on, restart on failure |
-| `package.json` (root) | `build:hosted`, `start:hosted`, and `engines.node`, which picks Node 24 on the host |
+| `package.json` (root) | `build:hosted` and `start:hosted`; `build` and `start`, which run those two and which Railpack falls back on; `engines.node`, which picks Node 24 on the host |
 | `apps/server/hosted.env` | `SERVER_HOST=0.0.0.0` and `WEB_DIR=apps/mobile/dist`, handed to Node's `--env-file` by `start:hosted` |
 | `scripts/hosted-build.ts` | Runs the web export with the server's public address written into it |
+| `.railwayignore` | What `railway up` leaves out besides `.gitignore`'s list: the team's notes, the dev tools, the tests |
+
+## Deploying
+
+The lead deploys, from **a clean export of the branch, without `docs/`, `.claude/` and `CLAUDE.md`**: they hold teammates' names and this machine's paths. `.railwayignore` is the second guard: it leaves out those folders and everything else the build and the start do not read, and keeps every workspace's `package.json`, which the install needs (read, 2026-11-15, docs.railway.com/cli/up: `railway up` respects `.gitignore` and `.railwayignore`, and leaves out `.git` and `node_modules`).
+
+One way, from the repository's root, into an empty folder outside it:
+
+```
+git archive t3/web-location-keyboard-hosting | tar -x -C <empty folder>
+```
+
+Then delete `docs`, `.claude` and `CLAUDE.md` in that folder, link it to the project (`railway link`), and deploy from it. A clean export carries no uncommitted edit, no `node_modules`, no `.env` and no old `dist`.
+
+```
+railway up --service blip            # build and deploy this folder; streams the build log
+railway logs --service blip --build  # the build's log
+railway logs --service blip          # the server's log: look for the "listening" line
+railway down --service blip          # remove the latest deployment: the link stops answering
+```
+
+(Read, 2026-11-15, docs.railway.com/cli.)
 
 ## What the host does, in order
 
-1. **Upload.** `railway up` sends the working tree, less what `.gitignore` names: `node_modules`, `dist` (so an old local export never ships), `.env` and `.dev`. `apps/server/hosted.env` is not ignored and goes up.
+1. **Upload:** the folder, less what `.gitignore` and `.railwayignore` name. `apps/server/hosted.env` is named by neither and goes up.
 2. **Node.** Railpack, Railway's builder, takes Node's version from `engines.node` in the root `package.json`, here `24` (read, 2026-11-15, railpack.com/languages/node and `core/providers/node/node.go`). The server and the tools are TypeScript that Node 24 runs directly by stripping types, so nothing is compiled.
-3. **Railpack's install.** For npm it runs `npm install` on its own, not `npm ci`; only a service variable, `RAILPACK_NODE_NPM_INSTALL`, changes that (read, 2026-11-15, Railpack's `package_manager.go`). It sets `NODE_ENV=production` while it does.
-4. **The build command:** `npm ci --include=dev && npm run build:hosted`.
-   - `npm ci` puts `node_modules` back exactly as the lockfile has it. It must stand in the command itself: Railpack drops its cache folder inside `node_modules` from a build step only when it sees `npm ci` there, and otherwise the removal fails with `EBUSY` (read, 2026-11-15, railpack.com/languages/node, "Cache & Removing node_modules"). `--include=dev` keeps the tools npm would leave out under `NODE_ENV=production`.
-   - `npm run build:hosted` exports the app for the web into `apps/mobile/dist`, the gate's own export, with `EXPO_PUBLIC_SERVER_URL` set to `https://` and `RAILWAY_PUBLIC_DOMAIN`, which Railway sets for every build. So the page talks to the service that serves it, and its socket goes over `wss://`. An `EXPO_PUBLIC_SERVER_URL` already set wins; with neither, the build stops and says why.
-5. **Start:** `npm run start:hosted`, which is `node --env-file=apps/server/hosted.env apps/server/src/main.ts`. The command uses no shell syntax. The file binds every interface and names the export; a variable already set on the service wins over a line in it, so Railway's `PORT` stands.
-6. **Health check:** `GET /whoami` must answer 200 within 60 seconds of the start. It answers from memory; without git in the container its git fields are `null`.
-7. **Restarts:** on a crash, up to 10 times.
+3. **Railpack's install.** For npm it runs `npm install` on its own, not `npm ci`; only a service variable, `RAILPACK_NODE_NPM_INSTALL`, changes that (read, 2026-11-15, Railpack's `package_manager.go`). It sets `NODE_ENV=production` and `NPM_CONFIG_PRODUCTION=false` while it does, and npm takes the second to mean "keep the dev dependencies" (read in npm 11.12.1's `@npmcli/config`, `buildOmitList`).
+4. **The build,** one of two ways:
+   - **With `railway.json` read:** `npm ci --include=dev && npm run build:hosted`. `npm ci` puts `node_modules` back exactly as the lockfile has it. It must stand in the command itself: Railpack drops its cache folder inside `node_modules` from a build step only when it sees `npm ci` there, and otherwise the removal fails with `EBUSY` (read, 2026-11-15, railpack.com/languages/node, "Cache & Removing node_modules"). `--include=dev` keeps the tools npm would leave out under `NODE_ENV=production`.
+   - **Without it:** Railpack runs the root `build` script after its own install, which runs `build:hosted`.
+
+   Either way, `build:hosted` exports the app for the web into `apps/mobile/dist`, the gate's own export, with `EXPO_PUBLIC_SERVER_URL` set to `https://` and `RAILWAY_PUBLIC_DOMAIN`, which Railway sets for every build. So the page talks to the service that serves it, and its socket goes over `wss://`. An `EXPO_PUBLIC_SERVER_URL` already set wins; with neither, the build stops and says why.
+5. **Start:** `npm run start:hosted` from `railway.json`, or the root `start` script, which runs it, when the file is not read. Both are `node --env-file=apps/server/hosted.env apps/server/src/main.ts`, with no shell syntax. The file binds every interface and names the export; a variable already set on the service wins over a line in it, so Railway's `PORT` stands.
+6. **Health check:** `GET /whoami` must answer 200 within 60 seconds of the start. It answers from memory; without git in the container its git fields are `null`. Without `railway.json` no health check is set unless the dashboard sets one.
+7. **Restarts:** on a crash, up to 10 times; without `railway.json`, whatever the dashboard says.
+
+**Whether Railway reads `railway.json` at all is not confirmed.** It was reported, from search summaries of Railway's documentation and not from its pages, that config as code is deprecated and that services in new projects may not use it. The root `build` and `start` scripts are there so the deploy works either way.
+
+**If the first build fails with `EBUSY`, or in `npm ci`,** try the plain fallback scripts: remove the `build` section from `railway.json` in the export, keeping `deploy`, so that Railpack runs its own install and then `npm run build`.
 
 ## The values it needs
 
@@ -37,24 +74,14 @@ One Railway service, `blip`, running one Node process: the server in `apps/serve
 - **A public domain before the first build.** The page's server address is written into it at build time from `RAILWAY_PUBLIC_DOMAIN`. If the domain changes, build again.
 - **Nothing else.** No secret, no account value. `SERVER_HOST` and `WEB_DIR` come from `apps/server/hosted.env`.
 
-## Commands
+## After a deploy, a check
 
-For someone whose Railway CLI is signed in and linked to the project (read, 2026-11-15, docs.railway.com/cli):
-
-```
-railway up --service blip            # build and deploy this checkout; streams the build log
-railway logs --service blip --build  # the build's log
-railway logs --service blip          # the server's log: look for the "listening" line
-railway down --service blip          # remove the latest deployment: the link stops answering
-```
-
-Deploy from a clean checkout of the branch that is meant to be live: what is uploaded is the working tree, uncommitted edits included.
-
-After a deploy, check, from any network:
+From any network:
 
 1. `https://<domain>/whoami` answers JSON.
 2. `https://<domain>/` loads the app, and its Debug screen (long press at the page's top-left, or `/debug`) shows the server address `https://<domain>`, from `EXPO_PUBLIC_SERVER_URL`, and "Connected to the server".
-3. Two phones, or two tabs with made-up positions (`/?user=a&lat=48.8584&lng=2.2945` and `/?user=b&lat=48.85842&lng=2.29453`), land in one room and exchange a message.
+3. Two people land in one room and exchange a message: two phones next to each other, or two different browsers, opened at `https://<domain>/` with **no `?user=`**. Each browser makes its own id and keeps it. A made-up position, `?lat=48.8584&lng=2.2945` in one and `?lat=48.85842&lng=2.29453` in the other, puts them 3 m apart without asking for location.
+4. For two tabs of one browser, which share an id, give each a long random id of its own, such as a fresh UUID (`node -e "console.log(crypto.randomUUID())"`), as `?user=<that id>`. **Never share a link that holds `?user=`:** whoever opens it becomes that member and knocks the other tab off.
 
 ## What a tester gets
 
@@ -62,11 +89,11 @@ The web build, in their phone's browser, over HTTPS: the browser gives a real po
 
 ## Running the hosted shape on this machine
 
-Seen on 2026-11-15, in a worktree on slot 4, with that slot's dev services stopped first:
+Seen on 2026-11-15, in a worktree on slot 4, with that slot's dev services stopped first, and again from a clean export of the branch with `.railwayignore`'s list taken out, the fallback scripts too:
 
 ```
 EXPO_PUBLIC_SERVER_URL=http://localhost:3104 sh -c 'npm ci --include=dev && npm run build:hosted'
 PORT=3104 SERVER_HOST=127.0.0.1 npm run start:hosted
 ```
 
-`SERVER_HOST=127.0.0.1` keeps the server off the network here (`docs/PARALLEL.md`). Use your own slot's server port, and stop the server by the process id its `listening` line prints. The page loaded from the server at `http://localhost:3104/`, two tabs with made-up positions were put in one room and exchanged messages both ways, `/plain` and `/debug` loaded on a refresh, and the socket upgraded to a websocket at the same address.
+`SERVER_HOST=127.0.0.1` keeps the server off the network here (`docs/PARALLEL.md`). Use your own slot's server port, and stop the server by the process id its `listening` line prints. On this machine's own server, short `?user=` ids in two tabs are fine; on the hosted one they are not (above). The page loaded from the server at `http://localhost:3104/`, two tabs with made-up positions were put in one room and exchanged messages both ways, `/plain` and `/debug` loaded on a refresh, and the socket upgraded to a websocket at the same address.

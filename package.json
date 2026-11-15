@@ -24,7 +24,9 @@
     "check:web-bundle": "npm run --silent --workspace @proximity/mobile bundle:web",
     "check:expo-deps": "npm run --silent --workspace @proximity/mobile check:deps",
     "build:hosted": "node scripts/hosted-build.ts",
-    "start:hosted": "node --env-file=apps/server/hosted.env apps/server/src/main.ts"
+    "start:hosted": "node --env-file=apps/server/hosted.env apps/server/src/main.ts",
+    "build": "npm run build:hosted",
+    "start": "npm run start:hosted"
   },
   "engines": {
     "node": "24"
