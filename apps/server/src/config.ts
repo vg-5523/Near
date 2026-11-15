@@ -8,6 +8,10 @@
  *   required: a default could answer for another worktree's server
  *   (`docs/PARALLEL.md`). `0` means a port the system picks, which only tests use.
  *   8780 is refused: another of the owner's projects needs it.
+ * - `SERVER_HOST`: the address to listen on: `127.0.0.1` for this machine
+ *   only, which is what it is when unset, or `0.0.0.0` for every interface,
+ *   which the dev tools set for phones. A server started by hand is therefore
+ *   not on the network.
  * - `DEV_SLOT`: the worktree's slot number, reported by `/whoami`. Optional.
  * - `LOG_LEVEL`: one of `LOG_LEVELS`. Optional, `info` when unset.
  * - The room settings of `docs/specs/001-room-clustering.md` and
@@ -68,9 +72,21 @@ export const STARTING_ROOM_CONFIG: RoomConfig = Object.freeze({
   reachCapM: REACH_CAP_M,
 });
 
+/** The addresses `SERVER_HOST` may name. */
+const LISTEN_HOSTS = ["127.0.0.1", "0.0.0.0"] as const;
+
+/** An address the server may listen on. */
+export type ListenHost = (typeof LISTEN_HOSTS)[number];
+
+function isListenHost(value: string): value is ListenHost {
+  return (LISTEN_HOSTS as readonly string[]).includes(value);
+}
+
 /** The server's settings. */
 export interface ServerConfig {
   readonly port: number;
+  /** `SERVER_HOST`: the address it listens on. */
+  readonly host: ListenHost;
   readonly slot: number | null;
   readonly logLevel: LogLevel;
   readonly rooms: RoomConfig;
@@ -129,6 +145,17 @@ export function parseConfig(
     );
   }
 
+  const rawHost = env["SERVER_HOST"] ?? "";
+  let host: ListenHost = "127.0.0.1";
+  if (rawHost !== "") {
+    if (!isListenHost(rawHost)) {
+      throw new ConfigError(
+        `SERVER_HOST must be one of ${LISTEN_HOSTS.join(", ")} (got ${JSON.stringify(rawHost)}).`,
+      );
+    }
+    host = rawHost;
+  }
+
   const rawSlot = env["DEV_SLOT"];
   let slot: number | null = null;
   if (rawSlot !== undefined && rawSlot !== "") {
@@ -147,7 +174,13 @@ export function parseConfig(
     );
   }
 
-  return { port, slot, logLevel: rawLevel, rooms: parseRoomConfig(env) };
+  return {
+    port,
+    host,
+    slot,
+    logLevel: rawLevel,
+    rooms: parseRoomConfig(env),
+  };
 }
 
 /** The longest interval a Node timer takes, in milliseconds. */

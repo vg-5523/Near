@@ -77,6 +77,7 @@ export async function startTestServer(
   const server = createServer({
     config: {
       port: 0,
+      host: "127.0.0.1",
       slot: null,
       logLevel,
       rooms: STARTING_ROOM_CONFIG,

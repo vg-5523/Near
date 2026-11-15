@@ -16,6 +16,7 @@ describe("parseConfig", () => {
       parseConfig({ SERVER_PORT: "3101", DEV_SLOT: "1", LOG_LEVEL: "debug" }),
     ).toEqual({
       port: 3101,
+      host: "127.0.0.1",
       slot: 1,
       logLevel: "debug",
       rooms: STARTING_ROOM_CONFIG,
@@ -25,6 +26,7 @@ describe("parseConfig", () => {
   it("allows port 0 and leaves the slot null and the level info when unset", () => {
     expect(parseConfig({ SERVER_PORT: "0" })).toEqual({
       port: 0,
+      host: "127.0.0.1",
       slot: null,
       logLevel: "info",
       rooms: STARTING_ROOM_CONFIG,
@@ -275,5 +277,32 @@ describe("parseConfig", () => {
     ],
   ])("refuses %s", (_label, env) => {
     expect(() => parseConfig(env)).toThrow(ConfigError);
+  });
+});
+
+describe("the address the server listens on", () => {
+  it("listens on this machine only when SERVER_HOST is unset or empty", () => {
+    expect(parseConfig({ SERVER_PORT: "3101" }).host).toBe("127.0.0.1");
+    expect(parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "" }).host).toBe(
+      "127.0.0.1",
+    );
+  });
+
+  it("reads this machine only and every interface", () => {
+    expect(
+      parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "127.0.0.1" }).host,
+    ).toBe("127.0.0.1");
+    expect(
+      parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "0.0.0.0" }).host,
+    ).toBe("0.0.0.0");
+  });
+
+  it("refuses any other address, naming the setting", () => {
+    expect(() =>
+      parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "192.168.1.5" }),
+    ).toThrow(/SERVER_HOST must be one of/u);
+    expect(() =>
+      parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "localhost" }),
+    ).toThrow(ConfigError);
   });
 });
