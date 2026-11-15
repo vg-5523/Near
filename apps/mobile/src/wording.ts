@@ -653,10 +653,10 @@ const SENTENCES = {
     `This page loaded at ${diagClock(values.session.loadedAtMs)}; the browser's navigation type: ${values.session.navigationType ?? "unknown"}.`,
   "debug.session.loads": (values: { session: SessionSnapshot }) =>
     values.session.loadsSource === "kept"
-      ? `Loads in this tab, newest first (last ${String(LOAD_LIMIT)}): ${values.session.loads.map((atMs) => formatTime(atMs)).join(", ")}`
+      ? `Loads in this tab, newest first (last ${String(LOAD_LIMIT)}): ${values.session.loads.map((atMs) => diagClock(atMs)).join(", ")}`
       : "Loads in this tab: this browser's session storage could not be used, so only this load is known.",
   "debug.session.socket": (values: { session: SessionSnapshot }) =>
-    `Socket: connected ${values.session.connects === 1 ? "once" : `${String(values.session.connects)} times`} since this load; last connect ${values.session.lastConnectAtMs === null ? "none" : formatTime(values.session.lastConnectAtMs)}; last disconnect ${values.session.lastDisconnect === null ? "none" : `${formatTime(values.session.lastDisconnect.atMs)}, reason "${values.session.lastDisconnect.reason}"`}.`,
+    `Socket: connected ${values.session.connects === 1 ? "once" : `${String(values.session.connects)} times`} since this load; last connect ${values.session.lastConnectAtMs === null ? "none" : diagClock(values.session.lastConnectAtMs)}; last disconnect ${values.session.lastDisconnect === null ? "none" : `${diagClock(values.session.lastDisconnect.atMs)}, reason "${values.session.lastDisconnect.reason}"`}.`,
   "debug.session.lines": (values: { session: SessionSnapshot }) =>
     `Conversation now: ${diagPageLines(values.session)}.`,
   "debug.session.eventsHeading": () =>
