@@ -40,6 +40,11 @@ Not here: the wire types, which are in `packages/shared/src/protocol/`. The gate
 - **The mockup's script names two gauge units `quarter` and `ten`;** `GAUGE.units` calls them `sixHours` and `tenMinutes`. Translate when comparing the two.
 - **The app is light on a phone.** `app.json` sets no `userInterfaceStyle`, which by Expo's config types (`ExpoConfig.d.ts`) defaults to `light`, so the phone's own chrome stays light whatever the phone's setting. Setting it to `automatic` changes `app.json`, a hub file, and belongs to the task that switches the new look on. It does not reach the web build.
 - **The Overpass font is one variable file, not yet checked on a device.** Android may need the weights as separate files. The first task to draw text in the new look checks the five weights, 400 to 800, on an Android emulator.
+- **The text of `line.time` is the locale's.** Its length, separator, marker and digits vary with the phone's language and region ("19:05", "7:05 PM", and others). Never parse it, compare it or size a column to five characters; compute from the epoch time.
+- **A time test that passes on Node says nothing about the engine on a phone.** The tests run on Node's `Intl`; what Expo Go's engine makes of the same options is seen only on a phone or an emulator.
+- **`formatAge` rounds to the nearest,** so its words run up to half a minute ahead of a count in whole minutes. Its longest text below 100 weeks is 19 characters ("10 hours 10 minutes"), 23 with `room.age`'s " old"; it has no unit above weeks, so a longer age grows by its digits.
+- **The gate cannot see a wording code that nothing reads.** An unused code in `src/wording.ts` passes the type check, the lint and the tests.
+- **`formatTime`, with seconds, is the chat screen's and the debug screen's; `formatShortTime` has no seconds.**
 
 ## What has gone wrong
 

@@ -1,6 +1,6 @@
 # proximity-chat
 
-A mobile chat app that puts each user in a room with the people physically around them. It is built in one day at a hackathon, mostly by agents, from feature specs that human teammates submit. "proximity-chat" is a working name (the lead's, 2026-11-13); the product has no name yet.
+A mobile chat app that puts each user in a room with the people physically around them. It is built in one day at a hackathon, mostly by agents, from feature specs that human teammates submit. The app's name is Blip (the owner's, 2026-11-14); "proximity-chat" stays as the name of the repository and its packages (the lead's, 2026-11-13).
 
 **The foundation has landed** (`docs/specs/000-foundation.md`): the four workspaces and the gate `npm run check`; the wire protocol, the server skeleton and its test harness; the app skeleton with its connection, identity, position override, theme and wording; and the tools for parallel work, `npm run setup`, `npm run dev:start`, `npm run dev:stop` and `npm run land`. The app has run on two Android emulators (2026-11-14) and on no phone yet: `npm run dev:start -- --phone` serves a checkout to phones, and `npm run dev:start -- --emulator <serial>` opens it on an emulator (`docs/PHONES.md`). `docs/DECISIONS.md` lists what the owner still has to settle.
 
