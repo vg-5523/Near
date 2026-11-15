@@ -6,14 +6,14 @@
  * message to the last in view; the foot's holds those below the view, the same
  * way up.
  *
- * What counts is every line of the log that is not a marker: delivered
- * messages, and the reader's own lines that wait, were sent, were refused or
- * were not delivered, the ones carried from the room left among them. A line's
- * number in the conversation is the count of lines the log has dropped, plus
- * its rank among the log's lines that are not markers, from 1. The rule is
- * asked afresh at every change and remembers nothing, so when the log moves a
- * line (a delivery that takes its waiting line's place at the end) every line
- * between takes the number its new rank gives.
+ * What counts is what the log counts (`isCountedMessage`): every line that is
+ * not a marker, the reader's own lines that wait, were sent, were refused or
+ * were not delivered among them. A line's number in the conversation is the
+ * count of lines the log has dropped, plus its rank among the lines it counts,
+ * from 1. The rule is asked afresh at every change and remembers nothing, so
+ * when the log removes the reader's waiting line and appends its delivered
+ * copy at the end, every line that stood between takes the number its new
+ * rank gives.
  *
  * A brick's place, from 0 at the top left, three to a row, is
  * `(number - 1) mod 9`: it comes from its line's number and never from where
@@ -23,12 +23,15 @@
  * `pileOf` says what the two piles hold; `pileRects` says where each piece
  * stands, in layout units from the pile's box, every length from `PILE`.
  *
+ * Owns: the rule from the log's lines, its dropped count and the view to the
+ * two piles.
+ *
  * It imports nothing from React Native or Expo and reads no clock, so it is
  * tested on its own.
  */
 
 import { PILE } from "../theme/tokens";
-import type { LogEntry } from "./messageLog";
+import { isCountedMessage, type LogEntry } from "./messageLog";
 
 /** How many messages nearest the view are bricks. */
 const BRICKS = 9;
@@ -117,21 +120,36 @@ function brickOf(number: number, line: LogEntry | null): PileBrick {
 /**
  * The head's pile and the foot's, for the log's `lines`, the count of lines
  * it has dropped before them, and the index in `lines` of the last line in
- * view, or null when the view is at the newest.
+ * view, or null when the view is at the newest. An index that is not a whole
+ * number inside `lines` is no view at all, as when the line in view has been
+ * cut from the log: every line is in the head.
  *
  * The head holds the lines up to and including that index, with the dropped
  * ones counted before them, and its bricks are the nine with the highest
  * numbers. The foot holds the lines after it, and its bricks are the nine with
  * the lowest. A pile that holds no line of the log that counts is null.
+ *
+ * @throws RangeError when `droppedBefore` is not a whole number from 0.
  */
 export function pileOf(
   lines: readonly LogEntry[],
   droppedBefore: number,
   lastIndexInView: number | null,
 ): Piles {
-  const cut = lastIndexInView === null ? lines.length : lastIndexInView + 1;
-  const above = lines.slice(0, cut).filter((line) => line.kind !== "marker");
-  const below = lines.slice(cut).filter((line) => line.kind !== "marker");
+  if (!Number.isInteger(droppedBefore) || droppedBefore < 0) {
+    throw new RangeError(
+      `droppedBefore is ${String(droppedBefore)}, not a whole number from 0`,
+    );
+  }
+  const cut =
+    lastIndexInView !== null &&
+    Number.isInteger(lastIndexInView) &&
+    lastIndexInView >= 0 &&
+    lastIndexInView < lines.length
+      ? lastIndexInView + 1
+      : lines.length;
+  const above = lines.slice(0, cut).filter(isCountedMessage);
+  const below = lines.slice(cut).filter(isCountedMessage);
   return {
     head: above.length === 0 ? null : headOf(above, droppedBefore),
     foot:

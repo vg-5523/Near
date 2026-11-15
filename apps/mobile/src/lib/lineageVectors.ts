@@ -160,16 +160,18 @@ export interface BarVector {
 }
 
 /**
- * One brick of a pile: its rectangle from the pile's top left, and its look:
- * "dropped" (an empty outline), "own" (the reader's), or "c0", "c1", "c2"
- * (another member's colour, their cue mod 3).
+ * A brick's look: "dropped" (an empty outline), "own" (the reader's), or
+ * "c0", "c1", "c2" (another member's colour, their cue mod 3).
  */
+export type PileBrickLook = "dropped" | "own" | "c0" | "c1" | "c2";
+
+/** One brick of a pile: its rectangle and its look. */
 export type PileBrickVector = readonly [
   left: number,
   top: number,
   width: number,
   height: number,
-  look: string,
+  look: PileBrickLook,
 ];
 
 /** One pile as the script drew it. */

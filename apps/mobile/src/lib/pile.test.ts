@@ -6,7 +6,11 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { PILE_VECTORS, type PileVector } from "./lineageVectors";
+import {
+  PILE_VECTORS,
+  type PileBrickLook,
+  type PileVector,
+} from "./lineageVectors";
 import {
   EMPTY_MESSAGE_LOG,
   messageLogReducer,
@@ -48,6 +52,9 @@ const MARKER: LogEntry = {
   marker: { code: "roomJoined", count: 3 },
 };
 
+/** Another member's brick's look, by their cue mod 3. */
+const COLOUR_LOOKS: readonly PileBrickLook[] = ["c0", "c1", "c2"];
+
 /** The line of each table letter, and the look the script gives its brick. */
 function lineOf(letter: string, index: number): LogEntry {
   const token = `own${String(index)}`;
@@ -70,7 +77,7 @@ function lineOf(letter: string, index: number): LogEntry {
 /** The pile as the table holds it: its count, height, course rectangles and bricks with their looks. */
 function drawn(
   pile: Pile | null,
-  lookOf: (line: LogEntry | null) => string,
+  lookOf: (line: LogEntry | null) => PileBrickLook,
 ): PileVector | null {
   if (pile === null) {
     return null;
@@ -91,7 +98,7 @@ function drawn(
 }
 
 describe("the pile against what the mockup's script draws", () => {
-  it("holds conversations past 600 lines, with 212 dropped, and views at both ends", () => {
+  it("holds conversations to 600 lines, with 212 dropped, and views at both ends", () => {
     const longest = Math.max(...PILE_VECTORS.map((c) => c.lines.length));
     expect(longest).toBe(600);
     expect(PILE_VECTORS.some((c) => c.droppedBefore === 212)).toBe(true);
@@ -104,12 +111,15 @@ describe("the pile against what the mockup's script draws", () => {
       const letters = new Map(
         lines.map((line, i) => [line, conversation.lines[i] ?? ""]),
       );
-      const lookOf = (line: LogEntry | null): string => {
+      const lookOf = (line: LogEntry | null): PileBrickLook => {
         if (line === null) {
           return "dropped";
         }
         const letter = letters.get(line) ?? "";
-        return /^\d$/u.test(letter) ? `c${String(Number(letter) % 3)}` : "own";
+        const colour = /^\d$/u.test(letter)
+          ? COLOUR_LOOKS[Number(letter) % COLOUR_LOOKS.length]
+          : undefined;
+        return colour ?? "own";
       };
       for (const view of conversation.views) {
         const piles = pileOf(
@@ -183,6 +193,7 @@ describe("the pile, by hand", () => {
     const { pile, layout } = head(99);
     expect(pile.courses.map((c) => c.capacity)).toEqual([10, 20, 40, 80]);
     expect(pile.courses.at(-1)?.count).toBe(20);
+    expect(pile.bricks).toHaveLength(9);
     expect(layout.height).toBe(35);
   });
 
@@ -282,7 +293,7 @@ describe("what the script cannot be handed, by hand", () => {
       { type: "delivered", message: message(2) },
       { type: "delivered", message: message(3) },
     ]);
-    const waiting = pileOf(before.entries, 0, null).head;
+    const waiting = pileOf(before.entries, before.droppedBefore, null).head;
     expect(waiting?.messages).toBe(4);
     expect(waiting?.bricks.map((b) => [b.place, b.line?.kind])).toEqual([
       [0, "delivered"],
@@ -295,7 +306,7 @@ describe("what the script cannot be handed, by hand", () => {
       type: "delivered",
       message: { ...message(4, ME), token: "mine" },
     });
-    const landed = pileOf(after.entries, 0, null).head;
+    const landed = pileOf(after.entries, after.droppedBefore, null).head;
     expect(landed?.messages).toBe(4);
     const placeOf = (id: string): number | undefined =>
       landed?.bricks.find(
@@ -317,13 +328,92 @@ describe("what the script cannot be handed, by hand", () => {
       { type: "sent", roomId: "1-5", token: "left", text: "hi" },
       { type: "delivered", message: message(2) },
     ]);
-    expect(pileOf(carried.entries, 0, null).head?.messages).toBe(3);
+    expect(
+      pileOf(carried.entries, carried.droppedBefore, null).head?.messages,
+    ).toBe(3);
     const accepted = messageLogReducer(carried, {
       type: "accepted",
       token: "left",
     });
-    const pile = pileOf(accepted.entries, 0, null).head;
+    const pile = pileOf(accepted.entries, accepted.droppedBefore, null).head;
     expect(pile?.messages).toBe(2);
     expect(pile?.bricks.map((b) => b.place)).toEqual([0, 1]);
+  });
+});
+
+describe("what the pile is handed", () => {
+  const lines = others(12);
+  const newest = pileOf(lines, 3, null);
+
+  it("a view not inside the log is no view: every line is in the head, as the script does with a key it cannot find", () => {
+    for (const view of [-1, 12, 40, 1.5, Number.NaN]) {
+      expect(pileOf(lines, 3, view)).toEqual(newest);
+    }
+    expect(newest.head?.messages).toBe(15);
+    expect(newest.foot).toBeNull();
+  });
+
+  it("the last line of the log as the view is a view, with no foot", () => {
+    expect(pileOf(lines, 3, 11)).toEqual(newest);
+    expect(pileOf(lines, 3, 10).foot?.messages).toBe(1);
+  });
+
+  it("refuses a dropped count that is not a whole number from 0", () => {
+    for (const dropped of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => pileOf(lines, dropped, null)).toThrow(RangeError);
+    }
+    expect(() => pileOf(lines, 0, null)).not.toThrow();
+  });
+
+  it("the log run past 300 lines: the numbers run on from its dropped count without a gap", () => {
+    const actions: MessageLogAction[] = [
+      {
+        type: "room",
+        roomId: ROOM,
+        you: ME,
+        nickname: "Quiet Otter",
+        mergedFrom: [],
+        joined: [],
+      },
+    ];
+    for (let id = 1; id <= 310; id += 1) {
+      actions.push({ type: "delivered", message: message(id) });
+    }
+    const log = actions.reduce(messageLogReducer, EMPTY_MESSAGE_LOG);
+    expect(log.entries).toHaveLength(300);
+    expect(log.droppedBefore).toBe(10);
+
+    const head = pileOf(log.entries, log.droppedBefore, null).head;
+    expect(head?.messages).toBe(310);
+    expect(
+      head?.bricks.map((b) =>
+        b.line?.kind === "delivered" ? [b.number, b.line.message.id] : null,
+      ),
+    ).toEqual(
+      [302, 303, 304, 305, 306, 307, 308, 309, 310].map((n) => [
+        n,
+        `1-${String(n)}`,
+      ]),
+    );
+
+    const atOldest = pileOf(log.entries, log.droppedBefore, 0);
+    expect(atOldest.head?.messages).toBe(11);
+    expect(
+      atOldest.head?.bricks.map((b) => [b.number, b.line === null]),
+    ).toEqual([
+      [3, true],
+      [4, true],
+      [5, true],
+      [6, true],
+      [7, true],
+      [8, true],
+      [9, true],
+      [10, true],
+      [11, false],
+    ]);
+    expect(atOldest.head?.bricks.at(-1)?.line).toBe(log.entries[0]);
+    expect(atOldest.foot?.messages).toBe(299);
+    expect(atOldest.foot?.bricks[0]?.number).toBe(12);
+    expect(atOldest.foot?.bricks[0]?.line).toBe(log.entries[1]);
   });
 });

@@ -9,7 +9,7 @@
  * reads (a cue number; the room's age; two message times, with the room's
  * start and age set so that no silence follows the second; the bar's
  * options), has the frame draw the whole page, and reads back what the script
- * set on the drawn elements, through the readers in `lib/mockup.ts`. Nothing
+ * set on the drawn elements, through the readers under `lib/`. Nothing
  * here computes a figure, a gauge or a tick: a value in the table is a style
  * the script wrote.
  *
@@ -52,7 +52,7 @@ import {
   type MockupScene,
   type StandInElement,
 } from "./lib/mockup.ts";
-import { readPiles } from "./lib/mockupPile.ts";
+import { BRICK_LOOK_NAMES, readPiles, requirePiles } from "./lib/mockupPile.ts";
 
 /** The module the table is written to, relative to the worktree. */
 const OUTPUT = "apps/mobile/src/lib/lineageVectors.ts";
@@ -507,7 +507,10 @@ function pileTable(mockup: Mockup, scene: MockupScene): unknown {
         model,
         `the pile of ${String(messages.length)} lines`,
       );
-      return { lastIndexInView, ...readPiles(page) };
+      return {
+        lastIndexInView,
+        ...requirePiles(readPiles(page), messages.length, lastIndexInView),
+      };
     });
     return {
       lines: conversation.lines,
@@ -654,11 +657,13 @@ export interface BarVector {
 }
 
 /**
- * One brick of a pile: its rectangle from the pile's top left, and its look:
- * "dropped" (an empty outline), "own" (the reader's), or "c0", "c1", "c2"
- * (another member's colour, their cue mod 3).
+ * A brick's look: "dropped" (an empty outline), "own" (the reader's), or
+ * "c0", "c1", "c2" (another member's colour, their cue mod 3).
  */
-export type PileBrickVector = readonly [left: number, top: number, width: number, height: number, look: string];
+export type PileBrickLook = ${BRICK_LOOK_NAMES.map((look) => JSON.stringify(look)).join(" | ")};
+
+/** One brick of a pile: its rectangle and its look. */
+export type PileBrickVector = readonly [left: number, top: number, width: number, height: number, look: PileBrickLook];
 
 /** One pile as the script drew it. */
 export interface PileVector {

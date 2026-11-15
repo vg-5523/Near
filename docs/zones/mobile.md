@@ -51,6 +51,9 @@ Not here: the wire types, which are in `packages/shared/src/protocol/`. The gate
 - **`formatAge` rounds to the nearest,** so its words run up to half a minute ahead of a count in whole minutes. Its longest text below 100 weeks is 19 characters ("10 hours 10 minutes"), 23 with `room.age`'s " old"; it has no unit above weeks, so a longer age grows by its digits.
 - **The gate cannot see a wording code that nothing reads.** An unused code in `src/wording.ts` passes the type check, the lint and the tests.
 - **`formatTime`, with seconds, is the chat screen's and the debug screen's; `formatShortTime` has no seconds.**
+- **The pile's `lastIndexInView` is an index into `log.entries`, markers included** (`pileOf` in `src/lib/pile.ts`): not a row of the list and not a rank among the lines counted. An index outside the log is no view.
+- **A line's number in the pile is its rank, worked out again on every call.** When the reader's delivery lands behind lines that arrived while it waited, the log removes the waiting line and appends the delivered copy, and those bricks move by one place by design. Do not memoise numbers to stop it.
+- **The pile's box is at x 2 to 16 of the gutter.** The mockup script's own comment says x 1 to 15, but its stylesheet's `.e-pile` rule and `PILE.left` say 2: the stylesheet is right.
 
 ## What has gone wrong
 

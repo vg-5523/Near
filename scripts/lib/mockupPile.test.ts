@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { makeDocument, type StandInElement } from "./mockup.ts";
-import { readPile, readPiles } from "./mockupPile.ts";
+import { readPile, readPiles, requirePiles } from "./mockupPile.ts";
 
 const document = makeDocument();
 
@@ -142,6 +142,47 @@ function page(options: { foot: boolean; copy: boolean }): StandInElement {
   return root;
 }
 
+describe("readPile, the pile's box", () => {
+  it("reads a piece that touches every edge of the box, 14 wide and as high as the pile", () => {
+    const pile = pileOfTwelve();
+    pile.appendChild(part("e-brick e-c0", rect(10, 19, 4, 4)));
+    pile.setAttribute("data-place", "1 courses/10 bricks");
+    expect(readPile(pile).bricks.at(-1)).toEqual([10, 19, 4, 4, "c0"]);
+  });
+
+  for (const [side, at] of [
+    ["left below 0", rect(-1, 7, 4, 4)],
+    ["top below 0", rect(0, -1, 4, 4)],
+    ["right past 14", rect(11, 7, 4, 4)],
+    ["bottom past the height", rect(0, 20, 4, 4)],
+  ] as const) {
+    it(`refuses a brick whose ${side}, naming it`, () => {
+      const pile = pileOfTwelve();
+      pile.appendChild(part("e-brick e-c0", at));
+      pile.setAttribute("data-place", "1 courses/10 bricks");
+      expect(() => readPile(pile)).toThrow(
+        `'s brick at [${[at.left, at.top, at.width, at.height].map((v) => v.replace("px", "")).join(", ")}] lies outside the pile's box, 14 wide and 23 high`,
+      );
+    });
+  }
+
+  it("refuses a course longer than the box", () => {
+    const pile = part("e-pile e-pile-head", { height: "23px" });
+    pile.appendChild(part("e-course", rect(0, 2, 15, 2)));
+    expect(() => readPile(pile)).toThrow(
+      "course at [0, 2, 15, 2] lies outside",
+    );
+  });
+
+  it("refuses a pile that draws no brick", () => {
+    const pile = part("e-pile e-pile-head", { height: "9px" });
+    pile.setAttribute("data-place", "1 courses/0 bricks");
+    pile.setAttribute("data-messages", "10");
+    pile.appendChild(part("e-course", rect(0, 2, 14, 2)));
+    expect(() => readPile(pile)).toThrow("draws no brick");
+  });
+});
+
 describe("readPiles", () => {
   it("reads the head and the foot shown, and checks the hidden copy against it", () => {
     const piles = readPiles(page({ foot: true, copy: true }));
@@ -190,5 +231,53 @@ describe("readPiles", () => {
     expect(() => readPiles(both)).toThrow(
       "not one of e-pile-head, e-pile-foot",
     );
+  });
+});
+
+describe("readPiles, more than one of a kind", () => {
+  it("refuses two foot piles shown", () => {
+    const root = page({ foot: true, copy: true });
+    const overlay = root.appendChild(part("e-overlay", {}));
+    overlay.appendChild(pileOfTwelve("foot"));
+    expect(() => readPiles(root)).toThrow("2 foot piles");
+  });
+
+  it("refuses two hidden copies of the foot's", () => {
+    const root = page({ foot: true, copy: true });
+    const spacer = root.appendChild(part("e-overlay e-overlay-spacer", {}));
+    spacer.appendChild(pileOfTwelve("foot"));
+    expect(() => readPiles(root)).toThrow("2 hidden copies");
+  });
+});
+
+describe("requirePiles", () => {
+  const read = readPile(pileOfTwelve());
+  const both = { head: read, foot: read };
+  const headOnly = { head: read, foot: null };
+
+  it("passes a head for the newest and for the last line, and a foot when a line stands below the view", () => {
+    expect(requirePiles(headOnly, 12, null)).toBe(headOnly);
+    expect(requirePiles(headOnly, 12, 11)).toBe(headOnly);
+    expect(requirePiles(both, 12, 10)).toBe(both);
+    expect(requirePiles({ head: null, foot: null }, 0, null)).toEqual({
+      head: null,
+      foot: null,
+    });
+  });
+
+  it("refuses a page with lines and no head", () => {
+    expect(() => requirePiles({ head: null, foot: read }, 12, 0)).toThrow(
+      "no head pile for 12 lines seen from 0",
+    );
+  });
+
+  it("refuses no foot when a line stands below the view, and a foot when none does", () => {
+    expect(() => requirePiles(headOnly, 12, 3)).toThrow(
+      "no foot pile for 12 lines seen from 3",
+    );
+    expect(() => requirePiles(both, 12, null)).toThrow(
+      "a foot pile for 12 lines seen from null",
+    );
+    expect(() => requirePiles(both, 12, 11)).toThrow("a foot pile");
   });
 });

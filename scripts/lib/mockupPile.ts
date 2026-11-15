@@ -13,12 +13,13 @@
  * count (a slab or a bar of a hundred) is refused, so a page drawn the other
  * way is never read as a growing pile.
  *
- * Owns: reading one drawn pile and finding the two on a page.
+ * Owns: reading one drawn pile, finding the two on a page, and checking a
+ * page drew the piles its conversation must have.
  * Delegates: the stand-in document and its pixel values, to `mockup.ts`.
  */
 
 import { ToolError } from "./git.ts";
-import { need, pixels, type Rect, type StandInElement } from "./mockup.ts";
+import { need, px, rectOf, type Rect, type StandInElement } from "./mockup.ts";
 
 /** The looks a brick wears, by the class the script gives it. */
 const BRICK_LOOKS = {
@@ -31,6 +32,10 @@ const BRICK_LOOKS = {
 
 /** A brick's look: a dropped message's outline, the reader's own, or another member's colour. */
 export type BrickLook = (typeof BRICK_LOOKS)[keyof typeof BRICK_LOOKS];
+
+/** Every look a brick may wear, in the order the reader names them. */
+export const BRICK_LOOK_NAMES: readonly BrickLook[] =
+  Object.values(BRICK_LOOKS);
 
 /** One brick as the script drew it: its rectangle, and its look. */
 export type DrawnBrick = readonly [
@@ -62,17 +67,31 @@ export interface DrawnPiles {
 const PILE_CLASS = "e-pile";
 const PLACE_PATTERN = /^(\d+) courses\/(\d+) bricks$/u;
 
-function px(element: StandInElement, key: string, where: string): number {
-  return need(pixels(element, key), `${key} on ${where}`);
-}
+/**
+ * The pile's box's width, from the stylesheet's `.e-pile` rule, which sets
+ * it and not the script. The stylesheet's SHA-256 is in the generated file's
+ * header, so a change to the rule fails `--check` until this is read again.
+ */
+const PILE_BOX_WIDTH = 14;
 
-function rectOf(element: StandInElement, where: string): Rect {
-  return [
-    px(element, "left", where),
-    px(element, "top", where),
-    px(element, "width", where),
-    px(element, "height", where),
-  ];
+/**
+ * `rect`, when it lies inside a box `PILE_BOX_WIDTH` wide and `height` high.
+ *
+ * @throws ToolError naming the part and its rectangle when it does not.
+ */
+function insideBox(rect: Rect, height: number, what: string): Rect {
+  const [left, top, width, tall] = rect;
+  if (
+    left < 0 ||
+    top < 0 ||
+    left + width > PILE_BOX_WIDTH ||
+    top + tall > height
+  ) {
+    throw new ToolError(
+      `${what} at [${rect.join(", ")}] lies outside the pile's box, ${String(PILE_BOX_WIDTH)} wide and ${String(height)} high`,
+    );
+  }
+  return rect;
 }
 
 /** The one look among `element`'s classes. */
@@ -94,13 +113,15 @@ function lookOf(element: StandInElement, where: string): BrickLook {
  *
  * @throws ToolError when it holds a part that is neither a course nor a
  * brick, a course after a brick, a brick with no look or two, a part that
- * holds anything, or a count of courses and bricks other than the one it says.
+ * holds anything, a part outside the pile's box, no brick at all, or a count
+ * of courses and bricks other than the one it says.
  */
 export function readPile(pile: StandInElement): DrawnPile {
   const where = `the pile "${pile.className}"`;
   if (!pile.classList.contains(PILE_CLASS)) {
     throw new ToolError(`${where} is not of class ${PILE_CLASS}`);
   }
+  const height = px(pile, "height");
   const courses: Rect[] = [];
   const bricks: DrawnBrick[] = [];
   for (const part of pile.children) {
@@ -113,14 +134,20 @@ export function readPile(pile: StandInElement): DrawnPile {
       if (bricks.length > 0) {
         throw new ToolError(`${where} draws a course after a brick`);
       }
-      courses.push(rectOf(part, `${where}'s course`));
+      courses.push(insideBox(rectOf(part), height, `${where}'s course`));
     } else if (part.classList.contains("e-brick")) {
-      bricks.push([...rectOf(part, `${where}'s brick`), lookOf(part, where)]);
+      bricks.push([
+        ...insideBox(rectOf(part), height, `${where}'s brick`),
+        lookOf(part, where),
+      ]);
     } else {
       throw new ToolError(
         `${where} holds an element of class "${part.className}", which is none of e-course, e-brick`,
       );
     }
+  }
+  if (bricks.length === 0) {
+    throw new ToolError(`${where} draws no brick`);
   }
   const place = need(pile.getAttribute("data-place"), `data-place on ${where}`);
   const said = PLACE_PATTERN.exec(place);
@@ -142,7 +169,7 @@ export function readPile(pile: StandInElement): DrawnPile {
   }
   return {
     messages: Number(messages),
-    height: px(pile, "height", where),
+    height,
     courses,
     bricks,
   };
@@ -212,4 +239,32 @@ export function readPiles(page: StandInElement): DrawnPiles {
     head: head === undefined ? null : readPile(head),
     foot: footRead,
   };
+}
+
+/**
+ * `piles`, when the script drew the piles a conversation of `lineCount`
+ * lines must have with the view's last line at `lastIndexInView` (null for
+ * the newest): a head whenever there are lines, and a foot exactly when a
+ * line stands below the view.
+ *
+ * @throws ToolError naming the pile missing, or the foot drawn with no line
+ * below the view.
+ */
+export function requirePiles(
+  piles: DrawnPiles,
+  lineCount: number,
+  lastIndexInView: number | null,
+): DrawnPiles {
+  const what = `${String(lineCount)} lines seen from ${String(lastIndexInView)}`;
+  if (lineCount > 0 && piles.head === null) {
+    throw new ToolError(`the script drew no head pile for ${what}`);
+  }
+  const hasLinesBelow =
+    lastIndexInView !== null && lastIndexInView < lineCount - 1;
+  if (hasLinesBelow !== (piles.foot !== null)) {
+    throw new ToolError(
+      `the script drew ${piles.foot === null ? "no" : "a"} foot pile for ${what}`,
+    );
+  }
+  return piles;
 }
