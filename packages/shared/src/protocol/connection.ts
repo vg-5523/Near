@@ -2,7 +2,8 @@
  * The connection's own events: what the server tells a connection about itself.
  *
  * A connection gives its user id when it opens and is refused at the handshake
- * if the id fails `userIdSchema`. A user id has at most one connection: a new one
+ * if the id fails `userIdSchema`, or with `SERVER_BUSY_CODE` when the server's
+ * limits on clients refuse it. A user id has at most one connection: a new one
  * replaces the older one.
  */
 
@@ -41,3 +42,20 @@ export type HandshakeAuth = z.input<typeof handshakeAuthSchema>;
 
 /** The message a refused handshake carries: the `auth` did not hold a valid user id. */
 export const HANDSHAKE_REFUSED_CODE = "INVALID_USER_ID";
+
+/**
+ * The message a handshake refused by the server's limits carries: the server
+ * is full, or this client is connecting too fast or from an address already
+ * holding as many connections or ids as one may. It names no limit and no
+ * number. The app keeps trying, as it does when the server cannot be reached.
+ */
+export const SERVER_BUSY_CODE = "SERVER_BUSY";
+
+/** Every message a refused handshake carries. */
+export const HANDSHAKE_REFUSAL_CODES = [
+  HANDSHAKE_REFUSED_CODE,
+  SERVER_BUSY_CODE,
+] as const;
+
+/** A message a refused handshake carries. */
+export type HandshakeRefusalCode = (typeof HANDSHAKE_REFUSAL_CODES)[number];

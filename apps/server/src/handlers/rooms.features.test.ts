@@ -49,6 +49,7 @@ import {
 import { createTestClock } from "../testing/testClock.ts";
 import { createWalkRandom } from "../testing/testRandom.ts";
 import {
+  TEST_ADDRESS_SALT,
   TEST_IDENTITY,
   TEST_START_MS,
   startTestServer,
@@ -697,6 +698,7 @@ describe("the rooms offer", () => {
         logger: createLogger({ clock, level: "error", sink: () => undefined }),
         identity: TEST_IDENTITY,
         features: [reader],
+        addressSalt: TEST_ADDRESS_SALT,
       }),
     ).toThrow(FeatureWiringError);
 

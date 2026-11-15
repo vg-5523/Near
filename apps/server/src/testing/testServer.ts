@@ -35,6 +35,9 @@ export const TEST_START_MS = Date.UTC(2026, 0, 1);
  */
 export const TEST_EVEN_SPLIT_SEED = 1;
 
+/** The salt of every test server's address tags. */
+export const TEST_ADDRESS_SALT = "0123456789abcdef";
+
 /** The made-up identity every test server answers `/whoami` with. */
 export const TEST_IDENTITY: ServerIdentity = {
   worktree: "test-worktree",
@@ -101,6 +104,7 @@ export async function startTestServer(
     logger,
     identity: TEST_IDENTITY,
     features: [...FEATURES, ...(options.features ?? []), harness.factory],
+    addressSalt: TEST_ADDRESS_SALT,
   });
   const port = await server.listen(0, "127.0.0.1");
   const url = `http://127.0.0.1:${String(port)}`;

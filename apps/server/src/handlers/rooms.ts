@@ -150,11 +150,14 @@ export const roomsFeature: FeatureFactory = (start) => {
     if (result.changes.some(({ change }) => change.kind !== "members")) {
       offer.calculated(roomMoves(before, result.state), input.nowMs);
     }
+    const forgottenKeys = store.forgetUnusedMemberKeys();
     log.debug("rooms recalculated", {
       rooms: result.state.rooms.length,
       changes: result.changes.length,
       sent,
       failed,
+      forgottenKeys,
+      keptKeys: store.memberKeyCount,
     });
   }
 
@@ -172,7 +175,14 @@ export const roomsFeature: FeatureFactory = (start) => {
     rooms: offer.rooms,
     requests: [
       handle(positionReport, (context, payload) => {
-        store.setReport(context.userId, payload.position, context.clock.now());
+        // A report the limits on clients refuse is answered as any other, and not stored.
+        if (context.admitReport()) {
+          store.setReport(
+            context.userId,
+            payload.position,
+            context.clock.now(),
+          );
+        }
         return {
           ok: true,
           data: view.plainRoomState(

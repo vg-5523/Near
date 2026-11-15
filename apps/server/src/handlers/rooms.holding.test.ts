@@ -236,11 +236,15 @@ describe("spec 002: rooms that hold", () => {
         .soft(await scene.report("Ada"))
         .toEqual(noRoomReply(scene.keyIn(formed, "Ada")));
 
-      // The room ended: when Ben comes back, the two of them get a new one.
+      // The room ended, and with it the last room Ben was in, so the server
+      // forgot his member key: when he comes back he is given a new one, and
+      // the two of them get a new room.
+      const benBefore = scene.keyIn(formed, "Ben");
+      scene.forgetKey("Ben");
       await scene.open("Ben");
-      expect
-        .soft(await scene.report("Ben", positionAt(ORIGIN, 20, 90)))
-        .toEqual(noRoomReply(scene.keyIn(formed, "Ben")));
+      const back = await scene.report("Ben", positionAt(ORIGIN, 20, 90));
+      expect.soft(back).toEqual(noRoomReply(scene.keyOf("Ben")));
+      expect.soft(back.you).not.toBe(benBefore);
       await scene.tick();
       const again = single(await scene.statesSince("Ben", null), "state");
       expect.soft(again.reason).toBe("entered");
