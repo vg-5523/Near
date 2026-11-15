@@ -3,7 +3,7 @@
  *
  * Wiring only. It makes the logger, reads the config and the server's identity,
  * builds the server with the real clock, scheduler and randomness and every feature, and
- * listens on `SERVER_PORT` on every interface. The one `listening` line carries
+ * listens on `SERVER_PORT` at `SERVER_HOST`. The one `listening` line carries
  * the port actually bound.
  */
 
@@ -16,8 +16,6 @@ import { readGitIdentity } from "./identity.ts";
 import { createLogger, stdoutSink } from "./log.ts";
 import { systemRandom } from "./random.ts";
 import { createServer } from "./server.ts";
-
-const HOST = "0.0.0.0";
 
 const startedAtMs = systemClock.now();
 const bootLog = createLogger({
@@ -65,5 +63,5 @@ const server = createServer({
   features: FEATURES,
 });
 
-const port = await server.listen(config.port, HOST);
-log.info("listening", { port, host: HOST, pid: process.pid });
+const port = await server.listen(config.port, config.host);
+log.info("listening", { port, host: config.host, pid: process.pid });

@@ -6,17 +6,41 @@
  * the debug screen and kept through the storage module. While either is set, it
  * is reported in place of the device's position, and the override bar shows it.
  *
+ * The accuracy a reading asks for comes from `askForFix` in
+ * `deviceReading.ts`, from the platform and, on Android, the provider report
+ * read just before. A failed permission question or reading is logged with
+ * the library's code and message, and the choice is then "unavailable".
+ *
  * Owns: the saved made-up position, and telling subscribers when it changes.
- * Delegates: the order of the sources, to `positionSource.ts`; the device's
- * position, to `expo-location`.
+ *
+ * Delegates: the order of the sources, to `positionSource.ts`; which accuracy
+ * to ask for, to `deviceReading.ts`; the device's position, to
+ * `expo-location`; the record of each attempt to read it and the debug
+ * screen's accuracy choice, to `positionDiagnostics.ts`
+ * (DIAG(android-position)).
  */
 
 import * as Location from "expo-location";
+import { Platform } from "react-native";
 import type { Position } from "@proximity/shared";
 import { positionSchema } from "@proximity/shared/protocol";
 import type { AddressParams } from "./addressParams";
-import { log as rootLog } from "./log";
 import {
+  askForFix,
+  logDeviceFailure,
+  type AccuracyValues,
+} from "./deviceReading";
+import { log as rootLog } from "./log";
+// DIAG(android-position): the record of device readings and the accuracy choice.
+import {
+  createPositionDiagnostics,
+  type ChoiceHandle,
+  type PositionDiagnostics,
+} from "./positionDiagnostics";
+// DIAG(android-position)
+import { readAttemptContext } from "./positionDiagnosticsDevice";
+import {
+  DEVICE_WAIT_MS,
   choosePosition,
   choosePositionWithoutAsking,
   madeUpPosition,
@@ -44,29 +68,76 @@ export interface PositionStore {
   choose(): Promise<PositionChoice>;
   /** The position to report now, or why there is none, without asking for the location permission. */
   chooseWithoutAsking(): Promise<PositionChoice>;
+  /** DIAG(android-position): each attempt to read the device's position, and the accuracy asked for. */
+  readonly diagnostics: PositionDiagnostics;
 }
 
-const deviceSource: DeviceSource = {
-  async hasPermission() {
-    const permission = await Location.getForegroundPermissionsAsync();
-    return permission.granted;
-  },
-  async requestPermission() {
-    const permission = await Location.requestForegroundPermissionsAsync();
-    return permission.granted;
-  },
-  readFix: () => readLocation({ mayShowUserSettingsDialog: true }),
-  // On Android a fix may otherwise raise the system's "turn on location accuracy" dialog.
-  readFixWithoutDialog: () =>
-    readLocation({ mayShowUserSettingsDialog: false }),
+/** The library's value for each accuracy. */
+const ACCURACY_VALUES: AccuracyValues<Location.Accuracy> = {
+  balanced: Location.Accuracy.Balanced,
+  high: Location.Accuracy.High,
+  highest: Location.Accuracy.Highest,
+  bestForNavigation: Location.Accuracy.BestForNavigation,
 };
 
-async function readLocation(options: {
-  readonly mayShowUserSettingsDialog: boolean;
-}): Promise<Position | null> {
-  const fix = await Location.getCurrentPositionAsync({
-    accuracy: Location.Accuracy.Balanced,
+// DIAG(android-position): `diagnostics` and `choice` are for the record only.
+function deviceSourceWith(
+  diagnostics: PositionDiagnostics,
+  choice: ChoiceHandle,
+): DeviceSource {
+  return {
+    async hasPermission() {
+      const permission = await Location.getForegroundPermissionsAsync();
+      return permission.granted;
+    },
+    async requestPermission() {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      return permission.granted;
+    },
+    readFix: () =>
+      readLocation({ mayShowUserSettingsDialog: true }, diagnostics, choice),
+    // On Android a fix may otherwise raise the system's "turn on location accuracy" dialog.
+    readFixWithoutDialog: () =>
+      readLocation({ mayShowUserSettingsDialog: false }, diagnostics, choice),
+    failed(error) {
+      logDeviceFailure(log, error);
+    },
+  };
+}
+
+async function readLocation(
+  options: { readonly mayShowUserSettingsDialog: boolean },
+  diagnostics: PositionDiagnostics,
+  choice: ChoiceHandle,
+): Promise<Position | null> {
+  const now = (): number => Date.now();
+  const fix = await askForFix({
+    platform: Platform.OS,
     mayShowUserSettingsDialog: options.mayShowUserSettingsDialog,
+    values: ACCURACY_VALUES,
+    readProviders: () => Location.getProviderStatusAsync(),
+    now,
+    log,
+    // DIAG(android-position)
+    override: diagnostics.accuracy(),
+    read: (request, decision) => {
+      const call = Location.getCurrentPositionAsync(request);
+      // DIAG(android-position): recorded once the reading is asked, so that
+      // nothing here can delay it.
+      const attempt = diagnostics.begin(
+        {
+          call: "getCurrentPositionAsync",
+          accuracy: decision.accuracy,
+          chosenBy: decision.isOverridden ? "control" : decision.ruled.reason,
+          providerReport: decision.providerReport,
+          accuracyValue: String(request.accuracy),
+          mayShowUserSettingsDialog: request.mayShowUserSettingsDialog,
+        },
+        choice,
+      );
+      readAttemptContext(attempt, now);
+      return attempt.track(call);
+    },
   });
   const parsed = positionSchema.safeParse({
     lat: fix.coords.latitude,
@@ -106,6 +177,13 @@ export async function loadPositionStore(
   let saved = parseSaved(await readStored(STORAGE_KEYS.savedPosition));
   let snapshot = madeUpPosition(address, saved);
   const listeners = new Set<() => void>();
+  // DIAG(android-position)
+  const diagnostics = createPositionDiagnostics({
+    now: () => Date.now(),
+    platform: Platform.OS,
+    appWaitMs: DEVICE_WAIT_MS,
+    log,
+  });
 
   function changed(): void {
     snapshot = madeUpPosition(address, saved);
@@ -133,11 +211,29 @@ export async function loadPositionStore(
       changed();
       return removeStored(STORAGE_KEYS.savedPosition);
     },
+    // DIAG(android-position): `watchChoice` and the choice handed to the
+    // device are for the record only.
     choose: () =>
-      logged(choosePosition({ address, saved, device: deviceSource })),
+      logged(
+        diagnostics.watchChoice((choice) =>
+          choosePosition({
+            address,
+            saved,
+            device: deviceSourceWith(diagnostics, choice),
+          }),
+        ),
+      ),
     chooseWithoutAsking: () =>
       logged(
-        choosePositionWithoutAsking({ address, saved, device: deviceSource }),
+        diagnostics.watchChoice((choice) =>
+          choosePositionWithoutAsking({
+            address,
+            saved,
+            device: deviceSourceWith(diagnostics, choice),
+          }),
+        ),
       ),
+    // DIAG(android-position)
+    diagnostics,
   };
 }
