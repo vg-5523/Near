@@ -16,11 +16,15 @@
  *
  * Its clock runs only while it is shown, so a hidden panel costs no renders.
  * It is function only, the plainest panel that shows those, from the
- * foundation's components and tokens.
+ * foundation's components and tokens, its colours read through the theme.
+ *
+ * The panel's body, `PollsPanel`, is exported on its own, for a page that
+ * places it inside a sheet of its own; `PollsSheet` shows and hides the same
+ * body under its own control.
  */
 
 import { useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import {
   MAX_POLL_ANSWER_TRANSPORT_LENGTH,
   MAX_POLL_QUESTION_TRANSPORT_LENGTH,
@@ -38,11 +42,39 @@ import {
   shownClosings,
   shownNotice,
 } from "../lib/polls";
-import { borderWidth, colors, radius, space } from "../theme/tokens";
+import { themedStyles } from "../theme/themedStyles";
+import { borderWidth, radius, space } from "../theme/tokens";
 import { say } from "../wording";
 import { AppButton } from "./AppButton";
 import { AppText } from "./AppText";
 import { AppTextField } from "./AppTextField";
+
+/** Props of `PollsPanel`. */
+export interface PollsPanelProps {
+  readonly polls: RoomPolls;
+  /** The room the screen holds. */
+  readonly roomId: string;
+  /** The last nickname seen for each member of the reader's room. */
+  readonly seen: SeenNicknames;
+  /** The reader's cuss filter: a poll's question and answers are drawn through it (spec 006, rule 6). */
+  readonly hide: WordHider;
+}
+
+const useStyles = themedStyles((theme) => ({
+  sheet: { gap: space.xs },
+  shown: { flex: 1 },
+  list: { flex: 1 },
+  card: {
+    gap: space.xs,
+    padding: space.sm,
+    marginBottom: space.sm,
+    borderRadius: radius.md,
+    borderWidth: borderWidth.thin,
+    borderColor: theme.palette.rule,
+  },
+  form: { gap: space.xs },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+}));
 
 /** The last nickname the reader saw this member have in this room; `null` when they never saw them here. */
 function nicknameIn(
@@ -64,6 +96,7 @@ function PollCard({
   readonly creator: string | null;
   readonly nowMs: number;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.card} testID="poll-card">
       <AppText isSelectable>{poll.question}</AppText>
@@ -104,6 +137,7 @@ function PollCard({
 }
 
 function ClosedCard({ poll }: { readonly poll: ClosedPoll }) {
+  const styles = useStyles();
   return (
     <View style={styles.card} testID="poll-closed">
       <AppText isSelectable>
@@ -119,6 +153,7 @@ function ClosedCard({ poll }: { readonly poll: ClosedPoll }) {
 }
 
 function AskForm({ polls }: { readonly polls: RoomPolls }) {
+  const styles = useStyles();
   const [question, setQuestion] = useState("");
   const [answers, setAnswers] = useState<readonly string[]>(
     Array.from({ length: MIN_POLL_ANSWERS }, () => ""),
@@ -183,18 +218,17 @@ function AskForm({ polls }: { readonly polls: RoomPolls }) {
   );
 }
 
-/** The panel's contents while it is shown, with the clock that keeps its times current. */
-function ShownPolls({
-  polls,
-  roomId,
-  seen,
-  hide,
-}: {
-  readonly polls: RoomPolls;
-  readonly roomId: string;
-  readonly seen: SeenNicknames;
-  readonly hide: WordHider;
-}) {
+/**
+ * The polls panel's body: the reader's last notice, the room's open polls,
+ * the final counts of polls closed lately, and the form to ask a question,
+ * in a scroll of its own that fills the height it is given.
+ *
+ * It has no title and no way to close it: whoever places it gives it those.
+ * Its clock, which keeps its times current, runs for as long as it is
+ * mounted, so it is mounted only while it is shown.
+ */
+export function PollsPanel({ polls, roomId, seen, hide }: PollsPanelProps) {
+  const styles = useStyles();
   const nowMs = usePanelClock();
   const { state } = polls;
   const notice = shownNotice(polls.notices, roomId, nowMs);
@@ -257,6 +291,7 @@ export function PollsSheet({
   /** The reader's cuss filter: a poll's question and answers are drawn through it (spec 006, rule 6). */
   readonly hide: WordHider;
 }) {
+  const styles = useStyles();
   const [isShown, setIsShown] = useState(false);
   if (roomId === null) {
     return null;
@@ -274,24 +309,8 @@ export function PollsSheet({
         testID="polls-toggle"
       />
       {isShown ? (
-        <ShownPolls polls={polls} roomId={roomId} seen={seen} hide={hide} />
+        <PollsPanel polls={polls} roomId={roomId} seen={seen} hide={hide} />
       ) : null}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  sheet: { gap: space.xs },
-  shown: { flex: 1 },
-  list: { flex: 1 },
-  card: {
-    gap: space.xs,
-    padding: space.sm,
-    marginBottom: space.sm,
-    borderRadius: radius.md,
-    borderWidth: borderWidth.thin,
-    borderColor: colors.border,
-  },
-  form: { gap: space.xs },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-});
