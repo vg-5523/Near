@@ -31,6 +31,7 @@
 import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { ROOT, WORKSPACES } from "../workspaces.js";
+import { styleTokens } from "./style-tokens.js";
 
 const TEST_FILE = /\.test\.tsx?$/u;
 
@@ -244,5 +245,5 @@ export const workspaceImports = {
 /** The plugin that carries this repository's own lint rules. */
 export const plugin = {
   meta: { name: "proximity" },
-  rules: { "workspace-imports": workspaceImports },
+  rules: { "workspace-imports": workspaceImports, "style-tokens": styleTokens },
 };
