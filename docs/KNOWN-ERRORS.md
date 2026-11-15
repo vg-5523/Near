@@ -211,11 +211,13 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** confirmed by timing it. The test starts PowerShell twice (each `queryCreationTimes` runs `Get-CimInstance Win32_Process` in a new `powershell.exe`), and a start's time grows with the machine's load, most of all for the first start in a test run, while every test file is starting. Measured on 2026-11-15: the file alone, 3080 ms on a cold first run, then 970 and 852 ms; four copies of the file at once, 1036 to 1085 ms; one whole `vitest run`, 2555 ms; two whole `vitest run`s at once, 7275 and 7322 ms. Vitest's default limit per test is 5000 ms, so two gates on the machine at once are enough. The file's other tests that start PowerShell slowed too (the next one took 2006 ms), though less, being later.
 - **Fix:** every test in `scripts/lib/processes.test.ts` that starts PowerShell passes `POWERSHELL_TEST_TIMEOUT_MS` (30 s) as its time limit, and a new test there that starts PowerShell takes the same limit (the lead's brief, 2026-11-15). 30 s is four times the slowest of these tests measured under load, and leaves about 6 s for each of the five or more PowerShell starts in the file's heaviest test. Prettier lays out a test given a named limit over several lines; it keeps the one-line `it("…", () => {` form only for a number literal.
 - **Also seen as:** `FAIL scripts/lib/processes.test.ts > queryCreationTimes > reads this process's creation time the same twice, near its start: Error: Test timed out in 5000ms.`, on 2026-11-14, on a branch that did not touch `scripts/lib/processes.ts`, recorded then with its cause not confirmed.
+- **Also seen:** 2026-11-15, once in three runs of the gate in the room polls fixes worktree, on a branch that did not touch `scripts/`; the runs before and after passed unchanged.
 
 ### Symptom: a heredoc to `python` from the Bash tool never returns
 - **Where:** the Bash tool on this machine, `python - <<'EOF' ... EOF` to edit a file, 2026-11-14; the command sat until the tool's 120 s limit and was stopped.
 - **Cause:** not confirmed. `python` on this machine is likely the Windows Store's stand-in, which waits instead of running the script.
 - **Fix:** edit a file with the Edit or Write tool; for a script, use `py -3 -I` with a file, never bare `python`.
+- **Also seen:** 2026-11-15, `python3 - <<'EOF'` from the Bash tool: Python started its interactive prompt instead, failed with "OSError: [WinError 123]" from `_pyrepl`, and sat until the tool moved it to the background, where it was stopped.
 
 ## Devices and networks
 
