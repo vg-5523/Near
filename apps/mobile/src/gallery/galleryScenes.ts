@@ -181,6 +181,7 @@ function droppedForMs(state: ConnectionState): number | null {
     case "reconnecting":
       return OFFLINE_AFTER_MS / 2;
     case "offline":
+    case "busy":
     case "replaced":
     case "stopped":
       return OFFLINE_AFTER_MS + REPLY_WAIT_MS;

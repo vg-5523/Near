@@ -13,7 +13,10 @@
  * `offline`. After `connection:replaced` it stops for good, until the app is
  * reloaded: two tabs holding the same user id would otherwise take the
  * connection from each other for ever. It also stops when the server closes the
- * connection or refuses the handshake, since the socket then tries no more.
+ * connection or refuses the handshake, since the socket then tries no more,
+ * except for a refusal because the server is busy (`SERVER_BUSY_CODE`): then
+ * the state is `busy`, and the client asks again itself, waiting as socket.io
+ * waits between its own tries (`busyRetryDelayMs`), until it is let in.
  * `close` stops it and leaves no timer.
  * Invariants: a lost connection is a state, never a thrown error. Every
  * subscription returns its own way to stop. A listener or subscriber that
@@ -23,6 +26,7 @@
 
 import { io } from "socket.io-client";
 import {
+  SERVER_BUSY_CODE,
   checkPayload,
   checkReply,
   connectionReplaced,
@@ -50,12 +54,14 @@ export const OFFLINE_AFTER_MS = 10_000;
  * The state of the connection.
  *
  * `connected`: open. `reconnecting`: not open, trying, for less than
- * `OFFLINE_AFTER_MS`. `offline`: not open for longer, still trying. `replaced`:
- * this user id connected from somewhere else; not trying again. `stopped`: the
- * server closed the connection or refused it; not trying again.
+ * `OFFLINE_AFTER_MS`. `offline`: not open for longer, still trying. `busy`:
+ * the server refused it for now, being full or this client connecting too
+ * fast; still trying. `replaced`: this user id connected from somewhere else;
+ * not trying again. `stopped`: the server closed the connection or refused it;
+ * not trying again.
  */
 export type ConnectionState =
-  "connected" | "reconnecting" | "offline" | "replaced" | "stopped";
+  "connected" | "reconnecting" | "offline" | "busy" | "replaced" | "stopped";
 
 /** Whether the connection is replaced or stopped: it will not connect again, so nothing can be sent. */
 export function isConnectionStopped(state: ConnectionState): boolean {
@@ -112,6 +118,8 @@ export interface ClientSocket {
   emitWithAck(waitMs: number, name: string, payload: unknown): Promise<unknown>;
   /** Whether the socket will try to connect again by itself. */
   isActive(): boolean;
+  /** Tries to connect again, after the socket has stopped trying by itself. */
+  connect(): void;
   disconnect(): void;
 }
 
@@ -131,11 +139,43 @@ export const socketIoFactory: SocketFactory = (url, auth) => {
     emitWithAck: (waitMs, name, payload) =>
       socket.timeout(waitMs).emitWithAck(name, payload),
     isActive: () => socket.active,
+    connect() {
+      socket.connect();
+    },
     disconnect() {
       socket.disconnect();
     },
   };
 };
+
+/** The first wait before asking a busy server again, as socket.io's own `reconnectionDelay`. */
+export const BUSY_RETRY_FIRST_MS = 1_000;
+
+/** The longest wait before asking a busy server again, as socket.io's own `reconnectionDelayMax`. */
+export const BUSY_RETRY_MAX_MS = 5_000;
+
+/** How far a wait is moved either way at random, as a share of it, as socket.io's own `randomizationFactor`. */
+export const BUSY_RETRY_JITTER = 0.5;
+
+/**
+ * How long to wait before the `attempt`th ask of a busy server, from 0: double
+ * the last each time, from `BUSY_RETRY_FIRST_MS` up to `BUSY_RETRY_MAX_MS`,
+ * moved by up to `BUSY_RETRY_JITTER` of itself either way by `draw`, a number
+ * from 0 to 1, so that clients refused together do not all ask again together.
+ */
+export function busyRetryDelayMs(attempt: number, draw: number): number {
+  const base = Math.min(
+    BUSY_RETRY_FIRST_MS * 2 ** Math.min(attempt, 16),
+    BUSY_RETRY_MAX_MS,
+  );
+  const moved = base + (draw * 2 - 1) * BUSY_RETRY_JITTER * base;
+  return Math.round(Math.min(Math.max(moved, 0), BUSY_RETRY_MAX_MS));
+}
+
+/** Whether a handshake's error is the server's refusal for being busy. */
+function isBusyRefusal(error: unknown): boolean {
+  return error instanceof Error && error.message === SERVER_BUSY_CODE;
+}
 
 /** Sends a request on `socket` and checks its reply against the request's schemas. Never rejects. */
 async function sendRequest<N extends RequestName>(
@@ -196,8 +236,11 @@ export function createSocketClient(options: {
   readonly userId: string;
   readonly now: () => number;
   readonly makeSocket?: SocketFactory;
+  /** A number from 0 to 1 that moves each wait before asking a busy server again; `Math.random` when not given. */
+  readonly drawJitter?: () => number;
 }): SocketClient {
   const makeSocket = options.makeSocket ?? socketIoFactory;
+  const drawJitter = options.drawJitter ?? Math.random;
   const socket = makeSocket(options.url, { userId: options.userId });
   const listeners = new Set<() => void>();
   let snapshot: ConnectionSnapshot = {
@@ -205,6 +248,8 @@ export function createSocketClient(options: {
     lastWelcome: null,
   };
   let offlineTimer: ReturnType<typeof setTimeout> | null = null;
+  let busyTimer: ReturnType<typeof setTimeout> | null = null;
+  let busyAttempts = 0;
   let isClosed = false;
 
   function isStopped(): boolean {
@@ -251,14 +296,38 @@ export function createSocketClient(options: {
     }
   }
 
+  function stopBusyTimer(): void {
+    if (busyTimer !== null) {
+      clearTimeout(busyTimer);
+      busyTimer = null;
+    }
+  }
+
+  /** Marks the connection busy and asks again after the next wait. */
+  function retryWhenBusy(): void {
+    update({ state: "busy" });
+    stopBusyTimer();
+    const delayMs = busyRetryDelayMs(busyAttempts, drawJitter());
+    busyAttempts += 1;
+    busyTimer = setTimeout(() => {
+      busyTimer = null;
+      if (!isStopped()) {
+        socket.connect();
+      }
+    }, delayMs);
+  }
+
   function stop(state: "replaced" | "stopped"): void {
     stopOfflineTimer();
+    stopBusyTimer();
     update({ state });
     socket.disconnect();
   }
 
   socket.on("connect", () => {
     stopOfflineTimer();
+    stopBusyTimer();
+    busyAttempts = 0;
     update({ state: "connected" });
   });
   socket.on("disconnect", (reason) => {
@@ -275,11 +344,16 @@ export function createSocketClient(options: {
     }
     startOfflineTimer();
   });
-  socket.on("connect_error", () => {
+  socket.on("connect_error", (error) => {
     if (isStopped()) {
       return;
     }
     if (!socket.isActive()) {
+      if (isBusyRefusal(error)) {
+        log.warn("server busy, trying again", { attempt: busyAttempts });
+        retryWhenBusy();
+        return;
+      }
       log.warn("server refused the connection");
       stop("stopped");
       return;
@@ -320,6 +394,7 @@ export function createSocketClient(options: {
     close() {
       isClosed = true;
       stopOfflineTimer();
+      stopBusyTimer();
       listeners.clear();
       socket.disconnect();
       stopOfflineTimer();

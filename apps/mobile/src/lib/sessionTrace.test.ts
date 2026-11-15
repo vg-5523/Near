@@ -167,6 +167,9 @@ describe("tracedSocketFactory", () => {
       },
       emitWithAck: () => Promise.resolve(null),
       isActive: () => true,
+      connect() {
+        return undefined;
+      },
       disconnect() {
         return undefined;
       },
