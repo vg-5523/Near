@@ -23,6 +23,7 @@ const CONTROL_OPTIONS: readonly (DeviceAccuracy | null)[] = [
 
 function AttemptRow({ attempt }: { attempt: DeviceAttempt }) {
   const stopped = say("debug.diag.stoppedWaiting", { attempt });
+  const setAside = say("debug.diag.setAside", { attempt });
   return (
     <View style={styles.attempt} testID={`diag-attempt-${String(attempt.id)}`}>
       <AppText variant="caption">
@@ -34,6 +35,7 @@ function AttemptRow({ attempt }: { attempt: DeviceAttempt }) {
       </AppText>
       <AppText isSelectable>{say("debug.diag.ended", { attempt })}</AppText>
       {stopped === "" ? null : <AppText variant="warning">{stopped}</AppText>}
+      {setAside === "" ? null : <AppText variant="warning">{setAside}</AppText>}
       <AppText isSelectable>
         {say("debug.diag.permission", { attempt })}
       </AppText>

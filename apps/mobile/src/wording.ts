@@ -5,7 +5,7 @@
  * into words. A screen writes `say("connection.offline")`, never a sentence of
  * its own, so all wording can be read and changed here.
  *
- * Times, positions and distances are written here too, by `format.ts`, since
+ * Times, ages, positions and distances are written here too, by `format.ts`, since
  * how a number reads is wording.
  *
  * Owns: the app's wording.
@@ -24,13 +24,15 @@ import {
 } from "@proximity/shared/protocol";
 import type { AddressParams } from "./lib/addressParams";
 import {
+  formatAge,
   formatDistance,
   formatPosition,
+  formatShortTime,
   formatTime,
   formatWait,
 } from "./lib/format";
 import type { PollNotice } from "./lib/polls";
-import type { MadeUpPosition } from "./lib/positionSource";
+import type { MadeUpPosition, SavedPosition } from "./lib/positionSource";
 // DIAG(android-position)
 import type { DeviceAccuracy, ProviderReport } from "./lib/deviceReading";
 // DIAG(android-position)
@@ -54,6 +56,13 @@ function roomReach(reachM: number | null): string {
     return ` that reaches ${formatDistance(REACH_CAP_M)} or more from you,`;
   }
   return ` that reaches about ${formatDistance(reachM)} from you,`;
+}
+
+/** A made-up position's made-up figure, after its coordinates; nothing when it has none. */
+function madeUpFigure(accuracyM: number | null): string {
+  return accuracyM === null
+    ? ""
+    : `, made-up accuracy ${formatDistance(accuracyM)}`;
 }
 
 // DIAG(android-position) begins: how the record of device readings reads.
@@ -108,6 +117,22 @@ function diagFix(fix: RecordedFix, platform: string): string {
       ? `${diagDuration(-fix.ageMs)} in the future by this device's clock`
       : `${diagDuration(fix.ageMs)} old`;
   return `${formatPosition(fix.position)}, ${accuracy}, ${age}, mocked: ${diagYesNo(fix.isMocked, platform)}`;
+}
+
+function diagSetAside(attempt: DeviceAttempt): string {
+  const { setAside, outcome } = attempt;
+  if (setAside === null) {
+    return "";
+  }
+  const figure =
+    outcome.kind === "reading" && outcome.fix.accuracyM !== null
+      ? `its accuracy, ${outcome.fix.accuracyM.toFixed(1)} m, is over`
+      : "its accuracy is over";
+  const precision =
+    setAside.verdict === "needsPrecise"
+      ? ", and the phone allows only an approximate position"
+      : "";
+  return `Set aside as too rough: ${figure} the app's limit of ${formatDistance(setAside.maxErrorM)}${precision}, so it was not reported.`;
 }
 
 function diagEnded(attempt: DeviceAttempt): string {
@@ -247,13 +272,10 @@ const SENTENCES = {
   "notConfigured.BAD_URL": () =>
     "The server address given to the app is not a web address.",
 
-  "override.on": (values: {
-    position: Position;
-    source: "address" | "saved";
-  }) =>
-    `Made-up position in use (${values.source === "address" ? "from the page address" : "saved on this device"}): ${formatPosition(values.position)}`,
+  "override.on": (values: MadeUpPosition) =>
+    `Made-up position in use (${values.source === "address" ? "from the page address" : "saved on this device"}): ${formatPosition(values.position)}${madeUpFigure(values.accuracyM)}`,
 
-  "chat.title": () => "Proximity chat",
+  "chat.title": () => "Blip",
   "chat.debug": () => "Debug",
   "chat.waiting": () => "Finding out which room you are in…",
   "chat.unknownRoom": () =>
@@ -282,7 +304,7 @@ const SENTENCES = {
     `${values.nickname}${values.isOwn ? READER_MARK : ""} · ${formatTime(values.sentAtMs)}`,
   "chat.merge.joinedOlder": () => "Your room joined an older room.",
   "chat.merge.joinedOlderRenamed": () =>
-    "Your room joined an older room. Someone there already had your nickname, so you have a new one.",
+    "Your room joined an older room. Someone there already had your name, so you have a new one.",
   "chat.merge.roomJoined": (values: { count: number }) =>
     `A room of ${String(values.count)} joined yours.`,
   "chat.pending": () => "Sending…",
@@ -303,23 +325,41 @@ const SENTENCES = {
   "chat.refused.UNKNOWN_REQUEST": () =>
     "Not sent: the app and the server are different versions.",
   "chat.you": (values: { nickname: string }) =>
-    `Your nickname in this room: ${values.nickname}`,
-  "chat.another": () => "Another nickname",
-  "chat.another.NO_ROOM": () => "No new nickname: you are not in a room.",
+    `Your name in this room: ${values.nickname}`,
+  "chat.another": () => "Another name",
+  "chat.another.NO_ROOM": () => "No new name: you are not in a room.",
   "chat.another.WRONG_ROOM": () =>
-    "No new nickname: your room changed before the request arrived.",
+    "No new name: your room changed before the request arrived.",
   "chat.another.NO_MORE": () =>
-    "No new nickname: you have changed it as many times as one room allows.",
+    "No new name: you have changed it as many times as one room allows.",
   "chat.another.INVALID_PAYLOAD": () =>
-    "No new nickname: the server refused the request as malformed.",
+    "No new name: the server refused the request as malformed.",
   "chat.another.INTERNAL": () =>
-    "No new nickname: the server failed while handling the request.",
+    "No new name: the server failed while handling the request.",
   "chat.another.UNKNOWN_REQUEST": () =>
-    "No new nickname: the app and the server are different versions.",
+    "No new name: the app and the server are different versions.",
   "chat.another.notDelivered": () =>
-    "The server did not answer in time. Your nickname may or may not have changed.",
+    "The server did not answer in time. Your name may or may not have changed.",
   "chat.composer": () => "Message",
   "chat.send": () => "Send",
+
+  "room.here": (values: { count: number }) => `${String(values.count)} here`,
+  "room.away": (values: { count: number }) => `${String(values.count)} away`,
+  "room.youAre": (values: { nickname: string }) =>
+    `You are ${values.nickname} here.`,
+  "room.members": (values: { count: number }) =>
+    values.count === 1
+      ? "1 person in this room"
+      : `${String(values.count)} people in this room`,
+  "room.age": (values: { ageMs: number }) => `${formatAge(values.ageMs)} old`,
+  "name.asking": () => "Getting another name…",
+  "name.note": () =>
+    "The app gives everyone a name for each room. It changes when your room does.",
+  "line.time": (values: { atMs: number }) => formatShortTime(values.atMs),
+  "composer.noRoom": () => "You can write when you're in a room.",
+  "composer.stopped": () => "Nothing can be sent from here.",
+  "sheet.close": () => "Close",
+  "polls.key": () => "Polls",
 
   "polls.toggle": (values: { count: number | null; isShown: boolean }) =>
     `${values.isShown ? "Hide" : "Show"} polls${values.count === null ? "" : ` (${String(values.count)} open)`}`,
@@ -349,9 +389,13 @@ const SENTENCES = {
   "report.notDelivered": () =>
     "The server did not answer the last position report in time. The app keeps trying.",
   "report.permissionRefused": () =>
-    "Location permission was refused, so there is no position to report. Set a made-up position on the debug screen.",
+    "The app can't put you in a room without your location. You can allow it in your phone's settings.",
   "report.unavailable": () =>
-    "The device could not find its position. The app tries again by itself; a made-up position can be set on the debug screen.",
+    "Your phone couldn't find where it is. The app keeps trying.",
+  "report.tooRough": () =>
+    "Your phone's position is too rough to put you in a room. The app keeps trying.",
+  "report.needsPrecise": () =>
+    "The app needs precise location to put you in a room. Your phone gives it only an approximate position: allow precise location in your phone's settings.",
   "report.notConfigured": () =>
     "There is no server to report to: the app does not know where its server is.",
 
@@ -365,6 +409,7 @@ const SENTENCES = {
     "This choice could not be saved, so it will be forgotten when the app closes.",
 
   "debug.title": () => "Debug",
+  "debug.gallery": () => "Gallery",
   "debug.section.bundle": () => "This bundle",
   "debug.section.server": () => "The server",
   "debug.section.user": () => "This user",
@@ -389,6 +434,11 @@ const SENTENCES = {
   "debug.savedPosition": () => "Saved made-up position",
   "debug.lat": () => "Latitude",
   "debug.lng": () => "Longitude",
+  "debug.accuracy": () => "Made-up accuracy in metres (leave empty for none)",
+  "debug.accuracyHint": (values: { maxPositionErrorM: number }) =>
+    `A made-up accuracy over ${formatDistance(values.maxPositionErrorM)} is treated as no position, as the phone's own rough readings are.`,
+  "debug.invalidAccuracy": () =>
+    "The made-up accuracy must be a number of metres, 0 or more, or left empty.",
   "debug.save": () => "Save made-up position",
   "debug.clear": () => "Clear saved position",
   "debug.invalidPosition": () =>
@@ -405,7 +455,7 @@ const SENTENCES = {
   "debug.positionInUse": (values: { madeUp: MadeUpPosition | null }) =>
     values.madeUp === null
       ? "the device's own position"
-      : `made up, ${values.madeUp.source === "address" ? "from the page address" : "saved on this device"}: ${formatPosition(values.madeUp.position)}`,
+      : `made up, ${values.madeUp.source === "address" ? "from the page address" : "saved on this device"}: ${formatPosition(values.madeUp.position)}${madeUpFigure(values.madeUp.accuracyM)}`,
   "debug.addressParamsValue": (params: AddressParams) =>
     params.userId === null && params.position === null
       ? "nothing"
@@ -426,6 +476,8 @@ const SENTENCES = {
       .join(", "),
   "debug.positionValue": (values: { position: Position }) =>
     formatPosition(values.position),
+  "debug.savedValue": (saved: SavedPosition) =>
+    `${formatPosition(saved.position)}${madeUpFigure(saved.accuracyM)}`,
   "debug.none": () => "none",
 
   // DIAG(android-position) begins: the debug screen's record of device readings.
@@ -465,6 +517,8 @@ const SENTENCES = {
     `Providers: ${diagProbe(values.attempt.providers, (providers) => `location services on: ${diagYesNo(providers.isLocationServicesEnabled, values.attempt.platform)}; gps: ${diagYesNo(providers.isGpsAvailable, values.attempt.platform)}; network: ${diagYesNo(providers.isNetworkAvailable, values.attempt.platform)}; passive: ${diagYesNo(providers.isPassiveAvailable, values.attempt.platform)}; background mode: ${diagYesNo(providers.isBackgroundModeEnabled, values.attempt.platform)}`)}`,
   "debug.diag.services": (values: { attempt: DeviceAttempt }) =>
     `Location services enabled: ${diagProbe(values.attempt.servicesEnabled, (isEnabled) => (isEnabled ? "yes" : "no"))}`,
+  "debug.diag.setAside": (values: { attempt: DeviceAttempt }) =>
+    diagSetAside(values.attempt),
   "debug.diag.lastKnown": (values: { attempt: DeviceAttempt }) =>
     `Last known position: ${diagProbe(values.attempt.lastKnown, (fix) => (fix === null ? "none" : diagFix(fix, values.attempt.platform)))}`,
   // DIAG(android-position) ends.

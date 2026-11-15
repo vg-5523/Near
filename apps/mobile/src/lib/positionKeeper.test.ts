@@ -353,6 +353,21 @@ describe("createPositionKeeper", () => {
     expect(h.statuses).toEqual(["permissionRefused", "permissionRefused"]);
   });
 
+  it.each(["tooRough", "needsPrecise"] as const)(
+    "spec 008 cases 2, 6 and 9: sends nothing with a reading set aside as %s, and says so, not that none was found",
+    async (kind) => {
+      const h = harness({ choice: { kind } });
+      h.keeper.open();
+      await settle();
+      h.tick();
+      await settle();
+      h.keeper.returnedToFront();
+      await settle();
+      expect(h.sent).toEqual([]);
+      expect(h.statuses).toEqual([kind, kind, kind]);
+    },
+  );
+
   it("says there is no server when the app has none", async () => {
     const h = harness({ state: null });
     h.keeper.open();

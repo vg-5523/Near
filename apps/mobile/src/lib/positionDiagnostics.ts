@@ -6,7 +6,8 @@
  * dialog may show, the time the app allows), how it ended (a reading, the
  * library's error, or the app no longer waiting), and what the library said
  * around it: the permission, the location providers, whether location
- * services are on, and the last known position. The newest `ATTEMPT_LIMIT`
+ * services are on, and the last known position; and whether the app set the
+ * reading aside as too rough, and why. The newest `ATTEMPT_LIMIT`
  * attempts are kept, newest first, for the debug screen.
  *
  * The accuracy choice lasts until the app is closed and is never saved. With
@@ -30,6 +31,7 @@ import {
   type ProviderSnapshot,
 } from "./deviceReading";
 import type { Logger } from "./log";
+import type { RoughVerdict } from "./roughReading";
 
 /** Every accuracy the debug screen offers, the app's own first. */
 export const DEVICE_ACCURACIES: readonly DeviceAccuracy[] = [
@@ -127,12 +129,20 @@ export interface DeviceAttempt {
   readonly servicesEnabled: Probe<boolean>;
   /** The last known position; a read `null` means the library had none. */
   readonly lastKnown: Probe<RecordedFix | null>;
+  /** Why the reading was set aside as too rough, and the limit it was over; `null` when it was not. */
+  readonly setAside: SetAside | null;
+}
+
+/** A reading set aside as too rough: the verdict, and the limit the reading's figure was over. */
+export interface SetAside {
+  readonly verdict: RoughVerdict;
+  readonly maxErrorM: number;
 }
 
 /** The parts of an attempt read beside it. */
 export type AttemptContext = Pick<
   DeviceAttempt,
-  "permission" | "providers" | "servicesEnabled" | "lastKnown"
+  "permission" | "providers" | "servicesEnabled" | "lastKnown" | "setAside"
 >;
 
 /** The handle of one attempt in progress. */
@@ -353,6 +363,7 @@ export function createPositionDiagnostics(
         providers: WAITING,
         servicesEnabled: WAITING,
         lastKnown: WAITING,
+        setAside: null,
       };
       attempts = [attempt, ...attempts].slice(0, ATTEMPT_LIMIT);
       sources.log.debug("device position attempt started", {
