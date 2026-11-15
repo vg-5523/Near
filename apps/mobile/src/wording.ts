@@ -294,6 +294,8 @@ const SENTENCES = {
     "Not sent: your room changed before the message arrived.",
   "chat.refused.EMPTY": () => "Not sent: the message is empty.",
   "chat.refused.TOO_LONG": () => "Not sent: the message is too long.",
+  "chat.refused.TOO_FAST": () =>
+    "Not sent: you are sending too fast. Wait a little and send it again.",
   "chat.refused.INVALID_PAYLOAD": () =>
     "Not sent: the server refused the message as malformed.",
   "chat.refused.INTERNAL": () =>

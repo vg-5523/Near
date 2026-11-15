@@ -3,7 +3,7 @@
  * it stores each report and answers with the user's room state, recalculates
  * the rooms on a fixed tick, names the members of each room, tells each
  * connected user whose room changed, delivers messages to the connected
- * members of a room, and gives a member another nickname when they ask.
+ * members of a room within each sender's send limit (spec 007), and gives a member another nickname when they ask.
  *
  * A calculation runs from the skip test to its last send without an `await`, so
  * no request is handled in the middle of one, and every room state it sends
@@ -22,7 +22,8 @@
  * seed: the config's, or drawn once from the server's `Random` as the
  * feature starts, `below(2 ** 32)`, and never sent or logged.
  * Delegates: every rule about rooms, to `advanceRooms` and `needsCalculation`
- * in `@proximity/shared`; a member's message, to `deliverMessage`;
+ * in `@proximity/shared`; a member's message, to `deliverMessage`, with
+ * each sender's delivery times kept by `SendLimitStore`;
  * a request for another nickname, to `changeNickname`; nicknames, to the
  * store; what a phone sees, to `roomView.ts`; who moved, to `roomMoves`; the
  * offer and its listeners, to `roomsOffer.ts`.
@@ -50,6 +51,7 @@ import { changeNickname } from "../rooms/nicknameChange.ts";
 import { RoomStore } from "../rooms/roomStore.ts";
 import { createRoomView } from "../rooms/roomView.ts";
 import { createRoomsOffer } from "../rooms/roomsOffer.ts";
+import { SEND_LIMIT_FORGOT, SendLimitStore } from "../rooms/sendLimitStore.ts";
 
 /** How many seeds the feature draws its even split's seed from when none is given. */
 const EVEN_SPLIT_SEEDS = 2 ** 32;
@@ -63,6 +65,7 @@ export const roomsFeature: FeatureFactory = (start) => {
     tries: settings.nicknameTries,
   });
   const log = start.log.child({ feature: "rooms" });
+  const sendLimit = new SendLimitStore(settings);
   const evenSplitSeed =
     settings.evenSplitSeed ?? start.random.below(EVEN_SPLIT_SEEDS);
   let view = createRoomView(store, store.stepState(), settings);
@@ -121,6 +124,10 @@ export const roomsFeature: FeatureFactory = (start) => {
   }
 
   start.scheduler.every(settings.recalcIntervalMs, () => {
+    const forgotten = sendLimit.forgetExpired(start.clock.now());
+    if (forgotten > 0) {
+      log.debug(SEND_LIMIT_FORGOT, { forgotten, kept: sendLimit.userCount });
+    }
     recalculate();
     return Promise.resolve();
   });
@@ -144,6 +151,7 @@ export const roomsFeature: FeatureFactory = (start) => {
         deliverMessage({
           context,
           store,
+          sendLimit,
           maxLength: settings.maxMessageLength,
           payload,
           onDelivered: (notice) => {
