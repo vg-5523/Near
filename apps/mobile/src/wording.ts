@@ -42,6 +42,17 @@ import type {
   Probe,
   RecordedFix,
 } from "./lib/positionDiagnostics";
+// DIAG(web-keyboard)
+import {
+  KEYBOARD_SAMPLE_LIMIT,
+  type KeyboardSample,
+} from "./lib/keyboardTrace";
+// DIAG(web-session)
+import {
+  LOAD_LIMIT,
+  type Emptying,
+  type SessionSnapshot,
+} from "./lib/sessionTrace";
 
 /**
  * How far the room reaches from the reader, framed as the room's size and not
@@ -172,6 +183,44 @@ function diagProviderReport(report: ProviderReport): string {
 }
 
 // DIAG(android-position) ends.
+
+// DIAG(web-keyboard) begins: how the record of keyboard measures reads.
+
+/** A measure with at most one decimal. */
+function diagPx(value: number): string {
+  return String(Math.round(value * 10) / 10);
+}
+
+// DIAG(web-keyboard) ends.
+
+// DIAG(web-session) begins: how the session record reads.
+
+/** How many characters of a room id are shown. */
+const ROOM_ID_SHOWN = 6;
+
+function diagRoom(roomId: string): string {
+  return `…${roomId.slice(-ROOM_ID_SHOWN)}`;
+}
+
+function diagLines(lines: number): string {
+  return lines === 1 ? "1 line" : `${String(lines)} lines`;
+}
+
+function diagEmptying(emptying: Emptying): string {
+  const at = formatTime(emptying.atMs);
+  switch (emptying.kind) {
+    case "pageLoaded":
+      return `${at}: the page had just loaded; the chat page opened for the first time since, its conversation empty`;
+    case "reopened":
+      return `${at}: the chat page opened again in this load, its conversation started empty`;
+    case "changed":
+      return `${at}: the room changed from ${diagRoom(emptying.fromRoomId)} to ${diagRoom(emptying.toRoomId)}; it held ${diagLines(emptying.linesBefore)}`;
+    case "none":
+      return `${at}: the room became none, from ${diagRoom(emptying.fromRoomId)}; it held ${diagLines(emptying.linesBefore)}`;
+  }
+}
+
+// DIAG(web-session) ends.
 
 /** " <clause>" when a value is known, nothing when it is not. */
 function whenKnown<T>(value: T | null, clause: (known: T) => string): string {
@@ -533,6 +582,47 @@ const SENTENCES = {
   "debug.diag.lastKnown": (values: { attempt: DeviceAttempt }) =>
     `Last known position: ${diagProbe(values.attempt.lastKnown, (fix) => (fix === null ? "none" : diagFix(fix, values.attempt.platform)))}`,
   // DIAG(android-position) ends.
+
+  // DIAG(web-keyboard) begins: the debug screen's record of keyboard measures.
+  "debug.section.keyboard": () => "Browser keyboard (diagnostic)",
+  "debug.keyboard.intro": () =>
+    `What this browser reported for the chat page while the keyboard opened and closed, newest first, the last ${String(KEYBOARD_SAMPLE_LIMIT)} that differ. Nothing is applied to the page. Kept in this page only, until it reloads.`,
+  "debug.keyboard.browser": (values: { userAgent: string }) =>
+    `Browser: ${values.userAgent}`,
+  "debug.keyboard.none": () =>
+    "Nothing measured yet. Open the chat page and tap the message field.",
+  "debug.keyboard.heading": (values: { sample: KeyboardSample }) =>
+    `${formatTime(values.sample.atMs)} · text field focused: ${values.sample.hasTextFocus ? "yes" : "no"}`,
+  "debug.keyboard.shown": (values: { sample: KeyboardSample }) =>
+    `visualViewport: height ${diagPx(values.sample.shownHeight)}, offsetTop ${diagPx(values.sample.shownOffsetTop)}, pageTop ${diagPx(values.sample.shownPageTop)}, scale ${String(values.sample.shownScale)}`,
+  "debug.keyboard.window": (values: { sample: KeyboardSample }) =>
+    `innerHeight ${diagPx(values.sample.innerHeight)}, clientHeight ${diagPx(values.sample.clientHeight)}, scrollY ${diagPx(values.sample.scrollY)}`,
+  "debug.keyboard.frame": (values: { sample: KeyboardSample }) =>
+    `frame top ${diagPx(values.sample.frameTop)}, bottom ${diagPx(values.sample.frameBottom)}; would inset top ${String(values.sample.wouldInset.top)}, bottom ${String(values.sample.wouldInset.bottom)}`,
+  // DIAG(web-keyboard) ends.
+
+  // DIAG(web-session) begins: the debug screen's record of this page's session.
+  "debug.section.session": () => "This page's session (diagnostic)",
+  "debug.session.intro": () =>
+    "Why a conversation might have gone empty: this page's loads, its connection, and each time the chat page's conversation was emptied. Kept in this page only.",
+  "debug.session.loaded": (values: { session: SessionSnapshot }) =>
+    `This page loaded at ${formatTime(values.session.loadedAtMs)}.`,
+  "debug.session.loads": (values: { session: SessionSnapshot }) =>
+    values.session.loadsSource === "kept"
+      ? `Loads in this tab, newest first (last ${String(LOAD_LIMIT)}): ${values.session.loads.map((atMs) => formatTime(atMs)).join(", ")}`
+      : "Loads in this tab: this browser's session storage could not be used, so only this load is known.",
+  "debug.session.socket": (values: { session: SessionSnapshot }) =>
+    `Socket: connected ${values.session.connects === 1 ? "once" : `${String(values.session.connects)} times`} since this load; last connect ${values.session.lastConnectAtMs === null ? "none" : formatTime(values.session.lastConnectAtMs)}; last disconnect ${values.session.lastDisconnect === null ? "none" : `${formatTime(values.session.lastDisconnect.atMs)}, reason "${values.session.lastDisconnect.reason}"`}.`,
+  "debug.session.lines": (values: { session: SessionSnapshot }) =>
+    values.session.lines === null
+      ? "Conversation: no chat page is open."
+      : `Conversation: holds ${diagLines(values.session.lines)} now.`,
+  "debug.session.emptiedHeading": () =>
+    "Emptied since this load, newest first:",
+  "debug.session.emptiedNone": () => "Not emptied since this load.",
+  "debug.session.emptying": (values: { emptying: Emptying }) =>
+    diagEmptying(values.emptying),
+  // DIAG(web-session) ends.
 
   "source.address": () => "the page address",
   "source.stored": () => "stored on this device",
