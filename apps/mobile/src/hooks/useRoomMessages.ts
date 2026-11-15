@@ -22,12 +22,16 @@
  * The rules of the log are `messageLog.ts`'s; whether a text goes, and as
  * what, is `sendChoice.ts`'s.
  *
+ * The room's polls state, when the screen hands it in, is dispatched each time
+ * it changes or the screen's room changes, after the room action, so each
+ * poll that opens in the room adds its marker line (`messageLog.ts`).
+ *
  * Lifecycle: both subscriptions end when the screen unmounts, and no answer to
  * a send changes the log after that.
  */
 
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import type { RoomState } from "@proximity/shared/protocol";
+import type { PollsState, RoomState } from "@proximity/shared/protocol";
 import {
   EMPTY_MESSAGE_LOG,
   messageLogReducer,
@@ -43,7 +47,10 @@ import { useAppServices } from "./appServices";
 const log = rootLog.child({ module: "roomMessages" });
 
 /** The current room's messages, and the way to send one to it, for the room state the screen holds. */
-export function useRoomMessages(roomState: RoomState | null): {
+export function useRoomMessages(
+  roomState: RoomState | null,
+  polls: PollsState | null = null,
+): {
   readonly entries: readonly LogEntry[];
   /**
    * Sends `text` to the current room, showing it at once as pending, or as
@@ -76,6 +83,13 @@ export function useRoomMessages(roomState: RoomState | null): {
   useEffect(() => {
     dispatch(action);
   }, [roomId, you, lineage]);
+
+  // After the room action above, so the log is in the screen's room when its polls arrive.
+  useEffect(() => {
+    if (polls !== null) {
+      dispatch({ type: "polls", state: polls });
+    }
+  }, [polls, roomId, lineage]);
 
   useEffect(() => {
     if (client === null) {

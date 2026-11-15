@@ -43,7 +43,7 @@ import { isSameFields } from "./keep";
 import { lineSentAtMs, wasNotHeard, type Listening } from "./listening";
 import { memberCue } from "./memberCue";
 import { senderNickname, type SeenNicknames } from "./memberList";
-import type { LogEntry, MergeMarker, SendRefusalCode } from "./messageLog";
+import type { LogEntry, LogMarker, SendRefusalCode } from "./messageLog";
 import { silenceGapMs, silenceTicks } from "./silence";
 import { SILENCE } from "../theme/tokens";
 
@@ -102,7 +102,7 @@ export interface NotHeardRow {
   readonly beforeJoin: null;
 }
 
-/** A line that marks a merge, with its sentence's code. */
+/** A line that marks a merge or a poll that opened, with its sentence's code. */
 export type MarkerRow =
   | {
       readonly kind: "marker";
@@ -117,6 +117,17 @@ export type MarkerRow =
       readonly sentence:
         "chat.merge.joinedOlder" | "chat.merge.joinedOlderRenamed";
       readonly count: null;
+    }
+  | {
+      /** A poll that opened in the room; pressing it opens the polls sheet. */
+      readonly kind: "marker";
+      readonly key: string;
+      readonly sentence: "chat.pollOpened";
+      readonly count: null;
+      /** The asker as the polls panel names them: the last nickname the reader saw them have in this room; `null` when never seen here. */
+      readonly nickname: string | null;
+      /** The question, drawn through the reader's cuss filter. */
+      readonly question: string;
     };
 
 /** One row of the conversation. */
@@ -181,8 +192,24 @@ type ReadLine =
       readonly stateSentence: LineStateSentence | null;
     };
 
-function markerRow(key: string, marker: MergeMarker): MarkerRow {
+function markerRow(
+  key: string,
+  marker: LogMarker,
+  input: TranscriptInput,
+): MarkerRow {
   switch (marker.code) {
+    case "pollOpened":
+      return {
+        kind: "marker",
+        key,
+        sentence: "chat.pollOpened",
+        count: null,
+        nickname:
+          input.seen.roomId === input.roomId
+            ? (input.seen.byKey.get(marker.creator) ?? null)
+            : null,
+        question: input.hide(marker.question),
+      };
     case "roomJoined":
       return {
         kind: "marker",
@@ -226,7 +253,10 @@ function ownLine(
 function readLine(entry: LogEntry, input: TranscriptInput): ReadLine {
   switch (entry.kind) {
     case "marker":
-      return { kind: "marker", row: markerRow(entry.key, entry.marker) };
+      return {
+        kind: "marker",
+        row: markerRow(entry.key, entry.marker, input),
+      };
     case "delivered": {
       const { message, isOwn } = entry;
       const sender = isOwn ? input.you : message.memberKey;

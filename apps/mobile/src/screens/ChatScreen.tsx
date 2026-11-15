@@ -288,7 +288,9 @@ export function ChatScreen() {
         keyExtractor={entryKey}
         renderItem={({ item }) =>
           item.kind === "marker" ? (
-            <MarkerLine marker={item.marker} />
+            item.marker.code === "pollOpened" ? null : (
+              <MarkerLine marker={item.marker} />
+            )
           ) : (
             <Entry entry={item} seen={seen} hide={cussFilter.hide} />
           )

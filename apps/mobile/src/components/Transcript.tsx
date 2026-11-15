@@ -120,8 +120,11 @@ function rowKey(row: TranscriptRow): string {
   return row.key;
 }
 
-/** The component that draws `row`. */
-function renderRow({ item }: ListRenderItemInfo<TranscriptRow>): ReactElement {
+/** The component that draws `row`; a poll's marker line runs `openPolls` when pressed. */
+function renderRow(
+  { item }: ListRenderItemInfo<TranscriptRow>,
+  openPolls: () => void,
+): ReactElement {
   switch (item.kind) {
     case "message":
       return <MessageRow row={item} />;
@@ -129,7 +132,7 @@ function renderRow({ item }: ListRenderItemInfo<TranscriptRow>): ReactElement {
     case "notHeard":
       return <SilenceRow quiet={item} />;
     case "marker":
-      return <MarkerRow row={item} />;
+      return <MarkerRow row={item} openPolls={openPolls} />;
   }
 }
 
@@ -255,8 +258,16 @@ function useShownAtEnd(rowCount: number, lastKey: string | null) {
   return { isShown, noteViewable };
 }
 
-function TranscriptView({ transcript, footInset }: TranscriptProps) {
+function TranscriptView({ transcript, actions, footInset }: TranscriptProps) {
   const styles = useStyles();
+  const { openSheet } = actions;
+  const renderItem = useCallback(
+    (info: ListRenderItemInfo<TranscriptRow>) =>
+      renderRow(info, () => {
+        openSheet("polls");
+      }),
+    [openSheet],
+  );
   const list = useRef<ComponentRef<typeof FlatList<TranscriptRow>>>(null);
   const lastKey = transcript.rows.at(-1)?.key ?? null;
   const { follow, noteContentSize, noteScroll } = useFollowNewest(
@@ -293,7 +304,7 @@ function TranscriptView({ transcript, footInset }: TranscriptProps) {
         style={[styles.list, isShown ? null : styles.unseen]}
         contentContainerStyle={styles.content}
         data={transcript.rows}
-        renderItem={renderRow}
+        renderItem={renderItem}
         keyExtractor={rowKey}
         ListFooterComponent={foot}
         initialNumToRender={TRANSCRIPT_LIST.firstRows}

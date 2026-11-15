@@ -55,6 +55,15 @@
  * `MIN_JOINED_SHOWN` came. A marker is a line like any other: it counts
  * toward `MAX_LOG_ENTRIES` and goes at a real change of room.
  *
+ * A poll that opens in the reader's room adds a marker of its own,
+ * `poll:<poll id>`, the first time a polls state of the log's room names it:
+ * the polls already open when the reader comes in included. Each poll id is
+ * told once for as long as the log stays in the room, through a merge, even
+ * after its marker is cut from the front, so a later polls state never adds
+ * it again. The marker keeps the question as the member wrote it; the row
+ * draws it through the reader's cuss filter. A poll's marker stays when the
+ * poll closes.
+ *
  * The log counts in `droppedBefore` every line it has dropped from the front
  * to keep `MAX_LOG_ENTRIES` that is not a marker: delivered messages, the
  * reader's own lines in any state (pending, sent, refused, not delivered),
@@ -85,6 +94,7 @@
 import type {
   EventPayload,
   JoinedRoom,
+  PollsState,
   RequestReply,
   RoomState,
 } from "@proximity/shared/protocol";
@@ -107,6 +117,19 @@ export type MergeMarker =
       readonly code: "roomJoined";
       readonly count: number;
     };
+
+/** What a marker line says about a poll that opened in the reader's room. */
+export interface PollMarker {
+  readonly code: "pollOpened";
+  readonly pollId: string;
+  /** The question as the member wrote it; drawn through the reader's cuss filter. */
+  readonly question: string;
+  /** The member key of the member who asked. */
+  readonly creator: string;
+}
+
+/** What a marker line says. */
+export type LogMarker = MergeMarker | PollMarker;
 
 /** A delivered message, as the server sends it. */
 export type DeliveredMessage = EventPayload<"message:delivered">;
@@ -138,10 +161,10 @@ export type LogEntry =
       readonly text: string;
     }
   | {
-      /** A line that marks a merge: `merged:<room id entered>` or `joined:<room id that joined>`. */
+      /** A line that marks a merge, `merged:<room id entered>` or `joined:<room id that joined>`, or a poll that opened, `poll:<poll id>`. */
       readonly kind: "marker";
       readonly key: string;
-      readonly marker: MergeMarker;
+      readonly marker: LogMarker;
     };
 
 type OwnEntry = Exclude<LogEntry, { kind: "delivered" | "marker" }>;
@@ -163,6 +186,8 @@ export interface MessageLog {
   readonly mergedFrom: readonly string[];
   /** The reader's nickname in the newest room action; `null` with no room or before any. */
   readonly nickname: string | null;
+  /** The polls this log has added a marker for in its room, by poll id. */
+  readonly toldPolls: ReadonlySet<string>;
 }
 
 /** What changes the log. */
@@ -191,7 +216,8 @@ export type MessageLogAction =
       readonly token: string;
       readonly code: SendRefusalCode;
     }
-  | { readonly type: "notDelivered"; readonly token: string };
+  | { readonly type: "notDelivered"; readonly token: string }
+  | { readonly type: "polls"; readonly state: PollsState };
 
 /** The action that tells the log its room and its reader. */
 export type RoomAction = Extract<MessageLogAction, { type: "room" }>;
@@ -206,6 +232,7 @@ export const EMPTY_MESSAGE_LOG: MessageLog = {
   carriedTokens: new Set(),
   mergedFrom: [],
   nickname: null,
+  toldPolls: new Set(),
 };
 
 /**
@@ -314,6 +341,7 @@ function changedRoom(
     droppedBefore: 0,
     ownTokens: new Set(),
     carriedTokens: new Set(carried.map((entry) => entry.token)),
+    toldPolls: new Set(),
   };
 }
 
@@ -461,6 +489,32 @@ function followRoom(log: MessageLog, action: RoomAction): MessageLog {
   return withJoined(stored(next, action), action.joined);
 }
 
+/** `log` with a marker for each poll of `state` not told yet, when `state` is of the log's room; `log` itself when none is new. */
+function withPolls(log: MessageLog, state: PollsState): MessageLog {
+  if (state.roomId !== log.roomId) {
+    return log;
+  }
+  const fresh = state.polls.filter((poll) => !log.toldPolls.has(poll.pollId));
+  if (fresh.length === 0) {
+    return log;
+  }
+  const markers: LogEntry[] = fresh.map((poll) => ({
+    kind: "marker",
+    key: `poll:${poll.pollId}`,
+    marker: {
+      code: "pollOpened",
+      pollId: poll.pollId,
+      question: poll.question,
+      creator: poll.creator,
+    },
+  }));
+  return {
+    ...log,
+    toldPolls: new Set([...log.toldPolls, ...fresh.map((poll) => poll.pollId)]),
+    ...newest(log, [...log.entries, ...markers]),
+  };
+}
+
 /** The log after `action`. */
 export function messageLogReducer(
   log: MessageLog,
@@ -510,5 +564,7 @@ export function messageLogReducer(
         token: action.token,
         text,
       }));
+    case "polls":
+      return withPolls(log, action.state);
   }
 }

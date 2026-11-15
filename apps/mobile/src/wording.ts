@@ -311,6 +311,8 @@ const SENTENCES = {
     "Your room joined an older room. Someone there already had your name, so you have a new one.",
   "chat.merge.roomJoined": (values: { count: number }) =>
     `A room of ${String(values.count)} joined yours.`,
+  "chat.pollOpened": (values: { nickname: string | null; question: string }) =>
+    `${values.nickname ?? "Someone no longer in the room"} asked the room: “${values.question}” Tap to vote.`,
   "chat.pending": () => "Sending…",
   "chat.sent": () => "Sent.",
   "chat.notDelivered": () =>
