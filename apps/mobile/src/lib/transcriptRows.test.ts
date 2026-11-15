@@ -89,6 +89,7 @@ function input(
     hide: SHOW_EVERYTHING,
     isDense: false,
     listening: NOT_YET_LISTENING,
+    cues: null,
     ...change,
   };
 }
@@ -269,6 +270,43 @@ describe("transcriptRows, heads, names, figures and times", () => {
       [true, true],
       [true, false],
     ]);
+  });
+
+  it("shows no time on a dense room's rows, the first and one after a silence included", () => {
+    const rows = transcriptRows(
+      input(
+        [
+          delivered("1-1", T0, OTHER),
+          delivered("1-2", T0 + 9 * MINUTE_MS, OTHER),
+        ],
+        { isDense: true },
+      ),
+    );
+    expect(rows.map((row) => row.kind)).toEqual([
+      "message",
+      "silence",
+      "message",
+    ]);
+    expect(messages(rows).map((row) => [row.isHead, row.isTimeShown])).toEqual([
+      [true, false],
+      [true, false],
+    ]);
+  });
+
+  it("draws each figure from the server's number for its sender, and the stand-in where it gives none", () => {
+    const lines = [
+      delivered("1-1", T0, OTHER),
+      delivered("1-2", T0 + SECOND_MS, READER),
+      pending("p1"),
+    ];
+    const othersOnly = messages(
+      transcriptRows(input(lines, { cues: { [OTHER]: 5 } })),
+    );
+    expect(othersOnly.map((row) => row.figure)).toEqual([5, 660, 660]);
+    const both = messages(
+      transcriptRows(input(lines, { cues: { [OTHER]: 5, [READER]: 7 } })),
+    );
+    expect(both.map((row) => row.figure)).toEqual([5, 7, 7]);
   });
 
   it("times the first message only when it has a time", () => {
@@ -528,12 +566,42 @@ describe("transcriptTail", () => {
     ).toBeNull();
   });
 
-  it("stands a not-heard stretch while the connection is down, however long", () => {
+  it("stands a not-heard stretch once the connection has been down 90 seconds, however long the quiet", () => {
     expect(
       transcriptTail({
         entries,
         listening: downBetween(T0 + MINUTE_MS, null),
         nowMs: T0 + 5 * 60 * MINUTE_MS,
+      }),
+    ).toEqual({ kind: "notHeard" });
+  });
+
+  it("draws what it would with no stretch while the connection has been down under 90 seconds", () => {
+    const downAt = T0 + 10 * MINUTE_MS;
+    const after = (downForMs: number) =>
+      transcriptTail({
+        entries,
+        listening: downBetween(downAt, null),
+        nowMs: downAt + downForMs,
+      });
+    // The quiet from T0 is 11 minutes 29 seconds at 89: three ticks.
+    expect(after(89 * SECOND_MS)).toEqual({ kind: "silence", ticks: 3 });
+    expect(after(90 * SECOND_MS)).toEqual({ kind: "notHeard" });
+    expect(
+      transcriptTail({
+        entries,
+        listening: downBetween(T0 + 20 * SECOND_MS, null),
+        nowMs: T0 + 49 * SECOND_MS,
+      }),
+    ).toBeNull();
+  });
+
+  it("stands a not-heard stretch for a drop that ended after the last line, however short", () => {
+    expect(
+      transcriptTail({
+        entries,
+        listening: downBetween(T0 + MINUTE_MS, T0 + MINUTE_MS + 2 * SECOND_MS),
+        nowMs: T0 + 2 * MINUTE_MS,
       }),
     ).toEqual({ kind: "notHeard" });
   });

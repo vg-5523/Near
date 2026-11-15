@@ -12,7 +12,8 @@
  *
  * The page, from the top: the top bar; the conversation, or the page with no
  * room, or the page of a room that ended, with the head's pile at its top
- * left, the standing strip over its top and the stack over its foot; the
+ * left, the standing strip over its top from where the top bar's keys begin,
+ * and the stack over its foot; the
  * composer. The first screen, while it stands, lies over all of it. An open
  * sheet is the layer over the page: the members sheet, the name sheet, or a
  * sheet round the polls panel's body, which the screen hands in as
@@ -30,6 +31,7 @@ import type {
   RoomPageModel,
 } from "../lib/roomPage";
 import { themedStyles } from "../theme/themedStyles";
+import { PAGE } from "../theme/tokens";
 import { say } from "../wording";
 import { BeforeRoomPage } from "./BeforeRoomPage";
 import { ChangeCard } from "./ChangeCard";
@@ -62,7 +64,9 @@ export interface RoomPageProps {
 const useStyles = themedStyles(() => ({
   main: { flex: 1, overflow: "hidden" },
   headPile: { position: "absolute", top: 0, left: 0 },
-  strip: { position: "absolute", top: 0, left: 0, right: 0 },
+  // From where the top bar's keys begin, as the mockup's band does, so the
+  // room's line stays in sight beside the strip.
+  strip: { position: "absolute", top: 0, left: PAGE.keysLeft, right: 0 },
   overlay: { position: "absolute", bottom: 0, left: 0, right: 0 },
   intro: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
 }));

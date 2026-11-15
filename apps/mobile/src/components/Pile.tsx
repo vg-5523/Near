@@ -4,7 +4,7 @@
  * foot, for those below the view.
  *
  * It draws nothing. The page places it only while its part stands, and the
- * piles have no form in the model yet.
+ * model's piles, typed by `pile.ts`, are always `null` yet.
  */
 
 import type { ReactNode } from "react";

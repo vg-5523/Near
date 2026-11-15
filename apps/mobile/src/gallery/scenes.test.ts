@@ -4,31 +4,41 @@
  * which head a run and which carry a time, each silence's ticks, the strip's
  * tone, Send's look, the writing line's kind and the counts on the members
  * key; and that the gallery loads every scene, refuses a fixture that fails
- * the protocol's schema, and draws a scene as the mockup has it with only the
- * figures and the room's name changed.
+ * the protocol's schema, keeps its model's rows across keystrokes, and draws
+ * a scene as the mockup has it with only the figures and the room's name
+ * changed.
  *
- * Each scene is drawn as the gallery draws it held: from what the app holds,
- * through `sceneInputs`, with text shown as it is.
+ * Each scene is drawn from the inputs the gallery hands the model held, but
+ * with text shown as it is, where the gallery draws held text through the
+ * cuss filter: no vector holds a text.
  *
- * What is left out of the comparison, each named with its reason in
- * `LEFT_OUT` and `isLeftOutRow`, is what the model has no form for yet, the
- * owner's answer where it differs from the drawing, and what no vector holds:
- * the piles, and anything a component measures. A difference between the
- * model and the mockup that is the model's to cure is held in `MISMATCHES`,
- * and its own test fails once the model agrees, so the entry goes with the
- * cure.
+ * What is left out of the comparison is named with its reason: a whole scene
+ * the model has no form for yet (`LEFT_OUT`); rows that tell a change of room
+ * (`isLeftOutRow`) and the mark above a join (`withoutJoinMark`), each tied
+ * by `hasForm` to the field of the model it waits on, so the day a task gives
+ * that field a form this file stops compiling until the rule goes; and, where
+ * the owner's answer differs from the drawing, the owner's values in place of
+ * the drawing's (`OWNERS_ANSWERS`). No vector holds the piles or anything a
+ * component measures. A difference that is the model's to cure is held in
+ * `MISMATCHES`, and its own test fails once the model agrees, so the entry
+ * goes with the cure.
  */
 
 import { describe, expect, it } from "vitest";
 import { SHOW_EVERYTHING } from "../lib/cussFilter";
 import { memberCue } from "../lib/memberCue";
-import { roomPageModel, type RoomPageModel } from "../lib/roomPage";
+import { memberChips } from "../lib/memberList";
 import {
-  asTheMockupHasIt,
-  loadScenes,
-  sceneInputs,
-  sceneStart,
-} from "./galleryScenes";
+  nextRoomPage,
+  roomPageModel,
+  type RoomPageModel,
+  type TranscriptPart,
+} from "../lib/roomPage";
+import { canPressSend, chooseSend } from "../lib/sendChoice";
+import { OFFLINE_AFTER_MS } from "../lib/socketClient";
+import type { MessageRow, SilenceRow } from "../lib/transcriptRows";
+import type { SceneData } from "./galleryControls";
+import { loadScenes, sceneInputs, sceneStart } from "./galleryScenes";
 import { SCENE_FIXTURES, type SceneFixture } from "./scenes";
 import {
   SCENE_VECTORS,
@@ -44,11 +54,17 @@ interface Drawn extends Omit<SceneVector, "rows"> {
   readonly rows: readonly DrawnRow[] | null;
 }
 
-/** A field of the vectors a scene is not compared on, and why. */
+/** A scene left out of the comparison, and why. */
 interface LeftOut {
   readonly scene: string;
-  /** The whole scene, or the fields of it left out. */
-  readonly what: "scene" | readonly ("send" | "line")[];
+  readonly reason: string;
+}
+
+/** The owner's answer for a scene where it differs from the drawing: the values the model is held to in place of the drawing's. */
+interface OwnersAnswer {
+  readonly scene: string;
+  readonly send: NonNullable<SceneVector["send"]>;
+  readonly line: NonNullable<SceneVector["line"]>;
   readonly reason: string;
 }
 
@@ -57,71 +73,59 @@ interface Mismatch {
   readonly scene: string;
   /** The row's key: a message's id. */
   readonly key: string;
-  readonly field: "hasTime";
+  readonly field: "hasTime" | "isHead";
   readonly model: boolean;
   readonly mockup: boolean;
   readonly reason: string;
 }
 
-/** The scenes and fields left out of the comparison. */
+/** The scenes left out of the comparison. */
 const LEFT_OUT: readonly LeftOut[] = [
   {
     scene: "before-location",
-    what: "scene",
     reason:
       "The first screen, before the location question, has no form in the model yet (`intro` is null), and the mockup draws no composer there.",
   },
+];
+
+/** Where the owner's answer stands in place of the drawing. */
+const OWNERS_ANSWERS: readonly OwnersAnswer[] = [
   {
     scene: "reconnecting",
-    what: ["send", "line"],
+    send: "quiet",
+    line: "room",
     reason:
-      "By the owner's answer Send works and the writing line is whole for the first ten seconds of a drop; the mockup still draws Send off and the line dashed.",
+      "By the owner's answer Send works and the writing line is whole for the first ten seconds of a drop: with this scene's empty draft Send is quiet. The mockup draws Send off and the line dashed.",
   },
 ];
 
-const DENSE_TIME =
-  "In a room of more than 30 the mockup draws every row in the dense form, its name inline and no time; the model marks the first message's time as shown.";
+/** Where the model differs from the mockup: none known. */
+const MISMATCHES: readonly Mismatch[] = [];
 
-/** Where the model differs from the mockup. */
-const MISMATCHES: readonly Mismatch[] = [
-  {
-    scene: "two-hundred",
-    key: "1794387600000-434",
-    field: "hasTime",
-    model: true,
-    mockup: false,
-    reason: DENSE_TIME,
-  },
-  {
-    scene: "reading-older",
-    key: "1794387600000-434",
-    field: "hasTime",
-    model: true,
-    mockup: false,
-    reason: DENSE_TIME,
-  },
-  {
-    scene: "members-open",
-    key: "1794387600000-434",
-    field: "hasTime",
-    model: true,
-    mockup: false,
-    reason: DENSE_TIME,
-  },
-];
+/**
+ * Whether a field of the model that has no form yet stands: never. It is
+ * typed `null`, so the day a task gives the field a form this call stops
+ * compiling, and what the comparison leaves out while it waits must go.
+ */
+function hasForm(field: null): boolean {
+  return Boolean(field);
+}
 
 /**
  * Whether a row the mockup drew is left out of the comparison: who came and
- * went, the reader moved or joined here. A change of room is told by a card
- * and quiet rows that have no form in the model yet (`quiet`, `card`).
+ * went, the reader moved or joined here, the rows that tell a change of room,
+ * left out while the model's quiet rows have no form.
  */
-function isLeftOutRow(row: SceneRowVector): boolean {
+function isLeftOutRow(
+  row: SceneRowVector,
+  transcript: TranscriptPart | null,
+): boolean {
   switch (row.kind) {
     case "arrived":
     case "left":
     case "moved":
     case "joined":
-      return true;
+      return transcript === null || !hasForm(transcript.quiet);
     case "message":
     case "silence":
     case "join":
@@ -131,19 +135,17 @@ function isLeftOutRow(row: SceneRowVector): boolean {
 }
 
 /**
- * A row as the vectors hold it, without whether it stands above a join: the
- * rows before a join are not marked in the model yet (`beforeJoin` is null),
- * so the comparison leaves the mark out on both sides.
+ * A row as the mockup drew it, without whether it stands above a join while
+ * the model's mark for it, `beforeJoin`, has no form.
  */
-function withoutJoinMark(row: DrawnRow): DrawnRow {
-  return row.kind === "message" || row.kind === "silence"
+function withoutJoinMark(
+  row: SceneRowVector,
+  beforeJoin: (MessageRow | SilenceRow)["beforeJoin"],
+): SceneRowVector {
+  return !hasForm(beforeJoin) &&
+    (row.kind === "message" || row.kind === "silence")
     ? { ...row, isBeforeJoin: false }
     : row;
-}
-
-/** Whether a row's mark above a join stands; it has no form yet, so it never does. */
-function isMarked(beforeJoin: unknown): boolean {
-  return beforeJoin !== null;
 }
 
 /** The model's conversation as rows: its rows, then the quiet to the present, then the sentence of a conversation with no message. */
@@ -166,13 +168,13 @@ function drawnRows(
           isOwn: row.isOwn,
           isDense: row.isDense,
           state: row.state,
-          isBeforeJoin: isMarked(row.beforeJoin),
+          isBeforeJoin: hasForm(row.beforeJoin),
         };
       case "silence":
         return {
           kind: "silence",
           ticks: row.ticks,
-          isBeforeJoin: isMarked(row.beforeJoin),
+          isBeforeJoin: hasForm(row.beforeJoin),
         };
       case "notHeard":
         return { kind: "notHeard" };
@@ -202,22 +204,15 @@ function drawnRows(
   return rows;
 }
 
-/** The fields of the scene `name` left out of the comparison. */
-function fieldsLeftOut(name: string): readonly ("send" | "line")[] {
-  const leftOut = LEFT_OUT.find((each) => each.scene === name);
-  return leftOut === undefined || leftOut.what === "scene" ? [] : leftOut.what;
-}
-
-/** What `model` draws for `fixture`, in the vectors' shape, without what is left out. */
+/** What `model` draws for `fixture`, in the vectors' shape. */
 function drawnOf(model: RoomPageModel, fixture: SceneFixture): Drawn {
   const membersKey = model.bar?.membersKey ?? null;
-  const fields = fieldsLeftOut(fixture.name);
   return {
     name: fixture.name,
-    rows: drawnRows(model, fixture)?.map(withoutJoinMark) ?? null,
+    rows: drawnRows(model, fixture),
     strip: model.strip?.tone ?? null,
-    send: fields.includes("send") ? null : model.composer.send,
-    line: fields.includes("line") ? null : model.composer.line,
+    send: model.composer.send,
+    line: model.composer.line,
     members:
       membersKey === null
         ? null
@@ -225,15 +220,20 @@ function drawnOf(model: RoomPageModel, fixture: SceneFixture): Drawn {
   };
 }
 
-/** What the mockup drew for `vector`'s scene, without what is left out, and with the model's value where a mismatch is held. */
-function expectedOf(vector: SceneVector): Drawn {
-  const fields = fieldsLeftOut(vector.name);
+/**
+ * What the mockup drew for `vector`'s scene, without the rows left out while
+ * `model`'s parts wait for a form, with the owner's values where they stand
+ * in place of the drawing's, and with the model's value where a mismatch is
+ * held.
+ */
+function expectedOf(vector: SceneVector, model: RoomPageModel): Drawn {
+  const owners = OWNERS_ANSWERS.find((each) => each.scene === vector.name);
   const mismatches = MISMATCHES.filter((each) => each.scene === vector.name);
   return {
     ...vector,
     rows:
       vector.rows
-        ?.filter((row) => !isLeftOutRow(row))
+        ?.filter((row) => !isLeftOutRow(row, model.transcript))
         .map((row) => {
           const mismatch =
             row.kind === "message"
@@ -243,17 +243,18 @@ function expectedOf(vector: SceneVector): Drawn {
             mismatch === undefined || row.kind !== "message"
               ? row
               : { ...row, [mismatch.field]: mismatch.model },
+            null,
           );
         }) ?? null,
-    send: fields.includes("send") ? null : vector.send,
-    line: fields.includes("line") ? null : vector.line,
+    send: owners?.send ?? vector.send,
+    line: owners?.line ?? vector.line,
   };
 }
 
-/** The model of `fixture`, held, as the gallery first draws it. */
-function heldModel(fixture: SceneFixture): RoomPageModel {
+/** The model of `fixture` as the gallery first draws it, with text shown as it is. */
+function modelOf(fixture: SceneFixture, data: SceneData): RoomPageModel {
   return roomPageModel(
-    sceneInputs(fixture, sceneStart(fixture, SHOW_EVERYTHING)),
+    sceneInputs(fixture, sceneStart(fixture, SHOW_EVERYTHING), data),
   );
 }
 
@@ -274,10 +275,7 @@ function fixtureOf(name: string): SceneFixture {
 }
 
 const COMPARED = SCENE_FIXTURES.filter(
-  (fixture) =>
-    !LEFT_OUT.some(
-      (each) => each.scene === fixture.name && each.what === "scene",
-    ),
+  (fixture) => !LEFT_OUT.some((each) => each.scene === fixture.name),
 );
 
 describe("the room page's model of each scene, against what the mockup drew", () => {
@@ -288,25 +286,23 @@ describe("the room page's model of each scene, against what the mockup drew", ()
     expect(SCENE_FIXTURES.length).toBeGreaterThan(0);
   });
 
-  it("names only scenes there are among those left out and mismatched", () => {
+  it("names only scenes there are among those left out, answered and mismatched", () => {
     const names = SCENE_FIXTURES.map((fixture) => fixture.name);
-    for (const each of [...LEFT_OUT, ...MISMATCHES]) {
+    for (const each of [...LEFT_OUT, ...OWNERS_ANSWERS, ...MISMATCHES]) {
       expect(names).toContain(each.scene);
     }
   });
 
   it.each(COMPARED.map((fixture) => fixture.name))("%s", (name) => {
     const fixture = fixtureOf(name);
-    expect(drawnOf(heldModel(fixture), fixture)).toEqual(
-      expectedOf(vectorOf(name)),
-    );
+    const model = modelOf(fixture, "held");
+    expect(drawnOf(model, fixture)).toEqual(expectedOf(vectorOf(name), model));
   });
 
-  it.each(MISMATCHES.map((each) => [each.scene, each.key, each]))(
-    "still differs from the mockup in %s at %s",
-    (_scene, _key, mismatch) => {
+  for (const mismatch of MISMATCHES) {
+    it(`still differs from the mockup in ${mismatch.scene} at ${mismatch.key}`, () => {
       const fixture = fixtureOf(mismatch.scene);
-      const modelRow = drawnRows(heldModel(fixture), fixture)?.find(
+      const modelRow = drawnRows(modelOf(fixture, "held"), fixture)?.find(
         (row) => row.kind === "message" && row.key === mismatch.key,
       );
       const mockupRow = vectorOf(mismatch.scene).rows?.find(
@@ -314,17 +310,26 @@ describe("the room page's model of each scene, against what the mockup drew", ()
       );
       expect(modelRow).toMatchObject({ [mismatch.field]: mismatch.model });
       expect(mockupRow).toMatchObject({ [mismatch.field]: mismatch.mockup });
-    },
-  );
+    });
+  }
 
-  it("leaves the reconnecting scene's Send and line out only while they differ", () => {
+  for (const answer of OWNERS_ANSWERS) {
+    it(`holds ${answer.scene} to the owner's answer only while each field differs from the drawing`, () => {
+      const vector = vectorOf(answer.scene);
+      expect(answer.send).not.toBe(vector.send);
+      expect(answer.line).not.toBe(vector.line);
+    });
+  }
+
+  it("holds reconnecting's Send to what chooseSend gives for its draft", () => {
     const fixture = fixtureOf("reconnecting");
-    const model = heldModel(fixture);
-    const vector = vectorOf("reconnecting");
-    expect([model.composer.send, model.composer.line]).not.toEqual([
-      vector.send,
-      vector.line,
-    ]);
+    const choice = chooseSend({
+      text: fixture.draft,
+      roomId: fixture.roomState?.room?.id ?? null,
+      connectionState: fixture.connection.state,
+    });
+    expect(choice).toBe("empty");
+    expect(canPressSend(choice)).toBe(false);
   });
 });
 
@@ -397,9 +402,62 @@ describe("the gallery's scenes", () => {
     ]);
   });
 
+  it("give a scene whose connection is down a stretch still open, begun after its last line and before its present", () => {
+    for (const name of ["reconnecting", "offline", "replaced"]) {
+      const fixture = fixtureOf(name);
+      const { listening } = sceneStart(fixture, SHOW_EVERYTHING);
+      const lastAtMs = Math.max(
+        ...fixture.log.entries.map((entry) =>
+          entry.kind === "delivered" ? entry.message.sentAtMs : 0,
+        ),
+      );
+      expect(listening.hasConnected).toBe(true);
+      expect(listening.stretches).toHaveLength(1);
+      const [stretch] = listening.stretches;
+      expect(stretch?.toMs).toBeNull();
+      expect(stretch?.fromMs).toBeGreaterThan(lastAtMs);
+      expect(stretch?.fromMs).toBeLessThan(fixture.nowMs);
+    }
+    const reconnecting = fixtureOf("reconnecting");
+    const [drop] = sceneStart(reconnecting, SHOW_EVERYTHING).listening
+      .stretches;
+    expect(reconnecting.nowMs - (drop?.fromMs ?? 0)).toBeLessThan(
+      OFFLINE_AFTER_MS,
+    );
+    expect(
+      sceneStart(fixtureOf("busy-twelve"), SHOW_EVERYTHING).listening,
+    ).toEqual({ hasConnected: true, stretches: [] });
+    expect(
+      sceneStart(fixtureOf("finding-position"), SHOW_EVERYTHING).listening
+        .hasConnected,
+    ).toBe(false);
+  });
+
+  it("keep the model's rows when only the draft changes, as the page keeps them", () => {
+    const fixture = fixtureOf("busy-twelve");
+    // Rows made again are handed back as the same objects when equal, so
+    // only the calls of the rule for text show whether they were made again.
+    const asked = { count: 0 };
+    const start = sceneStart(fixture, (text) => {
+      asked.count += 1;
+      return text;
+    });
+    const first = nextRoomPage(null, sceneInputs(fixture, start, "held"));
+    const madeFirst = asked.count;
+    expect(madeFirst).toBeGreaterThan(0);
+    const typed = nextRoomPage(
+      first,
+      sceneInputs(fixture, { ...start, draft: "hello" }, "held"),
+    );
+    expect(asked.count).toBe(madeFirst);
+    expect(typed.model.transcript?.rows).toBe(first.model.transcript?.rows);
+    expect(typed.model.transcript).toBe(first.model.transcript);
+    expect(typed.model.composer).not.toBe(first.model.composer);
+  });
+
   it("draw a scene held with the stand-in figures, and no room's name", () => {
     const fixture = fixtureOf("busy-twelve");
-    const model = heldModel(fixture);
+    const model = modelOf(fixture, "held");
     const roomId = fixture.roomState?.room?.id ?? "";
     const you = fixture.roomState?.you ?? "";
     expect(model.bar?.roomName).toBeNull();
@@ -409,15 +467,26 @@ describe("the gallery's scenes", () => {
   it("draw a scene as the mockup has it with its figure numbers and room name, and nothing else changed", () => {
     const fixture = fixtureOf("busy-twelve");
     const numbers = fixture.apart.figureNumbers ?? {};
+    const room = fixture.roomState?.room ?? null;
     const you = fixture.roomState?.you ?? "";
-    const held = heldModel(fixture);
-    const mock = asTheMockupHasIt(held, fixture);
+    const held = modelOf(fixture, "held");
+    const mock = modelOf(fixture, "mock");
     expect(mock.bar?.roomName).toBe(fixture.apart.roomName);
     expect(mock.bar?.nameKey.figure).toBe(numbers[you]);
     expect(mock.name?.figure).toBe(numbers[you]);
     for (const member of mock.members?.members ?? []) {
       expect(member.figure).toBe(numbers[member.memberKey]);
     }
+    // The members key's figures, place by place: the others here, in the
+    // room's order.
+    const othersHere = (room === null ? [] : memberChips(room, you)).filter(
+      (chip) => !chip.isReader && !chip.isAway,
+    );
+    const figures = mock.bar?.membersKey.figures ?? [];
+    expect(figures.length).toBeGreaterThan(0);
+    figures.forEach((figure, i) => {
+      expect(figure).toBe(numbers[othersHere[i]?.memberKey ?? ""]);
+    });
     const senders = new Map(
       fixture.log.entries.map((entry) => {
         switch (entry.kind) {
@@ -442,10 +511,6 @@ describe("the gallery's scenes", () => {
     expect(messageRows.length).toBeGreaterThan(0);
     for (const row of messageRows) {
       expect(row.figure).toBe(numbers[senders.get(row.key) ?? ""]);
-    }
-    // Every figure is the fixture's, so the members key's are among them.
-    for (const figure of mock.bar?.membersKey.figures ?? []) {
-      expect(Object.values(numbers)).toContain(figure);
     }
     const withoutFigures = (model: RoomPageModel) => ({
       ...model,
@@ -475,7 +540,6 @@ describe("the gallery's scenes", () => {
 
   it("draw a scene with no room the same held and as the mockup has it", () => {
     const fixture = fixtureOf("no-room");
-    const held = heldModel(fixture);
-    expect(asTheMockupHasIt(held, fixture)).toBe(held);
+    expect(modelOf(fixture, "mock")).toEqual(modelOf(fixture, "held"));
   });
 });

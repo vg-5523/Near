@@ -48,6 +48,12 @@ describe("the gallery's controls", () => {
     });
   });
 
+  it("take the device's own frame", () => {
+    expect(readControls({ frame: "device" }, BOARDS, SCENES).frame).toBe(
+      "device",
+    );
+  });
+
   it("take a forced failure of the font", () => {
     expect(readControls({ font: "fail" }, BOARDS, SCENES).face).toBe("fail");
   });

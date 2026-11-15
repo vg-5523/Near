@@ -22,6 +22,7 @@ import { SHOW_EVERYTHING, type WordHider } from "./cussFilter";
 import { UNREAD_CHOICE, type FilterChoice } from "./cussFilterChoice";
 import { AGE_IN_SECONDS_UNDER_MS, formatAge } from "./format";
 import { NOT_YET_LISTENING } from "./listening";
+import { memberCue } from "./memberCue";
 import { NO_NICKNAMES_SEEN, rememberNicknames } from "./memberList";
 import type { LogEntry } from "./messageLog";
 import type { ReportStatus } from "./positionKeeper";
@@ -134,6 +135,8 @@ function inputs(change: Partial<RoomPageInputs> = {}): RoomPageInputs {
     open: null,
     lastKeyInView: null,
     canOpenSettings: false,
+    cues: null,
+    roomName: null,
     ...change,
   };
 }
@@ -362,6 +365,27 @@ describe("roomPageModel, in a room", () => {
     expect(rows?.[0]).toMatchObject({ kind: "message", isDense: true });
   });
 
+  it("draws the server's figure numbers and the room's name where they are given, and the stand-in where a number is not", () => {
+    const model = roomPageModel(
+      inputs({
+        cues: { m7: 1, m8: 2 },
+        roomName: "Kilo 7",
+        entries: [delivered("1-1", NOW_MS - MINUTE_MS)],
+      }),
+    );
+    const standIn = memberCue(ROOM, "m9");
+    expect(model.bar?.roomName).toBe("Kilo 7");
+    expect(model.bar?.nameKey.figure).toBe(1);
+    expect(model.bar?.membersKey.figures).toEqual([2]);
+    expect(model.members?.members.map((member) => member.figure)).toEqual([
+      1,
+      2,
+      standIn,
+    ]);
+    expect(model.name?.figure).toBe(1);
+    expect(model.transcript?.rows[0]).toMatchObject({ figure: 2 });
+  });
+
   it("leaves every later part's place empty, and no page with no room", () => {
     const model = roomPageModel(inputs());
     expect(model.overlay).toEqual({ newBelow: null, card: null });
@@ -460,6 +484,24 @@ describe("nextRoomPage, the same parts", () => {
     before.forEach((row, i) => {
       expect(after[i]).toBe(row);
     });
+  });
+
+  it("makes the rows and the room's parts again when the figure numbers change", () => {
+    const first = nextRoomPage(null, withLines);
+    const numbered = nextRoomPage(first, { ...withLines, cues: { m8: 2 } });
+    expect(numbered.model.transcript?.rows).not.toBe(
+      first.model.transcript?.rows,
+    );
+    expect(numbered.model.transcript?.rows[0]).toMatchObject({ figure: 2 });
+    expect(numbered.model.bar?.membersKey.figures).toEqual([2]);
+    expect(
+      numbered.model.members?.members.find(
+        (member) => member.memberKey === "m8",
+      )?.figure,
+    ).toBe(2);
+    const named = nextRoomPage(first, { ...withLines, roomName: "Kilo 7" });
+    expect(named.model.bar?.roomName).toBe("Kilo 7");
+    expect(named.model.transcript?.rows).toBe(first.model.transcript?.rows);
   });
 
   it("makes the rows again when the hiding rule changes", () => {

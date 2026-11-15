@@ -9,7 +9,8 @@
  * the last message's, and after a silence or a not-heard stretch; the
  * reader's own lines, sent or not, are one sender. A message carries a time
  * when it is the first message and after a silence or a not-heard stretch, and
- * only when it has one: the reader's own unsent line has none. A silence
+ * only when it has one: the reader's own unsent line has none. In a dense
+ * room no row carries a time, as the dense form draws none. A silence
  * stands between two lines with times whose gap draws ticks (`silence.ts`);
  * an unsent line has no time, so no silence is drawn before it and it does
  * not move the time the next silence is measured from. Where the phone was
@@ -23,7 +24,8 @@
  * Each row carries what its component draws and nothing to work out: the
  * text as the reader is shown it, through the one `hide` the screen holds,
  * so no component calls `hide`; the sender's name as it is now; the figure's
- * number, from the reader's room now for every line (`memberCue.ts`); a
+ * number, the server's for its sender when it gives one, and otherwise the
+ * stand-in from the reader's room now for every line (`memberFigure`); a
  * message's time as a time, never its text, with whether it shows. A row's
  * fields are values that compare equal when nothing of the row changed, and
  * a row equal to one of the previous rows is that same object, so a row
@@ -125,10 +127,30 @@ export type TranscriptTail =
   | { readonly kind: "silence"; readonly ticks: number }
   | { readonly kind: "notHeard" };
 
+/** Each member's figure number as the server gives it, by member key. */
+export type MemberCues = Readonly<Record<string, number>>;
+
+/**
+ * The number `memberKey`'s figure is drawn from in the room `roomId`: the
+ * server's, from `cues`, or the stand-in the phone works out (`memberCue`)
+ * when `cues` is `null` or gives this member none.
+ */
+export function memberFigure(
+  cues: MemberCues | null,
+  roomId: string,
+  memberKey: string,
+): number {
+  const given =
+    cues !== null && Object.hasOwn(cues, memberKey)
+      ? cues[memberKey]
+      : undefined;
+  return given ?? memberCue(roomId, memberKey);
+}
+
 /** What the rows are made from: none of it changes with the draft, the clock or the scroll. */
 export interface TranscriptInput {
   readonly entries: readonly LogEntry[];
-  /** The reader's room now, which every line's figure is hashed with. */
+  /** The reader's room now, which every line's stand-in figure is hashed with. */
   readonly roomId: string;
   /** The reader's member key. */
   readonly you: string;
@@ -138,6 +160,8 @@ export interface TranscriptInput {
   readonly hide: WordHider;
   readonly isDense: boolean;
   readonly listening: Listening;
+  /** Each member's figure number from the server; `null` while it gives none. */
+  readonly cues: MemberCues | null;
 }
 
 /** A log line as the rows read it: a marker's row, or a message with what its row needs. */
@@ -191,7 +215,7 @@ function ownLine(
     sender: input.you,
     isOwn: true,
     name: input.readerName,
-    figure: memberCue(input.roomId, input.you),
+    figure: memberFigure(input.cues, input.roomId, input.you),
     sentAtMs: null,
     text: input.hide(line.text),
     state,
@@ -212,7 +236,7 @@ function readLine(entry: LogEntry, input: TranscriptInput): ReadLine {
         sender,
         isOwn,
         name: isOwn ? input.readerName : senderNickname(message, input.seen),
-        figure: memberCue(input.roomId, sender),
+        figure: memberFigure(input.cues, input.roomId, sender),
         sentAtMs: message.sentAtMs,
         text: input.hide(message.text),
         state: null,
@@ -303,7 +327,8 @@ export function transcriptRows(
       name: line.name,
       figure: line.figure,
       sentAtMs: line.sentAtMs,
-      isTimeShown: line.sentAtMs !== null && (isFirst || isAfterBreak),
+      isTimeShown:
+        !input.isDense && line.sentAtMs !== null && (isFirst || isAfterBreak),
       text: line.text,
       state: line.state,
       stateSentence: line.stateSentence,
@@ -328,10 +353,30 @@ const SILENCE_TAILS: readonly TranscriptTail[] = Array.from(
 );
 
 /**
+ * `listening` as the foot reads it at `nowMs`: a stretch still open counts
+ * once it has lasted as long as a silence needs (`silenceTicks`), and is left
+ * out before, so a drop shorter than that draws what the foot would draw
+ * without it. `listening` itself when nothing is left out.
+ */
+function heardAtFoot(listening: Listening, nowMs: number): Listening {
+  const last = listening.stretches[listening.stretches.length - 1];
+  if (
+    last === undefined ||
+    last.toMs !== null ||
+    silenceTicks(silenceGapMs(last.fromMs, nowMs)) > 0
+  ) {
+    return listening;
+  }
+  return { ...listening, stretches: listening.stretches.slice(0, -1) };
+}
+
+/**
  * The row at the conversation's foot: the stretch not heard, or the quiet,
- * from the last line with a time to `nowMs`, by the server's clock. Returns
- * `null` when no line has a time, or when the quiet is too short to draw. The
- * same foot is always the same object.
+ * from the last line with a time to `nowMs`, by the server's clock. A stretch
+ * still open stands at the foot only once it has lasted as long as a
+ * silence needs; a stretch that ended does however short. Returns `null`
+ * when no line has a time, or when the quiet is too short to draw. The same
+ * foot is always the same object.
  */
 export function transcriptTail(input: {
   readonly entries: readonly LogEntry[];
@@ -345,7 +390,13 @@ export function transcriptTail(input: {
   if (lastAtMs === null) {
     return null;
   }
-  if (wasNotHeard(input.listening, lastAtMs, input.nowMs)) {
+  if (
+    wasNotHeard(
+      heardAtFoot(input.listening, input.nowMs),
+      lastAtMs,
+      input.nowMs,
+    )
+  ) {
     return NOT_HEARD_TAIL;
   }
   const ticks = silenceTicks(silenceGapMs(lastAtMs, input.nowMs));

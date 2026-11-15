@@ -34,9 +34,11 @@ import { themedStyles } from "../theme/themedStyles";
 import { ThemeProvider } from "../theme/ThemeProvider";
 import { STROKE } from "../theme/tokens";
 import {
+  DEVICE_FRAME,
   readControls,
   type GalleryControls,
   type GalleryFace,
+  type GalleryFrameChoice,
   type GalleryFrameName,
   type SceneData,
 } from "./galleryControls";
@@ -98,6 +100,7 @@ const useStyles = themedStyles((theme) => ({
     borderBottomWidth: STROKE.hair,
     borderBottomColor: theme.palette.rule,
   },
+  device: { flex: 1 },
 }));
 
 /** The address values the gallery's switches set. */
@@ -140,10 +143,13 @@ function Switches<T>({
 function Controls({
   controls,
   set,
+  openInDevice,
   isScene,
 }: {
   readonly controls: GalleryControls;
   readonly set: (values: GalleryValues) => void;
+  /** Opens the scene in the device's own frame, as a page of its own the back key leaves. */
+  readonly openInDevice: () => void;
   /** Whether a scene is shown: it is drawn held or as the mockup has it, and in its own frame by default. */
   readonly isScene: boolean;
 }) {
@@ -194,12 +200,22 @@ function Controls({
       />
       <Switches
         label="Frame"
-        options={[null, ...FRAME_NAMES]}
+        options={
+          isScene
+            ? [null, ...FRAME_NAMES, DEVICE_FRAME]
+            : [null, ...FRAME_NAMES]
+        }
         chosen={controls.frame}
         labelOf={(frame) =>
-          frame ?? (isScene ? "The scene's own" : "Whole width")
+          frame === DEVICE_FRAME
+            ? "This device"
+            : (frame ?? (isScene ? "The scene's own" : "Whole width"))
         }
         choose={(frame) => {
+          if (frame === DEVICE_FRAME) {
+            openInDevice();
+            return;
+          }
           set({ frame: frame ?? undefined });
         }}
       />
@@ -323,11 +339,11 @@ function Framed({
   frame,
   children,
 }: {
-  readonly frame: GalleryFrameName | null;
+  readonly frame: GalleryFrameChoice | null;
   readonly children: ReactNode;
 }) {
   const styles = useStyles();
-  if (frame === null) {
+  if (frame === null || frame === DEVICE_FRAME) {
     return (
       <View style={styles.page} testID="gallery-page">
         {children}
@@ -381,7 +397,21 @@ export function GalleryScreen() {
   const set = (values: GalleryValues) => {
     router.setParams(values);
   };
+  const openInDevice = () => {
+    router.push({
+      pathname: "/gallery",
+      params: { ...params, frame: DEVICE_FRAME },
+    });
+  };
   const title = scene?.fixture.name ?? board?.title ?? "Gallery";
+  if (scene !== undefined && controls.frame === DEVICE_FRAME) {
+    // The scene alone, filling the screen; the back key returns to the controls.
+    return (
+      <View style={styles.device}>
+        <SceneView scene={scene} controls={controls} />
+      </View>
+    );
+  }
   return (
     <ScreenFrame title={title}>
       {scene === undefined && board === undefined ? (
@@ -398,7 +428,12 @@ export function GalleryScreen() {
       {scene === undefined ? null : (
         <AppText variant="caption">{scene.fixture.about}</AppText>
       )}
-      <Controls controls={controls} set={set} isScene={scene !== undefined} />
+      <Controls
+        controls={controls}
+        set={set}
+        openInDevice={openInDevice}
+        isScene={scene !== undefined}
+      />
       <View style={styles.divider} />
       {scene === undefined ? null : (
         <SceneView scene={scene} controls={controls} />

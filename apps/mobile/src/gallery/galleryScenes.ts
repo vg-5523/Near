@@ -11,16 +11,15 @@
  *
  * Held, a scene is drawn from what the app holds today, through the page's
  * own model. As the mockup has it, the fixture's figure numbers and room
- * name, which the app does not hold, take the places the model gives them.
- * The model takes no such inputs yet, so `asTheMockupHasIt` writes them into
- * a model already made: a stand-in, until the server sends a member's number
- * and a room's name and the model takes them as inputs.
+ * name, which the app does not hold, are handed to the model as the inputs
+ * the server's values will be.
  *
  * What the fixtures do not carry, the gallery supplies, the same for every
- * scene: the phone heard everything (no stretch not heard); the cuss filter
- * is on, as for a reader who never changed it; the room's polls are not yet
- * told; this platform cannot open the phone's settings, since nothing stands
- * behind that key yet.
+ * scene: the phone heard everything since its first welcome but for the
+ * drop it is in now, whose start is a stand-in (`droppedForMs`); the cuss
+ * filter is on, as for a reader who never changed it; the room's polls are
+ * not yet told; this platform cannot open the phone's settings, since
+ * nothing stands behind that key yet.
  *
  * For the gallery and its tests only: never import this from the app's own
  * screens.
@@ -28,29 +27,22 @@
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
 
-import {
-  messageDelivered,
-  roomStateSchema,
-  type RoomState,
-} from "@proximity/shared/protocol";
+import { messageDelivered, roomStateSchema } from "@proximity/shared/protocol";
 import type { WordHider } from "../lib/cussFilter";
 import {
   afterStoredRead,
   ruleFor,
   UNREAD_CHOICE,
 } from "../lib/cussFilterChoice";
-import type { Listening } from "../lib/listening";
-import { memberChips } from "../lib/memberList";
-import type { LogEntry } from "../lib/messageLog";
-import type {
-  OpenSheet,
-  PageInsets,
-  RoomPageInputs,
-  RoomPageModel,
-} from "../lib/roomPage";
-import type { TranscriptRow } from "../lib/transcriptRows";
+import { NOT_YET_LISTENING, type Listening } from "../lib/listening";
+import type { OpenSheet, PageInsets, RoomPageInputs } from "../lib/roomPage";
+import {
+  OFFLINE_AFTER_MS,
+  REPLY_WAIT_MS,
+  type ConnectionState,
+} from "../lib/socketClient";
 import { GALLERY_FRAMES } from "../theme/parts/gallery";
-import type { GalleryFrameName } from "./galleryControls";
+import type { GalleryFrameName, SceneData } from "./galleryControls";
 import type { SceneFixture } from "./scenes";
 
 /** A scene that passed its checks, with the gallery frame its fixture's screen is. */
@@ -71,12 +63,18 @@ export interface LoadedScenes {
   readonly refused: readonly RefusedScene[];
 }
 
-/** What the gallery holds of a scene while it is open, over the fixture's own: the sheet open and the draft. */
+/**
+ * What the gallery holds of a scene while it is open, over the fixture's
+ * own: the sheet open and the draft, which the reader changes, and the rule
+ * for text and the record of what was not heard, made once when the scene
+ * opens so the page keeps its rows while the rest changes.
+ */
 export interface SceneHeld {
   readonly open: OpenSheet | null;
   readonly draft: string;
   /** The rule a text is drawn with. */
   readonly hide: WordHider;
+  readonly listening: Listening;
 }
 
 /** The cuss filter's choice in every scene: read, with nothing stored, so on. */
@@ -169,19 +167,56 @@ export function loadScenes(fixtures: readonly SceneFixture[]): LoadedScenes {
   return { scenes, refused };
 }
 
-/** What the phone knows of when it was not listening, in every scene: it heard everything since its first welcome. */
+/**
+ * How long before the scene's present the connection dropped, while it is
+ * not connected: a stand-in, since the fixtures do not say. Reconnecting is
+ * the first `OFFLINE_AFTER_MS` of a drop, so it dropped half that ago; any
+ * other state not connected came later, once that time and a line's wait
+ * for its answer had passed. Returns `null` while connected.
+ */
+function droppedForMs(state: ConnectionState): number | null {
+  switch (state) {
+    case "connected":
+      return null;
+    case "reconnecting":
+      return OFFLINE_AFTER_MS / 2;
+    case "offline":
+    case "replaced":
+    case "stopped":
+      return OFFLINE_AFTER_MS + REPLY_WAIT_MS;
+  }
+}
+
+/**
+ * What the phone knows of when it was not listening in `fixture`, as the app
+ * would hold it: nothing before its first welcome; after it, everything heard
+ * but the drop it is in now, a stretch still open, its start a stand-in
+ * (`droppedForMs`).
+ */
 function sceneListening(fixture: SceneFixture): Listening {
+  const { connection, nowMs } = fixture;
+  if (connection.lastWelcome === null) {
+    return NOT_YET_LISTENING;
+  }
+  const droppedFor = droppedForMs(connection.state);
   return {
-    hasConnected: fixture.connection.lastWelcome !== null,
-    stretches: [],
+    hasConnected: true,
+    stretches:
+      droppedFor === null ? [] : [{ fromMs: nowMs - droppedFor, toMs: null }],
   };
 }
 
-/** The room page's inputs for `fixture`, with the sheet, the draft and the rule for text the gallery holds. */
+/**
+ * The room page's inputs for `fixture`, with what the gallery holds of it:
+ * held, with what the app holds today; as the mockup has it, with the
+ * fixture's figure numbers and room name as well.
+ */
 export function sceneInputs(
   fixture: SceneFixture,
   held: SceneHeld,
+  data: SceneData,
 ): RoomPageInputs {
+  const isMock = data === "mock";
   return {
     connectionState: fixture.connection.state,
     roomState: fixture.roomState,
@@ -189,7 +224,7 @@ export function sceneInputs(
     entries: fixture.log.entries,
     seen: fixture.seenNicknames,
     hide: held.hide,
-    listening: sceneListening(fixture),
+    listening: held.listening,
     another: fixture.anotherName,
     filter: SCENE_FILTER,
     polls: null,
@@ -199,6 +234,8 @@ export function sceneInputs(
     lastKeyInView:
       fixture.list.kind === "older" ? fixture.list.lastKeyInView : null,
     canOpenSettings: false,
+    cues: isMock ? fixture.apart.figureNumbers : null,
+    roomName: isMock ? fixture.apart.roomName : null,
   };
 }
 
@@ -207,122 +244,17 @@ export function sceneHide(hider: WordHider): WordHider {
   return ruleFor(SCENE_FILTER, hider);
 }
 
-/** What the gallery holds of `fixture` when it opens: the fixture's own sheet and draft. */
+/** What the gallery holds of `fixture` when it opens: the fixture's own sheet and draft, `hide`, and the record of what was not heard. */
 export function sceneStart(fixture: SceneFixture, hide: WordHider): SceneHeld {
-  return { open: fixture.open, draft: fixture.draft, hide };
+  return {
+    open: fixture.open,
+    draft: fixture.draft,
+    hide,
+    listening: sceneListening(fixture),
+  };
 }
 
 /** The page's insets in `fixture`'s frame. */
 export function sceneInsets(fixture: SceneFixture): PageInsets {
   return { top: fixture.frame.topInset, bottom: fixture.frame.bottomInset };
-}
-
-/** The member key of each line's sender in `entries`, by the line's row key: a message's id, or the token of the reader's own line. */
-function sendersByKey(
-  entries: readonly LogEntry[],
-  you: string,
-): ReadonlyMap<string, string> {
-  const senders = new Map<string, string>();
-  for (const entry of entries) {
-    switch (entry.kind) {
-      case "delivered":
-        senders.set(
-          entry.message.id,
-          entry.isOwn ? you : entry.message.memberKey,
-        );
-        break;
-      case "pending":
-      case "sent":
-      case "notDelivered":
-      case "refused":
-        senders.set(entry.token, you);
-        break;
-      case "marker":
-        break;
-    }
-  }
-  return senders;
-}
-
-/** `rows` with each message's figure the mockup's number for its sender, where the mockup has one. */
-function rowsWithNumbers(
-  rows: readonly TranscriptRow[],
-  senders: ReadonlyMap<string, string>,
-  numberOf: (memberKey: string | undefined) => number | undefined,
-): readonly TranscriptRow[] {
-  return rows.map((row) =>
-    row.kind === "message"
-      ? { ...row, figure: numberOf(senders.get(row.key)) ?? row.figure }
-      : row,
-  );
-}
-
-/**
- * `model` as the mockup has it: the fixture's figure number in place of the
- * stand-in number on every figure whose member the fixture numbers, and the
- * room's name on the top bar. A stand-in: the model takes neither as an
- * input yet. A member the fixture does not number keeps the model's own.
- */
-export function asTheMockupHasIt(
-  model: RoomPageModel,
-  fixture: SceneFixture,
-): RoomPageModel {
-  const numbers = fixture.apart.figureNumbers;
-  const roomState: RoomState | null = fixture.roomState;
-  const room = roomState?.room ?? null;
-  if (numbers === null || roomState === null || room === null) {
-    return model;
-  }
-  const you = roomState.you;
-  const numberOf = (memberKey: string | undefined): number | undefined =>
-    memberKey === undefined || !Object.hasOwn(numbers, memberKey)
-      ? undefined
-      : numbers[memberKey];
-  const othersHere = memberChips(room, you).filter(
-    (chip) => !chip.isReader && !chip.isAway,
-  );
-  const { bar, members, name, transcript } = model;
-  return {
-    ...model,
-    bar:
-      bar === null
-        ? null
-        : {
-            ...bar,
-            roomName: fixture.apart.roomName,
-            nameKey: {
-              ...bar.nameKey,
-              figure: numberOf(you) ?? bar.nameKey.figure,
-            },
-            membersKey: {
-              ...bar.membersKey,
-              figures: bar.membersKey.figures.map(
-                (figure, i) => numberOf(othersHere[i]?.memberKey) ?? figure,
-              ),
-            },
-          },
-    members:
-      members === null
-        ? null
-        : {
-            ...members,
-            members: members.members.map((member) => ({
-              ...member,
-              figure: numberOf(member.memberKey) ?? member.figure,
-            })),
-          },
-    name:
-      name === null ? null : { ...name, figure: numberOf(you) ?? name.figure },
-    transcript:
-      transcript === null
-        ? null
-        : {
-            ...transcript,
-            rows: rowsWithNumbers(
-              transcript.rows,
-              sendersByKey(fixture.log.entries, you),
-              numberOf,
-            ),
-          },
-  };
 }

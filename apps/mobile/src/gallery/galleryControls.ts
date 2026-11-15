@@ -24,6 +24,12 @@ export type GalleryFace = "fact" | "system" | "fail";
 /** A phone frame's name. */
 export type GalleryFrameName = keyof typeof GALLERY_FRAMES;
 
+/** The frame a scene stands in that is the device's own: the screen the gallery has, at this device's width and height. */
+export const DEVICE_FRAME = "device";
+
+/** A frame the gallery can draw in: a phone frame, or the device's own. */
+export type GalleryFrameChoice = GalleryFrameName | typeof DEVICE_FRAME;
+
 /** A text scale the gallery can set. */
 export type GalleryScale = (typeof GALLERY_SCALES)[number];
 
@@ -41,8 +47,8 @@ export interface GalleryControls {
   readonly face: GalleryFace;
   /** The text scale set over the phone's own, or `null` for the phone's own. */
   readonly scale: GalleryScale | null;
-  /** The phone frame a board or scene is drawn in, or `null` for a board's whole width and a scene's own frame. */
-  readonly frame: GalleryFrameName | null;
+  /** The frame a board or scene is drawn in, or `null` for a board's whole width and a scene's own frame; the device's own is a scene's only, and a board drawn there takes its whole width. */
+  readonly frame: GalleryFrameChoice | null;
 }
 
 /** An address's values, as the router gives them. */
@@ -83,6 +89,11 @@ export function readControls(
     appearance: appearance === "dark" ? "dark" : "light",
     face: font === "system" || font === "fail" ? font : "fact",
     scale: scaleOf(first(params.scale)),
-    frame: frame !== null && isFrameName(frame) ? frame : null,
+    frame:
+      frame === DEVICE_FRAME
+        ? DEVICE_FRAME
+        : frame !== null && isFrameName(frame)
+          ? frame
+          : null,
   };
 }
