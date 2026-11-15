@@ -3,7 +3,19 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { bytesPerSecond, extensionOf, failureText } from "./audioTrialReadout";
+import {
+  bytesPerSecond,
+  bytesPerSecondAt,
+  extensionOf,
+  failureText,
+} from "./audioTrialReadout";
+
+describe("bytesPerSecondAt", () => {
+  it("turns a bit rate into bytes per second", () => {
+    expect(bytesPerSecondAt(128_000)).toBe(16_000);
+    expect(bytesPerSecondAt(12)).toBe(2);
+  });
+});
 
 describe("failureText", () => {
   it("gives an error's code before its message", () => {

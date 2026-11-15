@@ -4,9 +4,9 @@
  * (DIAG(audio-trial)).
  *
  * Its words stay in this file, since only a development bundle draws it. The
- * audio library is loaded by a `require` inside a guard, so a native module
- * missing from Expo Go is shown with its exact text instead of failing the
- * screen.
+ * audio library is loaded by a `require` inside a `__DEV__` test and a guard,
+ * so a built bundle holds none of it and a native module missing from Expo Go
+ * is shown with its exact text instead of failing the screen.
  */
 
 import type { PermissionResponse, RecordingOptions } from "expo-audio";
@@ -17,7 +17,12 @@ import { AppText } from "../components/AppText";
 import { ScreenFrame } from "../components/ScreenFrame";
 import { useGoBack } from "../hooks/useGoBack";
 import { space } from "../theme/tokens";
-import { bytesPerSecond, extensionOf, failureText } from "./audioTrialReadout";
+import {
+  bytesPerSecond,
+  bytesPerSecondAt,
+  extensionOf,
+  failureText,
+} from "./audioTrialReadout";
 import {
   RECORDING_LIMIT_S,
   useAudioTrial,
@@ -35,14 +40,21 @@ type AudioLoad =
   | { readonly kind: "loaded"; readonly audio: AudioLibrary }
   | { readonly kind: "failed"; readonly text: string };
 
+/**
+ * Loads the audio library in a development bundle only: a built bundle drops
+ * the `__DEV__` branch, so this screen alone never puts the library in it.
+ */
 function loadAudio(): AudioLoad {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- Expo Go may lack the library's native module, and a static import would throw before this screen could show the failure
-    const audio = require<AudioLibrary>("expo-audio");
-    return { kind: "loaded", audio };
-  } catch (error) {
-    return { kind: "failed", text: failureText(error) };
+  if (__DEV__) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- inside the __DEV__ test a built bundle drops this require, and Expo Go may lack the library's native module, which a static import would throw on before this screen could show the failure
+      const audio = require<AudioLibrary>("expo-audio");
+      return { kind: "loaded", audio };
+    } catch (error) {
+      return { kind: "failed", text: failureText(error) };
+    }
   }
+  return { kind: "failed", text: "not loaded outside a development bundle" };
 }
 
 const PHASE_WORDS: Readonly<Record<TrialPhase, string>> = {
@@ -121,7 +133,7 @@ function endWords(clip: ClipReadout): string {
     clip.cause === "stopPressed"
       ? "Stop was pressed"
       : clip.cause === "byItself"
-        ? `by itself (the limit, when its length is about ${String(RECORDING_LIMIT_S)} s)`
+        ? `by itself (the limit, when its time recording is about ${String(RECORDING_LIMIT_S)} s)`
         : `recorder error: ${clip.recorderError ?? "no text"}`;
   const seenBy =
     clip.seenBy === "event"
@@ -130,17 +142,54 @@ function endWords(clip: ClipReadout): string {
   return `${cause}; ${seenBy}`;
 }
 
-function rateWords(
-  clip: ClipReadout,
-  playback: PlaybackReadout | null,
-): string {
+function rateWords(rate: number | null): string {
+  return rate === null ? "unknown" : `${String(rate)} bytes per second`;
+}
+
+/**
+ * The clip's size per second three ways: by the recorder's clock, by the
+ * length the player reads, and at the rate the preset asks for. Near the
+ * preset's rate by the player's length but far below it by the clock, the file
+ * holds less sound than the time recorded; near it by the clock but far above
+ * it by the player's length, the player misreads the length.
+ */
+function RateRows({
+  clip,
+  playback,
+  preset,
+}: {
+  clip: ClipReadout;
+  playback: PlaybackReadout | null;
+  preset: RecordingOptions;
+}) {
   const playerMs =
     playback?.durationS == null ? null : playback.durationS * 1000;
-  const rate = bytesPerSecond(clip.sizeBytes, playerMs ?? clip.lastReadingMs);
-  if (rate === null) {
-    return "unknown";
-  }
-  return `${String(rate)} bytes per second, by ${playerMs === null ? "the recorder's last reading" : "the player's length"}`;
+  return (
+    <>
+      <Row
+        label="Bytes per second by the recorder's clock"
+        value={rateWords(bytesPerSecond(clip.sizeBytes, clip.lastReadingMs))}
+      />
+      <Row
+        label="Bytes per second by the player's length"
+        value={
+          playerMs === null
+            ? "play it back first"
+            : rateWords(bytesPerSecond(clip.sizeBytes, playerMs))
+        }
+      />
+      <Row
+        label="Bytes per second the preset asks for"
+        value={`${rateWords(bytesPerSecondAt(preset.bitRate))} (${String(preset.bitRate)} bit/s)`}
+      />
+      <AppText variant="caption">
+        Near the preset's rate by the player's length but far below it by the
+        clock: the file holds less sound than the time recorded. Near it by the
+        clock but far above it by the player's length: the player misreads the
+        length.
+      </AppText>
+    </>
+  );
 }
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -163,7 +212,7 @@ function RecordingRows({ trial }: { trial: AudioTrial }) {
         value={
           latest === null
             ? "none yet"
-            : `length ${seconds(latest.durationMillis)}, file so far ${bytes(latest.fileSize)}`
+            : `time recording ${seconds(latest.durationMillis)} (the recorder's clock), file so far ${bytes(latest.fileSize)}`
         }
       />
       <Row
@@ -198,10 +247,10 @@ function ClipRows({ trial }: { trial: AudioTrial }) {
       />
       <Row label="Size" value={bytes(clip.sizeBytes)} />
       <Row
-        label="Length"
-        value={`${seconds(clip.lastReadingMs)} by the recorder's last reading; ${seconds(clip.wallMs)} from start to end`}
+        label="Time recording (the recorder's clock)"
+        value={`${seconds(clip.lastReadingMs)} at its last reading; ${seconds(clip.wallMs)} from start to end by this screen's clock`}
       />
-      <Row label="Size per second" value={rateWords(clip, trial.playback)} />
+      <RateRows clip={clip} playback={trial.playback} preset={trial.preset} />
     </>
   );
 }

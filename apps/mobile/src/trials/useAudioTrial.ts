@@ -13,9 +13,14 @@
  * recording replaces it or the system clears the cache. Nothing is sent.
  *
  * Owns: the trial's phase, its readout, its one player and its timers.
- * Lifecycle: the library's hook releases the recorder with the screen, which
- * stops a recording in progress; the player, the timers and the audio mode are
- * released here.
+ * Lifecycle: leaving the screen clears the timers, releases the player and sets
+ * an audio mode that does not allow recording: on iOS the `.playback` category,
+ * mixing with other apps; on Android no audio focus asked, so it mixes with
+ * other apps too. A recording start that the screen's closing interrupts sets
+ * that mode again when its wait ends. The library's hook releases the recorder
+ * with the screen: on iOS a recording in progress is stopped and its file
+ * finished; on Android the recorder is released without a stop, which leaves
+ * an unfinished file.
  */
 
 import type * as ExpoAudio from "expo-audio";
@@ -90,9 +95,13 @@ export interface ClipReadout {
   readonly recorderError: string | null;
   readonly uri: string | null;
   readonly sizeBytes: number | null;
-  /** The length the recorder gave at its last reading while it recorded. */
+  /**
+   * The time recording the recorder gave at its last reading while it
+   * recorded. Both platforms count it on the system clock from the start of
+   * the recording, so it is not a measure of the sound written.
+   */
   readonly lastReadingMs: number;
-  /** The time from the start of the recording to the moment its end was noticed. */
+  /** The time this screen's clock counted from just before the recording started to the moment its end was noticed. */
   readonly wallMs: number;
 }
 
@@ -157,6 +166,15 @@ interface TrialTools {
  */
 function hasLeft(live: LiveState): boolean {
   return !live.isMounted;
+}
+
+/** Sets the audio mode the trial leaves behind; a failure is logged, since the screen that would show it has closed. */
+function leaveRecordingMode(audio: AudioLibrary): void {
+  audio.setAudioModeAsync(LEAVING_MODE).catch((error: unknown) => {
+    log.warn("audio trial could not reset the audio mode", {
+      text: failureText(error),
+    });
+  });
 }
 
 function clearTimers(live: LiveState): void {
@@ -232,11 +250,7 @@ function useTrialTools(audio: AudioLibrary) {
       live.isMounted = false;
       clearTimers(live);
       releasePlayer(live);
-      audio.setAudioModeAsync(LEAVING_MODE).catch((error: unknown) => {
-        log.warn("audio trial could not reset the audio mode", {
-          text: failureText(error),
-        });
-      });
+      leaveRecordingMode(audio);
     };
   }, [audio, live]);
 
@@ -442,9 +456,14 @@ function useRecordingStart(
         goTo("preparing");
         step = "setting the audio mode";
         await audio.setAudioModeAsync(TRIAL_MODE);
+        if (hasLeft(live)) {
+          leaveRecordingMode(audio);
+          return;
+        }
         step = "preparing the recorder";
         await recorder.prepareToRecordAsync();
         if (hasLeft(live)) {
+          leaveRecordingMode(audio);
           return;
         }
         step = "starting the recording";
@@ -459,7 +478,9 @@ function useRecordingStart(
         startPoll();
       } catch (error) {
         note(step, error);
-        if (!hasLeft(live) && live.phase !== "recording") {
+        if (hasLeft(live)) {
+          leaveRecordingMode(audio);
+        } else if (live.phase !== "recording") {
           goTo("idle");
         }
       }

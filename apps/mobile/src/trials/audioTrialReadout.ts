@@ -33,9 +33,14 @@ export function extensionOf(uri: string): string | null {
   return dot <= 0 ? null : lastSegment.slice(dot);
 }
 
+/** The bytes per second a bit rate comes to, rounded to a whole byte. */
+export function bytesPerSecondAt(bitsPerSecond: number): number {
+  return Math.round(bitsPerSecond / 8);
+}
+
 /**
- * A clip's size per second of sound, rounded to a whole byte; null when its
- * size or its length is unknown or not above zero.
+ * A clip's size per second of a length, rounded to a whole byte; null when its
+ * size or the length is unknown or not above zero.
  */
 export function bytesPerSecond(
   sizeBytes: number | null,
