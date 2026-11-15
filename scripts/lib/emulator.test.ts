@@ -173,7 +173,7 @@ describe("asking the adb server, without starting or restarting it", () => {
     const answers: readonly [AdbServerAnswer, RegExp][] = [
       [
         { kind: "refused" },
-        /No adb server answers at 127\.0\.0\.1:5037\. Any adb command would start one, which the tools never do: the adb server is shared\. Tell the lead, who starts it\. Nothing was started\./u,
+        /No adb server answers at 127\.0\.0\.1:5037\. Any adb command would start one, which the tools never do: the adb server is shared\. Tell the lead\. Nothing was started\./u,
       ],
       [
         { kind: "silent" },
@@ -202,27 +202,31 @@ describe("asking the adb server, without starting or restarting it", () => {
 });
 
 describe("what the adb server says, read without running adb", () => {
-  it("names a reply that is not adb's, a FAIL reply, and a port that closes at once", async () => {
-    // A port that accepts and closes at once resets the connection: not an
-    // adb server, whatever the system's words for it.
+  it("names a reply that is not adb's, a FAIL reply, a clean close and a reset", async () => {
+    // A listener that closes cleanly without a reply said nothing: "silent",
+    // as a stuck server is. One that resets the connection is not an adb
+    // server: "other", with the system's words for the reset.
     const cases: readonly [string, Partial<AdbServerAnswer>][] = [
       [
         "HTTP/1.1 400 Bad Request\r\n\r\n",
         { kind: "other", detail: "a reply that is not adb's" },
       ],
       ["FAIL0005nope!", { kind: "other", detail: "a failure: nope!" }],
-      ["close", { kind: "other" }],
+      ["end", { kind: "silent" }],
+      ["reset", { kind: "other" }],
     ];
     for (const [reply, expected] of cases) {
       const server = createServer((socket) => {
-        if (reply === "close") {
-          socket.destroy();
-          return;
-        }
-        socket.on("data", () => {
-          socket.write(reply);
-        });
         socket.on("error", () => undefined);
+        socket.on("data", () => {
+          if (reply === "end") {
+            socket.end();
+          } else if (reply === "reset") {
+            socket.resetAndDestroy();
+          } else {
+            socket.write(reply);
+          }
+        });
       });
       await new Promise<void>((resolve) => {
         server.listen(0, "127.0.0.1", resolve);

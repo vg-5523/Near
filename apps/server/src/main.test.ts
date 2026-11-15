@@ -34,24 +34,51 @@ if (OWN_ADDRESS === null) {
   );
 }
 
-/** Starts the server with `env`, and resolves with its child and the port it bound. */
-function startServer(
-  env: Readonly<Record<string, string>>,
-): Promise<{ readonly child: ChildProcess; readonly port: number }> {
+/** How long the server may take to say it is listening. */
+const LISTENING_LIMIT_MS = 10_000;
+
+/**
+ * Starts the server with `env` on a port the system picks. The log level is
+ * the test's own, so a shell's `LOG_LEVEL` cannot hide the `listening` line.
+ */
+function spawnServer(env: Readonly<Record<string, string>>): ChildProcess {
+  return spawn(process.execPath, [MAIN], {
+    env: {
+      ...process.env,
+      SERVER_HOST: "",
+      ...env,
+      LOG_LEVEL: "info",
+      SERVER_PORT: "0",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+/**
+ * The port the server says it bound, within a time limit; rejects, naming the
+ * child's id, when the line does not come or the child exits first. The
+ * caller ends the child either way.
+ */
+function listeningPort(child: ChildProcess): Promise<number> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [MAIN], {
-      env: { ...process.env, SERVER_HOST: "", ...env, SERVER_PORT: "0" },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
     let seen = "";
-    child.stdout.on("data", (chunk: Buffer) => {
+    const timer = setTimeout(() => {
+      reject(
+        new Error(
+          `The server (pid ${String(child.pid)}) did not say it was listening within ${String(LISTENING_LIMIT_MS)} ms: ${seen}`,
+        ),
+      );
+    }, LISTENING_LIMIT_MS);
+    child.stdout?.on("data", (chunk: Buffer) => {
       seen += chunk.toString("utf8");
       const match = /"port":(\d+),[^\n]*"msg":"listening"/u.exec(seen);
       if (match?.[1] !== undefined) {
-        resolve({ child, port: Number(match[1]) });
+        clearTimeout(timer);
+        resolve(Number(match[1]));
       }
     });
     child.once("exit", (code) => {
+      clearTimeout(timer);
       reject(new Error(`The server exited with code ${String(code)}: ${seen}`));
     });
   });
@@ -92,8 +119,9 @@ describe.skipIf(OWN_ADDRESS === null)(
     const address = OWN_ADDRESS ?? "";
 
     it("listens on this machine only when SERVER_HOST is unset", async () => {
-      const { child, port } = await startServer({});
+      const child = spawnServer({});
       try {
+        const port = await listeningPort(child);
         expect(await accepts("127.0.0.1", port)).toBe(true);
         expect(await accepts(address, port)).toBe(false);
       } finally {
@@ -102,8 +130,9 @@ describe.skipIf(OWN_ADDRESS === null)(
     }, 30_000);
 
     it("listens on every interface when SERVER_HOST says so", async () => {
-      const { child, port } = await startServer({ SERVER_HOST: "0.0.0.0" });
+      const child = spawnServer({ SERVER_HOST: "0.0.0.0" });
       try {
+        const port = await listeningPort(child);
         expect(await accepts(address, port)).toBe(true);
       } finally {
         await ended(child);

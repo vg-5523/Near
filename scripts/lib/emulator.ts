@@ -324,7 +324,7 @@ function requireMatchingServer(
   const at = `${endpoint.host}:${String(endpoint.port)}`;
   if (answer.kind === "refused") {
     throw new ToolError(
-      `No adb server answers at ${at}. Any adb command would start one, which the tools never do: the adb server is shared. Tell the lead, who starts it. Nothing was started.`,
+      `No adb server answers at ${at}. Any adb command would start one, which the tools never do: the adb server is shared. Tell the lead. Nothing was started.`,
     );
   }
   if (answer.kind === "silent") {

@@ -1027,8 +1027,10 @@ describe("the host a manifest announces", () => {
       expect(await startServices(input, system)).toBe(false);
       const text = lines.join("\n");
       expect(text).toMatch(
-        /expo: its manifest request answered 500: TypeError: fetch failed\. Online, with someone signed in, Expo reaches its servers for every manifest: phone mode then needs the internet/u,
+        /expo: its manifest request answered 500: TypeError: fetch failed\./u,
       );
+      // Expo is offline outside phone mode, so the internet is not the cause.
+      expect(text).not.toMatch(/needs the internet/u);
       expect(text).not.toMatch(/started for another address/u);
     } finally {
       await stopLeftovers();
@@ -1118,6 +1120,30 @@ describe.skipIf(OWN_ADDRESS === null)(
           `phone: up at http://${address}:${String(input.slot.SERVER_PORT)}, proven by whoami`,
         );
         expect(text).toMatch(/which does not prove a phone can reach it/u);
+      } finally {
+        await stopLeftovers();
+      }
+    }, 60_000);
+
+    it("says, in phone mode only, that a manifest that is not one may mean no internet", async () => {
+      const address = OWN_ADDRESS ?? "";
+      const input = await standIn(
+        "expo",
+        "manifest-500",
+        { kind: "whoami" },
+        15_000,
+        {
+          listenHost: "0.0.0.0",
+          reach: phoneReach(address),
+          announcesHost: true,
+        },
+      );
+      const system = loggingRealSystem();
+      try {
+        expect(await startServices(input, system)).toBe(false);
+        expect(lines.join("\n")).toMatch(
+          /expo: its manifest request answered 500: TypeError: fetch failed\. Online, with someone signed in, Expo reaches its servers for every manifest: phone mode then needs the internet\./u,
+        );
       } finally {
         await stopLeftovers();
       }

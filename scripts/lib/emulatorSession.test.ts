@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { adbLimitMs, type AdbResult, type AdbRunner } from "./emulator.ts";
 import {
-  closeEmulatorSessions,
+  removeEmulatorRules,
   forgetEmulatorSessions,
   openRecorded,
   readEmulatorSessions,
@@ -154,7 +154,7 @@ describe("what dev:start leaves on an emulator, and dev:stop closes", () => {
     await opened();
     const { adb, calls } = fakeAdb();
     const using = deps(adb);
-    expect(await closeEmulatorSessions(root, using)).toBe(true);
+    expect(await removeEmulatorRules(root, using)).toBe(true);
     expect(calls).toEqual([
       "-s emulator-5554 reverse --remove tcp:8101",
       "-s emulator-5554 reverse --remove tcp:3101",
@@ -175,8 +175,53 @@ describe("what dev:start leaves on an emulator, and dev:stop closes", () => {
         stderr: "adb: error: listener 'tcp:8101' not found",
       },
     });
-    expect(await closeEmulatorSessions(root, deps(adb))).toBe(true);
+    expect(await removeEmulatorRules(root, deps(adb))).toBe(true);
     expect(readEmulatorSessions(root)).toEqual([]);
+  });
+
+  it("keeps the record of an emulator adb calls offline, which still runs and keeps its rules", async () => {
+    await opened();
+    const { adb } = fakeAdb({
+      "-s emulator-5554 reverse --remove": {
+        status: 1,
+        stdout: "",
+        stderr: "adb: device offline",
+      },
+    });
+    expect(await removeEmulatorRules(root, deps(adb))).toBe(false);
+    expect(readEmulatorSessions(root).length).toBe(1);
+    expect(lines.join("\n")).not.toMatch(/is not running/u);
+  });
+
+  it("keeps the record, says what to run, and still stops the services when a removal fails or times out", async () => {
+    for (const failure of [
+      { status: 1, stdout: "", stderr: "adb: error: protocol fault" },
+      { status: null, stdout: "", stderr: "adb gave no answer within 30 s" },
+    ]) {
+      rmSync(join(root, ".dev"), { recursive: true, force: true });
+      lines = [];
+      await opened();
+      const { adb } = fakeAdb({ "-s emulator-5554 reverse --remove": failure });
+      let stopped = false;
+      const result = await stopWithEmulators(
+        [],
+        () => removeEmulatorRules(root, deps(adb)),
+        () => {
+          stopped = true;
+          return Promise.resolve(true);
+        },
+        log,
+      );
+      expect(stopped).toBe(true);
+      expect(result).toBe(false);
+      expect(readEmulatorSessions(root).length).toBe(1);
+      expect(lines.join("\n")).toMatch(
+        new RegExp(
+          `the reverse rule for port 8101 could not be removed: ${failure.stderr}[\\s\\S]*adb -s emulator-5554 reverse --remove tcp:8101`,
+          "u",
+        ),
+      );
+    }
   });
 
   it("drops the record of an emulator that is no longer running, whose rules went with it", async () => {
@@ -188,7 +233,7 @@ describe("what dev:start leaves on an emulator, and dev:stop closes", () => {
         stderr: "adb: device 'emulator-5554' not found",
       },
     });
-    expect(await closeEmulatorSessions(root, deps(adb))).toBe(true);
+    expect(await removeEmulatorRules(root, deps(adb))).toBe(true);
     expect(readEmulatorSessions(root)).toEqual([]);
     expect(lines.join("\n")).toMatch(/emulator-5554 is not running/u);
   });
@@ -196,7 +241,7 @@ describe("what dev:start leaves on an emulator, and dev:stop closes", () => {
   it("runs no adb command when nothing was opened on an emulator, as for a phone", async () => {
     const { adb, calls } = fakeAdb();
     const using = deps(adb);
-    expect(await closeEmulatorSessions(root, using)).toBe(true);
+    expect(await removeEmulatorRules(root, using)).toBe(true);
     expect(calls).toEqual([]);
     expect(using.asked).toEqual([]);
   });
@@ -222,7 +267,7 @@ describe("what dev:start leaves on an emulator, and dev:stop closes", () => {
 });
 
 describe("dev:stop with emulators", () => {
-  it("closes on the emulator before the services stop", async () => {
+  it("removes the emulator rules before the services stop", async () => {
     const order: string[] = [];
     expect(
       await stopWithEmulators(
@@ -241,7 +286,7 @@ describe("dev:stop with emulators", () => {
     expect(order).toEqual(["close", "stop"]);
   });
 
-  it("does not close on the emulator for a stop of the sandbox alone", async () => {
+  it("does not touch emulator rules for a stop of the sandbox alone", async () => {
     const order: string[] = [];
     await stopWithEmulators(
       ["sandbox"],
@@ -263,7 +308,7 @@ describe("dev:stop with emulators", () => {
     let stopped = false;
     const result = await stopWithEmulators(
       [],
-      () => closeEmulatorSessions(root, deps(fakeAdb().adb)),
+      () => removeEmulatorRules(root, deps(fakeAdb().adb)),
       () => {
         stopped = true;
         return Promise.resolve(true);
@@ -273,7 +318,7 @@ describe("dev:stop with emulators", () => {
     expect(stopped).toBe(true);
     expect(result).toBe(false);
     expect(lines.join("\n")).toMatch(
-      /emulators\.json cannot be read, so reverse rules it records may remain/u,
+      /emulators\.json cannot be read, so reverse rules it records may remain on an emulator\. Remove them by hand \(adb -s <serial> reverse --list, then adb -s <serial> reverse --remove tcp:<port> for this slot's ports\), then delete .*emulators\.json\./u,
     );
   });
 
@@ -284,7 +329,7 @@ describe("dev:stop with emulators", () => {
     const result = await stopWithEmulators(
       [],
       () =>
-        closeEmulatorSessions(
+        removeEmulatorRules(
           root,
           deps(adb, "the adb server accepts connections but does not answer"),
         ),
@@ -298,9 +343,18 @@ describe("dev:stop with emulators", () => {
     expect(result).toBe(false);
     expect(calls).toEqual([]);
     expect(lines.join("\n")).toMatch(
-      /emulator-5554: could not remove the reverse rules for ports 8101 and 3101, since the adb server accepts connections but does not answer\.[\s\S]*adb -s emulator-5554 reverse --remove tcp:8101[\s\S]*npm run dev:stop -- --forget emulators/u,
+      /emulator-5554: could not remove the reverse rules for ports 8101 and 3101, since the adb server accepts connections but does not answer\.[\s\S]*Start this slot's services again with npm run dev:start \(without --emulator, which would refuse\), which lets adb answer, then run npm run dev:stop, which removes the rules\. Or, once adb answers: adb -s emulator-5554 reverse --remove tcp:8101, adb -s emulator-5554 reverse --remove tcp:3101; only after that, drop the record: npm run dev:stop -- --forget emulators\./u,
     );
     expect(readEmulatorSessions(root).length).toBe(1);
+  });
+
+  it("refuses to forget a damaged record, and says what to do instead", () => {
+    writeRecord('[{"serial": "emulator-55');
+    expect(() => {
+      forgetEmulatorSessions(root, log);
+    }).toThrow(
+      /cannot be read[\s\S]*Remove them by hand[\s\S]*then delete .*emulators\.json\./u,
+    );
   });
 
   it("forgets a kept record without touching any emulator, and says what may remain", async () => {

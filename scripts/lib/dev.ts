@@ -540,7 +540,7 @@ async function servedAsAsked(
   const { host: announced, problem } = await announcedHost(expected, port);
   if (problem !== null) {
     system.log(
-      `${service.name}: its manifest request answered ${problem}. Online, with someone signed in, Expo reaches its servers for every manifest: phone mode then needs the internet.`,
+      `${service.name}: its manifest request answered ${problem}.${input.reach.kind === "network" ? " Online, with someone signed in, Expo reaches its servers for every manifest: phone mode then needs the internet." : ""}`,
     );
     return false;
   }

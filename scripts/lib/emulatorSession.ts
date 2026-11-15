@@ -107,13 +107,13 @@ export function readEmulatorSessions(root: string): EmulatorSession[] {
     parsed = JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
     throw new ToolError(
-      `${path} cannot be read, so reverse rules it records may remain on an emulator. Read it, and remove them by hand: adb -s <serial> reverse --remove tcp:<port>.`,
+      `${path} cannot be read, so reverse rules it records may remain on an emulator. Remove them by hand (adb -s <serial> reverse --list, then adb -s <serial> reverse --remove tcp:<port> for this slot's ports), then delete ${path}.`,
       { cause: error },
     );
   }
   if (!Array.isArray(parsed) || !parsed.every(isSession)) {
     throw new ToolError(
-      `${path} is not a list of emulator records. Read it, and remove the rules it names by hand: adb -s <serial> reverse --remove tcp:<port>.`,
+      `${path} is not a list of emulator records, so reverse rules it names may remain on an emulator. Remove them by hand (adb -s <serial> reverse --list, then adb -s <serial> reverse --remove tcp:<port> for this slot's ports), then delete ${path}.`,
     );
   }
   return parsed;
@@ -145,14 +145,14 @@ function portList(ports: readonly number[]): string {
 /** The commands a person runs to remove a session's rules, and the way out. */
 function byHand(session: EmulatorSession): string {
   const { serial, ports } = session;
-  return `By hand, once adb answers: ${ports.map((port) => `adb -s ${serial} reverse --remove tcp:${String(port)}`).join(", ")}; or start this slot's services again. When the rules are known to be gone, drop the record: npm run dev:stop -- --forget emulators.`;
+  return `Start this slot's services again with npm run dev:start (without --emulator, which would refuse), which lets adb answer, then run npm run dev:stop, which removes the rules. Or, once adb answers: ${ports.map((port) => `adb -s ${serial} reverse --remove tcp:${String(port)}`).join(", ")}; only after that, drop the record: npm run dev:stop -- --forget emulators.`;
 }
 
 /**
  * Removes one recorded session's reverse rules; says whether its record may
  * be dropped.
  */
-async function closeSession(
+async function removeSessionRules(
   session: EmulatorSession,
   deps: SessionDeps,
 ): Promise<boolean> {
@@ -177,7 +177,7 @@ async function closeSession(
     if (removed.status === 0 || /listener .* not found/iu.test(said(removed))) {
       continue;
     }
-    if (/device .* not found|no devices|offline/iu.test(said(removed))) {
+    if (/device .* not found/iu.test(said(removed))) {
       deps.log(
         `${serial} is not running; its reverse rules went with it. Record dropped.`,
       );
@@ -199,17 +199,18 @@ async function closeSession(
 }
 
 /**
- * Closes every session this worktree recorded, or only those `which` takes,
- * dropping the record of each one closed, and says whether all were.
+ * Removes the rules of every session this worktree recorded, or of those
+ * `which` takes, dropping the record of each one whose rules are gone, and
+ * says whether all were.
  */
-export async function closeEmulatorSessions(
+export async function removeEmulatorRules(
   root: string,
   deps: SessionDeps,
   which: (session: EmulatorSession) => boolean = () => true,
 ): Promise<boolean> {
   let succeeded = true;
   for (const session of readEmulatorSessions(root).filter(which)) {
-    if (await closeSession(session, deps)) {
+    if (await removeSessionRules(session, deps)) {
       writeEmulatorSessions(
         root,
         readEmulatorSessions(root).filter((s) => !sameSession(s, session)),
@@ -222,8 +223,9 @@ export async function closeEmulatorSessions(
 }
 
 /**
- * Records the session, then opens the app; when the open fails, closes the
- * session again before the failure is passed on, so no rule is left behind.
+ * Records the session, then opens the app; when the open fails, removes the
+ * session's rules again before the failure is passed on, so no rule is left
+ * behind.
  *
  * @throws ToolError as `openOnEmulator` does.
  */
@@ -251,7 +253,7 @@ export async function openRecorded(
   try {
     return openOnEmulator(input);
   } catch (error) {
-    await closeEmulatorSessions(root, deps, (s) => sameSession(s, session));
+    await removeEmulatorRules(root, deps, (s) => sameSession(s, session));
     throw error;
   }
 }
@@ -287,23 +289,23 @@ export function forgetEmulatorSessions(
  */
 export async function stopWithEmulators(
   names: readonly string[],
-  close: () => Promise<boolean>,
+  removeRules: () => Promise<boolean>,
   stop: () => Promise<boolean>,
   log: (line: string) => void,
 ): Promise<boolean> {
   const touchesEmulators =
     names.length === 0 || names.includes("app") || names.includes("server");
-  let closed = true;
+  let removed = true;
   if (touchesEmulators) {
     try {
-      closed = await close();
+      removed = await removeRules();
     } catch (error) {
       log(
         `The emulator record could not be used: ${error instanceof Error ? error.message : String(error)} The services are stopped anyway.`,
       );
-      closed = false;
+      removed = false;
     }
   }
   const stopped = await stop();
-  return closed && stopped;
+  return removed && stopped;
 }

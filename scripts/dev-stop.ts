@@ -23,7 +23,7 @@ import { devServices } from "./dev-services.ts";
 import { runTool, WORKTREE_ROOT } from "./lib/cli.ts";
 import { forgetService, realSystem, stopServices } from "./lib/dev.ts";
 import {
-  closeEmulatorSessions,
+  removeEmulatorRules,
   forgetEmulatorSessions,
   realSessionDeps,
   stopWithEmulators,
@@ -58,8 +58,7 @@ void runTool("dev:stop", async () => {
   requireWindows("npm run dev:stop");
   return stopWithEmulators(
     args,
-    () =>
-      closeEmulatorSessions(WORKTREE_ROOT, realSessionDeps(process.env, log)),
+    () => removeEmulatorRules(WORKTREE_ROOT, realSessionDeps(process.env, log)),
     () =>
       stopServices(
         WORKTREE_ROOT,
