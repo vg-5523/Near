@@ -107,6 +107,12 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** a Python script run from the Bash tool that read and wrote a source file with `open(p, 'w')`, 2026-11-14.
 - **Cause:** confirmed by git's warning and the diff: Python's text mode on Windows writes each line feed as a carriage return and a line feed.
 - **Fix:** open with `newline=''` (or in binary), or turn the endings back into line feeds before committing.
+- **Also seen:** building the log's dropped count, 2026-11-14: a later script's search strings of several lines no longer matched the file, since the file's lines now ended in a carriage return.
+
+### Error: Cannot find package '@proximity/shared/protocol' imported from .../apps/mobile/src/lib/messageLog.test.ts
+- **Where:** `npx vitest run <file>` in `apps/mobile` of a worktree on which `npm run setup` had not been run, 2026-11-14. First npm says "The following package was not found and will be installed: vitest@5.1.0".
+- **Cause:** confirmed: the worktree had no `node_modules`, so `npx` fetched a copy of vitest from the registry into its own cache and ran it, and that copy found none of the workspace's packages.
+- **Fix:** run `npm run setup` on arrival in a worktree, before any `npx`; a message from npm that it "will be installed" means the worktree's own tools are missing.
 
 ### error TS1294: This syntax is not allowed when 'erasableSyntaxOnly' is enabled.
 - **Where:** `tsc -p apps/server/tsconfig.json`, on a class constructor's parameter property (`constructor(readonly serverStartMs: number) {}`) in `apps/server/src/rooms/roomStore.ts`.
@@ -235,6 +241,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** confirmed: Expo Go brings an open copy of a project forward when asked to open the same address, with the code it last loaded. After a force-stop, a VIEW sent at once is lost while Expo Go starts cold (the emulator showed Expo Go's home); with `am start -W` before the VIEW, the bundle was requested and built.
 - **Fix:** the emulator command force-stops Expo Go on that emulator (no data cleared), starts its home with `am start -W`, then opens the app. Seen working the same day.
 - **Also seen:** the app's connection stayed "offline" after its server came back, while its banner said "The app keeps trying". That is the app's, not the tools'; not diagnosed.
+
+### Symptom: on a real phone the app loads, then says "No connection to the server. The app keeps trying." and never connects
+- **Where:** an iPhone in Expo Go, on the main checkout's app at `exp://192.168.1.87:8100`, 2026-11-15 just after midnight, the first try on a real phone. The app's log (`.dev/logs/app.log`, "iOS Bundled") showed its position read, then "no reply in time" for every report and "whoami fetch failed: Fetch request has been canceled".
+- **Cause:** confirmed by the lead with `netstat -ano`: the app listened on `0.0.0.0:8100`, started in phone mode, while the server listened on `127.0.0.1:3100` only, started for this machine by a landing an hour earlier. The phone loaded the app from the network and could not reach the server. `npm run dev:start -- --phone` keeps a service it finds running and checks it at the phone's address; the server failed that check, so the command ended with an error and printed no QR code, but the app it had started stayed up.
+- **Fix:** `npm run dev:stop -- server`, then `npm run dev:start -- --phone --address <ip>` with the address the phone already uses (the app's manifest names it: `hostUri`). The phone's app logged "offline" to "connected" two seconds later, with no reload. Two addresses on one machine (here Ethernet and Wi-Fi) make phone mode ask for `--address`. While phones are tried on the main checkout, a landing restarts its services with the same `--phone --address`, or it cuts the phones off again.
 
 ### services.cpp:89 failed to connect to socket 'tcp:8101': cannot connect to 127.0.0.1:8101: No connection could be made because the target machine actively refused it. (10061)
 - **Where:** the adb server's own log, `C:\Users\leofo\AppData\Local\Temp\adb.log`, one line every 2 seconds, with the same for the slot's server port (`tcp:3101`), from the moment a slot's services stopped while its app was open on an emulator. Meanwhile every `adb` command, `adb devices` included, hangs with no output. Seen on 2026-11-14 at 16:54 and again later the same day, the second time on adb server 33772.
