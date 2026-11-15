@@ -247,6 +247,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** each launch's fingerprint, the window's size among it, comes from its seed, which is random when none is given.
 - **Fix:** open again with a seed whose view is tall enough; seed 1072721960 gave 1920 x 993.
 
+### Symptom: a gallery scene shown in an iframe of a local page, cropped at the phone's place read in the gallery's own tab, stands some pixels up and to the left of it
+- **Where:** the Chromaphore browser, 2026-11-15: a `file:///` page holding `/gallery?scene=…` in an iframe 1920 wide and 1700 high, cropped at the phone's place read in a 1920 x 993 tab, to set it beside the mockup's frame for a picture. It stood about 18 up and 6 left.
+- **Cause:** not confirmed. The page inside the iframe is on another origin, so the outer page cannot read where the phone stands in it.
+- **Fix:** take each picture in its own tab: pin the frame to the view's top left with `eval_js` (`position: fixed; left: 0; top: 0; z-index: 99999` on `[data-testid="gallery-phone"]` in the gallery, on `.e-root` in the mockup's `one.html`), take the view with `screenshot`, then set the saved pictures side by side as background images of a local page and take that. At a pixel ratio of 1 the pictures are 1:1 with the layout.
+
 ## Devices and networks
 
 ### Symptom: on the web build with the browser's own position, the position stays too rough until the page is reloaded
