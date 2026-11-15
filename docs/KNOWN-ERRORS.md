@@ -96,6 +96,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Fix:** read the variable through a function (`const hasClosed = () => isClosed`), which is not narrowed, and say why beside it. Do not delete the check or disable the rule.
 - **Also seen,** worded "Unnecessary conditional, comparison is always true, since `null === null` is true", in `apps/mobile/src/lib/positionDiagnostics.test.ts`, 2026-11-14: a `let` set to `null` and assigned inside a callback, then checked. The compiler does not see the callback's assignment. The fix there was to push into an array and take its first item.
 - **Also seen** in `apps/mobile/src/lib/roomPage.ts`, 2026-11-15: a constant typed `true` by a compile-time check (`[Missing] extends [never] ? true : never`) was read in a condition so that it counted as used. Here the rule is right: the value cannot be false. The fix was to drop the list the check guarded and compare the two objects' fields with `Object.entries`, which needs no list.
+- **Also seen,** worded "Unnecessary conditional, comparison is always false, since `null !== null` is false", in `apps/mobile/src/gallery/scenes.test.ts`, 2026-11-15: `row.beforeJoin !== null` on a field typed `null`, a place in the room page's model for a mark a later task gives its form. The rule is right for today's type, and the check is wanted for the day the field widens. The fix was a function whose parameter is typed `null` and which returns `Boolean(field)` (`hasForm`): the rule does not flag it, and the day the field widens its call stops compiling, which is wanted there. `apps/mobile/src/components/RoomPage.tsx` places such parts through a generic `placed<P>(part, draw)`, whose `part === null` the rule does not flag.
 
 ### Error: EPERM, Permission denied: 'C:\Users\leofo\AppData\Local\Temp\dev-test-<random>'
 - **Where:** `npm run check`, test run, in `scripts/lib/dev.test.ts` > "real starts and stops of a stand-in service" > "proves by answers, naming it the weaker proof", at `rmSync(root, …)` in its `afterEach`, 2026-11-15, in a builder's worktree whose change touched nothing in `scripts/`. The test itself had passed its assertions and its `stopLeftovers`.
@@ -235,6 +236,22 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** not confirmed. `python` on this machine is likely the Windows Store's stand-in, which waits instead of running the script.
 - **Fix:** edit a file with the Edit or Write tool; for a script, use `py -3 -I` with a file, never bare `python`.
 - **Also seen:** 2026-11-15, `python3 - <<'EOF'` from the Bash tool: Python started its interactive prompt instead, failed with "OSError: [WinError 123]" from `_pyrepl`, and sat until the tool moved it to the background, where it was stopped.
+- **Also seen:** 2026-11-15, a stray `python - 2>/dev/null;` with no heredoc at the head of a Bash command: it waited on standard input until the tool moved the command to the background, and was stopped by the task's own id. `py -3 -I -c "…"` answered at once.
+
+### Runtime.evaluate got no answer within 40 s
+- **Where:** the Chromaphore browser's `eval_js`, 2026-11-15, on an expression that awaited a loop over the gallery's 35 scenes, about two seconds each.
+- **Cause:** the tool gives up on an evaluation after 40 s. The page went on running it.
+- **Fix:** start long work in the page without awaiting it, keep its result on `window` (`window.__result`), and read that with a later `eval_js`.
+
+### Symptom: a full-page screenshot of the gallery stops at the bottom of the view
+- **Where:** the Chromaphore browser's `screenshot` with `full_page`, on `/gallery?scene=…`, 2026-11-15.
+- **Cause:** the app's screens scroll inside their own scroll view, so the document itself is only as tall as the view.
+- **Fix:** scroll the part into view first (`document.querySelector('[data-testid="gallery-phone"]').scrollIntoView()`) and take a picture of the view.
+
+### Symptom: the Chromaphore browser opens with a view too short for a gallery frame
+- **Where:** `browser_open` with no `seed`, 2026-11-15: the view was 1280 x 585, and a scene's 915-high frame could not be pictured whole.
+- **Cause:** each launch's fingerprint, the window's size among it, comes from its seed, which is random when none is given.
+- **Fix:** open again with a seed whose view is tall enough; seed 1072721960 gave 1920 x 993.
 
 ## Devices and networks
 
@@ -252,6 +269,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** `adb -s emulator-5556 shell cat /sdcard/ui.xml` from the Bash tool, 2026-11-14, reading a `uiautomator dump`.
 - **Cause:** confirmed. Git Bash rewrites an argument that starts with `/` into a Windows path before `adb.exe` sees it, so the device was asked for `C:/Program Files/Git/sdcard/ui.xml`.
 - **Fix:** `export MSYS_NO_PATHCONV=1` before any `adb shell` command that names a path on the device.
+- **Also seen as:** `UI hierchary dumped to: /Files/Git/sdcard/ui.xml` from `adb -s emulator-5556 shell uiautomator dump /sdcard/ui.xml`, 2026-11-15, and nothing found by the `cat` after it.
 
 ### Symptom: text typed with `adb shell input text` lands in the wrong field, or loses a character
 - **Where:** the debug screen's position fields in Expo Go on `emulator-5556`, 2026-11-14. "800" meant for the made-up accuracy field went into Longitude; "30" typed after three deletes arrived as "0".
@@ -305,3 +323,18 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** reasoned from the code and not seen, 2026-11-14, by the reviewer of the Android position fix. The places are `apps/mobile/src/lib/positionSource.ts` (`withDeadline`'s timer, in `chooseWith`) and `apps/mobile/src/lib/positionKeeper.ts` (the in-flight check in `report`).
 - **Cause:** React Native stops JavaScript timers while the activity is paused, and a system dialog pauses it (`node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/modules/core/JavaTimerManager.kt`: `onHostPause`, and `doFrame` returning while paused). A timer's due time is absolute, so the app's 10-second wait is overdue the moment the dialog closes. A person who takes more than 10 seconds over the dialog and then agrees is told at once that the device could not find its position. The read on coming back to the front is probably dropped, because that report is still in flight, so they wait for the next 30-second tick.
 - **Fix:** none yet. The Android position fix leaves it as it is.
+
+### Expo Go isn't responding
+- **Where:** Expo Go 58.0.5 on `emulator-5556`, 2026-11-15 from 01:43, opening a worktree's app with `npm run dev:start -- --emulator emulator-5556` and its gallery with `adb -s emulator-5556 shell "am start -a android.intent.action.VIEW -d 'exp://127.0.0.1:<8100 + slot>/--/gallery?board=parts' host.exp.exponent"`. The system's log (`adb -s <serial> logcat -d -b events`, `am_anr`) says `Input dispatching timed out (... host.exp.exponent/host.exp.exponent.experience.HomeActivity is not responding. Waited 5001ms for FocusEvent(hasFocus=true))`, or the same for `ExperienceActivity`. After "Wait" the dialog comes back about 4 seconds later, with no new `am_anr`, until the app's window answers; taps and swipes meanwhile go to the dialog.
+- **Cause:** confirmed by the traces Android keeps of each (`adb -s <serial> shell dumpsys dropbox --print data_app_anr`): Expo Go's main thread was drawing React views (`ReactScrollView.draw`, `ReactViewGroup.drawChild`, `BlendModeHelper.needsIsolatedLayer`) for longer than the 5 seconds the system waits for input. Twice it was on opening, before the gallery was loaded, once on Expo Go's own home screen; the emulator had 0.1 GB free of 4 GB and 0.6 GB in swap. With the parts board's table of all 930 figures mounted, Expo Go held 7,562 native views (`dumpsys meminfo host.exp.exponent`), and every swipe on the board timed out the same way: the board did not scroll. Google's "Location Accuracy" dialog, which the app's first position read opens, can stand unanswered under it and keeps the cycle going. With the table down (1,606 views) the board still took no input: `adb -s <serial> shell dumpsys gfxinfo host.exp.exponent` gave 45 frames, every one slow, half over 1,400 ms and the slowest tenth 4,950 ms, the GPU's share as long, with `ro.hardware.egl` reading `emulation`. So that emulator drew slowly whatever the app showed, and thousands of views made it worse.
+- **Fix:** answer each dialog as it takes focus, read with `adb -s <serial> shell dumpsys window | grep mCurrentFocus`: "Wait" on Expo Go's, "No thanks" on Google's. The parts board mounts its 930 figures only when its press is pressed. A board or a screen that must scroll on an emulator keeps its native views in the hundreds, not the thousands. When the emulator takes no input at all, a picture can still be had: change what the board shows first in the code, let Fast Refresh draw it with no input, then answer "Wait" and take the picture in one device command, `adb -s <serial> shell "input tap <Wait's place>; sleep 0.4; screencap -p /sdcard/<name>.png"`; put the code back afterwards.
+
+### Symptom: on Android a key in a wrapping row stands far taller than 48 and the item wrapped below it is drawn over what follows
+- **Where:** the parts board on `emulator-5556`, 2026-11-15: two `KeySurface` samples, in boxes 280 and 160 wide, in one row with `flexWrap: "wrap"` and `alignItems: "center"`, too wide for the phone's line. The first key came out about 88 high, and the second, wrapped to a new line, lay over the next sample's label. In the browser both fitted one line and looked right.
+- **Cause:** not confirmed beyond this: the row's height on Android did not take in its wrapped line, and the key, which grows to fill the box it is placed in, filled the first line's taller cross size. In a column the same keys are 48 high on Android.
+- **Fix:** on a board, stack samples that may not fit one line in a column. A part that grows to fill its box (`KeySurface`) is placed in a box whose height is set, or in a column.
+
+### Symptom: on Android a key's words run past its right edge where the browser wraps them
+- **Where:** the parts board's narrow key on `emulator-5556`, 2026-11-15: a `Figure` and an `AppText` side by side in a `KeySurface`, which lays its children in a row.
+- **Cause:** confirmed by the fix: on Android a text in a row keeps the width of its words and does not shrink to the row, so it wraps late and overflows; the browser's text box shrinks.
+- **Fix:** put the words in a box with `flexShrink: 1`. Seen right on the emulator afterwards.

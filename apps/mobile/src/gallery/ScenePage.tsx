@@ -1,0 +1,127 @@
+/**
+ * One of the mockup's scenes in the gallery: the room page drawn from the
+ * scene's fixture through the page's own model, held or as the mockup has
+ * it, in a phone's screen of the scene's frame or of the frame the controls
+ * set, with the scene's own insets; or, in the device's frame, filling the
+ * screen the gallery has, with the device's own bottom inset, as the page
+ * will stand on that phone.
+ *
+ * The scene's clock stands at the fixture's present. The gallery holds what
+ * the reader changes while the scene is open, the sheet open and the draft,
+ * so a sheet opens and closes as on the page; every other press does
+ * nothing, but the corner's long press, which opens the debug screen. The
+ * model is kept as the page keeps it, from the previous one through
+ * `nextRoomPage`, so a part whose inputs did not change is the same object.
+ * While the scene is open the browser offers `window.readParts()`.
+ */
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { RoomPage } from "../components/RoomPage";
+import { useOpenDebug } from "../hooks/useOpenDebug";
+import { createWordHider } from "../lib/cussFilter";
+import { CUSS_LIST } from "../lib/cussList";
+import {
+  nextRoomPage,
+  type OpenSheet,
+  type PageInsets,
+  type RoomPageActions,
+  type RoomPageResult,
+} from "../lib/roomPage";
+import { GALLERY_FRAMES } from "../theme/parts/gallery";
+import { themedStyles } from "../theme/themedStyles";
+import {
+  DEVICE_FRAME,
+  type GalleryFrameChoice,
+  type SceneData,
+} from "./galleryControls";
+import {
+  sceneHide,
+  sceneInputs,
+  sceneInsets,
+  sceneStart,
+  type GalleryScene,
+} from "./galleryScenes";
+import { PhoneFrame } from "./PhoneFrame";
+import { installPartReader } from "./readParts";
+
+/** Props of `ScenePage`. */
+export interface ScenePageProps {
+  readonly scene: GalleryScene;
+  readonly data: SceneData;
+  /** The frame the controls set; `null` for the scene's own. */
+  readonly frame: GalleryFrameChoice | null;
+}
+
+const useStyles = themedStyles(() => ({ device: { flex: 1 } }));
+
+/** A press that does nothing in the gallery. */
+function nothing() {
+  // The gallery has no server, storage or settings behind its pages.
+}
+
+/** A scene of the mockup, drawn as the room page. */
+export function ScenePage({ scene, data, frame }: ScenePageProps) {
+  const { fixture } = scene;
+  const styles = useStyles();
+  const [start] = useState(() =>
+    sceneStart(fixture, sceneHide(createWordHider(CUSS_LIST))),
+  );
+  const [open, setOpen] = useState<OpenSheet | null>(start.open);
+  const [draft, setDraft] = useState(start.draft);
+  const previous = useRef<RoomPageResult | null>(null);
+  const openDebug = useOpenDebug();
+  const deviceBottom = useSafeAreaInsets().bottom;
+  useEffect(() => installPartReader(), []);
+  const model = useMemo(() => {
+    const result = nextRoomPage(
+      previous.current,
+      sceneInputs(fixture, { ...start, open, draft }, data),
+    );
+    previous.current = result;
+    return result.model;
+  }, [fixture, start, open, draft, data]);
+  const actions = useMemo<RoomPageActions>(
+    () => ({
+      send: nothing,
+      changeDraft: setDraft,
+      openSheet: setOpen,
+      closeSheet: () => {
+        setOpen(null);
+      },
+      askAnotherName: nothing,
+      switchFilter: nothing,
+      goToNewest: nothing,
+      closeCard: nothing,
+      tryAgain: nothing,
+      openSettings: nothing,
+      connectHere: nothing,
+      goOn: nothing,
+      openDebug,
+    }),
+    [openDebug],
+  );
+  const page = (insets: PageInsets) => (
+    <RoomPage
+      model={model}
+      actions={actions}
+      draft={draft}
+      pollsPanel={null}
+      insets={insets}
+    />
+  );
+  if (frame === DEVICE_FRAME) {
+    // The root layout already keeps the screen under the status bar.
+    return (
+      <View style={styles.device}>
+        {page({ top: 0, bottom: deviceBottom })}
+      </View>
+    );
+  }
+  return (
+    <PhoneFrame frame={GALLERY_FRAMES[frame ?? scene.frameName]}>
+      {page(sceneInsets(fixture))}
+    </PhoneFrame>
+  );
+}
