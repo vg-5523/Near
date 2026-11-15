@@ -13,14 +13,15 @@
  * not run on a real phone). So on Android, with the network provider off
  * and gps on, the app asks for High.
  *
- * In a browser the app asks for High and bounds the age of a cached
- * position. The library's web code calls the browser with
- * `enableHighAccuracy` only above Balanced and with `maximumAge: Infinity`,
- * then spreads the app's options over both, so at Balanced the browser is
- * never asked for gps and may hand back its first reading at every later
- * ask (`node_modules/expo-location/build/ExpoLocation.web.js`,
+ * In a browser the app asks for High, bounds the age of a cached position
+ * and gives the browser a wait of its own. The library's web code calls the
+ * browser with `enableHighAccuracy` only above Balanced, `maximumAge:
+ * Infinity` and no `timeout`, then spreads the app's options over them, so
+ * at Balanced the browser is never asked for gps and may hand back its first
+ * reading at every later ask
+ * (`node_modules/expo-location/build/ExpoLocation.web.js`,
  * `getCurrentPositionAsync`). A request on the web therefore carries the
- * browser's own two options as well.
+ * browser's own three options as well.
  *
  * In every other case, and on iOS, it asks at `APP_ACCURACY`.
  *
@@ -32,6 +33,7 @@
  * `position.ts` hands in the library's calls and values.
  */
 
+import { REPORT_INTERVAL_MS } from "@proximity/shared/protocol";
 import type { Logger } from "./log";
 
 /** The accuracies the library offers, from the app's own up. */
@@ -44,18 +46,33 @@ export const APP_ACCURACY: DeviceAccuracy = "balanced";
 /** How long the provider report is waited for before a reading. */
 export const PROVIDER_REPORT_WAIT_MS = 1_000;
 
+/** How much shorter than the report interval a browser's cached position and its own wait are. */
+const WEB_READING_MARGIN_MS = 5_000;
+
 /**
- * The oldest position a browser may hand back from its cache for a reading.
+ * The oldest position a browser may hand back from its cache for a reading:
+ * the report interval less `WEB_READING_MARGIN_MS`.
  *
- * It is the age the library's Android code accepts for a High reading
- * (`setMaxUpdateAgeMillis` in
- * `node_modules/expo-location/android/src/main/java/expo/modules/location/LocationHelpers.kt`),
- * far below the report interval, so a position made for one report is never
- * handed back for the next, and someone walking has moved a few metres at
- * most since it was made. It still lets a position the browser made a moment
- * before, such as for its own permission question, serve the reading.
+ * Indoors a browser's first high-accuracy fix can take longer than the app's
+ * own wait for a reading (`DEVICE_WAIT_MS` in `positionSource.ts`, 10 s).
+ * The app then reports nothing that time, but the browser keeps going and
+ * keeps the fix it finds, so the next report, one interval later, is
+ * answered from that cache while the fix is younger than this. A first
+ * report can still fail while the fix is being found. A position handed back
+ * can be this old, so someone walking may be reported up to this far behind.
+ * Nobody has seen how long a phone's browser takes: not run on a phone.
  */
-export const WEB_READING_MAX_AGE_MS = 2_000;
+export const WEB_READING_MAX_AGE_MS =
+  REPORT_INTERVAL_MS - WEB_READING_MARGIN_MS;
+
+/**
+ * How long a browser itself works on one reading before it gives up with its
+ * timeout error: the same as `WEB_READING_MAX_AGE_MS`, so a reading that
+ * never comes ends before the next report asks again, and asks do not pile
+ * up. The app stops waiting sooner; a fix that arrives after the app stopped
+ * still fills the browser's cache.
+ */
+export const WEB_READING_TIMEOUT_MS = WEB_READING_MAX_AGE_MS;
 
 /** The library's value for each accuracy. */
 export type AccuracyValues<V> = Readonly<Record<DeviceAccuracy, V>>;
@@ -63,9 +80,9 @@ export type AccuracyValues<V> = Readonly<Record<DeviceAccuracy, V>>;
 /**
  * The options handed to the library's one-reading call.
  *
- * On the web they also carry the browser's own two options, which the
+ * On the web they also carry the browser's own three options, which the
  * library hands to `navigator.geolocation.getCurrentPosition` over its own;
- * off the web they carry neither.
+ * off the web they carry none of them.
  */
 export interface FixRequest<V> {
   readonly accuracy: V;
@@ -74,6 +91,8 @@ export interface FixRequest<V> {
   readonly enableHighAccuracy?: boolean;
   /** The browser's own option: the oldest cached position it may hand back, in milliseconds. Web only. */
   readonly maximumAge?: number;
+  /** The browser's own option: how long it works on the reading before it gives up, in milliseconds. Web only. */
+  readonly timeout?: number;
 }
 
 /** The options for one reading at `accuracy`, with nothing else in them. */
@@ -88,8 +107,9 @@ export function fixRequest<V>(
 /**
  * The options for one reading at `accuracy` in a browser: those of
  * `fixRequest`, plus the browser's high accuracy for every accuracy sharper
- * than Balanced, as the library's own comparison makes it, and a cached
- * position no older than `WEB_READING_MAX_AGE_MS`.
+ * than Balanced, as the library's own comparison makes it, a cached
+ * position no older than `WEB_READING_MAX_AGE_MS`, and the browser's own
+ * wait of `WEB_READING_TIMEOUT_MS`.
  */
 export function browserFixRequest<V>(
   accuracy: DeviceAccuracy,
@@ -100,6 +120,7 @@ export function browserFixRequest<V>(
     ...fixRequest(accuracy, values, mayShowUserSettingsDialog),
     enableHighAccuracy: accuracy !== "balanced",
     maximumAge: WEB_READING_MAX_AGE_MS,
+    timeout: WEB_READING_TIMEOUT_MS,
   };
 }
 

@@ -9,6 +9,7 @@ import { REPORT_INTERVAL_MS } from "@proximity/shared/protocol";
 import {
   APP_ACCURACY,
   WEB_READING_MAX_AGE_MS,
+  WEB_READING_TIMEOUT_MS,
   accuracyFor,
   askForFix,
   browserFixRequest,
@@ -148,26 +149,37 @@ describe("fixRequest", () => {
 });
 
 describe("browserFixRequest", () => {
-  it("bounds a cached position's age well below the report interval", () => {
-    expect(WEB_READING_MAX_AGE_MS).toBeGreaterThan(0);
-    expect(WEB_READING_MAX_AGE_MS).toBeLessThan(REPORT_INTERVAL_MS);
+  it("keeps a cached position, and lets the browser work, five seconds less than the report interval", () => {
+    expect(WEB_READING_MAX_AGE_MS).toBe(REPORT_INTERVAL_MS - 5_000);
+    expect(WEB_READING_TIMEOUT_MS).toBe(WEB_READING_MAX_AGE_MS);
   });
 
-  it("with High, adds the browser's high accuracy and the age bound", () => {
+  it("keeps a fix that came after the app's 10 s wait for the next report", () => {
+    // A fix made 10.5 s into one report's ask is this old when the next
+    // report asks, one interval after that ask.
+    const lateFixAgeAtNextReportMs = REPORT_INTERVAL_MS - 10_500;
+    expect(lateFixAgeAtNextReportMs).toBeLessThanOrEqual(
+      WEB_READING_MAX_AGE_MS,
+    );
+  });
+
+  it("with High, adds the browser's high accuracy, the age bound and its own wait", () => {
     expect(browserFixRequest("high", VALUES, true)).toStrictEqual({
       accuracy: VALUES.high,
       mayShowUserSettingsDialog: true,
       enableHighAccuracy: true,
       maximumAge: WEB_READING_MAX_AGE_MS,
+      timeout: WEB_READING_TIMEOUT_MS,
     });
   });
 
-  it("asks the browser's high accuracy for every accuracy sharper than Balanced, and the bound for each", () => {
+  it("asks the browser's high accuracy for every accuracy sharper than Balanced, and the bound and wait for each", () => {
     for (const accuracy of ["high", "highest", "bestForNavigation"] as const) {
       expect(browserFixRequest(accuracy, VALUES, false)).toMatchObject({
         accuracy: VALUES[accuracy],
         enableHighAccuracy: true,
         maximumAge: WEB_READING_MAX_AGE_MS,
+        timeout: WEB_READING_TIMEOUT_MS,
       });
     }
     // DIAG(android-position): only the debug screen's choice can ask Balanced in a browser.
@@ -175,6 +187,7 @@ describe("browserFixRequest", () => {
       accuracy: VALUES.balanced,
       enableHighAccuracy: false,
       maximumAge: WEB_READING_MAX_AGE_MS,
+      timeout: WEB_READING_TIMEOUT_MS,
     });
   });
 });
@@ -388,7 +401,7 @@ describe("askForFix", () => {
     });
   });
 
-  it("asks a browser for its high accuracy and a cached position no older than the bound, without reading the providers", async () => {
+  it("asks a browser for its high accuracy, a cached position no older than the bound and its own wait, without reading the providers", async () => {
     const run = await ask({
       platform: "web",
       providers: () => Promise.resolve({ locationServicesEnabled: true }),
@@ -399,6 +412,7 @@ describe("askForFix", () => {
       mayShowUserSettingsDialog: false,
       enableHighAccuracy: true,
       maximumAge: WEB_READING_MAX_AGE_MS,
+      timeout: WEB_READING_TIMEOUT_MS,
     });
     expect(run.asked[0]?.decision).toMatchObject({
       accuracy: "high",
@@ -422,6 +436,7 @@ describe("askForFix", () => {
     };
     expect(handedToBrowser.enableHighAccuracy).toBe(true);
     expect(handedToBrowser.maximumAge).toBe(WEB_READING_MAX_AGE_MS);
+    expect(handedToBrowser.timeout).toBe(WEB_READING_TIMEOUT_MS);
   });
 
   // DIAG(android-position)
