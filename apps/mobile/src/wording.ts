@@ -410,6 +410,8 @@ const SENTENCES = {
 
   "debug.title": () => "Debug",
   "debug.gallery": () => "Gallery",
+  // DIAG(audio-trial)
+  "debug.recordingTrial": () => "Recording trial",
   "debug.section.bundle": () => "This bundle",
   "debug.section.server": () => "The server",
   "debug.section.user": () => "This user",

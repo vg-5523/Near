@@ -1,8 +1,9 @@
 /**
  * The debug screen: which worktree, slot and branch this bundle was served for,
  * which server it talks to and what that server says it is, who this user is,
- * the controls for the made-up position, and the record of device readings
- * (DIAG(android-position)).
+ * the controls for the made-up position, the record of device readings
+ * (DIAG(android-position)), and, in a development bundle only, the way to the
+ * recording trial (DIAG(audio-trial)).
  *
  * It is what proves a result on a device came from the right app and server
  * (`docs/PARALLEL.md`).
@@ -18,6 +19,8 @@ import { ScreenFrame } from "../components/ScreenFrame";
 import { useAppServices } from "../hooks/appServices";
 import { connectionWords, useConnection } from "../hooks/useConnection";
 import { useMadeUpPosition } from "../hooks/useMadeUpPosition";
+// DIAG(audio-trial)
+import { useOpenAudioTrial } from "../hooks/useOpenAudioTrial";
 import { useSavedPositionEditor } from "../hooks/useSavedPositionEditor";
 import { useGoBack } from "../hooks/useGoBack";
 import { useWhoami, type WhoamiState } from "../hooks/useWhoami";
@@ -50,6 +53,18 @@ function Section({ title }: { title: string }) {
   return <AppText variant="title">{title}</AppText>;
 }
 
+/** The way to the recording trial, whose route draws only in a development bundle (DIAG(audio-trial)). */
+function RecordingTrialRow() {
+  const openAudioTrial = useOpenAudioTrial();
+  return (
+    <AppButton
+      label={say("debug.recordingTrial")}
+      onPress={openAudioTrial}
+      testID="debug-recording-trial"
+    />
+  );
+}
+
 /** The debug screen. */
 export function DebugScreen() {
   const { config, identity, addressParams } = useAppServices();
@@ -63,6 +78,8 @@ export function DebugScreen() {
   return (
     <ScreenFrame title={say("debug.title")}>
       <AppButton label={say("debug.back")} onPress={goBack} />
+      {/* DIAG(audio-trial) */}
+      {__DEV__ ? <RecordingTrialRow /> : null}
 
       <Section title={say("debug.section.bundle")} />
       <Row label={say("debug.worktree")} value={config.dev.worktree} />
