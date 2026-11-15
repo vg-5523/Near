@@ -24,20 +24,25 @@
  * Blip's mark heads the column, above the headline at the column's left and
  * one gap above it, at a place of its own that the words' layout never moves.
  *
- * Its part's `key` is not drawn: the model names a key only where the
- * platform can open the phone's settings, which no caller says it can, and
- * the key's word has no wording code.
+ * Its part's `key` is drawn in the key slot, last in the column under the
+ * words, so nothing pressable lies under the debug corner at the page's top
+ * left: Try again in a browser, off while its report is on its way. Open
+ * settings is not drawn: no caller says the platform can open the phone's
+ * settings, and its word has no wording code.
  *
- * Nothing on it is pressable, so nothing lies under the debug corner at the
- * page's top left. It carries `before-room`; its parts carry `blip-mark`,
+ * It carries `before-room`; its parts carry `blip-mark`,
  * `thread`, `seek`, `thread-break`, `thread-bar`, `knot`, `state-headline`,
  * `state-sub`, `connection-line` with its `state-square`, and
- * `connection-sentence`.
+ * `connection-sentence`, and `before-room-key`.
  */
 
 import { memo, type ReactElement } from "react";
 import { ScrollView, View } from "react-native";
-import type { BeforeRoomPart, BeforeRoomState } from "../lib/beforeRoomPage";
+import type {
+  BeforeRoomKey,
+  BeforeRoomPart,
+  BeforeRoomState,
+} from "../lib/beforeRoomPage";
 import { drawnLineHeight } from "../lib/composerHeight";
 import type { RoomPageActions } from "../lib/roomPage";
 import {
@@ -49,6 +54,7 @@ import {
 import { themedStyles } from "../theme/themedStyles";
 import { BLIP_MARK, PAGE, ROOM_LINE_LEFT, STROKE, TYPE } from "../theme/tokens";
 import { say } from "../wording";
+import { AppButton } from "./AppButton";
 import { AppText } from "./AppText";
 import { BlipMark } from "./BlipMark";
 import { EmptyHead } from "./EmptyHead";
@@ -139,7 +145,33 @@ const useStyles = themedStyles((theme) => ({
   },
   // On Android a text in a row keeps its own width unless its box may shrink.
   connectionWords: { flexShrink: 1 },
+  // The key slot: the key at the words' left edge, as wide as its word.
+  keySlot: { alignSelf: "flex-start" },
 }));
+
+/** The key in the key slot; `null` for a key with nothing drawn yet. */
+function KeyInSlot({
+  name,
+  actions,
+}: {
+  readonly name: BeforeRoomKey;
+  readonly actions: RoomPageActions;
+}): ReactElement | null {
+  switch (name) {
+    case "askLocationAgain":
+    case "askingLocationAgain":
+      return (
+        <AppButton
+          label={say("app.retry")}
+          onPress={actions.askLocationAgain}
+          isDisabled={name === "askingLocationAgain"}
+          testID="before-room-key"
+        />
+      );
+    case "openSettings":
+      return null;
+  }
+}
 
 /** The mark `state` puts on the reader's thread; a state with no mark fails to compile here. */
 function StateMark({
@@ -164,9 +196,9 @@ function StateMark({
   }
 }
 
-function BeforeRoomPageView({ beforeRoom }: BeforeRoomPageProps) {
+function BeforeRoomPageView({ beforeRoom, actions }: BeforeRoomPageProps) {
   const styles = useStyles();
-  const { state, headline, sub, connection } = beforeRoom;
+  const { state, headline, sub, connection, key } = beforeRoom;
   return (
     <ScrollView
       style={styles.page}
@@ -213,6 +245,11 @@ function BeforeRoomPageView({ beforeRoom }: BeforeRoomPageProps) {
                 {say(connection.sentence)}
               </AppText>
             </View>
+          </View>
+        )}
+        {key === null ? null : (
+          <View style={styles.keySlot}>
+            <KeyInSlot name={key} actions={actions} />
           </View>
         )}
       </View>

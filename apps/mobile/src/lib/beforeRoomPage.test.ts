@@ -40,6 +40,8 @@ describe("connectionSentence", () => {
         reportStatus: { kind: "starting" },
         connectionState,
         canOpenSettings: false,
+        canAskLocationAgain: false,
+        isAskingLocationAgain: false,
       }).connection;
       const strip = standingOf({
         connectionState,

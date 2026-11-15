@@ -96,6 +96,7 @@ export function ScenePage({ scene, data, frame }: ScenePageProps) {
       closeCard: nothing,
       tryAgain: nothing,
       openSettings: nothing,
+      askLocationAgain: nothing,
       connectHere: nothing,
       goOn: nothing,
       openDebug,

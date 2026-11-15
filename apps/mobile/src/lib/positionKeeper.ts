@@ -1,8 +1,9 @@
 /**
  * When the app reports its position (`docs/specs/002-core-loop.md`, rules 1
- * to 3): once when the chat screen opens, which alone may ask for the
- * location permission; when the connection comes back; when the app returns
- * to the front; and every `REPORT_INTERVAL`.
+ * to 3): once when the chat screen opens, which may ask for the location
+ * permission; when the person presses Try again on the refused page, which
+ * may ask too; when the connection comes back; when the app returns to the
+ * front; and every `REPORT_INTERVAL`.
  *
  * At most one report is in flight: a trigger while one is on its way is
  * dropped. With no position nothing is sent, and a reading too rough to use
@@ -84,6 +85,11 @@ export interface PositionKeeper {
   connectionChanged(): void;
   /** The app returned to the front: a report. */
   returnedToFront(): void;
+  /**
+   * The person pressed Try again: a report that may ask for the permission.
+   * Returns whether it went; it does not while another report is on its way.
+   */
+  askAgain(): boolean;
   /** The screen went away: nothing more is reported or handed on. */
   close(): void;
 }
@@ -188,6 +194,13 @@ export function createPositionKeeper(
     },
     returnedToFront() {
       report(sources.chooseWithoutAsking);
+    },
+    askAgain() {
+      if (isClosed || isInFlight) {
+        return false;
+      }
+      report(sources.chooseAsking);
+      return isInFlight;
     },
     close() {
       isClosed = true;

@@ -70,6 +70,7 @@ const ACTIONS: RoomPageActions = {
   closeCard: nothing,
   tryAgain: nothing,
   openSettings: nothing,
+  askLocationAgain: nothing,
   connectHere: nothing,
   goOn: nothing,
   openDebug: nothing,

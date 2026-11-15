@@ -135,6 +135,8 @@ function inputs(change: Partial<RoomPageInputs> = {}): RoomPageInputs {
     open: null,
     lastKeyInView: null,
     canOpenSettings: false,
+    canAskLocationAgain: false,
+    isAskingLocationAgain: false,
     cues: null,
     roomName: null,
     ...change,
@@ -602,6 +604,50 @@ describe("roomPageModel, with no room", () => {
     expect(
       before({ kind: "permissionRefused" }, { canOpenSettings: true })?.key,
     ).toBe("openSettings");
+  });
+
+  it("offers Try again on the refused pages in a browser, with the browser's words", () => {
+    const web = { canAskLocationAgain: true };
+    expect(before({ kind: "permissionRefused" }, web)).toEqual({
+      state: "refused",
+      headline: "report.permissionRefusedInBrowser",
+      sub: null,
+      connection: null,
+      key: "askLocationAgain",
+    });
+    expect(before({ kind: "needsPrecise" }, web)).toMatchObject({
+      headline: "report.needsPreciseInBrowser",
+      key: "askLocationAgain",
+    });
+    expect(say("report.permissionRefusedInBrowser")).toBe(
+      "The app can't put you in a room without your location. Allow location for this site in your browser, then press Try again.",
+    );
+  });
+
+  it("turns Try again off while its report is on its way", () => {
+    expect(
+      before(
+        { kind: "permissionRefused" },
+        { canAskLocationAgain: true, isAskingLocationAgain: true },
+      )?.key,
+    ).toBe("askingLocationAgain");
+  });
+
+  it("offers no Try again on a phone, nor off the refused pages", () => {
+    expect(before({ kind: "permissionRefused" })).toMatchObject({
+      headline: "report.permissionRefused",
+      key: null,
+    });
+    expect(
+      before({ kind: "permissionRefused" }, { canOpenSettings: true })?.key,
+    ).toBe("openSettings");
+    for (const status of [
+      { kind: "unavailable" },
+      { kind: "tooRough" },
+      { kind: "starting" },
+    ] as const) {
+      expect(before(status, { canAskLocationAgain: true })?.key).toBeNull();
+    }
   });
 
   it("stands with no position when the phone found none", () => {
