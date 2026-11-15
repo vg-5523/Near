@@ -1,6 +1,6 @@
 /**
- * The app's settings: the server address and the worktree the bundle was served
- * for.
+ * The app's settings: the server address, the worktree the bundle was served
+ * for, and the roughest reading of the phone's position that is used.
  *
  * This is the only module in the app that reads `process.env.EXPO_PUBLIC_*` or
  * Expo's constants. Each `EXPO_PUBLIC_*` value is read with a plain
@@ -11,7 +11,8 @@
  * one place that reads it. Reading Expo's constants can throw when the app has
  * no manifest, so a failed read counts as no host rather than a crash at load.
  *
- * Owns: the environment names the app reads, and where the bundle's host comes from.
+ * Owns: the environment names the app reads, where the bundle's host comes
+ * from, and the limit on a rough reading.
  * Delegates: working out the address, to `serverAddress.ts`.
  */
 
@@ -30,10 +31,19 @@ export interface DevIdentity {
   readonly branch: string | null;
 }
 
+/**
+ * The roughest reading, by the phone's own figure, that places the user
+ * (`MAX_POSITION_ERROR` in `docs/specs/008-rough-positions.md`). A guess, to
+ * be set once real phones have shown their figures.
+ */
+const MAX_POSITION_ERROR_M = 500;
+
 /** The app's settings. */
 export interface AppConfig {
   readonly server: ServerAddress;
   readonly dev: DevIdentity;
+  /** The roughest reading, by the phone's own figure in metres, that is still used. */
+  readonly maxPositionErrorM: number;
 }
 
 function present(value: string | undefined): string | null {
@@ -86,4 +96,5 @@ export const appConfig: AppConfig = {
     slot: present(process.env.EXPO_PUBLIC_DEV_SLOT),
     branch: present(process.env.EXPO_PUBLIC_DEV_BRANCH),
   },
+  maxPositionErrorM: MAX_POSITION_ERROR_M,
 };

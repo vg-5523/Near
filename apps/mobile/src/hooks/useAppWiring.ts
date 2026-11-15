@@ -30,7 +30,7 @@ async function build(): Promise<AppServices> {
   const addressParams = readAddressParams();
   const [identity, positions] = await Promise.all([
     loadIdentity(addressParams.userId),
-    loadPositionStore(addressParams),
+    loadPositionStore(addressParams, appConfig.maxPositionErrorM),
   ]);
   const server = appConfig.server;
   const client = server.isConfigured

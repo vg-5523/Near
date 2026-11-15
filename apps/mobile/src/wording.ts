@@ -30,7 +30,7 @@ import {
   formatWait,
 } from "./lib/format";
 import type { PollNotice } from "./lib/polls";
-import type { MadeUpPosition } from "./lib/positionSource";
+import type { MadeUpPosition, SavedPosition } from "./lib/positionSource";
 // DIAG(android-position)
 import type { DeviceAccuracy, ProviderReport } from "./lib/deviceReading";
 // DIAG(android-position)
@@ -54,6 +54,13 @@ function roomReach(reachM: number | null): string {
     return ` that reaches ${formatDistance(REACH_CAP_M)} or more from you,`;
   }
   return ` that reaches about ${formatDistance(reachM)} from you,`;
+}
+
+/** A made-up position's made-up figure, after its coordinates; nothing when it has none. */
+function madeUpFigure(accuracyM: number | null): string {
+  return accuracyM === null
+    ? ""
+    : `, made-up accuracy ${formatDistance(accuracyM)}`;
 }
 
 // DIAG(android-position) begins: how the record of device readings reads.
@@ -108,6 +115,22 @@ function diagFix(fix: RecordedFix, platform: string): string {
       ? `${diagDuration(-fix.ageMs)} in the future by this device's clock`
       : `${diagDuration(fix.ageMs)} old`;
   return `${formatPosition(fix.position)}, ${accuracy}, ${age}, mocked: ${diagYesNo(fix.isMocked, platform)}`;
+}
+
+function diagSetAside(attempt: DeviceAttempt): string {
+  const { setAside, outcome } = attempt;
+  if (setAside === null) {
+    return "";
+  }
+  const figure =
+    outcome.kind === "reading" && outcome.fix.accuracyM !== null
+      ? `its accuracy, ${outcome.fix.accuracyM.toFixed(1)} m, is over`
+      : "its accuracy is over";
+  const told =
+    setAside.verdict === "needsPrecise"
+      ? "the phone allows only an approximate position, so the chat screen says the app needs precise location"
+      : "the chat screen says the phone's position is too rough";
+  return `Set aside as too rough: ${figure} the app's limit of ${formatDistance(setAside.maxErrorM)}, so it was not reported, and ${told}.`;
 }
 
 function diagEnded(attempt: DeviceAttempt): string {
@@ -247,11 +270,8 @@ const SENTENCES = {
   "notConfigured.BAD_URL": () =>
     "The server address given to the app is not a web address.",
 
-  "override.on": (values: {
-    position: Position;
-    source: "address" | "saved";
-  }) =>
-    `Made-up position in use (${values.source === "address" ? "from the page address" : "saved on this device"}): ${formatPosition(values.position)}`,
+  "override.on": (values: MadeUpPosition) =>
+    `Made-up position in use (${values.source === "address" ? "from the page address" : "saved on this device"}): ${formatPosition(values.position)}${madeUpFigure(values.accuracyM)}`,
 
   "chat.title": () => "Proximity chat",
   "chat.debug": () => "Debug",
@@ -345,6 +365,10 @@ const SENTENCES = {
     "Location permission was refused, so there is no position to report. Set a made-up position on the debug screen.",
   "report.unavailable": () =>
     "The device could not find its position. The app tries again by itself; a made-up position can be set on the debug screen.",
+  "report.tooRough": () =>
+    "Your phone's position is too rough to place you in a room. The app tries again by itself.",
+  "report.needsPrecise": () =>
+    "The app needs precise location to place you in a room. Your phone gives it only an approximate position: allow precise location in the phone's settings.",
   "report.notConfigured": () =>
     "There is no server to report to: the app does not know where its server is.",
 
@@ -382,6 +406,11 @@ const SENTENCES = {
   "debug.savedPosition": () => "Saved made-up position",
   "debug.lat": () => "Latitude",
   "debug.lng": () => "Longitude",
+  "debug.accuracy": () => "Made-up accuracy in metres (leave empty for none)",
+  "debug.accuracyHint": (values: { maxPositionErrorM: number }) =>
+    `A made-up accuracy over ${formatDistance(values.maxPositionErrorM)} is treated as no position, as the phone's own rough readings are.`,
+  "debug.invalidAccuracy": () =>
+    "The made-up accuracy must be a number of metres, 0 or more, or left empty.",
   "debug.save": () => "Save made-up position",
   "debug.clear": () => "Clear saved position",
   "debug.invalidPosition": () =>
@@ -398,7 +427,7 @@ const SENTENCES = {
   "debug.positionInUse": (values: { madeUp: MadeUpPosition | null }) =>
     values.madeUp === null
       ? "the device's own position"
-      : `made up, ${values.madeUp.source === "address" ? "from the page address" : "saved on this device"}: ${formatPosition(values.madeUp.position)}`,
+      : `made up, ${values.madeUp.source === "address" ? "from the page address" : "saved on this device"}: ${formatPosition(values.madeUp.position)}${madeUpFigure(values.madeUp.accuracyM)}`,
   "debug.addressParamsValue": (params: AddressParams) =>
     params.userId === null && params.position === null
       ? "nothing"
@@ -419,6 +448,8 @@ const SENTENCES = {
       .join(", "),
   "debug.positionValue": (values: { position: Position }) =>
     formatPosition(values.position),
+  "debug.savedValue": (saved: SavedPosition) =>
+    `${formatPosition(saved.position)}${madeUpFigure(saved.accuracyM)}`,
   "debug.none": () => "none",
 
   // DIAG(android-position) begins: the debug screen's record of device readings.
@@ -458,6 +489,8 @@ const SENTENCES = {
     `Providers: ${diagProbe(values.attempt.providers, (providers) => `location services on: ${diagYesNo(providers.isLocationServicesEnabled, values.attempt.platform)}; gps: ${diagYesNo(providers.isGpsAvailable, values.attempt.platform)}; network: ${diagYesNo(providers.isNetworkAvailable, values.attempt.platform)}; passive: ${diagYesNo(providers.isPassiveAvailable, values.attempt.platform)}; background mode: ${diagYesNo(providers.isBackgroundModeEnabled, values.attempt.platform)}`)}`,
   "debug.diag.services": (values: { attempt: DeviceAttempt }) =>
     `Location services enabled: ${diagProbe(values.attempt.servicesEnabled, (isEnabled) => (isEnabled ? "yes" : "no"))}`,
+  "debug.diag.setAside": (values: { attempt: DeviceAttempt }) =>
+    diagSetAside(values.attempt),
   "debug.diag.lastKnown": (values: { attempt: DeviceAttempt }) =>
     `Last known position: ${diagProbe(values.attempt.lastKnown, (fix) => (fix === null ? "none" : diagFix(fix, values.attempt.platform)))}`,
   // DIAG(android-position) ends.

@@ -390,3 +390,31 @@ describe("the record", () => {
     ).not.toMatch(/"position"/u);
   });
 });
+
+describe("a reading set aside as too rough", () => {
+  it("is shown with its figure, the limit and what the person is told", async () => {
+    const { diagnostics } = setUp();
+    const attempt = diagnostics.begin(REQUEST, null);
+    await attempt.track(
+      Promise.resolve({ ...FIX, coords: { ...FIX.coords, accuracy: 800 } }),
+    );
+    expect(
+      say("debug.diag.setAside", { attempt: only(diagnostics.attempts()) }),
+    ).toBe("");
+    attempt.noteContext("setAside", { verdict: "tooRough", maxErrorM: 500 });
+    expect(
+      say("debug.diag.setAside", { attempt: only(diagnostics.attempts()) }),
+    ).toBe(
+      "Set aside as too rough: its accuracy, 800.0 m, is over the app's limit of 500 m, so it was not reported, and the chat screen says the phone's position is too rough.",
+    );
+    attempt.noteContext("setAside", {
+      verdict: "needsPrecise",
+      maxErrorM: 500,
+    });
+    expect(
+      say("debug.diag.setAside", { attempt: only(diagnostics.attempts()) }),
+    ).toMatch(
+      /the phone allows only an approximate position, so the chat screen says the app needs precise location\.$/u,
+    );
+  });
+});

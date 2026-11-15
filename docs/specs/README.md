@@ -9,5 +9,6 @@
 - `004-room-names.md` is the nicknames the server gives each member of a room. It is a teammate's (Vrishin), built in part: its first section says what is built.
 - `005-room-polls.md` lets a member ask the room a question with a few answers, and the room vote on it. It is a teammate's (Ethan), revised with his answers; each changed line says whose the change is.
 - `006-cuss-filter.md` hides listed words in what one person reads, on their own phone, while their filter is on. It is a teammate's (Ethan). Its list is generated into the app from the file it names, by `scripts/cuss-list.ts`.
+- `008-rough-positions.md` treats a reading the phone itself says is rougher than a limit as no position, on the phone alone. It is the lead's, for the owner, revised after an intake review; each line is marked with whose it is. Built: its least version, rules 1, 2 and 4, with rule 5 and the made-up figure of rule 6; rule 3 waits for a real phone.
 
 A spec is numbered when it lands. Two branches that meet on a number: the later one takes the next free number.

@@ -66,6 +66,10 @@ function reportWords(status: ReportStatus): string | null {
       return say("report.permissionRefused");
     case "unavailable":
       return say("report.unavailable");
+    case "tooRough":
+      return say("report.tooRough");
+    case "needsPrecise":
+      return say("report.needsPrecise");
     case "notDelivered":
       return say("report.notDelivered");
     case "refused":
