@@ -6,7 +6,7 @@
  * actions, and beyond those only the extra its place needs: the top bar the
  * polls key as its third key, the conversation the height of the stack over
  * its foot, the stack its three places, the composer the draft, a pile which
- * of the two it is. A part is placed only while its part of the model stands;
+ * of the two it is, a sheet the page's bottom inset, which it stands over. A part is placed only while its part of the model stands;
  * one whose part is always `null` today is placed the day its part has a
  * form, with no change here.
  *
@@ -82,26 +82,36 @@ function placed<P>(
   return part === null || part === undefined ? null : draw(part);
 }
 
-/** The open sheet, as the layer over the page; `null` with none open. */
+/** The open sheet, as the layer over the page, `bottomInset` clear at its foot; `null` with none open. */
 function openSheet(
   model: RoomPageModel,
   actions: RoomPageActions,
   pollsPanel: ReactNode,
+  bottomInset: number,
 ): ReactElement | null {
   switch (model.open) {
     case null:
       return null;
     case "members":
       return placed(model.members, (members) => (
-        <MembersSheet members={members} actions={actions} />
+        <MembersSheet
+          members={members}
+          actions={actions}
+          bottomInset={bottomInset}
+        />
       ));
     case "name":
       return placed(model.name, (name) => (
-        <NameSheet name={name} actions={actions} />
+        <NameSheet name={name} actions={actions} bottomInset={bottomInset} />
       ));
     case "polls":
       return (
-        <Sheet title={say("polls.key")} close={actions.closeSheet}>
+        <Sheet
+          title={say("polls.key")}
+          close={actions.closeSheet}
+          form="tall"
+          bottomInset={bottomInset}
+        >
           {pollsPanel}
         </Sheet>
       );
@@ -122,7 +132,7 @@ export function RoomPage({
     <PageFrame
       insets={insets}
       openDebug={actions.openDebug}
-      over={openSheet(model, actions, pollsPanel)}
+      over={openSheet(model, actions, pollsPanel, insets.bottom)}
     >
       {placed(model.bar, (bar) => (
         <TopBar

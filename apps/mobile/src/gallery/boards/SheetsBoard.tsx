@@ -14,6 +14,9 @@
  * the switches set it. `data` draws the scene held or as the mockup has it,
  * as for a scene. `phone` sets the phone's frame (`phone=320x640`) over the
  * scene's own: the gallery's `frame` boxes the whole board instead.
+ *
+ * The page stands in `OwnScroll`, so the lists on it, the members list and
+ * the conversation, scroll on their own inside the gallery's scroll.
  */
 
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -45,6 +48,7 @@ import {
   sceneStart,
   type GalleryScene,
 } from "../galleryScenes";
+import { OwnScroll } from "../OwnScroll";
 import { PhoneFrame } from "../PhoneFrame";
 import { installPartReader } from "../readParts";
 import { SCENE_FIXTURES } from "../scenes";
@@ -379,13 +383,15 @@ function BoardScene({
         />
       ) : null}
       <PhoneFrame frame={GALLERY_FRAMES[phone ?? scene.frameName]}>
-        <RoomPage
-          model={model}
-          actions={actions}
-          draft={draft}
-          pollsPanel={view.body === undefined ? null : view.body()}
-          insets={sceneInsets(fixture)}
-        />
+        <OwnScroll>
+          <RoomPage
+            model={model}
+            actions={actions}
+            draft={draft}
+            pollsPanel={view.body === undefined ? null : view.body()}
+            insets={sceneInsets(fixture)}
+          />
+        </OwnScroll>
       </PhoneFrame>
     </View>
   );

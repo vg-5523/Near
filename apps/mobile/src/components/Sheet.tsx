@@ -23,6 +23,11 @@
  *   which scrolls itself, since a virtualized list must not stand inside
  *   another scroll of its direction.
  *
+ * The sheet stands over the page's bottom inset, down to the screen's foot.
+ * In `tall` and `fit` the end of its scroll is kept clear of the inset; in
+ * `list` the body keeps clear of it itself. Its scroll bar shows as the
+ * conversation's does: on a phone, and not in the web build.
+ *
  * Owns: how a sheet stands over the page, and its dim.
  * Delegates: the Close key to `AppButton`, closing by a key to
  * `useBackToClose`.
@@ -37,6 +42,7 @@ import { PAGE, STROKE, TURN } from "../theme/tokens";
 import { say } from "../wording";
 import { AppButton } from "./AppButton";
 import { AppText } from "./AppText";
+import { isScrollBarShown } from "./transcriptScrollBar";
 
 /** How a sheet stands; `Sheet`'s header says what each does. */
 export type SheetForm = "tall" | "fit" | "list";
@@ -51,8 +57,10 @@ export interface SheetProps {
   readonly title: string | ReactElement;
   /** Closes the sheet. */
   readonly close: () => void;
-  /** How it stands; `tall` when absent. */
-  readonly form?: SheetForm;
+  /** How it stands. */
+  readonly form: SheetForm;
+  /** The page's bottom inset, which the end of the sheet's scroll stays clear of. */
+  readonly bottomInset: number;
   readonly children: ReactNode;
 }
 
@@ -68,10 +76,14 @@ const useStyles = themedStyles((theme) => ({
   },
   aboveTall: { height: SHEET.highestTop, flexShrink: 0 },
   aboveFit: { flexGrow: 1, flexShrink: 0, minHeight: SHEET.highestTop },
+  // The ink edge along the top is a view of its own, never this one's
+  // border: React Native on Android shrinks the background of a view with
+  // both a border and a turned corner by 0.8 of a pixel on every side
+  // (`pathAdjustment` in its `BackgroundDrawable.kt`), and with no border on
+  // the sides that strip lets the dimmed page show through.
   sheet: {
     backgroundColor: theme.palette.raised,
-    borderTopWidth: STROKE.line,
-    borderTopColor: theme.palette.ink,
+    paddingTop: STROKE.line,
     borderTopLeftRadius: TURN.sheet,
     boxShadow: [
       {
@@ -81,6 +93,16 @@ const useStyles = themedStyles((theme) => ({
         color: theme.palette.shadow,
       },
     ],
+  },
+  edge: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: TURN.sheet,
+    borderTopWidth: STROKE.line,
+    borderTopColor: theme.palette.ink,
+    borderTopLeftRadius: TURN.sheet,
   },
   sheetTall: { flex: 1 },
   sheetFit: { flexGrow: 0, flexShrink: 1 },
@@ -103,7 +125,13 @@ const useStyles = themedStyles((theme) => ({
 }));
 
 /** A sheet over the page. */
-export function Sheet({ title, close, form = "tall", children }: SheetProps) {
+export function Sheet({
+  title,
+  close,
+  form,
+  bottomInset,
+  children,
+}: SheetProps) {
   const styles = useStyles();
   useBackToClose(close);
   return (
@@ -151,13 +179,18 @@ export function Sheet({ title, close, form = "tall", children }: SheetProps) {
         ) : (
           <ScrollView
             style={form === "fit" ? styles.scrollFit : styles.scroll}
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[
+              styles.scrollContent,
+              { paddingBottom: bottomInset },
+            ]}
             keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={isScrollBarShown}
             nestedScrollEnabled
           >
             {children}
           </ScrollView>
         )}
+        <View style={styles.edge} pointerEvents="none" />
       </View>
     </View>
   );

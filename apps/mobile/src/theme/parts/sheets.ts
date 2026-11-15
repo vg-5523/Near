@@ -63,6 +63,19 @@ export const MEMBER_ROW = {
   nameBaseline: 13,
 } as const;
 
+/**
+ * How the members list draws its rows, the app's own: the rows drawn first,
+ * more than one screenful of the tallest frame holds at a text scale of 1;
+ * how many screenfuls of rows stay drawn round the one in view, that one
+ * included; and how many rows are drawn at a time while the list catches up
+ * with a scroll.
+ */
+export const MEMBERS_LIST = {
+  firstRows: 20,
+  screensKept: 5,
+  rowsPerBatch: 10,
+} as const;
+
 /** A member's figure in the members sheet: `mark(m.cue, 20)` in the mockup's script. */
 export const MEMBER_FIGURE: FigureWidth = 20;
 
@@ -75,16 +88,16 @@ export const NAME_SHEET = {
   bigGap: 20,
   /** `.e-name-act`'s padding above. */
   actPadTop: 16,
-  /** `.e-name-act`'s padding below, which is the sheet's foot: it follows whatever stands last. */
-  footPad: 40,
+  /**
+   * The sheet's foot, under whatever stands last, above the page's bottom
+   * inset, which the sheet adds: `.e-name-act`'s padding below of 40, less
+   * the mockup's inset of 24.
+   */
+  footPad: 16,
   /** `.e-name-act`'s gap between what stands in its row. */
   actGap: 16,
-  /** Above the line that says where a request for another name stands, under the key. The app's own. */
+  /** Above the state line that says where a request for another name stands, under the key. The app's own; the line's own measures are `STATE_LINE`'s. */
   stateAbove: 8,
-  /** That line's own padding above and below, and its gap between the square and the words: `.e-status`'s. */
-  statePadTop: 3,
-  statePadBottom: 2,
-  stateGap: 8,
   /** Above the rule over the filter's row, and between the rule and the row. The app's own. */
   filterAbove: 16,
   filterPadTop: 16,

@@ -24,9 +24,9 @@ import { GALLERY_FRAMES } from "./gallery";
  * the dense space); how far down its gutter the reader's knot stands, and in a
  * dense row (the script's `messageRow`); the gap between the name and the time
  * (`.e-head`); the space above and below the text (`.e-text`, none in a dense
- * row, `.e-text-dense`); the lines a refused text is cut at
- * (`.e-text-clamp`); and the status row under the reader's own line not yet
- * delivered, its gap and its space above and below (`.e-status`).
+ * row, `.e-text-dense`); and the lines a refused text is cut at
+ * (`.e-text-clamp`). The state line under the reader's own line not yet
+ * delivered takes its measures from `STATE_LINE` in `drawn.ts`.
  *
  * `nameBaseline` is how far down the sender's line of 19 its baseline lies in
  * the fact face at a text scale of 1, read off the mockup's drawing in a
@@ -42,9 +42,6 @@ export const MESSAGE_ROW = {
   headGap: 10,
   textPad: 1,
   refusedLines: 3,
-  statusGap: 8,
-  statusTop: 3,
-  statusBottom: 2,
   nameBaseline: 13,
 } as const;
 
