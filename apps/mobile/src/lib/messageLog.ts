@@ -240,7 +240,7 @@ export function screenRoomAction(state: RoomState | null): RoomAction {
 }
 
 /** Whether a cut that removes `entry` adds it to `droppedBefore`: every line but a marker. */
-function isCountedMessage(entry: LogEntry): boolean {
+export function isCountedMessage(entry: LogEntry): boolean {
   return entry.kind !== "marker";
 }
 
