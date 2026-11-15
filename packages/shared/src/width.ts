@@ -205,7 +205,7 @@ function onePass(
   };
 }
 
-/** Whether `a` is put out before `b`, by rule C's order. */
+/** Whether `a` is put out before `b`, by rule C's order: each key in turn, the larger first. */
 function isBefore(
   input: PassInput,
   counts: Int32Array,
@@ -213,18 +213,29 @@ function isBefore(
   a: number,
   b: number,
 ): boolean {
-  const keys: readonly ((i: number) => number)[] = [
-    (i) => (input.isHeld[i] === true ? 1 : 0),
-    (i) => (input.isOnWayOut[i] === true ? 1 : 0),
-    (i) => (goFirst === null || goFirst.has(i) ? 1 : 0),
-    (i) => input.totals[i] ?? 0,
-    (i) => counts[i] ?? 0,
-  ];
-  for (const key of keys) {
-    const difference = key(a) - key(b);
-    if (difference !== 0) {
-      return difference > 0;
+  const held =
+    Number(input.isHeld[a] === true) - Number(input.isHeld[b] === true);
+  if (held !== 0) {
+    return held > 0;
+  }
+  const onWayOut =
+    Number(input.isOnWayOut[a] === true) - Number(input.isOnWayOut[b] === true);
+  if (onWayOut !== 0) {
+    return onWayOut > 0;
+  }
+  if (goFirst !== null) {
+    const first = Number(goFirst.has(a)) - Number(goFirst.has(b));
+    if (first !== 0) {
+      return first > 0;
     }
+  }
+  const total = (input.totals[a] ?? 0) - (input.totals[b] ?? 0);
+  if (total !== 0) {
+    return total > 0;
+  }
+  const conflicts = (counts[a] ?? 0) - (counts[b] ?? 0);
+  if (conflicts !== 0) {
+    return conflicts > 0;
   }
   const scoreA = input.scores[a] ?? null;
   const scoreB = input.scores[b] ?? null;
