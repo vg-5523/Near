@@ -15,7 +15,7 @@ One Railway service, `blip`, running one Node process: the server in `apps/serve
 As the app and the server are today; the choices are the owner's (the lead's list, 2026-11-15).
 
 - **Anyone who can reach the server can stand anywhere.** The server takes any position any client sends. The hosted page has the made-up position of `?lat=&lng=` and the Debug screen's position fields, and taking them out of the page would not close this, since a script can send the same. Such a person is put in a room with anyone within reach of the point they chose, sees the members' names and everything said from then on, and reads the room's rough size in steps of 50 m.
-- **Ids are free, and almost nothing is capped.** A user id is whatever a client says it is, so whoever knows or guesses someone's id becomes that member and knocks the other's tab off (`apps/server/src/transport.ts`, a newer connection replaces the older). Nothing caps connections, ids, how often a position is reported, how many polls are opened, or requests for the page's files; only a message's size and the send limit are capped. A usage limit on the host, which bounds the cost, is the owner's to set.
+- **Ids are free.** A user id is whatever a client says it is, so whoever knows or guesses someone's id becomes that member and knocks the other's tab off (`apps/server/src/transport.ts`, a newer connection replaces the older). The hosted server caps connections, new ids, how often a position is stored and requests for the page's files, per address and in all (under "Limits" below); nothing caps how many polls are opened. Those caps stop a script on one address or a few, not a flood from thousands. A usage limit on the host, which bounds the cost, is the owner's to set.
 - **CORS is `*`.** With the page and the socket on one origin it is not needed, and it lets any site's page use the server.
 - **Until the server has a gate, the link is for the team only.** Do not post it anywhere public.
 
@@ -72,7 +72,47 @@ railway down --service blip          # remove the latest deployment: the link st
 
 - **`PORT=8080`** on the service, with the public domain pointed at port 8080 (the owner sets both before the first deploy). The server takes `PORT` because `SERVER_PORT` is absent there; the dev tools always set `SERVER_PORT`, so a dev slot never reads `PORT`.
 - **A public domain before the first build.** The page's server address is written into it at build time from `RAILWAY_PUBLIC_DOMAIN`. If the domain changes, build again.
-- **Nothing else.** No secret, no account value. `SERVER_HOST` and `WEB_DIR` come from `apps/server/hosted.env`.
+- **Nothing else.** No secret, no account value. `SERVER_HOST`, `WEB_DIR` and the limits come from `apps/server/hosted.env`.
+
+## Limits
+
+What keeps one client, or a few, from knocking the server over. Built by a builder on 2026-11-15 from the lead's brief of that day, which answered the owner's concern of the same day ("I guarantee some nerd is gonna try to ddos"). The numbers are the lead's starting values (2026-11-15), open to tuning. The code is in `apps/server/src/limits/`.
+
+**Each limit is a variable, and an unset one limits nothing.** The dev slots, the tests and the team's phones on a LAN set none, so they behave as before. The hosted values are lines in `apps/server/hosted.env`. To change one on Railway without a new build, set the same name as a service variable: a variable on the service wins over the file's line. It takes effect at the next start.
+
+| Variable | Hosted value | What it caps | What a person sees at it |
+|---|---|---|---|
+| `MAX_SOCKETS` | 800 | Sockets open on the whole server | A new tab or phone shows "Blip is busy right now. It will keep trying." Those already in are untouched. |
+| `MAX_SOCKETS_PER_ADDRESS` | 80 | Sockets open from one address | The same sentence, for a newcomer on that address |
+| `MAX_NEW_SOCKETS_PER_ADDRESS_PER_MINUTE` | 120 | Sockets one address may open in a minute; only admitted ones count | The same sentence, until the minute that began with the address's first counted socket ends |
+| `MAX_IDS_PER_ADDRESS` | 60 | Different user ids present from one address: reported within `ACTIVE_WINDOW`, 30 minutes | The same sentence for an id not present; an id already present gets in |
+| `MAX_IDS` | 3000 | Different user ids present on the whole server | The same |
+| `MIN_REPORT_INTERVAL_MS` | 3000 | How often one socket's position report is stored | Nothing: a report sooner than that is answered as any other, with the room state of the last calculation, and is not stored. The app reports every 30 seconds. |
+| `MAX_FILE_REQUESTS_PER_ADDRESS_PER_MINUTE` | 600 | Requests for the page's files from one address in a minute; every request counts | The page does not load: the server answers `429 Too Many Requests` with `Retry-After` in seconds. `/whoami` and the socket are not counted. |
+| `CLIENT_ADDRESS_HEADER` | `x-real-ip` | Which header names the client; unset, the socket's own address is read | (none) |
+
+- **What a refused app does.** A socket refused by any limit but the report's is told one code, `SERVER_BUSY` (`packages/shared/src/protocol/connection.ts`), which names no limit and no number. The app's connection state is `busy`, it shows the sentence above, and it asks again by itself: after 1 second, then 2, 4 and at most 5, each moved by up to half either way at random, as socket.io's own reconnection waits. It is let in as soon as a place is free.
+- **Connections that never ask for a socket.** A script can open socket.io's lower connection and never join. Those are counted too, and refused without a code once an address holds twice its socket limit of them, or the server twice its own. The margin lets the refusal that tells the app why come first.
+- **Windows are fixed, not sliding.** A minute begins at an address's first counted request, so a client can make up to twice a per-minute limit across the edge of two minutes, never more.
+- **The limiter's own memory is bounded.** Open counts last as long as what they count; the per-minute windows keep at most 20,000 addresses, pushing out the oldest; present ids are at most `MAX_IDS`. Nothing is kept for a limit that is unset.
+- **Member keys** are forgotten once a person has no report and no hold and every room they were in has ended, so ids that came and went do not pile up for the life of the server (`docs/zones/rooms.md`).
+
+**What they do not stop.** A flood from thousands of addresses: each stays under its own limits, and only the caps on the whole server hold, which then keep newcomers out while the flood lasts. Traffic that never reaches Node: Railway's edge has its own limits (10,000 connections, about 11,000 requests a second per domain) and protects below the HTTP layer only (read, 2026-11-15, docs.railway.com/networking/public-networking/specs-and-limits, "Rate limits" and "DDoS protection"). One person using many ids from many addresses. A socket message's size (16 KB) and the send limit (spec 007) were in place before and are unchanged.
+
+**A room behind one address.** Judges and a venue's Wi-Fi often share one public address. 80 sockets, 60 ids and 120 new sockets a minute leave room for a crowded room of real people. One load of the page asks for FILES_PER_LOAD files (seen on this machine, from the hosted shape), so 600 a minute is about LOADS_PER_MINUTE fresh loads a minute from one address. If a venue's crowd is turned away, raise the per-address values first.
+
+### The client's address
+
+Behind Railway the socket's own address is Railway's edge, so the server reads the client's address from the header `CLIENT_ADDRESS_HEADER` names, and only when it names one.
+
+- **What was read** (2026-11-15): Railway's documentation lists `X-Real-IP` "for identifying client's remote IP" among the request headers its edge sets, and says nothing of `X-Forwarded-For` (docs.railway.com/networking/public-networking/specs-and-limits, "Technical specifications"). A Railway staff answer on its forum (station.railway.com, "Need authoritative client-IP / proxy trust contract for secure rate limiting", known only through a search summary, since the page did not render as text) says the edge overwrites a caller's `X-Real-IP` and `X-Forwarded-For` on every request, as current behaviour and not a promise; that traffic over Railway's private network skips the edge and its overwrite; and that `X-Real-IP` is not confirmed when a CDN stands in front. Older staff answers there contradict each other about `X-Forwarded-For`, so it is never read.
+- **A forged header.** Off Railway, with the variable unset, a client's `X-Real-IP` is never read: one client cannot pose as many, nor name another's address. On Railway the edge overwrites it. A header that is missing, sent twice or not one address falls back to the socket's own address, so an odd header chooses no key: at most it puts the client in the edge's own key, which no real client shares. An IPv6 address is counted by its first 64 bits, the block one home or phone is given, so walking one's own block does not make one client many.
+- **If something sits in front of Railway** (Cloudflare, another proxy), `X-Real-IP` may name that proxy, and every client would share one address. Unset `CLIENT_ADDRESS_HEADER` on the service then, or raise the per-address values.
+- **Not seen on Railway.** Whether the edge overwrites a forged header has not been checked there. To check after a deploy: open a socket twice from one machine with two different forged `X-Real-IP` values while a limit refuses, and compare the two refusal lines' `addressTag` in the log: one tag means the header was overwritten.
+
+### Addresses and the log
+
+The server reads a client's address only to count it (the owner's concern and the lead's rule, 2026-11-15). An address is held in memory by the limits and nowhere else: never in a log line, never in any message to a client, never in `/whoami`. A refusal is logged as `client refused` with the limit's name, how many that limit has refused since the start, and `addressTag`: a short hash of the address salted with a value drawn at each start, so a tag tells two clients apart within one run, names nobody, and changes at a restart. Each refusal is logged at `debug`, and at `warn` only a limit's first refusal, each power of ten and each thousand, so a flood does not flood the log. A test holds that no log line, no client message and `/whoami` holds the addresses its clients connected from (`apps/server/src/limits/limits.harness.test.ts`).
 
 ## After a deploy, a check
 

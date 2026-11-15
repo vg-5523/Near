@@ -99,7 +99,7 @@ export function clientKeyOf(input: {
 }): string {
   if (input.header !== null) {
     const value = input.headers[input.header];
-    if (typeof value === "string" && !value.includes(",")) {
+    if (typeof value === "string") {
       const key = addressKeyOf(value);
       if (key !== null) {
         return key;

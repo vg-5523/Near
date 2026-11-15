@@ -259,7 +259,7 @@ From the owner's NoDriver and Chromium rules, these were not carried over, becau
 
 - Where a member is can be worked out from who shares a room (see "Left to the lead by the owner"). Settle how rooms are formed from positions that do not give a person away.
 - The made-up-position screen and the `?lat=&lng=` address are in every build. Take them out of a release build.
-- A member key stays the same in every room for as long as the server runs, so a modified app can tell that two names in two rooms are one person (`docs/specs/004-room-names.md`).
+- A member key stays the same in every room for as long as the server runs, so a modified app can tell that two names in two rooms are one person (`docs/specs/004-room-names.md`). *[The builder, 2026-11-15, from the lead's brief on limits: a member key is now kept while its user has a report or a hold, or any room they were in still exists, and forgotten after; one who reports again later is given a new key. So within one room a key never changes, and across rooms it is the same for as long as the person keeps a room going. `docs/zones/rooms.md`.]*
 - Voice memos may be built before a person can silence a sender (the owner, 2026-11-14, for the trial among the team). Nothing in the app can filter or read a voice. The control that silences one person, built with Reporting, comes before anyone outside the team hears a memo.
 
 **Found by reading the code against the inventory** (a reviewer's reading on 2026-11-14, at `a5b93f4`; none seen to happen; the full text is in `C:\Users\leofo\plans\proximity-chat\ui\phase1\inventory.md`)
