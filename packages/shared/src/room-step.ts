@@ -22,7 +22,7 @@
  */
 
 import { BrokenInvariantError } from "./broken-invariant.ts";
-import { evenSplitKeeper } from "./even-split.ts";
+import { evenSplitKeeper, evenSplitScore } from "./even-split.ts";
 import {
   eligibleUsers,
   type EligibleUser,
@@ -31,6 +31,7 @@ import {
 import {
   formGroups,
   type GroupParameters,
+  type RoomsNow,
   STARTING_GROUP_PARAMETERS,
 } from "./groups.ts";
 import { InvalidParameterError, describeValue } from "./refusal.ts";
@@ -95,6 +96,12 @@ export interface Hold {
    * is a room.
    */
   readonly isMergeKept: boolean;
+  /**
+   * Whether the user is out for width at this calculation
+   * (`outForWidthUserIds`). Such a hold keeps its start for as long as it
+   * lasts, whatever the destination, and its user leaves when free.
+   */
+  readonly isForWidth: boolean;
 }
 
 /** Everything that lasts from one calculation to the next, and nothing else. */
@@ -324,22 +331,42 @@ function joinRoom(rooms: WorkingRooms, userId: string, roomId: string): void {
 }
 
 /**
+ * Who a calculation's claims count: the live users, and those out for width,
+ * who are left out of every count of the room they are in, with each room's
+ * live members not left out.
+ */
+interface Counting {
+  readonly liveIds: ReadonlySet<string>;
+  readonly leftOutIds: ReadonlySet<string>;
+  readonly liveCountOf: ReadonlyMap<string, number>;
+}
+
+/** Whether `userId`, a member of `roomId`, is one of its counted members. */
+function isCounted(
+  counting: Counting,
+  userId: string,
+  roomId: string,
+): boolean {
+  return (
+    !counting.leftOutIds.has(userId) &&
+    (counting.liveIds.has(userId) ||
+      (counting.liveCountOf.get(roomId) ?? 0) === 0)
+  );
+}
+
+/**
  * Each group's counted share of every room it holds a member of, for step 6c:
  * by group index, then by room id. Counted members are a room's live members,
- * or all of them if none is live.
+ * or all of them if none is live, those out for width left out both times.
  */
 function sharesOf(
   groups: readonly (readonly string[])[],
   rooms: WorkingRooms,
-  liveIds: ReadonlySet<string>,
-  liveCountOf: ReadonlyMap<string, number>,
+  counting: Counting,
 ): Map<string, number>[] {
   return groups.map((groupIds) =>
-    countByRoom(
-      groupIds,
-      rooms,
-      (userId, roomId) =>
-        liveIds.has(userId) || (liveCountOf.get(roomId) ?? 0) === 0,
+    countByRoom(groupIds, rooms, (userId, roomId) =>
+      isCounted(counting, userId, roomId),
     ),
   );
 }
@@ -363,13 +390,19 @@ function countByRoom(
   return byRoom;
 }
 
-/** How many counted members `room` has. */
-function countedSizeOf(
-  room: WorkingRoom,
-  liveCountOf: ReadonlyMap<string, number>,
-): number {
-  const liveCount = liveCountOf.get(room.id) ?? 0;
-  return liveCount > 0 ? liveCount : room.memberIds.size;
+/** How many counted members `room` has: its live members, or all its members if none is live, those out for width left out. */
+function countedSizeOf(room: WorkingRoom, counting: Counting): number {
+  const liveCount = counting.liveCountOf.get(room.id) ?? 0;
+  if (liveCount > 0) {
+    return liveCount;
+  }
+  let count = 0;
+  for (const userId of room.memberIds) {
+    if (!counting.leftOutIds.has(userId)) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 /**
@@ -387,14 +420,13 @@ function evenSplitKeepers(
   groups: readonly (readonly string[])[],
   shares: readonly ReadonlyMap<string, number>[],
   rooms: WorkingRooms,
-  liveIds: ReadonlySet<string>,
-  liveCountOf: ReadonlyMap<string, number>,
+  counting: Counting,
   seed: number,
 ): Map<string, number> {
   const halvesOf = new Map<string, number[]>();
   shares.forEach((groupShares, index) => {
     for (const [roomId, counted] of groupShares) {
-      const countedSize = countedSizeOf(roomById(rooms, roomId), liveCountOf);
+      const countedSize = countedSizeOf(roomById(rooms, roomId), counting);
       if (counted >= MIN_HALF_COUNTED && 2 * counted === countedSize) {
         halvesOf.set(roomId, [...(halvesOf.get(roomId) ?? []), index]);
       }
@@ -406,9 +438,8 @@ function evenSplitKeepers(
       continue;
     }
     const room = roomById(rooms, roomId);
-    const hasLiveMember = (liveCountOf.get(roomId) ?? 0) > 0;
-    const countedIds = [...room.memberIds].filter(
-      (userId) => liveIds.has(userId) || !hasLiveMember,
+    const countedIds = [...room.memberIds].filter((userId) =>
+      isCounted(counting, userId, roomId),
     );
     const keeper = evenSplitKeeper(seed, roomId, countedIds);
     const keeperGroup = halves.find(
@@ -434,14 +465,14 @@ function claimFor(
   index: number,
   shares: ReadonlyMap<string, number>,
   rooms: WorkingRooms,
-  liveCountOf: ReadonlyMap<string, number>,
+  counting: Counting,
   keepers: ReadonlyMap<string, number>,
 ): { claimed: WorkingRoom | null; claimable: ReadonlySet<string> } {
   const claimable = new Set<string>();
   let best: WorkingRoom | null = null;
   for (const [roomId, counted] of shares) {
     const room = roomById(rooms, roomId);
-    const isMajority = 2 * counted > countedSizeOf(room, liveCountOf);
+    const isMajority = 2 * counted > countedSizeOf(room, counting);
     if (!isMajority && keepers.get(roomId) !== index) {
       continue;
     }
@@ -457,15 +488,17 @@ function claimFor(
   return { claimed: best, claimable };
 }
 
+/** Each room's live members, those out for width (`leftOutIds`) left out. */
 function liveCounts(
   rooms: WorkingRooms,
   liveIds: ReadonlySet<string>,
+  leftOutIds: ReadonlySet<string>,
 ): Map<string, number> {
   const counts = new Map<string, number>();
   for (const room of rooms.byId.values()) {
     let count = 0;
     for (const userId of room.memberIds) {
-      if (liveIds.has(userId)) {
+      if (liveIds.has(userId) && !leftOutIds.has(userId)) {
         count += 1;
       }
     }
@@ -493,6 +526,43 @@ interface Placed {
   readonly destinations: ReadonlyMap<string, Destination>;
   /** The users tagged at this calculation: they cross by a merge if freed now. */
   readonly mergingIds: ReadonlySet<string>;
+  /** The users out for width at this calculation (spec 001's `outForWidthUserIds`). */
+  readonly outForWidthIds: ReadonlySet<string>;
+}
+
+/**
+ * What calculation 2 is told of the rooms after the timed out have left: each
+ * member's room rank in `claimFor`'s order, who is held, for width and at all,
+ * among those still in a room, who is live, and each member's draw score.
+ */
+function roomsNow(
+  rooms: WorkingRooms,
+  holds: ReadonlyMap<string, Hold>,
+  liveIds: ReadonlySet<string>,
+  seed: number,
+): RoomsNow {
+  const roomRankOf = new Map<string, number>();
+  const drawScoreOf = new Map<string, number>();
+  [...rooms.byId.values()]
+    .sort((a, b) => a.beganAtMs - b.beganAtMs || a.counter - b.counter)
+    .forEach((room, rank) => {
+      for (const userId of room.memberIds) {
+        roomRankOf.set(userId, rank);
+        drawScoreOf.set(userId, evenSplitScore(seed, room.id, userId));
+      }
+    });
+  const heldForWidthIds = new Set<string>();
+  const heldIds = new Set<string>();
+  for (const [userId, hold] of holds) {
+    // The timed out have left their rooms but not the holds.
+    if (rooms.roomIdOf.has(userId)) {
+      heldIds.add(userId);
+      if (hold.isForWidth) {
+        heldForWidthIds.add(userId);
+      }
+    }
+  }
+  return { roomRankOf, heldForWidthIds, heldIds, liveIds, drawScoreOf };
 }
 
 /**
@@ -502,26 +572,35 @@ interface Placed {
  * A user is tagged when their group claimed a room, their own room is another
  * the group may claim, and at least `MIN_MERGING_MEMBERS` of their room's
  * members, live or not, are in the group. The counted share decides only
- * whether the group may claim.
+ * whether the group may claim, and leaves out those out for width.
  */
 function destinationsOf(
   eligible: readonly EligibleUser[],
   input: RoomStepInput,
   rooms: WorkingRooms,
+  holds: ReadonlyMap<string, Hold>,
   liveIds: ReadonlySet<string>,
 ): Placed {
-  const result = formGroups(eligible, input.settings.groupParameters);
-  const liveCountOf = liveCounts(rooms, liveIds);
+  const result = formGroups(
+    eligible,
+    input.settings.groupParameters,
+    roomsNow(rooms, holds, liveIds, input.evenSplitSeed),
+  );
+  const outForWidthIds = new Set(result.outForWidthUserIds);
+  const counting: Counting = {
+    liveIds,
+    leftOutIds: outForWidthIds,
+    liveCountOf: liveCounts(rooms, liveIds, outForWidthIds),
+  };
   const groupIds = result.groups.map((group) =>
     group.members.map((member) => member.userId),
   );
-  const shares = sharesOf(groupIds, rooms, liveIds, liveCountOf);
+  const shares = sharesOf(groupIds, rooms, counting);
   const keepers = evenSplitKeepers(
     groupIds,
     shares,
     rooms,
-    liveIds,
-    liveCountOf,
+    counting,
     input.evenSplitSeed,
   );
   const destinations = new Map<string, Destination>();
@@ -532,7 +611,7 @@ function destinationsOf(
       index,
       shares[index] ?? new Map<string, number>(),
       rooms,
-      liveCountOf,
+      counting,
       keepers,
     );
     const destination: Destination =
@@ -561,7 +640,7 @@ function destinationsOf(
   for (const userId of result.unplacedUserIds) {
     destinations.set(userId, { kind: "none" });
   }
-  return { groups, destinations, mergingIds };
+  return { groups, destinations, mergingIds, outForWidthIds };
 }
 
 /**
@@ -573,6 +652,12 @@ function destinationsOf(
  * on their hold, crosses by a merge. Each user still held, tagged, from the
  * same room and for the same destination as such a crossing has the tag kept
  * on their hold for as long as it lasts.
+ *
+ * A user out for width at this calculation is held with `isForWidth`; their
+ * hold keeps its start while they stay out for width, whatever the
+ * destination, and once free they leave their room whatever the destination:
+ * an existing room is moved to, and otherwise they have no room until their
+ * marked group's room begins.
  */
 function applyDestinations(
   input: RoomStepInput,
@@ -612,11 +697,14 @@ function applyDestinations(
     const isSame =
       previous !== undefined &&
       sameDestination(previous.destination, destination);
-    const startedAtMs = isSame ? previous.startedAtMs : nowMs;
+    const isForWidth = placed.outForWidthIds.has(userId);
+    const keepsStart = isSame || (previous?.isForWidth === true && isForWidth);
+    const startedAtMs =
+      keepsStart && previous !== undefined ? previous.startedAtMs : nowMs;
     const isMergeKept = isSame && previous.isMergeKept;
     const isTagged = placed.mergingIds.has(userId) || isMergeKept;
     if (nowMs - startedAtMs < settings.roomHoldMs) {
-      holds.set(userId, { destination, startedAtMs, isMergeKept });
+      holds.set(userId, { destination, startedAtMs, isMergeKept, isForWidth });
       if (isTagged && destination.kind === "room") {
         taggedHeld.push({ userId, from: current, to: destination.roomId });
       }
@@ -629,8 +717,16 @@ function applyDestinations(
       }
     } else if (destination.kind === "none") {
       leaveRoom(rooms, userId);
+    } else if (isForWidth) {
+      leaveRoom(rooms, userId);
+      roomlessIds.add(userId);
     } else {
-      holds.set(userId, { destination, startedAtMs, isMergeKept: false });
+      holds.set(userId, {
+        destination,
+        startedAtMs,
+        isMergeKept: false,
+        isForWidth,
+      });
       freeIds.add(userId);
     }
   }
@@ -678,6 +774,7 @@ function applyDestinations(
           destination: { kind: "room", roomId },
           startedAtMs: hold.startedAtMs,
           isMergeKept: false,
+          isForWidth: placed.outForWidthIds.has(userId),
         });
       }
     }
@@ -720,7 +817,7 @@ export function advanceRooms(
   }
 
   // 6b to 6d. Calculate, claim, and find each user's destination.
-  const placed = destinationsOf(eligible, input, rooms, liveIds);
+  const placed = destinationsOf(eligible, input, rooms, state.holds, liveIds);
 
   // 6e. Apply, with a hold.
   const applied = applyDestinations(input, state, rooms, placed);

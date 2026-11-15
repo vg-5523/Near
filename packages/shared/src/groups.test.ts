@@ -1,6 +1,8 @@
 /**
  * Tests of calculation 2, the groups: spec 001's group and parameter cases, and the
- * refusal of calculation 1's parameter from case 16.
+ * refusal of calculation 1's parameter from case 16. Cases 8 and 13, which the
+ * room width limit changes, and the width's own cases are in
+ * `groups.width.test.ts`.
  *
  * Every fixture lies near latitude 0, longitude 0, placed with `positionAt`, and
  * every distance in it stays at least 1 m from any threshold it is compared with.
@@ -30,6 +32,8 @@ const SPEC_PARAMETERS: GroupParameters = {
   linkDistanceM: 50,
   reachLimitM: 1000,
   widenFactor: 2,
+  roomWidthLimitM: 1000,
+  roomWidthMarginM: 100,
 };
 
 /** The position `m` metres east of the origin along the equator, or west when `m` is negative. */
@@ -142,7 +146,8 @@ describe("calculation 2: the groups", () => {
 
   it("spec 001 case 2: two gatherings", () => {
     const crowd = crowdOf200();
-    const gathering = lineOfUsers("g", 30, CROWD_EAST_EDGE_M + 300, 40);
+    // 20 m apart, so the line of 30 is 580 m long and within the take width.
+    const gathering = lineOfUsers("g", 30, CROWD_EAST_EDGE_M + 300, 20);
     const result = formGroups([...gathering, ...crowd], SPEC_PARAMETERS);
     expect(result.groups).toHaveLength(2);
     expect(idsOf(result, 0)).toStrictEqual(crowd.map((u) => u.userId).sort());
@@ -196,6 +201,7 @@ describe("calculation 2: the groups", () => {
         },
       ],
       unplacedUserIds: [],
+      outForWidthUserIds: [],
     });
   });
 
@@ -213,6 +219,7 @@ describe("calculation 2: the groups", () => {
         },
       ],
       unplacedUserIds: [],
+      outForWidthUserIds: [],
     });
   });
 
@@ -246,6 +253,7 @@ describe("calculation 2: the groups", () => {
         },
       ],
       unplacedUserIds: [],
+      outForWidthUserIds: [],
     });
   });
 
@@ -259,19 +267,7 @@ describe("calculation 2: the groups", () => {
         { formationDistanceM: 800, members: [founding("a"), founding("b")] },
       ],
       unplacedUserIds: [],
-    });
-  });
-
-  it("spec 001 case 8: the last pass", () => {
-    const result = formGroups(
-      [user("a", onLine(0)), user("b", onLine(900))],
-      SPEC_PARAMETERS,
-    );
-    expect(result).toStrictEqual({
-      groups: [
-        { formationDistanceM: 1000, members: [founding("a"), founding("b")] },
-      ],
-      unplacedUserIds: [],
+      outForWidthUserIds: [],
     });
   });
 
@@ -280,7 +276,11 @@ describe("calculation 2: the groups", () => {
       [user("a", onLine(0)), user("b", onLine(1100))],
       SPEC_PARAMETERS,
     );
-    expect(result).toStrictEqual({ groups: [], unplacedUserIds: ["a", "b"] });
+    expect(result).toStrictEqual({
+      groups: [],
+      unplacedUserIds: ["a", "b"],
+      outForWidthUserIds: [],
+    });
   });
 
   // Not a numbered case: unplaced users are listed by id whatever the input order.
@@ -289,12 +289,20 @@ describe("calculation 2: the groups", () => {
       [user("b", onLine(1100)), user("a", onLine(0))],
       SPEC_PARAMETERS,
     );
-    expect(result).toStrictEqual({ groups: [], unplacedUserIds: ["a", "b"] });
+    expect(result).toStrictEqual({
+      groups: [],
+      unplacedUserIds: ["a", "b"],
+      outForWidthUserIds: [],
+    });
   });
 
   it("spec 001 case 10: alone", () => {
     const result = formGroups([user("a", ORIGIN)], SPEC_PARAMETERS);
-    expect(result).toStrictEqual({ groups: [], unplacedUserIds: ["a"] });
+    expect(result).toStrictEqual({
+      groups: [],
+      unplacedUserIds: ["a"],
+      outForWidthUserIds: [],
+    });
   });
 
   it("spec 001 case 11: joining a group formed while widening", () => {
@@ -307,6 +315,7 @@ describe("calculation 2: the groups", () => {
         },
       ],
       unplacedUserIds: [],
+      outForWidthUserIds: [],
     });
   });
 
@@ -345,23 +354,6 @@ describe("calculation 2: the groups", () => {
     expect(result.unplacedUserIds).toStrictEqual([]);
   });
 
-  it("spec 001 case 13: chain", () => {
-    const chain = lineOfUsers("u", 51, 0, 40);
-    const first = chain[0];
-    const last = chain[50];
-    if (first === undefined || last === undefined) {
-      throw new Error("broken fixture: the chain has 51 users");
-    }
-    expect(distanceM(first.position, last.position)).toBeCloseTo(2000, 3);
-
-    const result = formGroups(chain, SPEC_PARAMETERS);
-    expect(result.groups).toHaveLength(1);
-    expect(result.groups[0]?.members).toHaveLength(51);
-    expect(result.groups[0]?.formationDistanceM).toBe(50);
-    expectAllFounding(result);
-    expect(result.unplacedUserIds).toStrictEqual([]);
-  });
-
   it("spec 001 case 14: tie", () => {
     const users = case14Users();
     const at = (userId: string): Position => {
@@ -388,6 +380,7 @@ describe("calculation 2: the groups", () => {
         },
       ],
       unplacedUserIds: [],
+      outForWidthUserIds: [],
     });
   });
 
@@ -466,11 +459,14 @@ describe("calculation 2: parameters", () => {
   });
 
   it("spec 001 case 17: first search capped", () => {
+    // The width limit may be no more than the reach, so it is lowered with it.
     const capped: GroupParameters = {
       minRoomSize: 2,
       linkDistanceM: 50,
       reachLimitM: 80,
       widenFactor: 2,
+      roomWidthLimitM: 80,
+      roomWidthMarginM: 5,
     };
     expect(
       formGroups([user("a", onLine(0)), user("b", onLine(70))], capped),
@@ -479,10 +475,15 @@ describe("calculation 2: parameters", () => {
         { formationDistanceM: 80, members: [founding("a"), founding("b")] },
       ],
       unplacedUserIds: [],
+      outForWidthUserIds: [],
     });
     expect(
       formGroups([user("a", onLine(0)), user("b", onLine(90))], capped),
-    ).toStrictEqual({ groups: [], unplacedUserIds: ["a", "b"] });
+    ).toStrictEqual({
+      groups: [],
+      unplacedUserIds: ["a", "b"],
+      outForWidthUserIds: [],
+    });
   });
 
   // Not a numbered case: the spec requires every parameter to be finite. Without
@@ -526,15 +527,23 @@ describe("calculation 2: parameters", () => {
 
   // Not a numbered case: "within d" counts equal when a user joins a group, too.
   // The reach limit is set to the measured distance, so the first search distance
-  // is exactly that number: min(50 × 2, it).
+  // is exactly that number: min(50 × 2, it). The width limit may be no more than
+  // the reach, so it is set to the same number with no margin, and F2 stands on
+  // F's own spot, so that the group is exactly that wide and no wider.
   it("counts a founding member exactly at the search distance as within it", () => {
     const foundingMember = user("F", ORIGIN);
-    const other = user("F2", positionAt(ORIGIN, 40, SOUTH));
+    const other = user("F2", ORIGIN);
     const joiner = user("J", positionAt(ORIGIN, 80, 30));
     const exactM = distanceM(joiner.position, foundingMember.position);
+    expect(
+      distanceM(joiner.position, other.position),
+      "broken fixture: F and F2 are the same distance from J",
+    ).toBe(exactM);
     const result = formGroups([foundingMember, other, joiner], {
       ...SPEC_PARAMETERS,
       reachLimitM: exactM,
+      roomWidthLimitM: exactM,
+      roomWidthMarginM: 0,
     });
     expect(result).toStrictEqual({
       groups: [
@@ -544,6 +553,7 @@ describe("calculation 2: parameters", () => {
         },
       ],
       unplacedUserIds: [],
+      outForWidthUserIds: [],
     });
   });
 
@@ -568,6 +578,7 @@ describe("calculation 2: parameters", () => {
         },
       ],
       unplacedUserIds: [],
+      outForWidthUserIds: [],
     });
   });
 
@@ -584,6 +595,7 @@ describe("calculation 2: parameters", () => {
         { formationDistanceM: 450, members: [founding("a"), founding("b")] },
       ],
       unplacedUserIds: [],
+      outForWidthUserIds: [],
     });
   });
 

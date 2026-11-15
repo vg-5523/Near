@@ -144,6 +144,7 @@ describe("advanceRooms: the hold", () => {
       destination: { kind: "newRoom" },
       startedAtMs: splitMs,
       isMergeKept: false,
+      isForWidth: false,
     });
 
     state = step(state, reports, splitMs + HOLD_MS - 1);
@@ -184,6 +185,7 @@ describe("advanceRooms: the hold", () => {
       destination: { kind: "none" },
       startedAtMs: partMs,
       isMergeKept: false,
+      isForWidth: false,
     });
 
     refresh(reports, splitMs + HOLD_MS - 1_000);
@@ -238,6 +240,7 @@ describe("advanceRooms: the hold", () => {
       destination: { kind: "room", roomId: newRoom },
       startedAtMs: moveMs,
       isMergeKept: false,
+      isForWidth: false,
     });
 
     state = step(state, reports, moveMs + 5_000);
@@ -830,6 +833,7 @@ describe("advanceRooms: a merge", () => {
       destination: { kind: "room", roomId: older },
       startedAtMs: t0,
       isMergeKept: false,
+      isForWidth: false,
     });
     refresh(reports, t0 + HOLD_MS);
     const result = stepResult(state, reports, t0 + HOLD_MS);
@@ -1071,6 +1075,7 @@ describe("advanceRooms: a merge", () => {
       destination: { kind: "room", roomId: older },
       startedAtMs: t1,
       isMergeKept: false,
+      isForWidth: false,
     });
     refresh(reports, t0 + HOLD_MS - 5_000);
     state = step(state, reports, t0 + HOLD_MS - 5_000);
@@ -1083,6 +1088,7 @@ describe("advanceRooms: a merge", () => {
       destination: { kind: "room", roomId: older },
       startedAtMs: t1,
       isMergeKept: true,
+      isForWidth: false,
     });
     // The two who crossed, and the one held whose tag is kept.
     expect(changeOf(first, "h")).toMatchObject({
@@ -1129,6 +1135,7 @@ describe("advanceRooms: a merge", () => {
       destination: { kind: "none" },
       startedAtMs: awayMs,
       isMergeKept: false,
+      isForWidth: false,
     });
     const backMs = awayMs + 5_000;
     refresh(reports, backMs);
