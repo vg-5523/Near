@@ -320,11 +320,21 @@ export function need<T>(value: T | null | undefined, what: string): T {
   return value;
 }
 
-function px(element: StandInElement, key: string): number {
+/**
+ * The number of pixels the script set in `element`'s style at `key`.
+ *
+ * @throws ToolError when it is not set, or is not a number of pixels.
+ */
+export function px(element: StandInElement, key: string): number {
   return need(pixels(element, key), `${key} on ${element.className}`);
 }
 
-function rectOf(element: StandInElement): Rect {
+/**
+ * The rectangle the script set in `element`'s style: left, top, width, height.
+ *
+ * @throws ToolError when one of them is not set, or is not a number of pixels.
+ */
+export function rectOf(element: StandInElement): Rect {
   return [
     px(element, "left"),
     px(element, "top"),
