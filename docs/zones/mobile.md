@@ -19,6 +19,7 @@ Not here: the wire types, which are in `packages/shared/src/protocol/`. The gate
 - **Events pushed before `on` is called are dropped.** A feature subscribes before it sends the request whose result it waits for.
 - **A feature that follows rooms keeps its state by room id, from its event listener,** through `useFeatureState` and the keeper in `src/lib/featureStateKeeper.ts`: never compared against the screen's room state, which is a render late, or a state pushed right behind a room state is lost. `docs/zones/rooms.md` has the rule and the catch-up request.
 - **A reply can be applied after a newer event.** Over long-polling both can arrive in one response, and the awaited reply is handled a moment after the event's listener.
+- **On Android, a reading asks for High when the provider report says network location is off and gps is on, and asks as before in every other case** (`accuracyFor` in `src/lib/deviceReading.ts`). With network location off, a Balanced reading never comes, seen on an emulator (`docs/android-position-trial.md`). The report gets a 1 s wait and never costs a reading. The debug screen's accuracy control overrides the rule (DIAG(android-position)).
 - **Reading the position without asking never prompts,** and passes the option that stops Android's own settings dialog. Only the first read, on open, asks for permission.
 - **The override bar sits outside the navigator.** A native modal covers it.
 - **A screen that throws unmounts the whole layout** and closes the client.

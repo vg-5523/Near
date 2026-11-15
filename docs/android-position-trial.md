@@ -40,8 +40,20 @@ The screenshots are in `C:\Users\leofo\plans\proximity-chat\phones\`.
 4. While Balanced fails, the permission is granted and precise (`fine`), gps is on, and the network provider is off.
 5. Nothing contradicts the suspicion. With the network provider off, a balanced fused request never turns on gps, so it gets nothing; a high one does. The permission check is not what takes the time: Balanced still gets nothing after 30 s, three times the app's limit. That the network provider is off because of the "No thanks" answer is the brief's suspicion, not seen here.
 
+## The fix, seen on the emulator (2026-11-14, 21:28 to 21:32, commit `aafc03e`)
+
+The fix asks for High on Android when the provider report says network is off and gps is on. The report is read before each reading with a 1 s wait; that wait is the builder's default, chosen from the times below. The debug screen named this worktree, slot 2 and server process 20924, the one this run started. No made-up position was in use and no choice was made on the debug screen. The position was set with `geo fix 2.3522 48.8566` at 21:28:11, and the app was opened at 21:28:15.
+
+- **The first read, on opening (attempt 1, 21:28:23).** "Asked: getCurrentPositionAsync, accuracy High (the library's value 4), chosen by the app's rule: network location off and gps on, settings dialog may show: yes." Google's "Location Accuracy" dialog appeared (`diag-04-open-location-accuracy-dialog.png`) and was answered No thanks at 21:28:40. "Ended after 16.8 s with an error: code ERR_LOCATION_SETTINGS_UNSATISFIED, "Location request failed due to unsatisfied device settings"" (`diag-07-open-first-read-settings-unsatisfied.png`). The library raises that dialog whatever the accuracy, whenever the network provider is off and the dialog is allowed (`LocationModule.kt:493-507`), so the first read on opening goes the same way on `main`. No "time ran out" line showed, although the call ended after the app's 10 s. Why is not confirmed: perhaps the app's timers do not run while the dialog is in front.
+- **The read when the app came back to the front (attempt 2, 21:28:41).** High by the rule. "Provider report before the reading: took 44 ms; network: no; gps: yes". "Ended after 4.1 s with a reading: 48.856600, 2.352198, accuracy 5.0 m, 116 ms old, mocked: no". The chat screen then said "You are not in a room. A room forms when someone else with the app is near you." (`diag-05-chat-no-room-after-fix.png`).
+- **High about a minute after the fix (attempt 3, about 21:29:11).** The report took 16 ms. "Ended after 4.4 s with a reading: 48.856600, 2.352198, accuracy 5.0 m, 120 ms old" (`diag-06-rule-high-reading.png`).
+- **High straight after fresh fixes** (`geo fix 2.2945 48.8584` every 2 s from 21:29:51 to 21:30:31; attempts 5 and 6, and 7 just after). Reports of 24 and 5 ms. "Ended after 4.3 s with a reading: 48.858400, 2.294500, accuracy 5.0 m, 62 ms old" (attempt 6), and 51 ms old (attempt 7) (`diag-08-rule-high-fresh-fix.png`).
+- **The control overrides the rule.** Balanced was chosen on the debug screen at 21:31:38. Attempts 9 and 10 said "chosen by the choice on this screen", and each "Ended after 4.3 s with a reading: 48.858400, 2.294500, accuracy 89.0 m, 23 ms old" (`diag-09-control-balanced-overrides.png`). **This differs from the first trial,** where Balanced never got a reading. The difference: High readings had been running every 30 s just before, so gps was in use. That is a guess, not confirmed. The control was set back to the rule afterwards.
+
+The provider report took 5 to 67 ms in the seven reports seen (67, 44, 16, 24, 5, 13 and 12 ms), well inside its 1 s wait.
+
 ## What is left
 
-- High with a fresh `geo fix`.
-- The first read when the screen opens, where the settings dialog may show. It was not seen, because a made-up position was in use when the app opened.
 - Whether Balanced works with the network provider on. Turning it on means agreeing to Google's dialog, which is the owner's to do.
+- Whether Balanced fails again after a long time with no High reading, which the last case above suggests.
+- Real phones, indoors and outdoors: how long High takes with gps alone, against the app's 10 s.

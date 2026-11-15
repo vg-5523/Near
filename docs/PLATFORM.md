@@ -26,6 +26,8 @@ The stack is the lead's decision, 2026-11-13, under the owner's delegation. `doc
 | No background location | Not available in Expo Go. The app does not need it | confirmed |
 | No iPhone simulator on Windows | It runs only on macOS | confirmed |
 
+On Android with Google's Location Accuracy off, the network provider is off, and a reading asked at Balanced never comes: the library answers after about 30 s that the current location is unavailable. The app asks for High in that case only (seen on an emulator on 2026-11-14, `docs/android-position-trial.md`).
+
 Foreground location (with its accuracy in metres), secure storage, maps through `react-native-maps` and WebSockets all work in Expo Go on both platforms (confirmed, except WebSockets, which are part of React Native: unverified on this version).
 
 A fallback for notifications without a membership: show a local notification when a message arrives while the app is open.
