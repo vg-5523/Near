@@ -360,6 +360,7 @@ function BoardScene({
       askAnotherName: nothing,
       switchFilter: nothing,
       goToNewest: nothing,
+      noteView: nothing,
       closeCard: nothing,
       tryAgain: nothing,
       openSettings: nothing,

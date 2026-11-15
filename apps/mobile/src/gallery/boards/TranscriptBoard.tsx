@@ -22,6 +22,7 @@ import { AppText } from "../../components/AppText";
 import { Transcript } from "../../components/Transcript";
 import { SHOW_EVERYTHING } from "../../lib/cussFilter";
 import type { Listening } from "../../lib/listening";
+import { FIRST_HOLD } from "../../lib/listPlace";
 import type { SeenNicknames } from "../../lib/memberList";
 import type { LogEntry } from "../../lib/messageLog";
 import type { RoomPageActions, TranscriptPart } from "../../lib/roomPage";
@@ -67,6 +68,7 @@ const ACTIONS: RoomPageActions = {
   askAnotherName: nothing,
   switchFilter: nothing,
   goToNewest: nothing,
+  noteView: nothing,
   closeCard: nothing,
   tryAgain: nothing,
   openSettings: nothing,
@@ -130,6 +132,7 @@ function conversationOf(sample: {
       ? null
       : "chat.noMessages",
     quiet: null,
+    list: FIRST_HOLD,
   };
 }
 

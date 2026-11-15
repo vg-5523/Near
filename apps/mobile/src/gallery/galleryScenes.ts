@@ -35,6 +35,7 @@ import {
   UNREAD_CHOICE,
 } from "../lib/cussFilterChoice";
 import { NOT_YET_LISTENING, type Listening } from "../lib/listening";
+import { FIRST_HOLD, type ListHold } from "../lib/listPlace";
 import type { OpenSheet, PageInsets, RoomPageInputs } from "../lib/roomPage";
 import {
   OFFLINE_AFTER_MS,
@@ -75,6 +76,8 @@ export interface SceneHeld {
   /** The rule a text is drawn with. */
   readonly hide: WordHider;
   readonly listening: Listening;
+  /** Where the conversation's list stands: the fixture's place, never sent to the newest. */
+  readonly list: ListHold;
 }
 
 /** The cuss filter's choice in every scene: read, with nothing stored, so on. */
@@ -231,8 +234,7 @@ export function sceneInputs(
     draft: held.draft,
     nowMs: fixture.nowMs,
     open: held.open,
-    lastKeyInView:
-      fixture.list.kind === "older" ? fixture.list.lastKeyInView : null,
+    list: held.list,
     canOpenSettings: false,
     cues: isMock ? fixture.apart.figureNumbers : null,
     roomName: isMock ? fixture.apart.roomName : null,
@@ -251,6 +253,17 @@ export function sceneStart(fixture: SceneFixture, hide: WordHider): SceneHeld {
     draft: fixture.draft,
     hide,
     listening: sceneListening(fixture),
+    list:
+      fixture.list.kind === "older"
+        ? {
+            place: {
+              kind: "older",
+              lastKeyInView: fixture.list.lastKeyInView,
+              lastSeenKey: fixture.list.lastSeenKey,
+            },
+            pulls: 0,
+          }
+        : FIRST_HOLD,
   };
 }
 
