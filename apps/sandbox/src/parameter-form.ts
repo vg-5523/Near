@@ -1,5 +1,5 @@
 /**
- * The page's four inputs for calculation 2's parameters.
+ * The page's six inputs for calculation 2's parameters.
  *
  * The page does not check a value itself: whatever is typed goes to the
  * calculation, which refuses a value outside its range in its own words. An empty
@@ -15,15 +15,19 @@ export interface ParameterForm {
   readonly linkDistanceM: HTMLInputElement;
   readonly reachLimitM: HTMLInputElement;
   readonly widenFactor: HTMLInputElement;
+  readonly roomWidthLimitM: HTMLInputElement;
+  readonly roomWidthMarginM: HTMLInputElement;
 }
 
-/** Finds the four parameter inputs in the page. */
+/** Finds the six parameter inputs in the page. */
 export function findParameterForm(): ParameterForm {
   return {
     minRoomSize: findElement("min-room-size", HTMLInputElement),
     linkDistanceM: findElement("link-distance", HTMLInputElement),
     reachLimitM: findElement("reach-limit", HTMLInputElement),
     widenFactor: findElement("widen-factor", HTMLInputElement),
+    roomWidthLimitM: findElement("room-width-limit", HTMLInputElement),
+    roomWidthMarginM: findElement("room-width-margin", HTMLInputElement),
   };
 }
 
@@ -34,6 +38,8 @@ export function readParameters(form: ParameterForm): GroupParameters {
     linkDistanceM: form.linkDistanceM.valueAsNumber,
     reachLimitM: form.reachLimitM.valueAsNumber,
     widenFactor: form.widenFactor.valueAsNumber,
+    roomWidthLimitM: form.roomWidthLimitM.valueAsNumber,
+    roomWidthMarginM: form.roomWidthMarginM.valueAsNumber,
   };
 }
 
@@ -46,4 +52,6 @@ export function fillParameters(
   form.linkDistanceM.value = String(parameters.linkDistanceM);
   form.reachLimitM.value = String(parameters.reachLimitM);
   form.widenFactor.value = String(parameters.widenFactor);
+  form.roomWidthLimitM.value = String(parameters.roomWidthLimitM);
+  form.roomWidthMarginM.value = String(parameters.roomWidthMarginM);
 }
