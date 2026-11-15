@@ -75,12 +75,14 @@ export type Room = z.output<typeof roomSchema>;
  * Why a room state was sent (rule 8).
  *
  * `reply`: the answer to a report. `entered`: the user's room is a different
- * one than before, or they had none. `members`: the same room, with a changed
- * member list, liveness or nickname. `left`: the user now has no room.
+ * one than before, or they had none. `merged`: the user crossed into this room
+ * by a merge, and keeps their conversation. `members`: the same room, with a
+ * changed member list, liveness or nickname. `left`: the user now has no room.
  */
 export const ROOM_STATE_REASONS = [
   "reply",
   "entered",
+  "merged",
   "members",
   "left",
 ] as const;
@@ -88,17 +90,33 @@ export const ROOM_STATE_REASONS = [
 /** One of `ROOM_STATE_REASONS`. */
 export type RoomStateReason = (typeof ROOM_STATE_REASONS)[number];
 
+/** The most rooms a room state names in `mergedFrom`: the newest. */
+export const MAX_MERGED_FROM = 8;
+
+/** A room whose members are crossing into the reader's room by a merge, and how many of them. */
+export const joinedRoomSchema = z
+  .object({ fromRoomId: roomIdSchema, count: z.number().int().min(1) })
+  .readonly();
+
+/** One room of a room state's `joined`. */
+export type JoinedRoom = z.output<typeof joinedRoomSchema>;
+
 /**
  * What a user is told about where they are.
  *
  * `you` is the member key of the user the state is sent to, in every room
  * state, with a room or with none: it is how the app tells its own messages
  * and its own name in the member list. `room` is `null` when the user has no
- * room. `arrived` and `left` list member keys, and `roomsEndedInto` counts the
- * rooms that ended at this calculation with at least one of their members
- * moving into this one (rule 9); all three are empty or zero unless the reason
- * is `members`. `reachM` is how far the room reaches from the reader, by
- * `reach.ts`; like `you` it is the reader's own.
+ * room. `arrived` and `left` list member keys, and `joined` the rooms whose
+ * members crossed into this one by a merge at this calculation (rule 9); all
+ * three are empty unless the reason is `members`. `reachM` is how far the room
+ * reaches from the reader, by `reach.ts`; like `you` it is the reader's own.
+ *
+ * `mergedFrom` is the reader's own too, in every state: the rooms they were
+ * merged out of, oldest first, since they last entered a room any other way,
+ * and empty with no room. The app's rule (rule 10): a room id other than the
+ * one it holds continues the conversation exactly when the id it holds is in
+ * `mergedFrom`.
  */
 export const roomStateSchema = z
   .object({
@@ -108,12 +126,37 @@ export const roomStateSchema = z
     reachM: reachMSchema,
     arrived: z.array(memberKeySchema).readonly(),
     left: z.array(memberKeySchema).readonly(),
-    roomsEndedInto: z.number().int().min(0),
+    joined: z.array(joinedRoomSchema).readonly(),
+    mergedFrom: z.array(roomIdSchema).max(MAX_MERGED_FROM).readonly(),
   })
   .readonly();
 
 /** A room state, as the app receives it. */
 export type RoomState = z.output<typeof roomStateSchema>;
+
+/**
+ * A room state that tells no change of members: `arrived`, `left` and
+ * `joined` empty, and `mergedFrom` empty unless given. Every room state is
+ * built through it, so a field added to a room state is added here once.
+ */
+export function roomStateOf(parts: {
+  readonly reason: RoomStateReason;
+  readonly you: string;
+  readonly room: Room | null;
+  readonly reachM: number | null;
+  readonly mergedFrom?: readonly string[];
+}): RoomState {
+  return {
+    reason: parts.reason,
+    you: parts.you,
+    room: parts.room,
+    reachM: parts.reachM,
+    arrived: [],
+    left: [],
+    joined: [],
+    mergedFrom: parts.mergedFrom ?? [],
+  };
+}
 
 /** Sent to a connected user whose room, member list or members' liveness changed at a calculation, and to every connected member of a room when a member's nickname changes. */
 export const roomStateEvent = defineEvent({

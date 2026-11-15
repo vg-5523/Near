@@ -4,21 +4,25 @@
  * Time is the test clock's alone: `elapse` for a count told within
  * `count_delay`, `advance` for minutes in which apps report.
  *
- * Cases 9 and 10 hold that an ended room's poll is carried nowhere. That it
+ * Cases 9 and 10a hold that an ended room's poll is carried nowhere. That it
  * is dropped, rather than left unreachable, no scene can see; the store's own
  * test holds it (`apps/server/src/polls/pollStore.test.ts`).
  */
 
 import { afterEach, describe, expect, it } from "vitest";
+import { evenSplitKeeper } from "@proximity/shared";
 import { pollChangedEvent } from "@proximity/shared/protocol";
+import { STARTING_ROOM_CONFIG } from "../config.ts";
 import {
   FAR_AWAY,
   ORIGIN,
   placesInRow,
+  sceneUserIdOf,
   spot,
   startScene,
   type RoomScene,
 } from "../testing/roomScene.ts";
+import { TEST_START_MS } from "../testing/testServer.ts";
 import {
   CASE_POLLS,
   closedFor,
@@ -38,10 +42,29 @@ const MINUTE = 60_000;
 
 let scenes: RoomScene[] = [];
 
-async function start(): Promise<RoomScene> {
-  const scene = await startScene({ config: { polls: CASE_POLLS } });
+async function start(evenSplitSeed: number | null = null): Promise<RoomScene> {
+  const scene = await startScene({
+    config: { polls: CASE_POLLS },
+    rooms: { ...STARTING_ROOM_CONFIG, evenSplitSeed },
+  });
   scenes.push(scene);
   return scene;
+}
+
+/** The first seed under which the room `roomId` of `members`, parted in two, is kept by the half `half`. */
+function seedKeeping(
+  roomId: string,
+  members: readonly string[],
+  half: readonly string[],
+): number {
+  const ids = members.map((name) => sceneUserIdOf(name));
+  const halfIds = half.map((name) => sceneUserIdOf(name));
+  for (let seed = 0; seed < 1_000; seed += 1) {
+    if (halfIds.includes(evenSplitKeeper(seed, roomId, ids) ?? "")) {
+      return seed;
+    }
+  }
+  throw new Error("No seed under 1,000 keeps the room with that half.");
 }
 
 afterEach(async () => {
@@ -243,6 +266,12 @@ describe("spec 005: room polls", () => {
       const since = await scene.mark();
       await scene.move(placesInRow([...a, ...b], ORIGIN));
       await scene.advance(scene.rooms.roomHoldMs + 2 * scene.tickMs);
+      // The five crossed by a merge, keeping their conversation, and the poll came with them.
+      for (const name of b) {
+        const crossed = (await scene.statesSince(name, since)).at(-1);
+        expect.soft(crossed?.reason, name).toBe("merged");
+        expect.soft(crossed?.mergedFrom, name).toEqual([roomB]);
+      }
 
       const everyone = [...a, ...b];
       for (const name of everyone) {
@@ -393,8 +422,58 @@ describe("spec 005: room polls", () => {
     CASE_MS,
   );
 
+  for (const keepers of ["first", "second"] as const) {
+    it(
+      `spec 005 case 10: a room of 6 with a poll parts 3 and 3, and the poll stays with the ${keepers} half, which keeps the room, without the votes of those who left`,
+      async () => {
+        const six = names("S", 6);
+        const halves = [six.slice(0, 3), six.slice(3)] as const;
+        const [kept, gone] =
+          keepers === "first" ? halves : [halves[1], halves[0]];
+        const scene = await start(
+          seedKeeping(`${String(TEST_START_MS)}-1`, six, kept),
+        );
+        const roomId = (await scene.roomAt(six, ORIGIN)).room?.id ?? "";
+        const pollId = pollIdOf(
+          await openPoll(scene, "S1", roomId, "Which way?", ["north", "south"]),
+        );
+        await vote(scene, "S1", roomId, pollId, 0);
+        await vote(scene, "S4", roomId, pollId, 1);
+        await scene.elapse(CASE_POLLS.countDelayMs);
+        const since = await scene.mark();
+        await scene.move({
+          ...placesInRow(halves[0], ORIGIN),
+          ...placesInRow(halves[1], P2),
+        });
+        await scene.advance(scene.rooms.roomHoldMs + scene.tickMs);
+        await scene.elapse(CASE_POLLS.countDelayMs);
+        const votedBy = keepers === "first" ? "north" : "south";
+        for (const name of kept) {
+          const state = await lastPolls(scene, name, since);
+          expect.soft(state?.roomId, name).toBe(roomId);
+          expect
+            .soft(countsIn(state), name)
+            .toEqual([
+              votedBy === "north" ? "Which way?: 1, 0" : "Which way?: 0, 1",
+            ]);
+        }
+        for (const name of gone) {
+          const state = await lastPolls(scene, name, since);
+          expect.soft(state?.roomId, name).not.toBe(roomId);
+          expect.soft(state?.polls, name).toEqual([]);
+        }
+        for (const name of six) {
+          expect.soft(await closedFor(scene, name, since), name).toEqual([]);
+        }
+        expect.soft(await pollsInTwoRooms(scene, six, since)).toEqual([]);
+        expect.soft(await scene.endOfCaseProblems()).toEqual([]);
+      },
+      CASE_MS,
+    );
+  }
+
   it(
-    "spec 005 case 10: a room of 6 with a poll parts 3 and 3 and ends: the poll is carried into neither half, and no final count is told",
+    "spec 005 case 10a: a room of 6 with a poll parts in three and ends: the poll is carried into no part, and no final count is told",
     async () => {
       const scene = await start();
       const six = names("S", 6);
@@ -406,18 +485,22 @@ describe("spec 005: room polls", () => {
       await scene.elapse(CASE_POLLS.countDelayMs);
       const since = await scene.mark();
       await scene.move({
-        ...placesInRow(six.slice(0, 3), ORIGIN),
-        ...placesInRow(six.slice(3), P2),
+        ...placesInRow(six.slice(0, 2), ORIGIN),
+        ...placesInRow(six.slice(2, 4), P2),
+        ...placesInRow(six.slice(4), P3),
       });
       await scene.advance(scene.rooms.roomHoldMs + scene.tickMs);
+      await scene.elapse(CASE_POLLS.countDelayMs);
       const rooms = new Set<string>();
       for (const name of six) {
         const state = await lastPolls(scene, name, since);
+        // Each member is told the polls of their new room: none.
+        expect.soft(state, name).not.toBeNull();
+        expect.soft(state?.polls, name).toEqual([]);
         rooms.add(state?.roomId ?? "");
-        expect.soft(countsIn(state), name).toEqual([]);
         expect.soft(await closedFor(scene, name, since), name).toEqual([]);
       }
-      expect.soft(rooms.size).toBe(2);
+      expect.soft(rooms.size).toBe(3);
       expect.soft(rooms.has(roomId)).toBe(false);
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },

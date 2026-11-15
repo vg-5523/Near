@@ -4,12 +4,13 @@
  */
 
 import { describe, expect, it } from "vitest";
-import type { RoomState } from "@proximity/shared/protocol";
+import { roomStateOf, type RoomState } from "@proximity/shared/protocol";
 import {
   EMPTY_MESSAGE_LOG,
   MAX_LOG_ENTRIES,
   messageLogReducer,
   roomAction,
+  screenRoomAction,
   type DeliveredMessage,
   type MessageLog,
   type MessageLogAction,
@@ -41,7 +42,7 @@ function mine(overrides: Partial<DeliveredMessage> = {}): DeliveredMessage {
 
 /** A room state naming `you` as the reader, in the room `roomId`, or in none. */
 function roomState(roomId: string | null, you: string = ME): RoomState {
-  return {
+  return roomStateOf({
     reason: "reply",
     you,
     room:
@@ -56,10 +57,7 @@ function roomState(roomId: string | null, you: string = ME): RoomState {
             ],
           },
     reachM: roomId === null ? null : 150,
-    arrived: [],
-    left: [],
-    roomsEndedInto: 0,
-  };
+  });
 }
 
 function run(...actions: MessageLogAction[]): MessageLog {
@@ -68,19 +66,370 @@ function run(...actions: MessageLogAction[]): MessageLog {
 
 const IN_ROOM: MessageLogAction = roomAction(roomState("1-7"));
 
+/** A room state of the room `roomId`, which the reader was merged into out of `mergedFrom`, with the reader named `nickname` and `joined` as given. */
+function mergedState(
+  roomId: string,
+  mergedFrom: readonly string[],
+  options: {
+    readonly nickname?: string;
+    readonly joined?: RoomState["joined"];
+    readonly reason?: RoomState["reason"];
+  } = {},
+): RoomState {
+  const base = roomState(roomId);
+  return {
+    ...base,
+    reason: options.reason ?? "merged",
+    room:
+      base.room === null
+        ? null
+        : {
+            ...base.room,
+            members: base.room.members.map((member) =>
+              member.memberKey === ME && options.nickname !== undefined
+                ? { ...member, nickname: options.nickname }
+                : member,
+            ),
+          },
+    mergedFrom,
+    joined: options.joined ?? [],
+  };
+}
+
+/** The merge out of 1-7 into the older 1-3, as a room action. */
+const MERGED: MessageLogAction = roomAction(mergedState("1-3", ["1-7"]));
+
+/** The marker a merge adds, the reader's nickname kept or not. */
+function joinedOlder(roomId: string, isRenamed = false) {
+  return {
+    kind: "marker",
+    key: `merged:${roomId}`,
+    marker: { code: "joinedOlder", isRenamed },
+  };
+}
+
+describe("a merge", () => {
+  it("keeps every line, and adds one marker last", () => {
+    const before = run(
+      IN_ROOM,
+      { type: "delivered", message: delivered() },
+      { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+      {
+        type: "delivered",
+        message: mine({ id: "1-2", token: "mine", text: "hi" }),
+      },
+    );
+    const log = messageLogReducer(before, MERGED);
+    expect(log.roomId).toBe("1-3");
+    expect(log.entries, "a conversation is not emptied by a merge").toEqual([
+      ...before.entries,
+      joinedOlder("1-3"),
+    ]);
+    expect(log.mergedFrom).toEqual(["1-7"]);
+  });
+
+  it("empties the log, markers included, at a change of room whose mergedFrom lacks the log's room", () => {
+    const merged = run(
+      IN_ROOM,
+      { type: "delivered", message: delivered() },
+      MERGED,
+    );
+    expect(merged.entries).toHaveLength(2);
+    const moved = messageLogReducer(
+      merged,
+      roomAction(mergedState("1-9", ["1-5"], { reason: "entered" })),
+    );
+    expect(moved.entries, "a walker keeps no old conversation").toEqual([]);
+    expect(
+      messageLogReducer(merged, roomAction(roomState("1-9"))).entries,
+    ).toEqual([]);
+  });
+
+  it("adds one marker for a merge told by a push and then by the screen's effect", () => {
+    const pushed = run(IN_ROOM, MERGED);
+    const effect: MessageLogAction = { ...MERGED, joined: [] };
+    const log = messageLogReducer(pushed, effect);
+    expect(log.entries).toEqual([joinedOlder("1-3")]);
+  });
+
+  it("gives the screen's action no joined rooms, whatever the state it holds carried", () => {
+    const state = mergedState("1-3", ["1-7"], {
+      reason: "members",
+      joined: [{ fromRoomId: "1-8", count: 3 }],
+    });
+    expect(screenRoomAction(state)).toEqual({
+      ...roomAction(state),
+      joined: [],
+    });
+    // The push told the joined room once; the screen's action for that state adds nothing.
+    const pushed = run(IN_ROOM, roomAction(state));
+    expect(messageLogReducer(pushed, screenRoomAction(state)).entries).toEqual(
+      pushed.entries,
+    );
+  });
+
+  it("says the reader has a new nickname exactly when the stored one and the new one differ, by a push and by the screen's action for a reply", () => {
+    for (const [reason, by] of [
+      ["merged", roomAction],
+      ["reply", screenRoomAction],
+    ] as const) {
+      const same = run(IN_ROOM, by(mergedState("1-3", ["1-7"], { reason })));
+      expect(same.entries).toEqual([joinedOlder("1-3")]);
+      const renamed = run(
+        IN_ROOM,
+        by(mergedState("1-3", ["1-7"], { reason, nickname: "Bold Lynx" })),
+      );
+      expect(renamed.entries).toEqual([joinedOlder("1-3", true)]);
+      expect(renamed.nickname).toBe("Bold Lynx");
+    }
+    // Nothing stored before: nothing to say about a change.
+    const unknown = run(
+      { ...roomAction(null), roomId: "1-7", you: ME },
+      roomAction(mergedState("1-3", ["1-7"], { nickname: "Bold Lynx" })),
+    );
+    expect(unknown.entries).toEqual([joinedOlder("1-3")]);
+  });
+
+  it("keeps a line refused WRONG_ROOM before or after the merge, and lets it go at the next real change", () => {
+    const sentThenMerged = (refuseFirst: boolean) =>
+      run(
+        IN_ROOM,
+        { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+        ...(refuseFirst
+          ? [
+              { type: "refused", token: "mine", code: "WRONG_ROOM" } as const,
+              MERGED,
+            ]
+          : [
+              MERGED,
+              { type: "refused", token: "mine", code: "WRONG_ROOM" } as const,
+            ]),
+      );
+    for (const refuseFirst of [true, false]) {
+      const log = sentThenMerged(refuseFirst);
+      expect(log.entries).toContainEqual({
+        kind: "refused",
+        token: "mine",
+        text: "hi",
+        code: "WRONG_ROOM",
+      });
+      // Marked at the merge when the refusal came first, else at the next state for the merged room.
+      expect(log.carriedTokens.has("mine")).toBe(refuseFirst);
+      const marked = messageLogReducer(log, { ...MERGED, joined: [] });
+      expect(marked.carriedTokens).toEqual(new Set(["mine"]));
+      expect(
+        messageLogReducer(marked, roomAction(roomState("1-9"))).entries,
+      ).toEqual([]);
+    }
+  });
+
+  it("shows a waiting line accepted after the merge as sent", () => {
+    const log = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
+      MERGED,
+      { type: "accepted", token: "mine" },
+    );
+    expect(log.entries).toEqual([
+      { kind: "sent", token: "mine", text: "hi" },
+      joinedOlder("1-3"),
+    ]);
+  });
+
+  it("keeps a line carried from an earlier room through the merge, and lets it go at the next change", () => {
+    const carried = run(
+      roomAction(roomState("1-5")),
+      { type: "sent", roomId: "1-5", token: "mine", text: "hi" },
+      IN_ROOM,
+      { type: "refused", token: "mine", code: "WRONG_ROOM" },
+    );
+    const merged = messageLogReducer(carried, MERGED);
+    expect(merged.entries[0]).toEqual({
+      kind: "refused",
+      token: "mine",
+      text: "hi",
+      code: "WRONG_ROOM",
+    });
+    expect(
+      messageLogReducer(merged, roomAction(roomState("1-9"))).entries,
+    ).toEqual([]);
+  });
+
+  it("keeps a message for the merged room right behind the push", () => {
+    const fresh = delivered({ id: "1-9", roomId: "1-3" });
+    const log = run(IN_ROOM, MERGED, { type: "delivered", message: fresh });
+    expect(log.entries).toEqual([
+      joinedOlder("1-3"),
+      { kind: "delivered", message: fresh, isOwn: false },
+    ]);
+    // Shown once, though delivered twice.
+    expect(
+      messageLogReducer(log, { type: "delivered", message: fresh }).entries,
+    ).toHaveLength(2);
+  });
+
+  it("keeps MAX_LOG_ENTRIES lines at the cap, the marker among them", () => {
+    const actions: MessageLogAction[] = [IN_ROOM];
+    for (let i = 0; i < MAX_LOG_ENTRIES; i += 1) {
+      actions.push({
+        type: "delivered",
+        message: delivered({ id: `1-${String(i + 10)}` }),
+      });
+    }
+    const log = run(...actions, MERGED);
+    expect(log.entries).toHaveLength(MAX_LOG_ENTRIES);
+    expect(log.entries.at(-1)).toEqual(joinedOlder("1-3"));
+  });
+
+  it("adds one line per room that joined, none for the reader's own old room, none for under two", () => {
+    const told = (joined: RoomState["joined"]) =>
+      roomAction({ ...roomState("1-7"), reason: "members", joined });
+    const log = run(
+      IN_ROOM,
+      told([
+        { fromRoomId: "1-8", count: 3 },
+        { fromRoomId: "1-9", count: 1 },
+      ]),
+      // A later crosser of the same room says nothing more.
+      told([{ fromRoomId: "1-8", count: 2 }]),
+    );
+    expect(log.entries).toEqual([
+      {
+        kind: "marker",
+        key: "joined:1-8",
+        marker: { code: "roomJoined", count: 3 },
+      },
+    ]);
+    // The stragglers of the reader's own old room say nothing.
+    const own = run(
+      IN_ROOM,
+      MERGED,
+      roomAction({
+        ...mergedState("1-3", ["1-7"], { reason: "members" }),
+        joined: [{ fromRoomId: "1-7", count: 2 }],
+      }),
+    );
+    expect(own.entries).toEqual([joinedOlder("1-3")]);
+  });
+
+  it("adds both lines, the merge's first, for a merge that also tells of a room that joined", () => {
+    const log = run(
+      IN_ROOM,
+      roomAction(
+        mergedState("1-3", ["1-7"], {
+          joined: [{ fromRoomId: "1-8", count: 4 }],
+        }),
+      ),
+    );
+    expect(log.entries).toEqual([
+      joinedOlder("1-3"),
+      {
+        kind: "marker",
+        key: "joined:1-8",
+        marker: { code: "roomJoined", count: 4 },
+      },
+    ]);
+  });
+
+  it("treats a state with no room as leaving, whatever its mergedFrom says", () => {
+    const before = run(IN_ROOM, { type: "delivered", message: delivered() });
+    const log = messageLogReducer(before, {
+      ...roomAction(roomState(null)),
+      mergedFrom: ["1-7"],
+    });
+    expect(log.roomId).toBeNull();
+    expect(log.entries).toEqual([]);
+  });
+
+  it("keeps the conversation when the held room is the first of two merged out of while away", () => {
+    const before = run(IN_ROOM, { type: "delivered", message: delivered() });
+    const log = messageLogReducer(
+      before,
+      roomAction(mergedState("1-2", ["1-7", "1-3"], { reason: "reply" })),
+    );
+    expect(log.entries).toEqual([...before.entries, joinedOlder("1-2")]);
+  });
+
+  it("keeps the conversation through two merges in turn, the held room the last of two", () => {
+    const before = run(IN_ROOM, { type: "delivered", message: delivered() });
+    const once = messageLogReducer(before, MERGED);
+    const twice = messageLogReducer(
+      once,
+      roomAction(mergedState("1-2", ["1-7", "1-3"])),
+    );
+    expect(twice.entries).toEqual([
+      ...before.entries,
+      joinedOlder("1-3"),
+      joinedOlder("1-2"),
+    ]);
+  });
+
+  it("stores the reader's nickname on an action for the same room, so a later merge compares with the newest", () => {
+    // The reader asked for another nickname in 1-7, then the room merged with it kept.
+    const log = run(
+      IN_ROOM,
+      roomAction({
+        ...mergedState("1-7", [], { reason: "members", nickname: "Bold Lynx" }),
+      }),
+      roomAction(mergedState("1-3", ["1-7"], { nickname: "Bold Lynx" })),
+    );
+    expect(log.entries).toEqual([joinedOlder("1-3", false)]);
+  });
+
+  it("shows a room that joined with exactly two", () => {
+    const log = run(
+      IN_ROOM,
+      roomAction({
+        ...roomState("1-7"),
+        reason: "members",
+        joined: [{ fromRoomId: "1-8", count: 2 }],
+      }),
+    );
+    expect(log.entries).toEqual([
+      {
+        kind: "marker",
+        key: "joined:1-8",
+        marker: { code: "roomJoined", count: 2 },
+      },
+    ]);
+  });
+
+  it("stores the mergedFrom of a members action", () => {
+    const log = run(
+      IN_ROOM,
+      roomAction(mergedState("1-7", ["1-2"], { reason: "members" })),
+    );
+    expect(log.mergedFrom).toEqual(["1-2"]);
+    expect(log.entries).toEqual([]);
+  });
+});
+
 describe("roomAction", () => {
   it("carries the room id and the reader's key together, and neither before any room state", () => {
     expect(roomAction(roomState("1-7"))).toEqual({
       type: "room",
       roomId: "1-7",
       you: ME,
+      nickname: "Quiet Otter",
+      mergedFrom: [],
+      joined: [],
     });
     expect(roomAction(roomState(null, "m4"))).toEqual({
       type: "room",
       roomId: null,
       you: "m4",
+      nickname: null,
+      mergedFrom: [],
+      joined: [],
     });
-    expect(roomAction(null)).toEqual({ type: "room", roomId: null, you: null });
+    expect(roomAction(null)).toEqual({
+      type: "room",
+      roomId: null,
+      you: null,
+      nickname: null,
+      mergedFrom: [],
+      joined: [],
+    });
   });
 });
 
@@ -114,6 +463,8 @@ describe("messageLogReducer", () => {
       entries: [],
       ownTokens: new Set(),
       carriedTokens: new Set(),
+      mergedFrom: [],
+      nickname: "Quiet Otter",
     });
     expect(messageLogReducer(kept, roomAction(roomState(null)))).toEqual({
       roomId: null,
@@ -121,6 +472,8 @@ describe("messageLogReducer", () => {
       entries: [],
       ownTokens: new Set(),
       carriedTokens: new Set(),
+      mergedFrom: [],
+      nickname: null,
     });
   });
 
@@ -138,7 +491,7 @@ describe("messageLogReducer", () => {
 
   it("shows nothing as the user's own while no room state has named the reader", () => {
     const log = run(
-      { type: "room", roomId: "1-7", you: null },
+      { ...roomAction(null), roomId: "1-7" },
       { type: "sent", roomId: "1-7", token: "mine", text: "hi" },
       { type: "delivered", message: mine({ token: "mine", text: "hi" }) },
     );

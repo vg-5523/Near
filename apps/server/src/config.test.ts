@@ -16,6 +16,7 @@ describe("parseConfig", () => {
       parseConfig({ SERVER_PORT: "3101", DEV_SLOT: "1", LOG_LEVEL: "debug" }),
     ).toEqual({
       port: 3101,
+      host: "127.0.0.1",
       slot: 1,
       logLevel: "debug",
       rooms: STARTING_ROOM_CONFIG,
@@ -25,6 +26,7 @@ describe("parseConfig", () => {
   it("allows port 0 and leaves the slot null and the level info when unset", () => {
     expect(parseConfig({ SERVER_PORT: "0" })).toEqual({
       port: 0,
+      host: "127.0.0.1",
       slot: null,
       logLevel: "info",
       rooms: STARTING_ROOM_CONFIG,
@@ -37,6 +39,9 @@ describe("parseConfig", () => {
       maxMessageLength: 500,
       nicknameChangesPerRoom: 3,
       nicknameTries: 20,
+      sendLimit: 10,
+      sendWindowMs: 30_000,
+      evenSplitSeed: null,
       reachStepM: 50,
       privacyCellM: 100,
       reachCapM: 1_000,
@@ -63,6 +68,8 @@ describe("parseConfig", () => {
         MAX_MESSAGE_LENGTH: "280",
         NICKNAME_CHANGES_PER_ROOM: "0",
         NICKNAME_TRIES: "1",
+        SEND_LIMIT: "3",
+        SEND_WINDOW_MS: "7000",
         MIN_ROOM_SIZE: "3",
         LINK_DISTANCE_M: "75.5",
         REACH_LIMIT_M: "1500",
@@ -81,6 +88,9 @@ describe("parseConfig", () => {
       maxMessageLength: 280,
       nicknameChangesPerRoom: 0,
       nicknameTries: 1,
+      sendLimit: 3,
+      sendWindowMs: 7_000,
+      evenSplitSeed: null,
       groupParameters: {
         minRoomSize: 3,
         linkDistanceM: 75.5,
@@ -124,6 +134,36 @@ describe("parseConfig", () => {
         RECALC_INTERVAL_MS: "31000",
       },
       ["60000", "30000", "31000", "61000"],
+    ],
+    [
+      "a send limit of 0",
+      { SERVER_PORT: "0", SEND_LIMIT: "0" },
+      ["SEND_LIMIT", "0"],
+    ],
+    [
+      "a fractional send limit",
+      { SERVER_PORT: "0", SEND_LIMIT: "2.5" },
+      ["SEND_LIMIT", "2.5"],
+    ],
+    [
+      "a send limit above the most times kept for one user",
+      { SERVER_PORT: "0", SEND_LIMIT: "1001" },
+      ["SEND_LIMIT", "1001", "1000"],
+    ],
+    [
+      "a send window of 0",
+      { SERVER_PORT: "0", SEND_WINDOW_MS: "0" },
+      ["SEND_WINDOW_MS", "0"],
+    ],
+    [
+      "a fractional send window",
+      { SERVER_PORT: "0", SEND_WINDOW_MS: "1.5" },
+      ["SEND_WINDOW_MS", "1.5"],
+    ],
+    [
+      "a send window above an hour",
+      { SERVER_PORT: "0", SEND_WINDOW_MS: "3600001" },
+      ["SEND_WINDOW_MS", "3600001", "3600000"],
     ],
     [
       "a reach step of 0",
@@ -186,6 +226,8 @@ describe("parseConfig", () => {
         MAX_MESSAGE_LENGTH: "2500",
         NICKNAME_CHANGES_PER_ROOM: "100",
         NICKNAME_TRIES: "1000",
+        SEND_LIMIT: "1000",
+        SEND_WINDOW_MS: "1",
       }).rooms,
     ).toMatchObject({
       recalcIntervalMs: 2_147_483_647,
@@ -193,7 +235,16 @@ describe("parseConfig", () => {
       maxMessageLength: 2_500,
       nicknameChangesPerRoom: 100,
       nicknameTries: 1_000,
+      sendLimit: 1_000,
+      sendWindowMs: 1,
     });
+    expect(
+      parseConfig({ SERVER_PORT: "0", SEND_LIMIT: "1" }).rooms.sendLimit,
+    ).toBe(1);
+    expect(
+      parseConfig({ SERVER_PORT: "0", SEND_WINDOW_MS: "3600000" }).rooms
+        .sendWindowMs,
+    ).toBe(3_600_000);
     expect(
       parseConfig({ SERVER_PORT: "0", LIVE_WINDOW_MS: "35000" }).rooms
         .liveWindowMs,
@@ -221,6 +272,23 @@ describe("parseConfig", () => {
     expect(() => {
       checkRoomConfig(STARTING_ROOM_CONFIG);
     }).not.toThrow();
+  });
+
+  it("takes the even split's seed as null or a whole number, 0 or more, and never from the environment", () => {
+    for (const seed of [null, 0, 7, 2 ** 32 - 1]) {
+      expect(() => {
+        checkRoomConfig({ ...STARTING_ROOM_CONFIG, evenSplitSeed: seed });
+      }).not.toThrow();
+    }
+    for (const seed of [-1, 1.5, Number.NaN]) {
+      expect(() => {
+        checkRoomConfig({ ...STARTING_ROOM_CONFIG, evenSplitSeed: seed });
+      }).toThrow(/even split's seed/u);
+    }
+    expect(
+      parseConfig({ SERVER_PORT: "0", EVEN_SPLIT_SEED: "5" }).rooms
+        .evenSplitSeed,
+    ).toBeNull();
   });
 
   it("takes the reach cap from the protocol, never from the environment", () => {
@@ -275,5 +343,32 @@ describe("parseConfig", () => {
     ],
   ])("refuses %s", (_label, env) => {
     expect(() => parseConfig(env)).toThrow(ConfigError);
+  });
+});
+
+describe("the address the server listens on", () => {
+  it("listens on this machine only when SERVER_HOST is unset or empty", () => {
+    expect(parseConfig({ SERVER_PORT: "3101" }).host).toBe("127.0.0.1");
+    expect(parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "" }).host).toBe(
+      "127.0.0.1",
+    );
+  });
+
+  it("reads this machine only and every interface", () => {
+    expect(
+      parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "127.0.0.1" }).host,
+    ).toBe("127.0.0.1");
+    expect(
+      parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "0.0.0.0" }).host,
+    ).toBe("0.0.0.0");
+  });
+
+  it("refuses any other address, naming the setting", () => {
+    expect(() =>
+      parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "192.168.1.5" }),
+    ).toThrow(/SERVER_HOST must be one of/u);
+    expect(() =>
+      parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "localhost" }),
+    ).toThrow(ConfigError);
   });
 });
