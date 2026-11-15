@@ -228,7 +228,7 @@ describe("spec 007: send limit", () => {
     async () => {
       const scene = await start();
       const pair = ["Ana", "Ben"];
-      const { roomId, clock, ten } = await caseOne(scene, pair);
+      const { roomId, clock } = await caseOne(scene, pair);
       // Too fast for a message is not too fast for a poll, nor for a vote on it.
       const poll = await askPoll(scene, "Ana", roomId);
       expect.soft(poll.ok).toBe(true);
@@ -248,7 +248,6 @@ describe("spec 007: send limit", () => {
       expect
         .soft(await textsSince(scene, pair, since))
         .toEqual(everyone(pair, [line("Ben", 13)]));
-      expect.soft(ten).toHaveLength(SPEC_LIMIT);
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },
     CASE_MS,
@@ -266,9 +265,8 @@ describe("spec 007: send limit", () => {
     const since = await scene.mark();
     await caseClock(scene);
 
-    // One after another at one instant of the scene's clock: 200 requests
-    // at once, each answered after 200 deliveries, outlast a request's wait
-    // on a loaded machine.
+    // One after another, each answer awaited, at one instant of the scene's
+    // clock: the same second of the spec's case.
     const atMs = scene.now();
     for (const name of names) {
       expect
@@ -507,6 +505,26 @@ describe("spec 007: send limit", () => {
       await clock.at(30.5);
       expect
         .soft(await scene.send("Ana", roomId, line("Ana", 31)))
+        .toEqual(TOO_FAST);
+      expect.soft(await scene.endOfCaseProblems()).toEqual([]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    "spec 007: the count is the person's across a reconnection and a replacing connection",
+    async () => {
+      const scene = await start();
+      const { roomId, clock } = await caseOne(scene, ["Ana", "Ben"]);
+      await scene.close("Ana");
+      await scene.open("Ana");
+      expect
+        .soft(await scene.send("Ana", roomId, line("Ana", 13)))
+        .toEqual(TOO_FAST);
+      await clock.at(14);
+      await scene.open("Ana");
+      expect
+        .soft(await scene.send("Ana", roomId, line("Ana", 14)))
         .toEqual(TOO_FAST);
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);
     },

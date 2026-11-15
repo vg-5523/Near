@@ -107,6 +107,9 @@ const MAX_NICKNAME_TRIES = 1_000;
 
 /** The highest send limit: the server keeps that many delivery times for each user who sends. */
 const MAX_SEND_LIMIT = 1_000;
+
+/** The longest send window: a person's delivery times are kept for at least a window after their last delivery. */
+const MAX_SEND_WINDOW_MS = 3_600_000;
 const RESERVED_PORT = 8780;
 
 function isLogLevel(value: string): value is LogLevel {
@@ -336,9 +339,13 @@ function checkSendLimit(rooms: RoomConfig): void {
       `SEND_LIMIT must be a whole number from 1 to ${String(MAX_SEND_LIMIT)}; the server keeps that many delivery times for each user who sends (got ${String(rooms.sendLimit)}).`,
     );
   }
-  if (!Number.isInteger(rooms.sendWindowMs) || rooms.sendWindowMs < 1) {
+  if (
+    !Number.isInteger(rooms.sendWindowMs) ||
+    rooms.sendWindowMs < 1 ||
+    rooms.sendWindowMs > MAX_SEND_WINDOW_MS
+  ) {
     throw new ConfigError(
-      `SEND_WINDOW_MS must be a whole number of milliseconds, 1 or more (got ${String(rooms.sendWindowMs)}).`,
+      `SEND_WINDOW_MS must be a whole number of milliseconds from 1 to ${String(MAX_SEND_WINDOW_MS)}; the server keeps a person's delivery times for at least that long after their last (got ${String(rooms.sendWindowMs)}).`,
     );
   }
 }

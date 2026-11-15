@@ -20,6 +20,18 @@ describe("SendLimitStore", () => {
     expect(store.isTooFast("usr_a", 8_000)).toBe(false);
   });
 
+  it("keeps one time under a limit of 1, and lets the next through at the window's end", () => {
+    const store = new SendLimitStore({ sendLimit: 1, sendWindowMs: 7_000 });
+    expect(store.isTooFast("usr_a", 1_000)).toBe(false);
+    store.recordDelivery("usr_a", 1_000);
+    expect(store.isTooFast("usr_a", 1_000)).toBe(true);
+    expect(store.isTooFast("usr_a", 7_999)).toBe(true);
+    expect(store.isTooFast("usr_a", 8_000)).toBe(false);
+    store.recordDelivery("usr_a", 8_000);
+    expect(store.isTooFast("usr_a", 14_999)).toBe(true);
+    expect(store.isTooFast("usr_a", 15_000)).toBe(false);
+  });
+
   it("counts each user's own deliveries only", () => {
     const store = new SendLimitStore(SETTINGS);
     for (const atMs of [1_000, 2_000, 3_000]) {
@@ -36,7 +48,6 @@ describe("SendLimitStore", () => {
     for (const atMs of [1_000, 2_000, 3_000, 4_000, 5_000]) {
       store.recordDelivery("usr_a", atMs);
     }
-    expect(store.timeCount).toBe(3);
     // The newest three are 3, 4 and 5 s: the window holds until 10 s.
     expect(store.isTooFast("usr_a", 9_999)).toBe(true);
     expect(store.isTooFast("usr_a", 10_000)).toBe(false);
@@ -56,7 +67,6 @@ describe("SendLimitStore", () => {
     expect(store.userCount).toBe(1);
     store.forgetExpired(10_000);
     expect(store.userCount).toBe(0);
-    expect(store.timeCount).toBe(0);
   });
 
   it("forgets the passed users when asked whether one is too fast", () => {

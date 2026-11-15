@@ -20,7 +20,8 @@
  * Owns: wiring the store, the room step and the transport together, and
  * replacing the view whenever what it shows changes.
  * Delegates: every rule about rooms, to `advanceRooms` and `needsCalculation`
- * in `@proximity/shared`; a member's message, to `deliverMessage`;
+ * in `@proximity/shared`; a member's message, to `deliverMessage`, with
+ * each sender's delivery times kept by `SendLimitStore`;
  * a request for another nickname, to `changeNickname`; nicknames, to the
  * store; what a phone sees, to `roomView.ts`; who moved, to `roomMoves`; the
  * offer and its listeners, to `roomsOffer.ts`.

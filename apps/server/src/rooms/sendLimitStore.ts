@@ -13,8 +13,16 @@
  * whose newest delivery is `SEND_WINDOW` old or more is found at the front and
  * dropped there. After `forgetExpired(nowMs)` the store holds only users with
  * a delivery less than `SEND_WINDOW` before `nowMs`, and at most `SEND_LIMIT`
- * times for each. If the clock ran backwards, a user stays a little longer,
- * until the users in front of them are dropped.
+ * times for each, and a user's times stay until their newest is a window old,
+ * so a person who sends just under the window apart keeps times up to about
+ * `SEND_LIMIT` windows old.
+ *
+ * A clock that steps back by S breaks both orders. A person at the limit is
+ * then refused for up to S plus the window. A time recorded after the step
+ * lies behind a later one, so the oldest-first order of a person's times and
+ * the map's order no longer hold: `forgetExpired` can drop a person up to S
+ * early, which gives them a fresh count, and a person behind the front can
+ * stay longer than their window. Only a clock correction reaches this.
  */
 
 /** What the rooms feature logs when a tick has forgotten users, with how many it forgot and how many it keeps. */
@@ -83,14 +91,5 @@ export class SendLimitStore {
   /** How many users the store holds times for. */
   get userCount(): number {
     return this.#deliveries.size;
-  }
-
-  /** How many delivery times the store holds, over every user. */
-  get timeCount(): number {
-    let count = 0;
-    for (const times of this.#deliveries.values()) {
-      count += times.length;
-    }
-    return count;
   }
 }

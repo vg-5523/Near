@@ -68,7 +68,7 @@ As in `docs/specs/001-room-clustering.md`, plus:
 **Messages**
 
 11. A member sends a text of 1 to `MAX_MESSAGE_LENGTH` characters, counted as Unicode code points, with the id of the room they believe they are in and a token their app made up.
-12. The server refuses a message, answering the sender only, with the token and the first of these codes that applies, in this order: `NO_ROOM` (the sender has none), `WRONG_ROOM` (the room id is not the sender's room), `EMPTY`, `TOO_LONG`.
+12. The server refuses a message, answering the sender only, with the token and the first of these codes that applies, in this order: `NO_ROOM` (the sender has none), `WRONG_ROOM` (the room id is not the sender's room), `EMPTY`, `TOO_LONG`, and last `TOO_FAST`, the send limit of `docs/specs/007-send-limit.md`.
 13. Otherwise the server gives the message an id and a time and delivers it to every connected member of that room, the sender included. A delivered message carries its id, its time, the room id, the sender's member key and nickname, the text, and the sender's token.
 14. A message is not kept. A user sees only messages delivered while they were a member and connected. (The lead's default. The team brief offers "what a newcomer sees" as a teammate's feature.)
 

@@ -157,6 +157,11 @@ describe("parseConfig", () => {
       ["SEND_WINDOW_MS", "1.5"],
     ],
     [
+      "a send window above an hour",
+      { SERVER_PORT: "0", SEND_WINDOW_MS: "3600001" },
+      ["SEND_WINDOW_MS", "3600001", "3600000"],
+    ],
+    [
       "a reach step of 0",
       { SERVER_PORT: "0", REACH_STEP_M: "0" },
       ["REACH_STEP_M", "0"],
@@ -232,6 +237,10 @@ describe("parseConfig", () => {
     expect(
       parseConfig({ SERVER_PORT: "0", SEND_LIMIT: "1" }).rooms.sendLimit,
     ).toBe(1);
+    expect(
+      parseConfig({ SERVER_PORT: "0", SEND_WINDOW_MS: "3600000" }).rooms
+        .sendWindowMs,
+    ).toBe(3_600_000);
     expect(
       parseConfig({ SERVER_PORT: "0", LIVE_WINDOW_MS: "35000" }).rooms
         .liveWindowMs,

@@ -66,7 +66,7 @@ This caps a flood, in any room; it does not end one. Ten in 30 seconds, sustaine
 ## What it uses, keeps and reveals
 
 - Uses: messages, and of those only when each of a member's own was delivered.
-- Keeps: for each person, the times of their last `SEND_LIMIT` delivered messages, for `SEND_WINDOW`. Gone at a restart.
+- Keeps: for each person, the times of their last `SEND_LIMIT` delivered messages, until their newest is `SEND_WINDOW` old, and then nothing (dropped at their next check or the next tick). So a person who sends one message just under `SEND_WINDOW` apart keeps times up to about `SEND_LIMIT` windows old, which the rule never reads past the window. Gone at a restart. *[The reviewer's finding, 2026-11-14.]*
 - Reveals: nothing. Other members are not told that someone was refused.
 
 ## Limits check
@@ -80,13 +80,14 @@ No.
 - Reporting is the vote plus a block one person applies alone (the owner, 2026-11-14): this needs neither and acts first, in a room of 2 as in a room of 200.
 - A person stopped by a limit is told which limit and for how long: Ethan's proposal for his own features (2026-11-14), not a decision, taken here as the lead's default. *[The reviewer's finding, 2026-11-14.]*
 - A message made only of spaces is sent (the lead's default, which the owner let stand, 2026-11-14): so it counts.
-- An account is the identity the phone has, and one person can make several (accepted by the owner, 2026-11-14): three browser tabs are three limits. Not cured here.
+- An account is the identity the phone has, and one person can make several (accepted by the owner, 2026-11-14): three browser tabs opened with three different identities are three limits. Plain tabs share one stored identity, and the second replaces the first. Not cured here. *[The reviewer's finding, 2026-11-14.]*
 - Nothing here needs an account, points or a paid service. The count follows a person across rooms (rule 6), which the lead reads as allowed by the owner's rule that an activity lives in one room. *[The reviewer's finding, 2026-11-14.]*
 
 ## Accepted for now
 
 - One person with several identities has a limit for each. *[The lead, 2026-11-14.]*
 - A member can still open and close polls in a loop, with no pause. Opening and closing a poll is not a message and is not counted: Room polls (`docs/specs/005-room-polls.md`) has its own requests, which never pass through the message check. So each round still makes every phone in the room receive three sends (the new poll, the final count, the poll gone), and spec 005 sets no limit on it. Likewise a vote neither counts toward this limit nor is refused by it. *[The lead, 2026-11-14, from the reviewer's finding; read against spec 005 as it landed.]*
+- The refusal says "send it again", but the refused text has already left the writing place, so the person types it again or copies the refused line. The new look's way to try a failed line again is the cure. *[The lead, 2026-11-14.]*
 - An honest fast typist can be refused: ten short lines in 30 seconds is a burst some people send. The numbers are tuned at the first trial with people. *[The reviewer's finding, 2026-11-14.]*
 
 ## Cut line
