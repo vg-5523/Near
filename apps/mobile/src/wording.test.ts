@@ -148,6 +148,10 @@ describe("the composer and the keys", () => {
     expect(say("composer.stopped")).toBe("Nothing can be sent from here.");
   });
 
+  it("names the strip's key that takes the connection back to this page", () => {
+    expect(say("strip.useHere")).toBe("Use it here");
+  });
+
   it("names the polls key with no count in it", () => {
     expect(say("polls.key")).toBe("Polls");
   });

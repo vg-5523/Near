@@ -17,6 +17,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  BROKEN_LINE,
   FIGURE_SIZES,
   KNOT,
   MOTION,
@@ -24,6 +25,7 @@ import {
   PALETTES,
   PILE,
   PRESS_MIN,
+  ROOM_LINE_LEFT,
   SILENCE,
   TYPE,
   type Palette,
@@ -302,6 +304,14 @@ describe("the drawings", () => {
       PAGE.lineX + SILENCE.tickFromLineCentre + SILENCE.tickWidthBeforeJoin,
     ).toBe(29);
     expect(PAGE.olderLineLeft).toBe(31);
+  });
+
+  it("put the room's 2-wide line at x 19 to 21 in a gutter, centred on 20 (`.e-mainline`)", () => {
+    expect(ROOM_LINE_LEFT).toBe(19);
+  });
+
+  it("cut a broken line in dashes twice its width with gaps as wide, the mockup's dash on a phone (the lead's choice)", () => {
+    expect(BROKEN_LINE).toEqual({ dash: 2, gap: 1 });
   });
 });
 

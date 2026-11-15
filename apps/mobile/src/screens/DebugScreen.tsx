@@ -1,9 +1,9 @@
 /**
  * The debug screen: which worktree, slot and branch this bundle was served for,
  * which server it talks to and what that server says it is, who this user is,
- * the controls for the made-up position, the record of device readings
- * (DIAG(android-position)), and, in a development bundle only, the way to the
- * recording trial (DIAG(audio-trial)).
+ * the controls for the made-up position, and the record of device readings
+ * (DIAG(android-position)). In a development bundle it also opens the gallery
+ * and the recording trial (DIAG(audio-trial)).
  *
  * It is what proves a result on a device came from the right app and server
  * (`docs/PARALLEL.md`).
@@ -23,6 +23,8 @@ import { useMadeUpPosition } from "../hooks/useMadeUpPosition";
 import { useOpenAudioTrial } from "../hooks/useOpenAudioTrial";
 import { useSavedPositionEditor } from "../hooks/useSavedPositionEditor";
 import { useGoBack } from "../hooks/useGoBack";
+import { useOpenGallery } from "../hooks/useOpenGallery";
+import { useOpenPlainPage } from "../hooks/useOpenPlainPage";
 import { useWhoami, type WhoamiState } from "../hooks/useWhoami";
 import { space } from "../theme/tokens";
 import { say } from "../wording";
@@ -65,6 +67,32 @@ function RecordingTrialRow() {
   );
 }
 
+/** The way to the gallery, in a development bundle only, as the gallery's route draws it only there. */
+function GalleryRow() {
+  const openGallery = useOpenGallery();
+  return __DEV__ ? (
+    <AppButton
+      label={say("debug.gallery")}
+      kind="secondary"
+      onPress={openGallery}
+      testID="debug-gallery"
+    />
+  ) : null;
+}
+
+/** The way to the plain chat screen, kept as a fallback beside the room page. */
+function PlainPageRow() {
+  const openPlainPage = useOpenPlainPage();
+  return (
+    <AppButton
+      label={say("debug.plainPage")}
+      kind="secondary"
+      onPress={openPlainPage}
+      testID="debug-plain-page"
+    />
+  );
+}
+
 /** The debug screen. */
 export function DebugScreen() {
   const { config, identity, addressParams } = useAppServices();
@@ -80,6 +108,8 @@ export function DebugScreen() {
       <AppButton label={say("debug.back")} onPress={goBack} />
       {/* DIAG(audio-trial) */}
       {__DEV__ ? <RecordingTrialRow /> : null}
+      <GalleryRow />
+      <PlainPageRow />
 
       <Section title={say("debug.section.bundle")} />
       <Row label={say("debug.worktree")} value={config.dev.worktree} />

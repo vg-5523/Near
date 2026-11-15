@@ -18,6 +18,7 @@ import {
   anotherResult,
   canAskAnother,
   followRoom,
+  isAskingIn,
   shownResult,
   startAsking,
   type AnotherResult,
@@ -28,9 +29,10 @@ import { useConnection } from "./useConnection";
 
 const log = rootLog.child({ module: "anotherNickname" });
 
-/** Whether the reader may ask for another nickname in the room `roomId`, the way to ask, and the result to show in this stay. */
+/** Whether the reader may ask for another nickname in the room `roomId`, whether a request sent in this stay is on its way, the way to ask, and the result to show in this stay. */
 export function useAnotherNickname(roomId: string | null): {
   readonly canAsk: boolean;
+  readonly isAsking: boolean;
   readonly ask: () => void;
   readonly result: Exclude<AnotherResult, "changed"> | null;
 } {
@@ -89,6 +91,7 @@ export function useAnotherNickname(roomId: string | null): {
       connectionState: connection?.state ?? null,
       state,
     }),
+    isAsking: isAskingIn(state, current),
     ask,
     result: shownResult(state, current),
   };
