@@ -11,10 +11,11 @@
  * the look's switches). One part's own paddings and fixed sizes are not here:
  * they are in that part's measures file under `theme/parts/`.
  *
- * Lineage's values are those of the mockup's stylesheet, `direction.css`, and
- * its notes, "Round 3" of `NOTES.md`; the comments name the selector or the
- * notes' table each is drawn from, and `tokens.test.ts` holds the notes'
- * contrast ratios.
+ * Lineage's values are its mockup's, whose folder `docs/DECISIONS.md` names
+ * under "The look is Lineage". In the comments here a selector such as
+ * `.e-text` is one of that folder's stylesheet, `direction.css`; "the notes"
+ * are its `NOTES.md` and "the script" its `direction.js`. `tokens.test.ts`
+ * holds every colour, role and the notes' contrast ratios.
  *
  * Extend: add a token here, then use it by name.
  */
@@ -174,9 +175,12 @@ export interface TypeRole {
 /**
  * Every kind of text Lineage sets, by its job.
  *
- * There is one role for every `font` the stylesheet declares; each comment
- * names the selector it is. Two roles with the same numbers are two jobs, kept
- * apart so that one can move without the other.
+ * There is one role for every `font` the stylesheet declares that the script
+ * draws; each comment names the selector it is. The stylesheet also declares
+ * `.e-life-text`, `.e-empty-head-ended`, `.e-nearest-dist` and
+ * `.e-nearest-count`, which nothing draws, so they have no role. Two roles with
+ * the same numbers are two jobs, kept apart so that one can move without the
+ * other.
  */
 export const TYPE = {
   /** A message's text: `.e-text`. */
@@ -203,7 +207,7 @@ export const TYPE = {
   asking: { face: "fact", size: 12, line: 15, weight: 500 },
   /** "You are … here." in the name key: `.e-you-are`. */
   keySentence: { face: "fact", size: 13.5, line: 17, weight: 400 },
-  /** The reader's name inside that sentence: `.e-own-name`. */
+  /** The reader's name inside that sentence: `.e-you-are .e-own-name`. */
   keySentenceName: { face: "fact", size: 13.5, line: 17, weight: 700 },
   /** The name alone in the name key, at a large text scale: `.e-name-alone`. */
   keyName: { face: "fact", size: 14, line: 17, weight: 700 },
@@ -231,15 +235,13 @@ export const TYPE = {
   hintWhy: { face: "fact", size: 13, line: 18, weight: 500 },
   /** The sentence of a room with no messages: `.e-none-text`. */
   noMessages: { face: "fact", size: 14, line: 20, weight: 400 },
-  /** A line of the room's life kept in the conversation: `.e-life-text`. */
-  lifeText: { face: "fact", size: 14, line: 19, weight: 600 },
   /** A new name in a line of the room's life: `.e-life-new`. */
   lifeName: { face: "fact", size: 14, line: 18, weight: 700 },
   /** A person's old name, struck: `.e-struck`. */
   struck: { face: "fact", size: 14, line: 18, weight: 500 },
   /** A room's old name, struck: `.e-struck-room`. */
   struckRoom: { face: "fact", size: 14, line: 18, weight: 700 },
-  /** A person's new name beside an old one: `.e-swap-name`, `.e-rename-new .e-own-name`. */
+  /** A person's new name beside an old one: `.e-swap-name`. */
   swapName: { face: "fact", size: 15, line: 18, weight: 700 },
   /** A room's new name beside an old one: `.e-card .e-room-name`. */
   swapRoomName: {
@@ -249,20 +251,14 @@ export const TYPE = {
     weight: 800,
     trackingEm: 0.01,
   },
-  /** The headline of a page with no room: `.e-empty-head`. */
+  /** The headline of a page with no room, the page for a room that ended included: `.e-empty-head`. */
   stateHeadline: { face: "fact", size: 24, line: 30, weight: 700 },
-  /** The headline of the page for a room that ended: `.e-empty-head-ended`. */
-  stateHeadlineEnded: { face: "fact", size: 20, line: 26, weight: 700 },
   /** The sentence under that headline: `.e-empty-sub`. */
   stateSub: { face: "fact", size: 15, line: 21, weight: 500 },
   /** An ended room's name on its stub: `.e-stub-room`. */
   stubRoom: { face: "fact", size: 15, line: 20, weight: 700 },
   /** The reader's old name under an ended room: `.e-stub-name`. */
   stubName: { face: "fact", size: 14, line: 18, weight: 600 },
-  /** How far the nearest area is: `.e-nearest-dist`. */
-  nearestDistance: { face: "fact", size: 30, line: 32, weight: 700 },
-  /** How many are in the nearest area: `.e-nearest-count`. */
-  nearestCount: { face: "fact", size: 14, line: 16, weight: 700 },
   /** The sentence about the nearest area: `.e-nearest-text`. */
   nearestText: { face: "fact", size: 15, line: 21, weight: 500 },
   /** The first screen's headline: `.e-intro-what`. */
@@ -323,14 +319,30 @@ export const STROKE = { hair: 1, edge: 1.5, line: 2, heavy: 3 } as const;
  */
 export const TURN = { key: 10, block: 14, card: 16, sheet: 22 } as const;
 
-/** The smallest side of anything a person presses, in density-independent pixels. */
+/**
+ * The smallest side of anything a person presses, in density-independent pixels.
+ *
+ * No pressed look is held here: the mockup draws none, and its notes say only
+ * that a primary block lightens and an L-key fills with ink as an open key
+ * does. A part that needs one asks for its value; none is invented.
+ */
 export const PRESS_MIN = 48;
 
 /**
- * The page's columns, in density-independent pixels: every row's gutter
- * (`.e-gutter`), the centre of the room's line in it, the figure column
- * (`.e-markcol`) and its width in a dense room, and the text's margin on the
- * right (`.e-msg`). A room is dense when it has more than `denseOver` members.
+ * The page's columns and side margins, in density-independent pixels.
+ *
+ * Columns: every row's gutter (`.e-gutter`), the centre of the room's line in
+ * it, the figure column (`.e-markcol`) and its width in a dense room, and the
+ * text's margin on the right (`.e-msg`). A room is dense when it has more than
+ * `denseOver` members.
+ *
+ * Margins: `keysLeft`, where the top bar's keys and the standing strip start
+ * (`.e-bar-row`, `.e-strip-band`); `rowRight`, the room's name row and Send
+ * from the right edge (`.e-roomline`, `.e-facts`, `.e-agerow`, `.e-send`);
+ * `inset`, the keys' row from the right, the strip's band around the strip,
+ * and the overlay's padding, its gap, the card from each side and "new
+ * messages" from the foot's pile (`.e-bar-row`, `.e-strip-band`, `.e-overlay`,
+ * `.e-overlay .e-card`, `.e-overlay .e-below`).
  */
 export const PAGE = {
   gutter: 40,
@@ -339,13 +351,17 @@ export const PAGE = {
   figureColumnDense: 28,
   textRight: 16,
   denseOver: 30,
+  keysLeft: 32,
+  rowRight: 12,
+  inset: 8,
 } as const;
 
 /**
- * The top bar's rows at a text scale of 1, in density-independent pixels, which
- * the rule that sheds parts of the bar at large text sizes multiplies by the
- * scale: the name row, the age on its own row, the reach row, and a key, which
- * is two lines of `keyLine` plus `keyPad` and never under `keyMin`.
+ * The top bar's rows, in density-independent pixels, as the rule that sheds
+ * parts of the bar at large text sizes uses them: the name row and the age's
+ * own row are multiplied by the text scale; the reach row stays `reachRow` and
+ * goes above a scale of 1.15; a key is two lines of `keyLine` multiplied by the
+ * scale, plus `keyPad`, which is not, and never under `keyMin`.
  */
 export const BAR = {
   nameRow: 20,
@@ -413,7 +429,7 @@ export const GAUGE = {
     { name: "sixHours", minutes: 360, width: 18, height: 6, mark: null },
     { name: "hour", minutes: 60, width: 14, height: 5, mark: null },
     { name: "tenMinutes", minutes: 10, width: 8, height: 2, mark: null },
-  ] satisfies readonly GaugeUnit[],
+  ] as const satisfies readonly GaugeUnit[],
   lineTop: 4,
   cap: { top: 4, height: 3, widerThanLargest: 4, widthBeforeTenMinutes: 12 },
   firstPieceTop: 9,
@@ -432,7 +448,8 @@ export const GAUGE = {
 
 /**
  * A silence on the line, in density-independent pixels (the notes'
- * "Silence"): drawn between two messages more than `fromMs` apart, with
+ * "Silence"): drawn between two messages at least `fromMs` apart, so that a
+ * gap of exactly `fromMs` has one tick, with
  * `min(mostTicks, floor(log2(gap / fromMs)) + 1)` ticks, the first at
  * `firstTickTop`, each `tickPitch` under the last, their left edge
  * `tickFromLineCentre` right of the line's centre. Above the join of an
@@ -456,18 +473,23 @@ export const KNOT = { size: 8 } as const;
 
 /**
  * The pile beside the line, in both of its drawings, in density-independent
- * pixels (the notes' "What both share"; `.e-pile`): a box on a paper backing,
- * `width` wide and `left` in from the gutter's left edge; bricks three to a
- * row; the growing drawing's courses, from `minLength` to the box's width; the
- * exact drawing's slabs and bars; and the outline of a slab, a bar and a
- * dropped message's empty brick (`.e-slab`, `.e-hundred`, `.e-brick-dropped`).
+ * pixels (the notes' "What both share" and the script's `pile()`).
+ *
+ * A box on a paper backing, `width` wide, `left` in from the gutter's left
+ * edge (`.e-pile`). Inside it, top to bottom: `space.top`; the upper pieces
+ * (courses, or bars and slabs); `space.underUpper` when there were any; the
+ * block of bricks; `space.bottom`. Bricks and slabs are `perRow` to a row;
+ * a course runs from the box's left edge, from `minLength` to the box's width.
+ * `outline` is the one outline of the pile: a slab's, a bar's and a dropped
+ * message's empty brick's (`.e-slab`, `.e-hundred`, `.e-brick-dropped`).
  */
 export const PILE = {
   left: 2,
   width: 14,
+  space: { top: 2, underUpper: 1, bottom: 1 },
   brick: { size: 4, perRow: 3, pitchX: 5, pitchY: 5 },
   course: { height: 2, pitch: 4, minLength: 2 },
-  slab: { width: 4, height: 7, pitchX: 5, pitchY: 9 },
+  slab: { width: 4, height: 7, perRow: 3, pitchX: 5, pitchY: 9 },
   bar: { width: 14, height: 3, pitch: 5 },
   outline: 1,
 } as const;

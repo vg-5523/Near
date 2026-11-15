@@ -35,6 +35,10 @@ Not here: the wire types, which are in `packages/shared/src/protocol/`. The gate
 - **If a later feature must refuse a listed word on the server,** the rule and the list move to `packages/shared` and both sides import them. Never a copy.
 - **No word of the cuss list is written** in a test, a comment, a log line, a commit message, a doc or a report. The one exception is the examples in `docs/specs/006-cuss-filter.md`, which are its author's text. Tests use made-up words through a list handed in, and the test of the real list compares counts only, so a failure prints no word.
 - **No ESLint config of its own, and never `expo lint`, `expo customize`, `expo prebuild` or `expo run`.** They write tracked files. After any Expo command `git status` shows nothing.
+- **Read a Lineage type role as `TypeRole`, not as its literal type.** `trackingEm` exists on two roles only and `largest` on one, so code that takes a role by its literal type cannot read them on the others.
+- **`FIGURE_SIZES` is keyed by the width drawn,** 14, 17, 20, 23 and 64. The mockup's script is called with 13 and 16 where it draws 14 and 17: a vector taken from it is keyed by the drawn width too.
+- **The mockup's script names two gauge units `quarter` and `ten`;** `GAUGE.units` calls them `sixHours` and `tenMinutes`. Translate when comparing the two.
+- **The app config's appearance is not the page's.** `app.json` sets no `userInterfaceStyle`, which by Expo's config types means light on a phone; it does not reach the web build at all, and it pins nothing. What appearance a screen draws in is the theme's to decide.
 
 ## What has gone wrong
 

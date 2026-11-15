@@ -1,12 +1,16 @@
 /**
- * Tests of Lineage's tokens: that both palettes are whole, that each pair of
- * colours a reader must tell apart has the contrast the mockup's notes give
- * for it, and that the sizes and times keep the brief's limits.
+ * Tests of Lineage's tokens against its mockup: every colour, every type role,
+ * the contrast of each pair of colours a reader must tell apart, the drawings'
+ * numbers, and the limits on a press's size and on motion.
  *
- * The expected ratios are the notes' own numbers ("Round 3", "Contrast of the
- * figure colours" and the text pairs the plan lists), typed in here; only the
- * ratio of the palette's colours is computed. A changed colour moves its ratio
- * off the number written here, and the test fails.
+ * Every expected value is typed in here from the mockup (the folder
+ * `docs/DECISIONS.md` names under "The look is Lineage"): the ratios are the
+ * numbers of its notes' "Contrast of the figure colours" and of the text and
+ * mark pairs, the roles and colours are its stylesheet's. Only the ratio of the
+ * palette's colours is computed. A changed value fails here.
+ *
+ * A colour is held as its channel numbers, never as a colour string, which the
+ * app's colour rule refuses outside `tokens.ts`.
  */
 
 import { describe, expect, it } from "vitest";
@@ -21,50 +25,86 @@ import {
   SILENCE,
   TYPE,
   type Palette,
+  type TypeFace,
+  type TypeRoleName,
+  type TypeWeight,
 } from "./tokens";
 
-/** Every name a palette holds. */
-const PALETTE_NAMES = [
-  "paper",
-  "raised",
-  "ink",
-  "grey",
-  "faint",
-  "rule",
-  "line",
-  "person0",
-  "person1",
-  "person2",
-  "dim",
-  "shadow",
-] as const satisfies readonly (keyof Palette)[];
+/** Every name a palette holds: the type check refuses this object if one is missing or extra. */
+const PALETTE_KEYS: Readonly<Record<keyof Palette, true>> = {
+  paper: true,
+  raised: true,
+  ink: true,
+  grey: true,
+  faint: true,
+  rule: true,
+  line: true,
+  person0: true,
+  person1: true,
+  person2: true,
+  dim: true,
+  shadow: true,
+};
 
-/** True only when `PALETTE_NAMES` names every key of `Palette`, so the list cannot fall behind the type. */
-const namesEveryKey: [
-  Exclude<keyof Palette, (typeof PALETTE_NAMES)[number]>,
-] extends [never]
-  ? true
-  : false = true;
+/** A colour as its red, green and blue channels, 0 to 255, and its opacity, 0 to 1. */
+type Channels = readonly [number, number, number, number];
 
-/** A name of a palette colour that is a solid `#RRGGBB`. */
-type SolidName = Exclude<keyof Palette, "dim" | "shadow">;
+/** Each palette colour's channels in light and in dark, from `--e-<name>` and the sheet's `box-shadow`. */
+const COLOURS: Readonly<
+  Record<keyof Palette, { readonly light: Channels; readonly dark: Channels }>
+> = {
+  paper: { light: [246, 246, 246, 1], dark: [23, 23, 23, 1] },
+  raised: { light: [255, 255, 255, 1], dark: [34, 34, 34, 1] },
+  ink: { light: [21, 21, 21, 1], dark: [235, 235, 235, 1] },
+  grey: { light: [92, 92, 92, 1], dark: [166, 166, 166, 1] },
+  faint: { light: [138, 138, 138, 1], dark: [116, 116, 116, 1] },
+  rule: { light: [220, 220, 220, 1], dark: [44, 44, 44, 1] },
+  line: { light: [138, 101, 20, 1], dark: [210, 166, 78, 1] },
+  person0: { light: [45, 157, 129, 1], dark: [50, 149, 125, 1] },
+  person1: { light: [179, 52, 86, 1], dark: [195, 56, 93, 1] },
+  person2: { light: [60, 120, 199, 1], dark: [68, 122, 193, 1] },
+  dim: { light: [21, 21, 21, 0.42], dark: [0, 0, 0, 0.6] },
+  shadow: { light: [0, 0, 0, 0.18], dark: [0, 0, 0, 0.18] },
+};
 
-/** The WCAG relative luminance of a `#RRGGBB` colour. */
-function luminance(hex: string): number {
-  expect(hex).toMatch(/^#[0-9A-F]{6}$/u);
-  const channel = (at: number): number => {
-    const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+/** The channels of a `#RRGGBB` or `rgba(r, g, b, a)` colour. */
+function channelsOf(colour: string): Channels {
+  const hex = /^#([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})$/u.exec(colour);
+  if (hex !== null) {
+    const [, r = "", g = "", b = ""] = hex;
+    return [
+      Number.parseInt(r, 16),
+      Number.parseInt(g, 16),
+      Number.parseInt(b, 16),
+      1,
+    ];
+  }
+  const rgba = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/u.exec(colour);
+  expect(rgba, colour).not.toBeNull();
+  const [, r = "", g = "", b = "", a = ""] = rgba ?? [];
+  return [Number(r), Number(g), Number(b), Number(a)];
 }
 
-/** The WCAG contrast ratio of two `#RRGGBB` colours, rounded to two places. */
+/** The WCAG relative luminance of an opaque colour. */
+function luminance(colour: string): number {
+  const [r, g, b, a] = channelsOf(colour);
+  expect(a, colour).toBe(1);
+  const linear = (value: number): number => {
+    const share = value / 255;
+    return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+}
+
+/** The WCAG contrast ratio of two opaque colours, rounded to two places. */
 function ratio(a: string, b: string): number {
   const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   const exact = ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
   return Math.round(exact * 100) / 100;
 }
+
+/** A name of a palette colour that is opaque. */
+type SolidName = Exclude<keyof Palette, "dim" | "shadow">;
 
 /** One pair of colours, the least ratio it must meet, and the notes' number for it in each appearance. */
 interface ContrastPair {
@@ -93,16 +133,71 @@ const CONTRAST: readonly ContrastPair[] = [
   { front: "person2", back: "ink", least: 3, light: 4.09, dark: 3.67 },
 ];
 
-describe("the palettes", () => {
-  it("name every key of the palette type", () => {
-    expect(namesEveryKey).toBe(true);
-  });
+/** Every type role as the stylesheet sets it: face, size, line height, weight. */
+const ROLES: Readonly<
+  Record<TypeRoleName, readonly [TypeFace, number, number, TypeWeight]>
+> = {
+  message: ["read", 16, 22, 400], // .e-text
+  messageDense: ["read", 15, 20, 400], // .e-text-dense
+  sender: ["fact", 14, 19, 700], // .e-sender
+  senderInline: ["fact", 14, 20, 700], // .e-inline-name
+  time: ["fact", 12.5, 19, 500], // .e-time
+  status: ["fact", 12.5, 17, 500], // .e-status-text
+  statusFailed: ["fact", 12.5, 17, 700], // .e-status-notDelivered .e-status-text
+  roomName: ["fact", 16, 20, 800], // .e-room-name
+  roomAge: ["fact", 13, 15, 600], // .e-age
+  reach: ["fact", 12.5, 16, 500], // .e-facts
+  asking: ["fact", 12, 15, 500], // .e-asking
+  keySentence: ["fact", 13.5, 17, 400], // .e-you-are
+  keySentenceName: ["fact", 13.5, 17, 700], // .e-you-are .e-own-name
+  keyName: ["fact", 14, 17, 700], // .e-name-alone
+  keyCount: ["fact", 13, 15, 700], // .e-counts .e-here
+  keyCountAway: ["fact", 13, 15, 500], // .e-counts .e-away
+  quietRow: ["fact", 13, 17, 500], // .e-change-text
+  card: ["fact", 14, 19, 500], // .e-card-text
+  strip: ["fact", 13, 18, 500], // .e-strip-text
+  stripStrong: ["fact", 13, 18, 700], // .e-strip-warning .e-strip-text
+  keyPrimary: ["fact", 15, 18, 700], // .e-btn1-label, .e-send-label
+  keySecondary: ["fact", 14, 18, 700], // .e-btn2-label
+  newMessages: ["fact", 14, 18, 700], // .e-below-label
+  draft: ["read", 16, 22, 400], // .e-draft, .e-hint
+  hintWhy: ["fact", 13, 18, 500], // .e-hint-why
+  noMessages: ["fact", 14, 20, 400], // .e-none-text
+  lifeName: ["fact", 14, 18, 700], // .e-life-new
+  struck: ["fact", 14, 18, 500], // .e-struck
+  struckRoom: ["fact", 14, 18, 700], // .e-struck-room
+  swapName: ["fact", 15, 18, 700], // .e-swap-name
+  swapRoomName: ["fact", 15, 18, 800], // .e-card .e-room-name
+  stateHeadline: ["fact", 24, 30, 700], // .e-empty-head
+  stateSub: ["fact", 15, 21, 500], // .e-empty-sub
+  stubRoom: ["fact", 15, 20, 700], // .e-stub-room
+  stubName: ["fact", 14, 18, 600], // .e-stub-name
+  nearestText: ["fact", 15, 21, 500], // .e-nearest-text
+  introHeadline: ["fact", 32, 38, 700], // .e-intro-what
+  introSentence: ["read", 17, 25, 400], // .e-intro-where
+  introPromise: ["read", 17, 25, 700], // .e-intro-item-key .e-intro-where
+  sheetTitle: ["fact", 20, 26, 700], // .e-sheet-title
+  sheetSub: ["fact", 13, 18, 500], // .e-sheet-sub
+  memberName: ["fact", 15, 20, 600], // .e-row-name
+  memberNameAway: ["fact", 15, 20, 500], // .e-row-away .e-row-name
+  nameLarge: ["fact", 22, 28, 400], // .e-name-big-text
+  nameLargeName: ["fact", 22, 28, 700], // .e-name-big-text .e-own-name
+  changesLeft: ["fact", 16, 18, 700], // .e-slots-count
+};
 
+describe("the palettes", () => {
   for (const appearance of ["light", "dark"] as const) {
     it(`hold exactly the palette's names in ${appearance}`, () => {
       expect(Object.keys(PALETTES[appearance]).sort()).toEqual(
-        [...PALETTE_NAMES].sort(),
+        Object.keys(PALETTE_KEYS).sort(),
       );
+    });
+
+    it(`hold the stylesheet's colours in ${appearance}`, () => {
+      for (const [name, expected] of Object.entries(COLOURS)) {
+        const colour = PALETTES[appearance][name as keyof Palette];
+        expect(channelsOf(colour), name).toEqual(expected[appearance]);
+      }
     });
 
     for (const pair of CONTRAST) {
@@ -116,12 +211,37 @@ describe("the palettes", () => {
   }
 });
 
-describe("the sizes", () => {
-  it("make every press at least 48 on a side", () => {
-    expect(PRESS_MIN).toBeGreaterThanOrEqual(48);
+describe("the type roles", () => {
+  it("are exactly the roles the stylesheet sets", () => {
+    expect(Object.keys(TYPE).sort()).toEqual(Object.keys(ROLES).sort());
   });
 
-  it("give every type role a line at least its size", () => {
+  it("each set in the stylesheet's face, size, line height and weight", () => {
+    for (const [name, [face, size, line, weight]] of Object.entries(ROLES)) {
+      const role = TYPE[name as TypeRoleName];
+      expect(
+        {
+          face: role.face,
+          size: role.size,
+          line: role.line,
+          weight: role.weight,
+        },
+        name,
+      ).toEqual({ face, size, line, weight });
+    }
+  });
+
+  it("space the letters of the room's name only, at 0.01 em (`.e-room-name`)", () => {
+    const tracked = Object.entries(TYPE).flatMap(([name, role]) =>
+      "trackingEm" in role ? [[name, role.trackingEm]] : [],
+    );
+    expect(tracked).toEqual([
+      ["roomName", 0.01],
+      ["swapRoomName", 0.01],
+    ]);
+  });
+
+  it("give every role a line at least its size", () => {
     for (const [name, role] of Object.entries(TYPE)) {
       expect(role.line, name).toBeGreaterThanOrEqual(role.size);
       if ("largest" in role) {
@@ -133,10 +253,28 @@ describe("the sizes", () => {
     }
   });
 
+  it("hold the first screen's headline at 40 / 46 at a large text size", () => {
+    expect(TYPE.introHeadline.largest).toEqual({ size: 40, line: 46 });
+  });
+});
+
+describe("the sizes", () => {
+  it("make every press at least 48 on a side", () => {
+    expect(PRESS_MIN).toBeGreaterThanOrEqual(48);
+  });
+
   it("draw each figure as wide as three squares and two gaps", () => {
     for (const [width, size] of Object.entries(FIGURE_SIZES)) {
       expect(size.square * 3 + size.gap * 2, width).toBe(Number(width));
     }
+  });
+
+  it("keep the stylesheet's side margins (`.e-bar-row`, `.e-roomline`, `.e-send`, `.e-overlay`)", () => {
+    expect({
+      keysLeft: PAGE.keysLeft,
+      rowRight: PAGE.rowRight,
+      inset: PAGE.inset,
+    }).toEqual({ keysLeft: 32, rowRight: 12, inset: 8 });
   });
 });
 
@@ -147,6 +285,11 @@ describe("the drawings", () => {
     expect(PILE.outline).toBe(1);
   });
 
+  it("space the pile 2 above, 1 under the upper pieces and 1 at the bottom, with slabs three to a row", () => {
+    expect(PILE.space).toEqual({ top: 2, underUpper: 1, bottom: 1 });
+    expect(PILE.slab.perRow).toBe(3);
+  });
+
   it("draw the knot as an 8 by 8 square with no rim (`.e-knot`)", () => {
     expect(KNOT).toEqual({ size: 8 });
   });
@@ -155,10 +298,6 @@ describe("the drawings", () => {
     expect(
       PAGE.lineX + SILENCE.tickFromLineCentre + SILENCE.tickWidthBeforeJoin,
     ).toBe(29);
-  });
-
-  it("hold the first screen's headline at 40 / 46 at a large text size", () => {
-    expect(TYPE.introHeadline.largest).toEqual({ size: 40, line: 46 });
   });
 });
 
