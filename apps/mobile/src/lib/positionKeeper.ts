@@ -5,7 +5,8 @@
  * to the front; and every `REPORT_INTERVAL`.
  *
  * At most one report is in flight: a trigger while one is on its way is
- * dropped. With no position nothing is sent. While the connection is replaced
+ * dropped. With no position nothing is sent, and a reading too rough to use
+ * is no position. While the connection is replaced
  * or stopped nothing is attempted, since nothing can be sent. Once closed it
  * reports nothing more and hands on no reply or status.
  *
@@ -22,6 +23,7 @@
 import type { Position } from "@proximity/shared";
 import type { RequestReply, RoomState } from "@proximity/shared/protocol";
 import type { PositionChoice } from "./positionSource";
+import type { RoughVerdict } from "./roughReading";
 import {
   isConnectionStopped,
   type ConnectionState,
@@ -40,6 +42,7 @@ export type ReportStatus =
   | { readonly kind: "reported" }
   | { readonly kind: "permissionRefused" }
   | { readonly kind: "unavailable" }
+  | { readonly kind: RoughVerdict }
   | { readonly kind: "notDelivered" }
   | { readonly kind: "refused"; readonly code: ReportRefusalCode }
   | { readonly kind: "notConfigured" }
