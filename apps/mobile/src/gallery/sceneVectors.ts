@@ -35,8 +35,8 @@ export type SceneRowVector =
       readonly isOwn: boolean;
       /** Drawn in the dense form of a room of more than 30. */
       readonly isDense: boolean;
-      /** An own line's state ("pending", "sent", "notDelivered", "refused"), or null on a delivered message. */
-      readonly state: string | null;
+      /** An own line's state, or null on a delivered message. */
+      readonly state: "pending" | "sent" | "notDelivered" | "refused" | null;
       /** Drawn as a line of the reader's room before it joined an older one. */
       readonly isBeforeJoin: boolean;
     }
@@ -62,12 +62,12 @@ export interface SceneVector {
   readonly name: string;
   /** The conversation's rows in order; null when the page draws no conversation. The rows below the view, when reading older lines, are not drawn. */
   readonly rows: readonly SceneRowVector[] | null;
-  /** The standing strip's tone ("quiet", "warning", "danger"), or null when none is drawn. */
-  readonly strip: string | null;
-  /** Send's look ("ready", "quiet", "off"), or null when no composer is drawn. */
-  readonly send: string | null;
-  /** The writing line's kind ("room", "dashed", "dotted"), or null when no composer is drawn. */
-  readonly line: string | null;
+  /** The standing strip's tone, or null when none is drawn. */
+  readonly strip: "quiet" | "warning" | "danger" | null;
+  /** Send's look, or null when no composer is drawn. */
+  readonly send: "off" | "ready" | "quiet" | null;
+  /** The writing line's kind, or null when no composer is drawn. */
+  readonly line: "room" | "dashed" | "dotted" | null;
   /** The counts on the members key, or null when none is drawn. */
   readonly members: { readonly here: number; readonly away: number } | null;
 }

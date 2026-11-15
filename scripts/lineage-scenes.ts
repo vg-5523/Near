@@ -19,7 +19,7 @@
  * | `ui.mergeAfterKey` | A marker line in the log after that line: a room joined, with its count, in `merged-in`; joined an older room, renamed or not, in the other two |
  * | `seenNicknames`, a plain object | What `rememberNicknames` returns |
  * | `anotherName` | `canAsk`, `isAsking`, `result` |
- * | `connection`, a bare state | A snapshot: the state, and a last welcome at the scene's time |
+ * | `connection`, a bare state | A snapshot: the state, and a last welcome at the scene's time; none (`null`) in a scene before the first connection |
  * | `droppedBefore` | The log's dropped count |
  * | `ui.readingOlder` | Where the list stands |
  * | `isKeyboardOpen` | The frame 412 × 615 and a bottom inset of 0 |
@@ -71,13 +71,18 @@ import {
   pixels,
   type Mockup,
   type MockupScene,
+  type StandInElement,
 } from "./lib/mockup.ts";
 import {
+  LINE_KINDS,
+  LINE_STATES,
   readLineKind,
   readMembersCounts,
   readRows,
   readSendLook,
   readStripTone,
+  SEND_LOOKS,
+  STRIP_TONES,
 } from "./lib/sceneReaders.ts";
 
 /** The fixtures' module, relative to the worktree. */
@@ -238,7 +243,6 @@ interface MockupRoomState {
   readonly you: string;
   readonly room: Value | null;
   readonly roomId: string | null;
-  readonly memberKeys: readonly string[];
   readonly reachM: unknown;
   readonly arrived: readonly unknown[];
   readonly left: readonly unknown[];
@@ -259,19 +263,11 @@ function mockupRoomState(
   );
   const room =
     state["room"] === null ? null : record(state["room"], reading.at("room"));
-  const members =
-    room === null ? [] : list(room["members"], reading.at("room.members"));
   return {
     reason: text(state["reason"], reading.at("roomState.reason")),
     you: text(state["you"], reading.at("roomState.you")),
     room,
     roomId: room === null ? null : text(room["id"], reading.at("room.id")),
-    memberKeys: members.map((member, i) =>
-      text(
-        record(member, reading.at(`member ${String(i)}`))["memberKey"],
-        reading.at(`member ${String(i)}'s key`),
-      ),
-    ),
     reachM: state["reachM"],
     arrived: list(state["arrived"], reading.at("roomState.arrived")),
     left: list(state["left"], reading.at("roomState.left")),
@@ -533,6 +529,13 @@ function logEntryOf(line: Value, you: string | null, reading: Reading): Value {
         ),
       );
     }
+    if (JSON.stringify(parsed.data) !== JSON.stringify(entry["message"])) {
+      throw new ToolError(
+        reading.at(
+          `the protocol's schema changes delivered message ${parsed.data.id}`,
+        ),
+      );
+    }
     const isOwn = truth(entry["isOwn"], reading.at("isOwn"));
     if (isOwn !== (parsed.data.memberKey === you)) {
       throw new ToolError(
@@ -625,6 +628,15 @@ function entriesOf(
     );
   }
   if (after === null) {
+    checkPlainRooms(
+      scene,
+      entries,
+      roomState === null
+        ? []
+        : list(roomState["mergedFrom"], "mergedFrom").map((id) =>
+            text(id, "a room merged from"),
+          ),
+    );
     return entries;
   }
   const at = scene.lines.findIndex(
@@ -635,11 +647,97 @@ function entriesOf(
       scene.reading.at(`ui.mergeAfterKey ${after} is no line's key`),
     );
   }
-  return [
+  const marker = markerOf(scene, roomState, readerNickname);
+  const withMarker = [
     ...entries.slice(0, at + 1),
-    markerOf(scene, roomState, readerNickname),
+    marker,
     ...entries.slice(at + 1),
   ];
+  checkLineRooms(scene, withMarker);
+  return withMarker;
+}
+
+/**
+ * The fewest members a room that joined the reader's must bring for the log
+ * to mark it, as the log's own `MIN_JOINED_SHOWN` in
+ * `apps/mobile/src/lib/messageLog.ts`: a scene whose marker the log would not
+ * add is refused.
+ */
+const MIN_JOINED_SHOWN = 2;
+
+/** The room id a delivered entry of the log carries, or null for another kind of entry. */
+function roomIdOf(entry: Value): string | null {
+  return entry["kind"] === "delivered"
+    ? text(record(entry["message"], "message")["roomId"], "a message's room")
+    : null;
+}
+
+/**
+ * Checks the rooms of a merge's lines: every delivered message before its
+ * marker carries the room before (the room the reader's room joined into
+ * carries on its own id where another joined it), and every one after it the
+ * room's own; and a joined room's marker counts enough members for the log
+ * to add it.
+ *
+ * @throws ToolError naming the scene when a line or a marker does not.
+ */
+function checkLineRooms(scene: Scene, entries: readonly Value[]): void {
+  const roomId = need(scene.roomState?.roomId, "room of a merge");
+  const beforeId =
+    scene.merge === "joinedOlder"
+      ? need(scene.previous, "room before").roomId
+      : roomId;
+  let expected = beforeId;
+  for (const entry of entries) {
+    if (entry["kind"] === "marker") {
+      const marker = record(entry["marker"], "marker");
+      if (
+        marker["code"] === "roomJoined" &&
+        wholeNumber(marker["count"], "a marker's count") < MIN_JOINED_SHOWN
+      ) {
+        throw new ToolError(
+          scene.reading.at(
+            `the room that joined brings ${String(marker["count"])}, fewer than the log marks`,
+          ),
+        );
+      }
+      expected = roomId;
+      continue;
+    }
+    const carried = roomIdOf(entry);
+    if (carried !== null && carried !== expected) {
+      throw new ToolError(
+        scene.reading.at(
+          `a message ${expected === roomId ? "after" : "before"} the marker carries the room ${carried}, not ${expected}`,
+        ),
+      );
+    }
+  }
+}
+
+/**
+ * Checks that every delivered message of a scene with no merge marker
+ * belongs to the room or to a room it was merged from, as the log keeps
+ * none of another room.
+ *
+ * @throws ToolError naming the scene when one does not.
+ */
+function checkPlainRooms(
+  scene: Scene,
+  entries: readonly Value[],
+  mergedFrom: readonly string[],
+): void {
+  const rooms = new Set([scene.roomState?.roomId ?? null, ...mergedFrom]);
+  for (const entry of entries) {
+    const carried = roomIdOf(entry);
+    if (carried !== null && !rooms.has(carried)) {
+      throw new ToolError(
+        scene.reading.at(
+          `a message carries the room ${carried}, which is not the reader's`,
+        ),
+      );
+    }
+  }
 }
 
 /**
@@ -730,15 +828,27 @@ function anotherOf(scene: Scene): {
   };
 }
 
-/** Row: `connection`, a bare state, is a snapshot: the state, and a last welcome at the scene's time. */
+/**
+ * Row: `connection`, a bare state, is a snapshot: the state, and a last
+ * welcome at the scene's time, or none in a scene before the first
+ * connection.
+ *
+ * A scene is before the first connection when it is not connected and has no
+ * room state (`finding-position`): every other scene not connected has had a
+ * room state, which comes only over a connection that was welcomed.
+ */
 function connectionOf(scene: Scene, nowMs: number): Value {
+  const state = oneOf(
+    scene.fields["connection"],
+    CONNECTION_STATES,
+    scene.reading.at("connection"),
+  );
+  const isBeforeFirst = state !== "connected" && scene.roomState === null;
   return {
-    state: oneOf(
-      scene.fields["connection"],
-      CONNECTION_STATES,
-      scene.reading.at("connection"),
-    ),
-    lastWelcome: { serverTimeMs: nowMs, receivedAtMs: nowMs },
+    state,
+    lastWelcome: isBeforeFirst
+      ? null
+      : { serverTimeMs: nowMs, receivedAtMs: nowMs },
   };
 }
 
@@ -799,9 +909,9 @@ function frameOf(scene: Scene): Value {
 /**
  * Row: the figure numbers, the room's name, the room before and its names,
  * the nearest area and the changes left are kept apart, as what the app does
- * not hold; with them the scene's other facts the app does not hold: the step
- * before the location question, a name just changed, and the names of what
- * the scene says is not held today.
+ * not hold; with them the scene's other facts the app does not hold (the step
+ * before the location question, a name just changed), the names the scene
+ * lets past the server's word lists, and the mockup's own notes.
  */
 function apartOf(scene: Scene, changesLeft: number | null): Value {
   const at = scene.reading.at;
@@ -833,8 +943,23 @@ function apartOf(scene: Scene, changesLeft: number | null): Value {
       scene.ui["nameJustChanged"],
       at("ui.nameJustChanged"),
     ),
-    notHeldToday: list(scene.fields["notHeldToday"], at("notHeldToday")).map(
-      (item) => text(record(item, at("notHeldToday"))["name"], at("a name")),
+    namesBeyondTodaysLists: list(
+      scene.fields["namesBeyondTodaysLists"],
+      at("namesBeyondTodaysLists"),
+    ).map((name) => text(name, at("a name beyond today's lists"))),
+    mockupNotes: list(scene.fields["notHeldToday"], at("notHeldToday")).map(
+      (item) => {
+        const note = exactly(
+          item,
+          ["name", "fact", "wouldTake"],
+          at("a note of notHeldToday"),
+        );
+        return {
+          name: text(note["name"], at("a note's name")),
+          fact: text(note["fact"], at("a note's fact")),
+          wouldTake: text(note["wouldTake"], at("a note's wouldTake")),
+        };
+      },
     ),
   };
 }
@@ -866,13 +991,13 @@ function fixtureOf(scene: Scene, scenes: readonly Scene[]): Value {
     log: {
       roomId: scene.roomState?.roomId ?? null,
       you,
-      nickname: readerNickname,
-      mergedFrom: roomState === null ? [] : roomState["mergedFrom"],
       entries: entriesOf(scene, roomState, readerNickname),
       droppedBefore: wholeNumber(
         scene.fields["droppedBefore"],
         at("droppedBefore"),
       ),
+      mergedFrom: roomState === null ? [] : roomState["mergedFrom"],
+      nickname: readerNickname,
     },
     seenNicknames: seenOf(scene, room),
     anotherName: another.held,
@@ -882,6 +1007,39 @@ function fixtureOf(scene: Scene, scenes: readonly Scene[]): Value {
     frame: frameOf(scene),
     apart: apartOf(scene, another.changesLeft),
   };
+}
+
+/**
+ * Checks the insets the page was drawn with against the fixture's frame,
+ * since `SCREEN` and `KEYBOARD_HEIGHT` copy what `shared/frame.js` sets: the
+ * top inset is the bar's top padding, or the whole of the bar with no room,
+ * or the step before the location question's own top padding; the bottom
+ * inset is the composer's bottom padding, or that step's.
+ *
+ * @throws ToolError naming the scene when either differs, or the page draws
+ * neither a bar nor that step.
+ */
+function checkInsets(name: string, page: StandInElement, frame: Value): void {
+  const bar = page.querySelector(".e-bar");
+  const isIntro = page.classList.contains("e-intro");
+  const top = isIntro
+    ? pixels(page, "paddingTop")
+    : bar === null
+      ? null
+      : bar.classList.contains("e-bar-none")
+        ? pixels(bar, "height")
+        : pixels(bar, "paddingTop");
+  const composer = page.querySelector(".e-composer");
+  const bottom = isIntro
+    ? pixels(page, "paddingBottom")
+    : composer === null
+      ? null
+      : pixels(composer, "paddingBottom");
+  if (top !== frame["topInset"] || bottom !== frame["bottomInset"]) {
+    throw new ToolError(
+      `${name}: the page is drawn with the insets ${String(top)} and ${String(bottom)}, and the fixture's frame has ${String(frame["topInset"])} and ${String(frame["bottomInset"])}`,
+    );
+  }
 }
 
 /** What the script drew for one scene, read through the strict readers. */
@@ -898,6 +1056,7 @@ function vectorsOf(mockup: Mockup, scene: MockupScene, fixture: Value): Value {
       `${scene.name}: the page is drawn ${String(height)} high, and the fixture's frame is ${String(frame["height"])}`,
     );
   }
+  checkInsets(scene.name, page, frame);
   const model = mockup.modelOf(scene);
   const handed = list(model["messages"], `${scene.name}'s messages`).map(
     (m) => {
@@ -952,6 +1111,11 @@ function literal(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** The values of `values` as a TypeScript union of string literals. */
+function union(values: readonly string[]): string {
+  return values.map((value) => JSON.stringify(value)).join(" | ");
+}
+
 /** The header lines both modules share: what they were made from. */
 function madeFrom(mockup: Mockup): readonly string[] {
   return [
@@ -968,26 +1132,18 @@ function madeFrom(mockup: Mockup): readonly string[] {
 const FIXTURE_TYPES = `
 import type { RoomState } from "@proximity/shared/protocol";
 import type { SeenNicknames } from "../lib/memberList";
-import type { LogEntry } from "../lib/messageLog";
+import type { MessageLog } from "../lib/messageLog";
 import type { AnotherResult } from "../lib/nicknameChoice";
 import type { ReportStatus } from "../lib/positionKeeper";
 import type { ConnectionSnapshot } from "../lib/socketClient";
 
-/** The log of a scene's room: its lines, and how many messages were dropped before the first. */
-export interface SceneLog {
-  /** The room the log belongs to; null with no room. */
-  readonly roomId: string | null;
-  /** The reader's member key; null with no room state. */
-  readonly you: string | null;
-  /** The reader's nickname in the room; null with no room. */
-  readonly nickname: string | null;
-  /** The \`mergedFrom\` of the scene's room state. */
-  readonly mergedFrom: readonly string[];
-  /** The log's lines, a marker line among them where the scene shows a merge. */
-  readonly entries: readonly LogEntry[];
-  /** How many messages the log dropped before its first line. */
-  readonly droppedBefore: number;
-}
+/**
+ * The log of a scene's room, as the log holds it, without the two token sets
+ * it keeps for its own updates: its lines (a marker line among them where the
+ * scene shows a merge), the reader, the room's lineage and how many lines
+ * were dropped before the first.
+ */
+export type SceneLog = Omit<MessageLog, "ownTokens" | "carriedTokens">;
 
 /** Asking for another nickname, as the page is handed it. */
 export interface SceneAnotherName {
@@ -1051,8 +1207,14 @@ export interface SceneApart {
   readonly isBeforeLocation: boolean;
   /** The reader's name changed at this room state. */
   readonly isNameJustChanged: boolean;
-  /** The names of the facts the scene says the app does not hold today. */
-  readonly notHeldToday: readonly string[];
+  /** Nicknames the scene holds that the server's word lists do not make, kept to test the layout. */
+  readonly namesBeyondTodaysLists: readonly string[];
+  /** The mockup's own note of what it says the app does not hold today; not what this fixture leaves out, which holds some of them. */
+  readonly mockupNotes: readonly {
+    readonly name: string;
+    readonly fact: string;
+    readonly wouldTake: string;
+  }[];
 }
 
 /** One scene of the mockup, in the app's own shapes, with what the app does not hold kept apart. */
@@ -1121,8 +1283,8 @@ export type SceneRowVector =
       readonly isOwn: boolean;
       /** Drawn in the dense form of a room of more than 30. */
       readonly isDense: boolean;
-      /** An own line's state ("pending", "sent", "notDelivered", "refused"), or null on a delivered message. */
-      readonly state: string | null;
+      /** An own line's state, or null on a delivered message. */
+      readonly state: ${union(LINE_STATES)} | null;
       /** Drawn as a line of the reader's room before it joined an older one. */
       readonly isBeforeJoin: boolean;
     }
@@ -1148,12 +1310,12 @@ export interface SceneVector {
   readonly name: string;
   /** The conversation's rows in order; null when the page draws no conversation. The rows below the view, when reading older lines, are not drawn. */
   readonly rows: readonly SceneRowVector[] | null;
-  /** The standing strip's tone ("quiet", "warning", "danger"), or null when none is drawn. */
-  readonly strip: string | null;
-  /** Send's look ("ready", "quiet", "off"), or null when no composer is drawn. */
-  readonly send: string | null;
-  /** The writing line's kind ("room", "dashed", "dotted"), or null when no composer is drawn. */
-  readonly line: string | null;
+  /** The standing strip's tone, or null when none is drawn. */
+  readonly strip: ${union(STRIP_TONES)} | null;
+  /** Send's look, or null when no composer is drawn. */
+  readonly send: ${union(SEND_LOOKS)} | null;
+  /** The writing line's kind, or null when no composer is drawn. */
+  readonly line: ${union(LINE_KINDS)} | null;
   /** The counts on the members key, or null when none is drawn. */
   readonly members: { readonly here: number; readonly away: number } | null;
 }

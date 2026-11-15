@@ -9,30 +9,12 @@
  * because the script gave it the head's class, a silence has its ticks
  * because the script drew them.
  *
- * Owns: which drawn classes mean which row, tone, look and kind.
+ * Owns: which drawn classes mean which row, state, tone, look and kind.
+ * Delegates: the kind check and the silence's ticks, to `mockup.ts`.
  */
 
 import { ToolError } from "./git.ts";
-import { need, type StandInElement } from "./mockup.ts";
-
-/**
- * Which of `kinds` names `element`: the first of them among its classes.
- *
- * @throws ToolError naming `where` when it has none of them.
- */
-function kindOf<K extends string>(
-  element: StandInElement,
-  kinds: readonly K[],
-  where: string,
-): K {
-  const kind = kinds.find((k) => element.classList.contains(k));
-  if (kind === undefined) {
-    throw new ToolError(
-      `${where} holds an element of class "${element.className}", which is none of ${kinds.join(", ")}`,
-    );
-  }
-  return kind;
-}
+import { kindOf, need, readSilence, type StandInElement } from "./mockup.ts";
 
 /**
  * The one element inside `page` of class `name`, or null when there is none.
@@ -49,19 +31,72 @@ function oneOrNone(page: StandInElement, name: string): StandInElement | null {
   return found[0] ?? null;
 }
 
+/**
+ * Which of `values` names `element`, by the class `prefix` and the value.
+ *
+ * @throws ToolError naming `where` when it has none of those classes.
+ */
+function namedKind<T extends string>(
+  element: StandInElement,
+  prefix: string,
+  values: readonly T[],
+  where: string,
+): T {
+  const kind = kindOf(
+    element,
+    values.map((value) => `${prefix}${value}`),
+    where,
+  );
+  return need(
+    values.find((value) => `${prefix}${value}` === kind),
+    `${where}'s kind`,
+  );
+}
+
+/** The parts of `parent` of each of `kinds`, failing on a part of any other kind. */
+function partsOf<K extends string>(
+  parent: StandInElement,
+  kinds: readonly K[],
+  where: string,
+): ReadonlyMap<K, readonly StandInElement[]> {
+  const parts = new Map<K, StandInElement[]>(kinds.map((k) => [k, []]));
+  for (const part of parent.children) {
+    parts.get(kindOf(part, kinds, where))?.push(part);
+  }
+  return parts;
+}
+
+/** The one part of `kind` in `parts`, or null; more than one fails. */
+function atMostOne<K extends string>(
+  parts: ReadonlyMap<K, readonly StandInElement[]>,
+  kind: K,
+  where: string,
+): StandInElement | null {
+  const found = parts.get(kind) ?? [];
+  if (found.length > 1) {
+    throw new ToolError(
+      `${where} draws ${String(found.length)} parts of class ${kind}, not one`,
+    );
+  }
+  return found[0] ?? null;
+}
+
 /** A message the script was handed, in the order it was handed them: its key and its text. */
 export interface HandedMessage {
   readonly key: string;
   readonly text: string;
 }
 
-/** The state an own line's status names, as the script drew it. */
-const STATUS_KINDS = [
-  "e-status-pending",
-  "e-status-sent",
-  "e-status-notDelivered",
-  "e-status-refused",
+/** The states an own line's status may name. */
+export const LINE_STATES = [
+  "pending",
+  "sent",
+  "notDelivered",
+  "refused",
 ] as const;
+
+/** The state an own line's status names. */
+export type LineState = (typeof LINE_STATES)[number];
 
 /** One row of the conversation as the script drew it. */
 export type DrawnRow =
@@ -74,7 +109,7 @@ export type DrawnRow =
       readonly isOwn: boolean;
       readonly isDense: boolean;
       /** The own line's state, or null on a delivered message. */
-      readonly state: string | null;
+      readonly state: LineState | null;
       /** Drawn as a line of the reader's room before it joined an older one. */
       readonly isBeforeJoin: boolean;
     }
@@ -104,53 +139,90 @@ const ROW_KINDS = [
   "e-none",
 ] as const;
 
-/** The state an own line's status row names, or null when the row has none. */
-function statusOf(row: StandInElement, where: string): string | null {
-  const statuses = row.querySelectorAll(".e-status");
-  const [status] = statuses;
-  if (status === undefined) {
-    return null;
-  }
-  if (statuses.length > 1) {
-    throw new ToolError(`${where} draws more than one status`);
-  }
-  return kindOf(status, STATUS_KINDS, `${where}'s status`).slice(
-    "e-status-".length,
-  );
-}
+/** Every class a message row may carry. */
+const MESSAGE_ROW_CLASSES = [
+  "e-msg",
+  "e-msg-dense",
+  "e-msg-head",
+  "e-msg-own",
+  "e-before-join",
+];
 
-/** The ticks a silence's row says and draws, which must be the same. */
-function ticksOf(row: StandInElement): number {
-  const where = "a silence";
-  let drawn = 0;
-  for (const part of row.children) {
-    if (
-      kindOf(part, ["e-gutter-cover", "e-vline", "e-hbar-tick"], where) ===
-      "e-hbar-tick"
-    ) {
-      drawn += 1;
-    }
-  }
-  const said = Number(
-    need(row.getAttribute("data-silence-ticks"), "data-silence-ticks"),
+/** The parts the script adds to a message row before a join, after the row's own three. */
+const BEFORE_JOIN_PARTS = ["e-cover-join", "e-vline-old", "e-vline-room"];
+
+/**
+ * Checks the parts a message row holds: its gutter, its figure's column and
+ * its body, and, before a join, the parts the script adds there.
+ *
+ * @throws ToolError when it holds another part, or the parts of a join
+ * without being marked before one.
+ */
+function checkRowParts(
+  row: StandInElement,
+  isBeforeJoin: boolean,
+  where: string,
+): void {
+  const kinds = row.children.map((part) =>
+    kindOf(
+      part,
+      ["e-gutter", "e-markcol", "e-body", "e-gutter-cover", "e-vline"],
+      where,
+    ),
   );
-  if (said !== drawn) {
+  const own = kinds.slice(0, 3).join(" ");
+  const added = row.children.slice(3);
+  const isJoinForm =
+    added.length === BEFORE_JOIN_PARTS.length &&
+    added.every((part, i) =>
+      part.classList.contains(BEFORE_JOIN_PARTS[i] ?? ""),
+    );
+  if (
+    own !== "e-gutter e-markcol e-body" ||
+    (isBeforeJoin ? !isJoinForm : added.length > 0)
+  ) {
     throw new ToolError(
-      `${where} says ${String(said)} ticks and draws ${String(drawn)}`,
+      `${where} holds the parts ${kinds.join(", ")}, which are not a message row's${isBeforeJoin ? " before a join" : ""}`,
     );
   }
-  return said;
 }
 
 /**
- * Reads one message row, checking that it shows the text of `handed`.
+ * Reads one message row, checking that it shows the text of `handed` and
+ * holds nothing it does not name.
  *
- * @throws ToolError when its text is not the handed message's.
+ * @throws ToolError when its text is not the handed message's, it carries a
+ * class or holds a part a message row does not, or its classes and its parts
+ * disagree on whether it heads a run or is the reader's own.
  */
 function messageRowOf(row: StandInElement, handed: HandedMessage): DrawnRow {
   const where = `the row of ${handed.key}`;
+  const unknown = row
+    .classes()
+    .filter((name) => !MESSAGE_ROW_CLASSES.includes(name));
+  if (unknown.length > 0) {
+    throw new ToolError(`${where} has the classes ${unknown.join(", ")}`);
+  }
   const isDense = row.classList.contains("e-msg-dense");
-  const text = need(row.querySelector(".e-text"), `text of ${handed.key}`);
+  const isHead = row.classList.contains("e-msg-head");
+  const isOwn = row.classList.contains("e-msg-own");
+  const isBeforeJoin = row.classList.contains("e-before-join");
+  checkRowParts(row, isBeforeJoin, where);
+  const [gutter, markCol, body] = row.children;
+  const knots = partsOf(
+    need(gutter, "gutter"),
+    ["e-knot"],
+    `${where}'s gutter`,
+  );
+  const marks = partsOf(need(markCol, "figure's column"), ["e-mark"], where);
+  const parts = partsOf(
+    need(body, "body"),
+    ["e-head", "e-text", "e-status", "e-retry"],
+    `${where}'s body`,
+  );
+  const head = atMostOne(parts, "e-head", where);
+  const text = need(atMostOne(parts, "e-text", where), `text of ${handed.key}`);
+  const status = atMostOne(parts, "e-status", where);
   const shown = text.textContent;
   const isShown = isDense
     ? shown.endsWith(` ${handed.text}`)
@@ -160,16 +232,35 @@ function messageRowOf(row: StandInElement, handed: HandedMessage): DrawnRow {
       `${where} does not show its text: the rows are not in the order the messages were handed`,
     );
   }
-  const head = row.querySelector(".e-head");
+  const hasKnot = atMostOne(knots, "e-knot", where) !== null;
+  const hasMark = atMostOne(marks, "e-mark", where) !== null;
+  if (
+    (isDense ? head !== null : isHead !== (head !== null)) ||
+    hasKnot !== (isOwn && isHead) ||
+    hasMark !== (isHead || isDense)
+  ) {
+    throw new ToolError(
+      `${where}'s classes and parts disagree: head ${String(isHead)}, own ${String(isOwn)}, dense ${String(isDense)}`,
+    );
+  }
+  let hasTime = false;
+  if (head !== null) {
+    const headParts = partsOf(head, ["e-sender", "e-time"], `${where}'s head`);
+    need(atMostOne(headParts, "e-sender", where), `sender of ${handed.key}`);
+    hasTime = atMostOne(headParts, "e-time", where) !== null;
+  }
   return {
     kind: "message",
     key: handed.key,
-    isHead: row.classList.contains("e-msg-head"),
-    hasTime: (head?.querySelector(".e-time") ?? null) !== null,
-    isOwn: row.classList.contains("e-msg-own"),
+    isHead,
+    hasTime,
+    isOwn,
     isDense,
-    state: statusOf(row, where),
-    isBeforeJoin: row.classList.contains("e-before-join"),
+    state:
+      status === null
+        ? null
+        : namedKind(status, "e-status-", LINE_STATES, `${where}'s status`),
+    isBeforeJoin,
   };
 }
 
@@ -213,7 +304,7 @@ export function readRows(
       case "e-silence":
         rows.push({
           kind: "silence",
-          ticks: ticksOf(row),
+          ticks: Number(readSilence(row)["ticks"]),
           isBeforeJoin: row.classList.contains("e-before-join"),
         });
         break;
@@ -249,40 +340,44 @@ export function readRows(
   return rows;
 }
 
+/** The standing strip's tones. */
+export const STRIP_TONES = ["quiet", "warning", "danger"] as const;
+
+/** The standing strip's tone. */
+export type StripTone = (typeof STRIP_TONES)[number];
+
+/** Send's looks. */
+export const SEND_LOOKS = ["off", "ready", "quiet"] as const;
+
+/** Send's look. */
+export type SendLook = (typeof SEND_LOOKS)[number];
+
+/** The writing line's kinds. */
+export const LINE_KINDS = ["room", "dashed", "dotted"] as const;
+
+/** The writing line's kind. */
+export type LineKind = (typeof LINE_KINDS)[number];
+
 /** The standing strip's tone, or null when the page draws none. */
-export function readStripTone(page: StandInElement): string | null {
+export function readStripTone(page: StandInElement): StripTone | null {
   const strip = oneOrNone(page, "e-strip");
   return strip === null
     ? null
-    : kindOf(
-        strip,
-        ["e-strip-quiet", "e-strip-warning", "e-strip-danger"],
-        "the strip",
-      ).slice("e-strip-".length);
+    : namedKind(strip, "e-strip-", STRIP_TONES, "the strip");
 }
 
 /** Send's look, or null when the page draws no composer. */
-export function readSendLook(page: StandInElement): string | null {
+export function readSendLook(page: StandInElement): SendLook | null {
   const send = oneOrNone(page, "e-send");
-  return send === null
-    ? null
-    : kindOf(
-        send,
-        ["e-send-off", "e-send-ready", "e-send-quiet"],
-        "Send",
-      ).slice("e-send-".length);
+  return send === null ? null : namedKind(send, "e-send-", SEND_LOOKS, "Send");
 }
 
 /** The writing line's kind, or null when the page draws no composer. */
-export function readLineKind(page: StandInElement): string | null {
+export function readLineKind(page: StandInElement): LineKind | null {
   const line = oneOrNone(page, "e-baseline");
   return line === null
     ? null
-    : kindOf(
-        line,
-        ["e-baseline-room", "e-baseline-dashed", "e-baseline-dotted"],
-        "the writing line",
-      ).slice("e-baseline-".length);
+    : namedKind(line, "e-baseline-", LINE_KINDS, "the writing line");
 }
 
 /** The counts on the members key. */

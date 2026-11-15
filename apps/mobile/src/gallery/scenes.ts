@@ -22,26 +22,18 @@
 
 import type { RoomState } from "@proximity/shared/protocol";
 import type { SeenNicknames } from "../lib/memberList";
-import type { LogEntry } from "../lib/messageLog";
+import type { MessageLog } from "../lib/messageLog";
 import type { AnotherResult } from "../lib/nicknameChoice";
 import type { ReportStatus } from "../lib/positionKeeper";
 import type { ConnectionSnapshot } from "../lib/socketClient";
 
-/** The log of a scene's room: its lines, and how many messages were dropped before the first. */
-export interface SceneLog {
-  /** The room the log belongs to; null with no room. */
-  readonly roomId: string | null;
-  /** The reader's member key; null with no room state. */
-  readonly you: string | null;
-  /** The reader's nickname in the room; null with no room. */
-  readonly nickname: string | null;
-  /** The `mergedFrom` of the scene's room state. */
-  readonly mergedFrom: readonly string[];
-  /** The log's lines, a marker line among them where the scene shows a merge. */
-  readonly entries: readonly LogEntry[];
-  /** How many messages the log dropped before its first line. */
-  readonly droppedBefore: number;
-}
+/**
+ * The log of a scene's room, as the log holds it, without the two token sets
+ * it keeps for its own updates: its lines (a marker line among them where the
+ * scene shows a merge), the reader, the room's lineage and how many lines
+ * were dropped before the first.
+ */
+export type SceneLog = Omit<MessageLog, "ownTokens" | "carriedTokens">;
 
 /** Asking for another nickname, as the page is handed it. */
 export interface SceneAnotherName {
@@ -105,8 +97,14 @@ export interface SceneApart {
   readonly isBeforeLocation: boolean;
   /** The reader's name changed at this room state. */
   readonly isNameJustChanged: boolean;
-  /** The names of the facts the scene says the app does not hold today. */
-  readonly notHeldToday: readonly string[];
+  /** Nicknames the scene holds that the server's word lists do not make, kept to test the layout. */
+  readonly namesBeyondTodaysLists: readonly string[];
+  /** The mockup's own note of what it says the app does not hold today; not what this fixture leaves out, which holds some of them. */
+  readonly mockupNotes: readonly {
+    readonly name: string;
+    readonly fact: string;
+    readonly wouldTake: string;
+  }[];
 }
 
 /** One scene of the mockup, in the app's own shapes, with what the app does not hold kept apart. */
@@ -149,10 +147,10 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: null,
       you: null,
-      nickname: null,
-      mergedFrom: [],
       entries: [],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: null,
     },
     seenNicknames: {
       roomId: null,
@@ -172,7 +170,15 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: null,
       isBeforeLocation: true,
       isNameJustChanged: false,
-      notHeldToday: ["beforeLocation"],
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "beforeLocation",
+          fact: "A step that says what the app does before the system's location question is asked.",
+          wouldTake:
+            "The app showing this step first; today the position keeper asks for the permission at once when the chat screen opens (apps/mobile/src/lib/positionKeeper.ts, open).",
+        },
+      ],
     },
   },
   {
@@ -180,19 +186,16 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     about:
       "Just opened: the connection is still opening and the app is looking for its position.",
     nowMs: 1794674400000,
-    connection: {
-      state: "reconnecting",
-      lastWelcome: { serverTimeMs: 1794674400000, receivedAtMs: 1794674400000 },
-    },
+    connection: { state: "reconnecting", lastWelcome: null },
     report: { kind: "starting" },
     roomState: null,
     log: {
       roomId: null,
       you: null,
-      nickname: null,
-      mergedFrom: [],
       entries: [],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: null,
     },
     seenNicknames: {
       roomId: null,
@@ -212,7 +215,15 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: null,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: ["lookingOrReporting"],
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "lookingOrReporting",
+          fact: "Whether the phone is still looking for its position or has found it and its first report is on its way.",
+          wouldTake:
+            "The position keeper telling the two apart; its status stays starting until the first report ends (apps/mobile/src/lib/positionKeeper.ts).",
+        },
+      ],
     },
   },
   {
@@ -228,10 +239,10 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: null,
       you: null,
-      nickname: null,
-      mergedFrom: [],
       entries: [],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: null,
     },
     seenNicknames: {
       roomId: null,
@@ -251,7 +262,15 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: null,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: ["openSettings"],
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "openSettings",
+          fact: "A way from the app to the phone's settings after location was refused.",
+          wouldTake:
+            "The app opening the system's settings page; today it has no control for it.",
+        },
+      ],
     },
   },
   {
@@ -268,10 +287,10 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: null,
       you: null,
-      nickname: null,
-      mergedFrom: [],
       entries: [],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: null,
     },
     seenNicknames: {
       roomId: null,
@@ -291,7 +310,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: null,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [],
+      namesBeyondTodaysLists: [],
+      mockupNotes: [],
     },
   },
   {
@@ -308,10 +328,10 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: null,
       you: null,
-      nickname: null,
-      mergedFrom: [],
       entries: [],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: null,
     },
     seenNicknames: {
       roomId: null,
@@ -331,7 +351,15 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: null,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: ["lookingOrReporting"],
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "lookingOrReporting",
+          fact: "Whether the phone is still looking for its position or has found it and its first report is on its way.",
+          wouldTake:
+            "The position keeper telling the two apart; its status stays starting until the first report ends (apps/mobile/src/lib/positionKeeper.ts).",
+        },
+      ],
     },
   },
   {
@@ -356,10 +384,10 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: null,
       you: "m14",
-      nickname: null,
-      mergedFrom: [],
       entries: [],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: null,
     },
     seenNicknames: {
       roomId: null,
@@ -379,7 +407,15 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: null,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: ["nearestGroup"],
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "nearestGroup",
+          fact: "Whether there is a room in the next area over, by squares of about 3 km, never a distance or a direction (model.nearest).",
+          wouldTake:
+            "The owner's decision of 2026-11-14, not built: nothing in the app or the server works it out.",
+        },
+      ],
     },
   },
   {
@@ -412,10 +448,10 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-41",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-41",
@@ -438,7 +474,33 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: ["cueNumber", "roomAge", "changesLeft", "roomName"],
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
+      ],
     },
   },
   {
@@ -474,8 +536,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-3",
       you: "m14",
-      nickname: "Steady Lark",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -583,6 +643,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Steady Lark",
     },
     seenNicknames: {
       roomId: "1794387600000-3",
@@ -608,7 +670,33 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: ["cueNumber", "roomAge", "changesLeft", "roomName"],
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
+      ],
     },
   },
   {
@@ -651,8 +739,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -973,6 +1059,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -1018,15 +1106,56 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "ownLineTime",
-        "newBelow",
-        "reachedHowMany",
-        "lengthLeft",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "ownLineTime",
+          fact: "A time on the reader's own unsent line (sending, sent, refused, not delivered).",
+          wouldTake:
+            "The message log keeping the time each own line was made; it keeps none today (apps/mobile/src/lib/messageLog.ts).",
+        },
+        {
+          name: "newBelow",
+          fact: "How many messages arrived below while the reader was reading older ones.",
+          wouldTake:
+            "The list following the reader's scroll position and counting; today every new message scrolls the list to its end.",
+        },
+        {
+          name: "reachedHowMany",
+          fact: "How many members a message actually reached.",
+          wouldTake:
+            "A protocol change: the server does not say how many connected members it delivered to.",
+        },
+        {
+          name: "lengthLeft",
+          fact: "How many characters are left before the 500-character limit.",
+          wouldTake:
+            "The app holding the server's MAX_MESSAGE_LENGTH; today it learns of the limit only from a refusal.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -1070,8 +1199,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -1387,6 +1514,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -1438,12 +1567,38 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "newBelow",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "newBelow",
+          fact: "How many messages arrived below while the reader was reading older ones.",
+          wouldTake:
+            "The list following the reader's scroll position and counting; today every new message scrolls the list to its end.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -1487,8 +1642,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -2779,6 +2932,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -2824,12 +2979,38 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "reachedHowMany",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "reachedHowMany",
+          fact: "How many members a message actually reached.",
+          wouldTake:
+            "A protocol change: the server does not say how many connected members it delivered to.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -2873,8 +3054,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -6778,6 +6957,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 212,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -6823,13 +7004,44 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "reachedHowMany",
-        "dropped",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "reachedHowMany",
+          fact: "How many members a message actually reached.",
+          wouldTake:
+            "A protocol change: the server does not say how many connected members it delivered to.",
+        },
+        {
+          name: "dropped",
+          fact: "How many messages were dropped from the front of the conversation (model.messagesDroppedBefore): the app keeps the newest 300 and drops the rest without a word.",
+          wouldTake:
+            "The message log counting what it dropped (apps/mobile/src/lib/messageLog.ts, MAX_LOG_ENTRIES); today nothing counts them.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -6873,8 +7085,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -10778,6 +10988,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 212,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -10829,13 +11041,44 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "newBelow",
-        "dropped",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "newBelow",
+          fact: "How many messages arrived below while the reader was reading older ones.",
+          wouldTake:
+            "The list following the reader's scroll position and counting; today every new message scrolls the list to its end.",
+        },
+        {
+          name: "dropped",
+          fact: "How many messages were dropped from the front of the conversation (model.messagesDroppedBefore): the app keeps the newest 300 and drops the rest without a word.",
+          wouldTake:
+            "The message log counting what it dropped (apps/mobile/src/lib/messageLog.ts, MAX_LOG_ENTRIES); today nothing counts them.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -10879,8 +11122,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -11207,6 +11448,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -11252,15 +11495,56 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "ownLineTime",
-        "lengthLeft",
-        "whyNotDelivered",
-        "retry",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "ownLineTime",
+          fact: "A time on the reader's own unsent line (sending, sent, refused, not delivered).",
+          wouldTake:
+            "The message log keeping the time each own line was made; it keeps none today (apps/mobile/src/lib/messageLog.ts).",
+        },
+        {
+          name: "lengthLeft",
+          fact: "How many characters are left before the 500-character limit.",
+          wouldTake:
+            "The app holding the server's MAX_MESSAGE_LENGTH; today it learns of the limit only from a refusal.",
+        },
+        {
+          name: "whyNotDelivered",
+          fact: "Whether a message marked not delivered did reach the room.",
+          wouldTake:
+            "Nothing the app can know: no answer came in time, and the delivered copy, if it comes, replaces the line.",
+        },
+        {
+          name: "retry",
+          fact: "Trying a failed message again, on the message itself.",
+          wouldTake:
+            "The app sending the line's text again with a new token; today a failed line stays as it is and nothing sends it again.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -11496,8 +11780,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-12",
       you: "m14",
-      nickname: "Daring Pangolin",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -12047,6 +12329,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Daring Pangolin",
     },
     seenNicknames: {
       roomId: "1794387600000-12",
@@ -12468,13 +12752,44 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "newBelow",
-        "reachedHowMany",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "newBelow",
+          fact: "How many messages arrived below while the reader was reading older ones.",
+          wouldTake:
+            "The list following the reader's scroll position and counting; today every new message scrolls the list to its end.",
+        },
+        {
+          name: "reachedHowMany",
+          fact: "How many members a message actually reached.",
+          wouldTake:
+            "A protocol change: the server does not say how many connected members it delivered to.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -12710,8 +13025,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-12",
       you: "m14",
-      nickname: "Daring Pangolin",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -13248,6 +13561,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Daring Pangolin",
     },
     seenNicknames: {
       roomId: "1794387600000-12",
@@ -13675,12 +13990,38 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "newBelow",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "newBelow",
+          fact: "How many messages arrived below while the reader was reading older ones.",
+          wouldTake:
+            "The list following the reader's scroll position and counting; today every new message scrolls the list to its end.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -13915,8 +14256,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-12",
       you: "m14",
-      nickname: "Daring Pangolin",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -14466,6 +14805,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Daring Pangolin",
     },
     seenNicknames: {
       roomId: "1794387600000-12",
@@ -14887,7 +15228,33 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: ["cueNumber", "roomAge", "changesLeft", "roomName"],
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
+      ],
     },
   },
   {
@@ -14931,8 +15298,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -15253,6 +15618,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -15302,12 +15669,38 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "arrivalsAsLines",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "arrivalsAsLines",
+          fact: "Arrivals and departures kept as lasting lines in the conversation.",
+          wouldTake:
+            "The message log holding event lines made from each room state's arrived and left; the phone is told them and keeps nothing.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -15356,8 +15749,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -15691,6 +16082,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -15746,14 +16139,50 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "arrivalsAsLines",
-        "whichRoomMerged",
-        "mergeJoins",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "arrivalsAsLines",
+          fact: "Arrivals and departures kept as lasting lines in the conversation.",
+          wouldTake:
+            "The message log holding event lines made from each room state's arrived and left; the phone is told them and keeps nothing.",
+        },
+        {
+          name: "whichRoomMerged",
+          fact: "Which room merged in, and which arrivals came with it.",
+          wouldTake:
+            "A protocol change: the phone is told only how many rooms ended into this one (roomsEndedInto).",
+        },
+        {
+          name: "mergeJoins",
+          fact: "A merge that joins: everyone keeps the conversation on their screen and it carries on, with one line marking the moment (model.ui.mergeAfterKey, model.merge).",
+          wouldTake:
+            "None of it is built: today the absorbed room's members are moved into another room and lose their conversation, and the phone is not told which room joined which.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -15802,8 +16231,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m33",
-      nickname: "Serene Koala",
-      mergedFrom: ["1794387600000-38"],
       entries: [
         {
           kind: "delivered",
@@ -15981,6 +16408,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: ["1794387600000-38"],
+      nickname: "Serene Koala",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -16041,13 +16470,44 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "mergeJoins",
-        "previousRoom",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "mergeJoins",
+          fact: "A merge that joins: everyone keeps the conversation on their screen and it carries on, with one line marking the moment (model.ui.mergeAfterKey, model.merge).",
+          wouldTake:
+            "None of it is built: today the absorbed room's members are moved into another room and lose their conversation, and the phone is not told which room joined which.",
+        },
+        {
+          name: "previousRoom",
+          fact: "That the person had another room before this state, and their name in it.",
+          wouldTake:
+            "The app keeping the room state it held when the new one arrives; today the screen keeps only the newest.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -16096,8 +16556,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m36",
-      nickname: "Breezy Dolphin",
-      mergedFrom: ["1794387600000-38"],
       entries: [
         {
           kind: "delivered",
@@ -16275,6 +16733,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: ["1794387600000-38"],
+      nickname: "Breezy Dolphin",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -16335,14 +16795,50 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "mergeJoins",
-        "previousRoom",
-        "whoseNameChanged",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "mergeJoins",
+          fact: "A merge that joins: everyone keeps the conversation on their screen and it carries on, with one line marking the moment (model.ui.mergeAfterKey, model.merge).",
+          wouldTake:
+            "None of it is built: today the absorbed room's members are moved into another room and lose their conversation, and the phone is not told which room joined which.",
+        },
+        {
+          name: "previousRoom",
+          fact: "That the person had another room before this state, and their name in it.",
+          wouldTake:
+            "The app keeping the room state it held when the new one arrives; today the screen keeps only the newest.",
+        },
+        {
+          name: "whoseNameChanged",
+          fact: "Whose name changed, and what it was before.",
+          wouldTake:
+            "The screen comparing each room state's names with the last; a change arrives as reason members with nobody arrived or left.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -16380,10 +16876,10 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-31",
       you: "m14",
-      nickname: "Brisk Panda",
-      mergedFrom: [],
       entries: [],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Brisk Panda",
     },
     seenNicknames: {
       roomId: "1794387600000-31",
@@ -16415,13 +16911,44 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "aboutToMove",
-        "previousRoom",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "aboutToMove",
+          fact: "That the reader is about to be moved to another room, and since when.",
+          wouldTake:
+            "A protocol change: only the server knows a member is held (spec 002 rule 6e).",
+        },
+        {
+          name: "previousRoom",
+          fact: "That the person had another room before this state, and their name in it.",
+          wouldTake:
+            "The app keeping the room state it held when the new one arrives; today the screen keeps only the newest.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -16459,10 +16986,10 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-31",
       you: "m14",
-      nickname: "Brisk Panda",
-      mergedFrom: [],
       entries: [],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Brisk Panda",
     },
     seenNicknames: {
       roomId: "1794387600000-31",
@@ -16494,13 +17021,44 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "aboutToMove",
-        "previousRoom",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "aboutToMove",
+          fact: "That the reader is about to be moved to another room, and since when.",
+          wouldTake:
+            "A protocol change: only the server knows a member is held (spec 002 rule 6e).",
+        },
+        {
+          name: "previousRoom",
+          fact: "That the person had another room before this state, and their name in it.",
+          wouldTake:
+            "The app keeping the room state it held when the new one arrives; today the screen keeps only the newest.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -16533,8 +17091,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-34",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -16577,6 +17133,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-34",
@@ -16599,12 +17157,38 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "arrivalsAsLines",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "arrivalsAsLines",
+          fact: "Arrivals and departures kept as lasting lines in the conversation.",
+          wouldTake:
+            "The message log holding event lines made from each room state's arrived and left; the phone is told them and keeps nothing.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -16631,10 +17215,10 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: null,
       you: "m14",
-      nickname: null,
-      mergedFrom: [],
       entries: [],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: null,
     },
     seenNicknames: {
       roomId: null,
@@ -16659,7 +17243,21 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: null,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: ["previousRoom", "nearestGroup"],
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "previousRoom",
+          fact: "That the person had another room before this state, and their name in it.",
+          wouldTake:
+            "The app keeping the room state it held when the new one arrives; today the screen keeps only the newest.",
+        },
+        {
+          name: "nearestGroup",
+          fact: "Whether there is a room in the next area over, by squares of about 3 km, never a distance or a direction (model.nearest).",
+          wouldTake:
+            "The owner's decision of 2026-11-14, not built: nothing in the app or the server works it out.",
+        },
+      ],
     },
   },
   {
@@ -16702,8 +17300,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Jovial Marten",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -17032,6 +17628,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Jovial Marten",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -17077,12 +17675,38 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 2,
       isBeforeLocation: false,
       isNameJustChanged: true,
-      notHeldToday: [
-        "changesLeft",
-        "whoseNameChanged",
-        "cueNumber",
-        "roomAge",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "whoseNameChanged",
+          fact: "Whose name changed, and what it was before.",
+          wouldTake:
+            "The screen comparing each room state's names with the last; a change arrives as reason members with nobody arrived or left.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -17125,8 +17749,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Wistful Heron",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -17455,6 +18077,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Wistful Heron",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -17500,7 +18124,33 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 0,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: ["changesLeft", "cueNumber", "roomAge", "roomName"],
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
+      ],
     },
   },
   {
@@ -17542,8 +18192,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -17872,6 +18520,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -17917,7 +18567,33 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: ["changesLeft", "cueNumber", "roomAge", "roomName"],
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
+      ],
     },
   },
   {
@@ -17960,8 +18636,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -18290,6 +18964,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -18335,7 +19011,33 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: ["changesLeft", "cueNumber", "roomAge", "roomName"],
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
+      ],
     },
   },
   {
@@ -18374,8 +19076,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-39",
       you: "m21",
-      nickname: "Antidisestablishmentarian Hippopotamus 2",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -18444,6 +19144,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Antidisestablishmentarian Hippopotamus 2",
     },
     seenNicknames: {
       roomId: "1794387600000-39",
@@ -18468,7 +19170,33 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: ["cueNumber", "roomAge", "changesLeft", "roomName"],
+      namesBeyondTodaysLists: ["Antidisestablishmentarian Hippopotamus 2"],
+      mockupNotes: [
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
+      ],
     },
   },
   {
@@ -18511,8 +19239,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -18833,6 +19559,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -18878,15 +19606,56 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "ownLineTime",
-        "newBelow",
-        "reachedHowMany",
-        "lengthLeft",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "ownLineTime",
+          fact: "A time on the reader's own unsent line (sending, sent, refused, not delivered).",
+          wouldTake:
+            "The message log keeping the time each own line was made; it keeps none today (apps/mobile/src/lib/messageLog.ts).",
+        },
+        {
+          name: "newBelow",
+          fact: "How many messages arrived below while the reader was reading older ones.",
+          wouldTake:
+            "The list following the reader's scroll position and counting; today every new message scrolls the list to its end.",
+        },
+        {
+          name: "reachedHowMany",
+          fact: "How many members a message actually reached.",
+          wouldTake:
+            "A protocol change: the server does not say how many connected members it delivered to.",
+        },
+        {
+          name: "lengthLeft",
+          fact: "How many characters are left before the 500-character limit.",
+          wouldTake:
+            "The app holding the server's MAX_MESSAGE_LENGTH; today it learns of the limit only from a refusal.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -18930,8 +19699,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -19252,6 +20019,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -19297,17 +20066,68 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "ownLineTime",
-        "newBelow",
-        "reachedHowMany",
-        "lengthLeft",
-        "whyNotDelivered",
-        "retry",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "ownLineTime",
+          fact: "A time on the reader's own unsent line (sending, sent, refused, not delivered).",
+          wouldTake:
+            "The message log keeping the time each own line was made; it keeps none today (apps/mobile/src/lib/messageLog.ts).",
+        },
+        {
+          name: "newBelow",
+          fact: "How many messages arrived below while the reader was reading older ones.",
+          wouldTake:
+            "The list following the reader's scroll position and counting; today every new message scrolls the list to its end.",
+        },
+        {
+          name: "reachedHowMany",
+          fact: "How many members a message actually reached.",
+          wouldTake:
+            "A protocol change: the server does not say how many connected members it delivered to.",
+        },
+        {
+          name: "lengthLeft",
+          fact: "How many characters are left before the 500-character limit.",
+          wouldTake:
+            "The app holding the server's MAX_MESSAGE_LENGTH; today it learns of the limit only from a refusal.",
+        },
+        {
+          name: "whyNotDelivered",
+          fact: "Whether a message marked not delivered did reach the room.",
+          wouldTake:
+            "Nothing the app can know: no answer came in time, and the delivered copy, if it comes, replaces the line.",
+        },
+        {
+          name: "retry",
+          fact: "Trying a failed message again, on the message itself.",
+          wouldTake:
+            "The app sending the line's text again with a new token; today a failed line stays as it is and nothing sends it again.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -19351,8 +20171,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -19673,6 +20491,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -19718,17 +20538,68 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "ownLineTime",
-        "newBelow",
-        "reachedHowMany",
-        "lengthLeft",
-        "whyNotDelivered",
-        "useHere",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "ownLineTime",
+          fact: "A time on the reader's own unsent line (sending, sent, refused, not delivered).",
+          wouldTake:
+            "The message log keeping the time each own line was made; it keeps none today (apps/mobile/src/lib/messageLog.ts).",
+        },
+        {
+          name: "newBelow",
+          fact: "How many messages arrived below while the reader was reading older ones.",
+          wouldTake:
+            "The list following the reader's scroll position and counting; today every new message scrolls the list to its end.",
+        },
+        {
+          name: "reachedHowMany",
+          fact: "How many members a message actually reached.",
+          wouldTake:
+            "A protocol change: the server does not say how many connected members it delivered to.",
+        },
+        {
+          name: "lengthLeft",
+          fact: "How many characters are left before the 500-character limit.",
+          wouldTake:
+            "The app holding the server's MAX_MESSAGE_LENGTH; today it learns of the limit only from a refusal.",
+        },
+        {
+          name: "whyNotDelivered",
+          fact: "Whether a message marked not delivered did reach the room.",
+          wouldTake:
+            "Nothing the app can know: no answer came in time, and the delivered copy, if it comes, replaces the line.",
+        },
+        {
+          name: "useHere",
+          fact: "A control that takes the app back here after it was opened somewhere else.",
+          wouldTake:
+            "The app reconnecting on a press; today it stops for good and the person must reload it.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -19771,8 +20642,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -20101,6 +20970,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -20146,15 +21017,56 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "ownLineTime",
-        "newBelow",
-        "reachedHowMany",
-        "lengthLeft",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "ownLineTime",
+          fact: "A time on the reader's own unsent line (sending, sent, refused, not delivered).",
+          wouldTake:
+            "The message log keeping the time each own line was made; it keeps none today (apps/mobile/src/lib/messageLog.ts).",
+        },
+        {
+          name: "newBelow",
+          fact: "How many messages arrived below while the reader was reading older ones.",
+          wouldTake:
+            "The list following the reader's scroll position and counting; today every new message scrolls the list to its end.",
+        },
+        {
+          name: "reachedHowMany",
+          fact: "How many members a message actually reached.",
+          wouldTake:
+            "A protocol change: the server does not say how many connected members it delivered to.",
+        },
+        {
+          name: "lengthLeft",
+          fact: "How many characters are left before the 500-character limit.",
+          wouldTake:
+            "The app holding the server's MAX_MESSAGE_LENGTH; today it learns of the limit only from a refusal.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },
@@ -20197,8 +21109,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
     log: {
       roomId: "1794387600000-37",
       you: "m14",
-      nickname: "Curious Otter",
-      mergedFrom: [],
       entries: [
         {
           kind: "delivered",
@@ -20527,6 +21437,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
         },
       ],
       droppedBefore: 0,
+      mergedFrom: [],
+      nickname: "Curious Otter",
     },
     seenNicknames: {
       roomId: "1794387600000-37",
@@ -20572,15 +21484,56 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       changesLeft: 3,
       isBeforeLocation: false,
       isNameJustChanged: false,
-      notHeldToday: [
-        "ownLineTime",
-        "newBelow",
-        "reachedHowMany",
-        "lengthLeft",
-        "cueNumber",
-        "roomAge",
-        "changesLeft",
-        "roomName",
+      namesBeyondTodaysLists: [],
+      mockupNotes: [
+        {
+          name: "ownLineTime",
+          fact: "A time on the reader's own unsent line (sending, sent, refused, not delivered).",
+          wouldTake:
+            "The message log keeping the time each own line was made; it keeps none today (apps/mobile/src/lib/messageLog.ts).",
+        },
+        {
+          name: "newBelow",
+          fact: "How many messages arrived below while the reader was reading older ones.",
+          wouldTake:
+            "The list following the reader's scroll position and counting; today every new message scrolls the list to its end.",
+        },
+        {
+          name: "reachedHowMany",
+          fact: "How many members a message actually reached.",
+          wouldTake:
+            "A protocol change: the server does not say how many connected members it delivered to.",
+        },
+        {
+          name: "lengthLeft",
+          fact: "How many characters are left before the 500-character limit.",
+          wouldTake:
+            "The app holding the server's MAX_MESSAGE_LENGTH; today it learns of the limit only from a refusal.",
+        },
+        {
+          name: "cueNumber",
+          fact: "A cue number given by the server with each name.",
+          wouldTake:
+            "A protocol change: the server giving each member a number with their name, never twice in a room while a free one is left, and keeping the numbers given in each room as it keeps the names.",
+        },
+        {
+          name: "roomAge",
+          fact: "How long the room has existed, in words (model.room.ageText).",
+          wouldTake:
+            "A sentence of the app's own and the phone's clock; the app shows only the time the room began.",
+        },
+        {
+          name: "changesLeft",
+          fact: "How many name changes are left in this room.",
+          wouldTake:
+            "A protocol change: only the server counts them (NICKNAME_CHANGES_PER_ROOM, 3). The mockups give it as model.another.changesLeft.",
+        },
+        {
+          name: "roomName",
+          fact: "A name for the room (model.room.name): a call sign, a word of the radio alphabet and a number from 1 to 99 other than 69 and 88.",
+          wouldTake:
+            "A room has no name today: the server would give one with the room. The scheme is the owner's (2026-11-14); the ten words and the numbers left out are the lead's default.",
+        },
       ],
     },
   },

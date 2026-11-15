@@ -16,12 +16,13 @@ import {
 
 const document = makeDocument();
 
-/** An element of `className` holding `children`, with `attributes` and text. */
+/** An element of `className` holding `children`, with `attributes`, `style` and text. */
 function part(
   className: string,
   children: readonly StandInElement[] = [],
   options: {
     readonly attributes?: Readonly<Record<string, string>>;
+    readonly style?: Readonly<Record<string, number>>;
     readonly text?: string;
   } = {},
 ): StandInElement {
@@ -29,6 +30,9 @@ function part(
   element.className = className;
   for (const [name, value] of Object.entries(options.attributes ?? {})) {
     element.setAttribute(name, value);
+  }
+  for (const [key, value] of Object.entries(options.style ?? {})) {
+    element.style[key] = `${String(value)}px`;
   }
   if (options.text !== undefined) {
     element.appendChild(document.createTextNode(options.text));
@@ -39,7 +43,16 @@ function part(
   return element;
 }
 
-/** A message row in the script's shape. */
+/** What the script adds to a row before a join, message or silence, after the row's own parts. */
+function beforeJoinParts(isSilence: boolean): readonly StandInElement[] {
+  return [
+    part("e-gutter-cover e-cover-join"),
+    part(isSilence ? "e-vline e-vline-old-dashed" : "e-vline e-vline-old"),
+    part("e-vline e-vline-room"),
+  ];
+}
+
+/** A message row in the script's shape: a knot on the reader's own head, a figure on every head. */
 function message(
   text: string,
   options: {
@@ -47,15 +60,20 @@ function message(
     readonly time?: boolean;
     readonly own?: boolean;
     readonly status?: string;
-    readonly className?: string;
+    readonly isBeforeJoin?: boolean;
+    readonly classes?: readonly string[];
+    readonly bodyExtra?: readonly StandInElement[];
   } = {},
 ): StandInElement {
   const head = options.head ?? false;
+  const own = options.own ?? false;
+  const isBeforeJoin = options.isBeforeJoin ?? false;
   const classes = [
     "e-msg",
     head ? "e-msg-head" : "",
-    options.own === true ? "e-msg-own" : "",
-    options.className ?? "",
+    own ? "e-msg-own" : "",
+    isBeforeJoin ? "e-before-join" : "",
+    ...(options.classes ?? []),
   ].filter((name) => name.length > 0);
   const body = part("e-body", [
     ...(head
@@ -72,8 +90,14 @@ function message(
     ...(options.status === undefined
       ? []
       : [part(`e-status e-status-${options.status}`)]),
+    ...(options.bodyExtra ?? []),
   ]);
-  return part(classes.join(" "), [part("e-gutter"), part("e-markcol"), body]);
+  return part(classes.join(" "), [
+    part("e-gutter", own && head ? [part("e-knot")] : []),
+    part("e-markcol", head ? [part("e-mark")] : []),
+    body,
+    ...(isBeforeJoin ? beforeJoinParts(false) : []),
+  ]);
 }
 
 /** A dense message row, whose text holds the sender's name before the message. */
@@ -84,29 +108,41 @@ function denseMessage(text: string): StandInElement {
   p.appendChild(document.createTextNode(` ${text}`));
   return part("e-msg e-msg-dense", [
     part("e-gutter"),
-    part("e-markcol"),
+    part("e-markcol", [part("e-mark")]),
     part("e-body", [p]),
   ]);
 }
 
-/** A silence row saying `said` ticks and drawing `drawn`, with `extra` parts. */
+/** A silence row saying `said` ticks and drawing `drawn`, before a join or not, with `extra` parts. */
 function silence(
   said: number,
   drawn: number,
   options: {
     readonly extra?: readonly StandInElement[];
-    readonly className?: string;
+    readonly isBeforeJoin?: boolean;
   } = {},
 ): StandInElement {
+  const height = 12 + said * 5;
+  const isBeforeJoin = options.isBeforeJoin ?? false;
   return part(
-    `e-silence${options.className === undefined ? "" : ` ${options.className}`}`,
+    `e-silence${isBeforeJoin ? " e-before-join" : ""}`,
     [
       part("e-gutter-cover"),
-      part("e-vline e-vline-dashed"),
-      ...Array.from({ length: drawn }, () => part("e-hbar e-hbar-tick")),
+      part("e-vline e-vline-dashed", [], {
+        style: { left: 19, top: 0, height, borderLeftWidth: 2 },
+      }),
+      ...Array.from({ length: drawn }, (_, i) =>
+        part("e-hbar e-hbar-tick", [], {
+          style: { left: 24, top: 7 + i * 5, width: 8, height: 2 },
+        }),
+      ),
       ...(options.extra ?? []),
+      ...(isBeforeJoin ? beforeJoinParts(true) : []),
     ],
-    { attributes: { "data-silence-ticks": String(said) } },
+    {
+      attributes: { "data-silence-ticks": String(said) },
+      style: { height },
+    },
   );
 }
 
@@ -127,9 +163,9 @@ describe("the rows of a drawn conversation", () => {
   it("reads messages, silences and the merge's rows in order, matched to what was handed", () => {
     const rows = readRows(
       page([
-        message("first", { head: true, time: true }),
-        message("second"),
-        silence(3, 3, { className: "e-before-join" }),
+        message("first", { head: true, time: true, isBeforeJoin: true }),
+        message("second", { isBeforeJoin: true }),
+        silence(3, 3, { isBeforeJoin: true }),
         part("e-life e-life-join"),
         message("mine", { head: true, own: true, status: "pending" }),
         part("e-change e-change-arrived"),
@@ -151,7 +187,7 @@ describe("the rows of a drawn conversation", () => {
         isOwn: false,
         isDense: false,
         state: null,
-        isBeforeJoin: false,
+        isBeforeJoin: true,
       },
       {
         kind: "message",
@@ -161,7 +197,7 @@ describe("the rows of a drawn conversation", () => {
         isOwn: false,
         isDense: false,
         state: null,
-        isBeforeJoin: false,
+        isBeforeJoin: true,
       },
       { kind: "silence", ticks: 3, isBeforeJoin: true },
       { kind: "join", key: "merged:1-9" },
@@ -189,22 +225,63 @@ describe("the rows of a drawn conversation", () => {
     ]);
   });
 
-  it("reads a silence before a join, whose row holds the old line and the room's beside its own", () => {
-    const rows = readRows(
-      page([
-        silence(2, 2, {
-          className: "e-before-join",
-          extra: [
-            part("e-gutter-cover e-cover-join"),
-            part("e-vline e-vline-old-dashed"),
-            part("e-vline e-vline-room"),
-          ],
-        }),
-      ]),
-      HANDED,
-      [],
+  it("reads a refused own line with its way to retry", () => {
+    expect(
+      readRows(
+        page([
+          message("first", {
+            head: true,
+            own: true,
+            status: "refused",
+            bodyExtra: [part("e-btn2 e-retry")],
+          }),
+        ]),
+        HANDED,
+        [],
+      ),
+    ).toMatchObject([{ kind: "message", isOwn: true, state: "refused" }]);
+  });
+
+  it("refuses a message row carrying a class or holding a part it does not name, as a renamed one would be", () => {
+    const refused = (row: StandInElement) => () =>
+      readRows(page([row]), HANDED, []);
+    expect(refused(message("first", { classes: ["e-msg-heading"] }))).toThrow(
+      "e-msg-heading",
     );
-    expect(rows).toEqual([{ kind: "silence", ticks: 2, isBeforeJoin: true }]);
+    expect(refused(message("first", { bodyExtra: [part("e-stamp")] }))).toThrow(
+      "e-stamp",
+    );
+    const head = message("first", { head: true, time: true });
+    head.querySelector(".e-head")?.appendChild(part("e-when"));
+    expect(refused(head)).toThrow("e-when");
+    const extraPart = message("first");
+    extraPart.appendChild(part("e-vline e-vline-room"));
+    expect(refused(extraPart)).toThrow("not a message row's");
+  });
+
+  it("refuses a row whose head class and head part disagree, as a renamed head would be", () => {
+    const noHeadPart = message("first", { head: true });
+    const body = noHeadPart.querySelector(".e-body");
+    const headPart = noHeadPart.querySelector(".e-head");
+    if (body === null || headPart === null) {
+      throw new Error("the made-up row has no body or head");
+    }
+    body.childNodes.splice(body.childNodes.indexOf(headPart), 1);
+    expect(() => readRows(page([noHeadPart]), HANDED, [])).toThrow("disagree");
+    const noHeadClass = message("first", { head: true });
+    noHeadClass.className = "e-msg";
+    expect(() => readRows(page([noHeadClass]), HANDED, [])).toThrow("disagree");
+  });
+
+  it("refuses a row before a join without the parts the script adds there, and those parts on a row not before one", () => {
+    const bare = message("first");
+    bare.classList.add("e-before-join");
+    expect(() => readRows(page([bare]), HANDED, [])).toThrow("before a join");
+    const unmarked = message("first", { isBeforeJoin: true });
+    unmarked.className = "e-msg";
+    expect(() => readRows(page([unmarked]), HANDED, [])).toThrow(
+      "not a message row's",
+    );
   });
 
   it("is null for a page with no conversation", () => {
