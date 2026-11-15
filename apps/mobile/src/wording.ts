@@ -5,7 +5,7 @@
  * into words. A screen writes `say("connection.offline")`, never a sentence of
  * its own, so all wording can be read and changed here.
  *
- * Times, positions and distances are written here too, by `format.ts`, since
+ * Times, ages, positions and distances are written here too, by `format.ts`, since
  * how a number reads is wording.
  *
  * Owns: the app's wording.
@@ -24,8 +24,10 @@ import {
 } from "@proximity/shared/protocol";
 import type { AddressParams } from "./lib/addressParams";
 import {
+  formatAge,
   formatDistance,
   formatPosition,
+  formatShortTime,
   formatTime,
   formatWait,
 } from "./lib/format";
@@ -302,7 +304,7 @@ const SENTENCES = {
     `${values.nickname}${values.isOwn ? READER_MARK : ""} · ${formatTime(values.sentAtMs)}`,
   "chat.merge.joinedOlder": () => "Your room joined an older room.",
   "chat.merge.joinedOlderRenamed": () =>
-    "Your room joined an older room. Someone there already had your nickname, so you have a new one.",
+    "Your room joined an older room. Someone there already had your name, so you have a new one.",
   "chat.merge.roomJoined": (values: { count: number }) =>
     `A room of ${String(values.count)} joined yours.`,
   "chat.pending": () => "Sending…",
@@ -323,23 +325,41 @@ const SENTENCES = {
   "chat.refused.UNKNOWN_REQUEST": () =>
     "Not sent: the app and the server are different versions.",
   "chat.you": (values: { nickname: string }) =>
-    `Your nickname in this room: ${values.nickname}`,
-  "chat.another": () => "Another nickname",
-  "chat.another.NO_ROOM": () => "No new nickname: you are not in a room.",
+    `Your name in this room: ${values.nickname}`,
+  "chat.another": () => "Another name",
+  "chat.another.NO_ROOM": () => "No new name: you are not in a room.",
   "chat.another.WRONG_ROOM": () =>
-    "No new nickname: your room changed before the request arrived.",
+    "No new name: your room changed before the request arrived.",
   "chat.another.NO_MORE": () =>
-    "No new nickname: you have changed it as many times as one room allows.",
+    "No new name: you have changed it as many times as one room allows.",
   "chat.another.INVALID_PAYLOAD": () =>
-    "No new nickname: the server refused the request as malformed.",
+    "No new name: the server refused the request as malformed.",
   "chat.another.INTERNAL": () =>
-    "No new nickname: the server failed while handling the request.",
+    "No new name: the server failed while handling the request.",
   "chat.another.UNKNOWN_REQUEST": () =>
-    "No new nickname: the app and the server are different versions.",
+    "No new name: the app and the server are different versions.",
   "chat.another.notDelivered": () =>
-    "The server did not answer in time. Your nickname may or may not have changed.",
+    "The server did not answer in time. Your name may or may not have changed.",
   "chat.composer": () => "Message",
   "chat.send": () => "Send",
+
+  "room.here": (values: { count: number }) => `${String(values.count)} here`,
+  "room.away": (values: { count: number }) => `${String(values.count)} away`,
+  "room.youAre": (values: { nickname: string }) =>
+    `You are ${values.nickname} here.`,
+  "room.members": (values: { count: number }) =>
+    values.count === 1
+      ? "1 person in this room"
+      : `${String(values.count)} people in this room`,
+  "room.age": (values: { ageMs: number }) => `${formatAge(values.ageMs)} old`,
+  "name.asking": () => "Getting another name…",
+  "name.note": () =>
+    "The app gives everyone a name for each room. It changes when your room does.",
+  "line.time": (values: { atMs: number }) => formatShortTime(values.atMs),
+  "composer.noRoom": () => "You can write when you're in a room.",
+  "composer.stopped": () => "Nothing can be sent from here.",
+  "sheet.close": () => "Close",
+  "polls.key": () => "Polls",
 
   "polls.toggle": (values: { count: number | null; isShown: boolean }) =>
     `${values.isShown ? "Hide" : "Show"} polls${values.count === null ? "" : ` (${String(values.count)} open)`}`,
@@ -369,9 +389,9 @@ const SENTENCES = {
   "report.notDelivered": () =>
     "The server did not answer the last position report in time. The app keeps trying.",
   "report.permissionRefused": () =>
-    "Location permission was refused, so there is no position to report. Set a made-up position on the debug screen.",
+    "The app can't put you in a room without your location. You can allow it in your phone's settings.",
   "report.unavailable": () =>
-    "The device could not find its position. The app tries again by itself; a made-up position can be set on the debug screen.",
+    "Your phone couldn't find where it is. The app keeps trying.",
   "report.tooRough": () =>
     "Your phone's position is too rough to put you in a room. The app keeps trying.",
   "report.needsPrecise": () =>
@@ -389,6 +409,7 @@ const SENTENCES = {
     "This choice could not be saved, so it will be forgotten when the app closes.",
 
   "debug.title": () => "Debug",
+  "debug.gallery": () => "Gallery",
   "debug.section.bundle": () => "This bundle",
   "debug.section.server": () => "The server",
   "debug.section.user": () => "This user",
