@@ -34,6 +34,12 @@ import {
 import type { PollNotice } from "./lib/polls";
 import type { MadeUpPosition, SavedPosition } from "./lib/positionSource";
 // DIAG(android-position)
+import type {
+  BrowserCheck,
+  BrowserCheckAnswer,
+  PermissionsApiAnswer,
+} from "./lib/browserLocation";
+// DIAG(android-position)
 import type { DeviceAccuracy, ProviderReport } from "./lib/deviceReading";
 // DIAG(android-position)
 import type {
@@ -161,7 +167,36 @@ function diagEnded(attempt: DeviceAttempt): string {
       return `Ended${after} with an error: ${outcome.code === null ? "no code" : `code ${outcome.code}`}, "${outcome.message}"`;
     case "reading":
       return `Ended${after} with a reading: ${diagFix(outcome.fix, attempt.platform)}`;
+    case "notCalled":
+      return `Ended${after} with no call to the browser`;
   }
+}
+
+function diagPermissionsApi(answer: PermissionsApiAnswer): string {
+  switch (answer.kind) {
+    case "state":
+      return `said "${answer.state}"`;
+    case "absent":
+      return "absent in this browser";
+    case "failed":
+      return diagFailed(answer);
+  }
+}
+
+const BROWSER_ANSWERS: Readonly<Record<BrowserCheckAnswer, string>> = {
+  granted: "allowed",
+  refused: "refused",
+  notRefused:
+    "not refused: the call failed another way, so the reading is tried",
+};
+
+function diagBrowser(check: BrowserCheck): string {
+  const call = check.isBrowserCallMade ? "made" : "not made";
+  const error =
+    check.error === null
+      ? ""
+      : `; its error: ${check.error.code === null ? "no code" : `code ${check.error.code}`}, "${check.error.message}"`;
+  return `Browser: the Permissions API ${diagPermissionsApi(check.permissionsApi)}; the browser's own call ${call}${error}; this page had a position before: ${check.hadReadOnPage ? "yes" : "no"}. The app's answer: ${BROWSER_ANSWERS[check.answer]}.`;
 }
 
 const CHOSEN_BY: Readonly<Record<AccuracyChosenBy, string>> = {
@@ -500,6 +535,10 @@ const SENTENCES = {
     "The server did not answer the last position report in time. The app keeps trying.",
   "report.permissionRefused": () =>
     "The app can't put you in a room without your location. You can allow it in your phone's settings.",
+  "report.permissionRefusedInBrowser": () =>
+    "The app can't put you in a room without your location. Allow location for this site in your browser, then press Try again.",
+  "report.needsPreciseInBrowser": () =>
+    "The app needs precise location to put you in a room. Allow precise location for this site in your browser, then press Try again.",
   "report.unavailable": () =>
     "Your phone couldn't find where it is. The app keeps trying.",
   "report.tooRough": () =>
@@ -632,6 +671,8 @@ const SENTENCES = {
     `Location services enabled: ${diagProbe(values.attempt.servicesEnabled, (isEnabled) => (isEnabled ? "yes" : "no"))}`,
   "debug.diag.setAside": (values: { attempt: DeviceAttempt }) =>
     diagSetAside(values.attempt),
+  "debug.diag.browser": (values: { check: BrowserCheck }) =>
+    diagBrowser(values.check),
   "debug.diag.lastKnown": (values: { attempt: DeviceAttempt }) =>
     `Last known position: ${diagProbe(values.attempt.lastKnown, (fix) => (fix === null ? "none" : diagFix(fix, values.attempt.platform)))}`,
   // DIAG(android-position) ends.

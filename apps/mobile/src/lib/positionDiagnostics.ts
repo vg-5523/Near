@@ -30,6 +30,11 @@ import {
   type ProviderReport,
   type ProviderSnapshot,
 } from "./deviceReading";
+import type {
+  BrowserCheckCall,
+  BrowserCheckRecorder,
+} from "./browserCheckRecorder";
+import type { BrowserCheck } from "./browserLocation";
 import type { Logger } from "./log";
 import type { RoughVerdict } from "./roughReading";
 
@@ -68,6 +73,8 @@ export interface RecordedFix {
 export type AttemptOutcome =
   | { readonly kind: "waiting" }
   | { readonly kind: "reading"; readonly fix: RecordedFix }
+  /** A check of the browser's permission that made no call. */
+  | { readonly kind: "notCalled" }
   | {
       readonly kind: "error";
       readonly code: string | null;
@@ -131,6 +138,8 @@ export interface DeviceAttempt {
   readonly lastKnown: Probe<RecordedFix | null>;
   /** Why the reading was set aside as too rough, and the limit it was over; `null` when it was not. */
   readonly setAside: SetAside | null;
+  /** In a browser, a check of its permission: what its Permissions API said and whether its own call was made; `null` for a reading. */
+  readonly browser: BrowserCheck | null;
 }
 
 /** A reading set aside as too rough: the verdict, and the limit the reading's figure was over. */
@@ -142,7 +151,12 @@ export interface SetAside {
 /** The parts of an attempt read beside it. */
 export type AttemptContext = Pick<
   DeviceAttempt,
-  "permission" | "providers" | "servicesEnabled" | "lastKnown" | "setAside"
+  | "permission"
+  | "providers"
+  | "servicesEnabled"
+  | "lastKnown"
+  | "setAside"
+  | "browser"
 >;
 
 /** The handle of one attempt in progress. */
@@ -154,6 +168,8 @@ export interface AttemptHandle {
     key: K,
     value: AttemptContext[K],
   ): void;
+  /** Records how an attempt with no library call ended. */
+  end(outcome: AttemptOutcome): void;
 }
 
 /** One choice of the position the app is waiting on, handed to the attempts made for it. */
@@ -254,9 +270,19 @@ function withoutPosition(fix: RecordedFix | null): object | null {
 
 /** An attempt as a log line's fields: everything but the coordinates, which are private. */
 export function loggableAttempt(attempt: DeviceAttempt): object {
-  const { outcome, lastKnown } = attempt;
+  const { outcome, lastKnown, browser } = attempt;
   return {
     ...attempt,
+    browser:
+      browser === null
+        ? null
+        : {
+            ...browser,
+            fix:
+              browser.fix === null
+                ? null
+                : { hasPosition: true, accuracyM: browser.fix.coords.accuracy },
+          },
     outcome:
       outcome.kind === "reading"
         ? { kind: "reading", fix: withoutPosition(outcome.fix) }
@@ -269,6 +295,16 @@ export function loggableAttempt(attempt: DeviceAttempt): object {
 }
 
 const WAITING = { kind: "waiting" } as const;
+
+/** What an attempt has read beside it when it begins: nothing yet. */
+const NOTHING_BESIDE: AttemptContext = {
+  permission: WAITING,
+  providers: WAITING,
+  servicesEnabled: WAITING,
+  lastKnown: WAITING,
+  setAside: null,
+  browser: null,
+};
 
 /** An empty record, with no accuracy chosen. */
 export function createPositionDiagnostics(
@@ -359,11 +395,7 @@ export function createPositionDiagnostics(
         appStoppedWaitingAfterMs:
           choiceEndedAtMs === null ? null : choiceEndedAtMs - startedAtMs,
         choiceId: choice === null ? null : choice.id,
-        permission: WAITING,
-        providers: WAITING,
-        servicesEnabled: WAITING,
-        lastKnown: WAITING,
-        setAside: null,
+        ...NOTHING_BESIDE,
       };
       attempts = [attempt, ...attempts].slice(0, ATTEMPT_LIMIT);
       sources.log.debug("device position attempt started", {
@@ -387,6 +419,9 @@ export function createPositionDiagnostics(
         },
         noteContext(key, value) {
           update(id, (old) => ({ ...old, [key]: value }));
+        },
+        end(outcome) {
+          ended(id, outcome);
         },
       };
     },
@@ -418,5 +453,50 @@ export function createPositionDiagnostics(
         }
       });
     },
+  };
+}
+
+/** How a check of the browser's permission ended: the call's position or error, or no call. */
+export function browserCheckOutcome(
+  check: BrowserCheck,
+  nowMs: number,
+): AttemptOutcome {
+  if (check.fix !== null) {
+    return { kind: "reading", fix: recordFix(check.fix, nowMs) };
+  }
+  if (check.error !== null) {
+    return { kind: "error", ...check.error };
+  }
+  return { kind: "notCalled" };
+}
+
+/** What the record says was asked for a check of the browser's permission. */
+const BROWSER_CHECK_CALLS: Readonly<Record<BrowserCheckCall, string>> = {
+  ask: "browser permission, asking: navigator.geolocation.getCurrentPosition",
+  checkWithoutAsking: "browser permission, without asking: no call",
+};
+
+/** Records each check of the browser's permission as an attempt made for `choice`. */
+export function browserCheckRecorder(
+  diagnostics: PositionDiagnostics,
+  choice: ChoiceHandle,
+  now: () => number,
+): BrowserCheckRecorder {
+  return (call) => {
+    const attempt = diagnostics.begin(
+      {
+        call: BROWSER_CHECK_CALLS[call],
+        accuracy: "high",
+        chosenBy: "web",
+        providerReport: { kind: "notAsked" },
+        accuracyValue: "none",
+        mayShowUserSettingsDialog: false,
+      },
+      choice,
+    );
+    return (check) => {
+      attempt.noteContext("browser", check);
+      attempt.end(browserCheckOutcome(check, now()));
+    };
   };
 }

@@ -55,6 +55,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 const { loadPositionStore } = await import("./position");
+const { DEVICE_PERMISSION } = await import("./devicePermission.native");
 
 const NO_ADDRESS = { userId: null, position: null, ignored: [] };
 
@@ -71,7 +72,7 @@ describe("loadPositionStore reading the location library", () => {
   });
 
   it("spec 008 cases 1 and 2: takes the reading's own figure from the library", async () => {
-    const store = await loadPositionStore(NO_ADDRESS, 500);
+    const store = await loadPositionStore(NO_ADDRESS, 500, DEVICE_PERMISSION);
     await expect(store.choose()).resolves.toMatchObject({
       kind: "position",
       source: "device",
@@ -89,7 +90,7 @@ describe("loadPositionStore reading the location library", () => {
       android: { accuracy: "coarse" },
     };
     library.accuracy = 2_000;
-    const store = await loadPositionStore(NO_ADDRESS, 500);
+    const store = await loadPositionStore(NO_ADDRESS, 500, DEVICE_PERMISSION);
     await expect(store.choose()).resolves.toEqual({ kind: "needsPrecise" });
     await expect(store.chooseWithoutAsking()).resolves.toEqual({
       kind: "needsPrecise",
@@ -98,7 +99,7 @@ describe("loadPositionStore reading the location library", () => {
 
   it("judges by the limit it is handed", async () => {
     library.accuracy = 800;
-    const store = await loadPositionStore(NO_ADDRESS, 1_000);
+    const store = await loadPositionStore(NO_ADDRESS, 1_000, DEVICE_PERMISSION);
     await expect(store.choose()).resolves.toMatchObject({ kind: "position" });
   });
 });
