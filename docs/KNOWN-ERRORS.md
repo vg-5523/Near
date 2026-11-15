@@ -242,6 +242,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** the app's screens scroll inside their own scroll view, so the document itself is only as tall as the view.
 - **Fix:** scroll the part into view first (`document.querySelector('[data-testid="gallery-phone"]').scrollIntoView()`) and take a picture of the view.
 
+### Symptom: the Chromaphore browser opens with a view too short for a gallery frame
+- **Where:** `browser_open` with no `seed`, 2026-11-15: the view was 1280 x 585, and a scene's 915-high frame could not be pictured whole.
+- **Cause:** each launch's fingerprint, the window's size among it, comes from its seed, which is random when none is given.
+- **Fix:** open again with a seed whose view is tall enough; seed 1072721960 gave 1920 x 993.
+
 ## Devices and networks
 
 ### Symptom: on the web build with the browser's own position, the position stays too rough until the page is reloaded
