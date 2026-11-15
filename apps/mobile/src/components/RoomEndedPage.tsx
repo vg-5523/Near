@@ -8,7 +8,9 @@
  * it the column holds the reader's figure in that room, faint, and their name
  * there; the sentence that they are no longer in a room; and, as the page with
  * nobody near would, the report's sentence under it and the connection's
- * line. Blip's mark heads the column, where the page with nobody near has it.
+ * line. Blip's mark, which heads the page with nobody near, is not drawn here:
+ * the reader's figure stands where it would, and the mark would read as a
+ * person's.
  *
  * Gutter and column scroll together, as on the page with nobody near, so at a
  * large text or on a small phone the words are scrolled to and never cut.
@@ -23,10 +25,9 @@ import type { RoomPageActions, RoomPageModel } from "../lib/roomPage";
 import { BEFORE_ROOM_COLUMN, CONNECTION_LINE } from "../theme/parts/beforeRoom";
 import { ROOM_STUB } from "../theme/parts/change";
 import { themedStyles } from "../theme/themedStyles";
-import { BLIP_MARK, PAGE, ROOM_LINE_LEFT, STROKE } from "../theme/tokens";
+import { PAGE, ROOM_LINE_LEFT, STROKE } from "../theme/tokens";
 import { say } from "../wording";
 import { AppText } from "./AppText";
-import { BlipMark } from "./BlipMark";
 import { Figure } from "./Figure";
 import { LineSegment } from "./LineSegment";
 import { StateSquare } from "./StateSquare";
@@ -69,12 +70,6 @@ const useStyles = themedStyles((theme) => ({
     paddingBottom: BEFORE_ROOM_COLUMN.bottom,
     gap: BEFORE_ROOM_COLUMN.gap,
   },
-  // Where the page with nobody near has it: above the column's first words by the column's gap.
-  brand: {
-    position: "absolute",
-    left: BEFORE_ROOM_COLUMN.left,
-    top: BEFORE_ROOM_COLUMN.top - BEFORE_ROOM_COLUMN.gap - BLIP_MARK.side,
-  },
   who: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -112,9 +107,6 @@ function RoomEndedPageView({ roomEnded }: RoomEndedPageProps) {
         </View>
       </View>
       <View style={styles.column}>
-        <View style={styles.brand}>
-          <BlipMark />
-        </View>
         <View style={styles.who}>
           <Figure number={was.figure} size={17} isFaint />
           <View style={styles.words}>

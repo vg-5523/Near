@@ -236,6 +236,34 @@ describe("noteRoomState", () => {
     });
   });
 
+  it("ends the rows of a change before a merge into the reader's room, which the marker line tells after them", () => {
+    const told = noted(
+      stateOf("reply", room(ROOM_A, [HERON, OTTER])),
+      stateOf("members", room(ROOM_A, [HERON, WREN, OTTER])),
+    );
+    expect(told.quiet?.change.kind).toBe("members");
+    const mergedIn = stateOf(
+      "members",
+      room(ROOM_A, [HERON, WREN, PANDA, OTTER, LYNX]),
+      { joined: [{ fromRoomId: ROOM_C, count: 2 }] },
+    );
+    const after = noteRoomState(told, mergedIn, LATER_MS);
+    expect(after.quiet).toBeNull();
+    expect(after.card).toBe(told.card);
+    const withDeparture = noteRoomState(
+      told,
+      stateOf("members", room(ROOM_A, [WREN, PANDA, OTTER, LYNX]), {
+        joined: [{ fromRoomId: ROOM_C, count: 2 }],
+      }),
+      LATER_MS,
+    );
+    expect(withDeparture.quiet).toEqual({
+      change: { kind: "members", arrived: [], left: [HERON.memberKey] },
+      roomId: ROOM_A,
+      atMs: LATER_MS,
+    });
+  });
+
   it("keeps the card and the rows, the same objects, through a state that changes only who is away", () => {
     const told = noted(
       stateOf("entered", room(ROOM_A, [HERON, OTTER])),

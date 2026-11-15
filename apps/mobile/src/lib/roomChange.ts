@@ -17,7 +17,8 @@
  *   and whether the reader's own name changed;
  * - another room by a merge, the room before among `mergedFrom`: nothing,
  *   since the log's marker line tells it; and in a merge into the reader's
- *   room (`joined`), nobody arrived, since the marker counts them.
+ *   room (`joined`), nobody arrived, since the marker counts them, and the
+ *   quiet rows of a change before it go, since the marker stands after them.
  * The first room state noted has none before it, so it tells only what its
  * own fields say: a room `entered` is joined, and a `members` state tells who
  * arrived and left. A reply, as the first answer after the page opens, tells
@@ -33,8 +34,10 @@
  *   the reader moved here, the reader joined here) at the conversation's
  *   foot, until a message is delivered that was sent after the change was
  *   noted: from then on the talk is newer than the change, and a row under it
- *   would say otherwise. While the moved card stands it carries the reader's
- *   names, and the moved row only its drawing.
+ *   would say otherwise. A poll's line carries no time, so one added after
+ *   the change leaves the rows standing under it until a message comes. While
+ *   the moved card stands it carries the reader's names, and the moved row
+ *   only its drawing.
  * - The page of a room that ended stands while the reader has no room and
  *   the page with no room would say nobody is near, in its place.
  *
@@ -127,6 +130,8 @@ type Telling =
       readonly kind: "same";
       readonly roomId: string;
       readonly isRenamed: boolean;
+      /** Whether a room merged into this one, which the log's marker line tells. */
+      readonly isMergedIn: boolean;
       readonly arrived: readonly string[];
       readonly left: readonly string[];
     };
@@ -161,6 +166,7 @@ function tellingOfFirst(next: RoomState, room: Room): Telling {
         kind: "same",
         roomId: room.id,
         isRenamed: false,
+        isMergedIn: next.joined.length > 0,
         arrived: next.joined.length > 0 ? [] : next.arrived,
         left: next.left,
       };
@@ -196,6 +202,7 @@ function tellingOf(before: RoomState | null, next: RoomState): Telling {
     roomId: room.id,
     isRenamed:
       readerNickname(was, before.you) !== readerNickname(room, next.you),
+    isMergedIn: next.joined.length > 0,
     arrived: next.joined.length > 0 ? [] : keysNotIn(room, was),
     left: keysNotIn(was, room),
   };
@@ -251,7 +258,9 @@ export function noteRoomState(
           : change.card,
         quiet: hasPeople
           ? { change: { kind: "members", arrived, left }, roomId, atMs }
-          : change.quiet,
+          : telling.isMergedIn
+            ? null
+            : change.quiet,
         ended: null,
       };
     }
