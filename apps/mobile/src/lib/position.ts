@@ -11,6 +11,9 @@
  * read just before. A failed permission question or reading is logged with
  * the library's code and message, and the choice is then "unavailable".
  *
+ * A reading too rough to use is set aside by `positionSource.ts`; the phone's
+ * figure is never sent to the server.
+ *
  * Owns: the saved made-up position, and telling subscribers when it changes.
  *
  * Delegates: the order of the sources, to `positionSource.ts`; which accuracy
@@ -22,7 +25,6 @@
 
 import * as Location from "expo-location";
 import { Platform } from "react-native";
-import type { Position } from "@proximity/shared";
 import { positionSchema } from "@proximity/shared/protocol";
 import type { AddressParams } from "./addressParams";
 import {
@@ -34,6 +36,7 @@ import { log as rootLog } from "./log";
 // DIAG(android-position): the record of device readings and the accuracy choice.
 import {
   createPositionDiagnostics,
+  type AttemptHandle,
   type ChoiceHandle,
   type PositionDiagnostics,
 } from "./positionDiagnostics";
@@ -44,10 +47,15 @@ import {
   choosePosition,
   choosePositionWithoutAsking,
   madeUpPosition,
+  parseSavedPosition,
+  savedPositionText,
+  type DeviceReading,
   type DeviceSource,
   type MadeUpPosition,
   type PositionChoice,
+  type SavedPosition,
 } from "./positionSource";
+import { permissionAnswer } from "./roughReading";
 import { STORAGE_KEYS, readStored, removeStored, writeStored } from "./storage";
 
 const log = rootLog.child({ module: "position" });
@@ -56,12 +64,12 @@ const log = rootLog.child({ module: "position" });
 export interface PositionStore {
   /** The made-up position in use. Returns `null` when the device's own position is used. The same object until it changes. */
   madeUp(): MadeUpPosition | null;
-  /** The position saved from the debug screen. Returns `null` when none is saved. */
-  saved(): Position | null;
+  /** The position saved from the debug screen, with its made-up figure. Returns `null` when none is saved. */
+  saved(): SavedPosition | null;
   /** Calls `listener` whenever the made-up position changes. Returns the way to stop. */
   subscribe(listener: () => void): () => void;
-  /** Saves a made-up position, and reports whether it was stored. It is used even when storing fails. */
-  save(position: Position): Promise<boolean>;
+  /** Saves a made-up position and its made-up figure, and reports whether it was stored. It is used even when storing fails. */
+  save(saved: SavedPosition): Promise<boolean>;
   /** Clears the saved made-up position, and reports whether it was removed from storage. */
   clearSaved(): Promise<boolean>;
   /** The position to report now, or why there is none, asking for the location permission if it is needed. */
@@ -80,27 +88,50 @@ const ACCURACY_VALUES: AccuracyValues<Location.Accuracy> = {
   bestForNavigation: Location.Accuracy.BestForNavigation,
 };
 
-// DIAG(android-position): `diagnostics` and `choice` are for the record only.
+// DIAG(android-position): `diagnostics`, `choice`, `maxPositionErrorM` and
+// the attempt kept here are for the record only.
 function deviceSourceWith(
   diagnostics: PositionDiagnostics,
   choice: ChoiceHandle,
+  maxPositionErrorM: number,
 ): DeviceSource {
+  let attempt: AttemptHandle | null = null;
+  const noteAttempt = (begun: AttemptHandle): void => {
+    attempt = begun;
+  };
   return {
     async hasPermission() {
-      const permission = await Location.getForegroundPermissionsAsync();
-      return permission.granted;
+      return permissionAnswer(await Location.getForegroundPermissionsAsync());
     },
     async requestPermission() {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      return permission.granted;
+      return permissionAnswer(
+        await Location.requestForegroundPermissionsAsync(),
+      );
     },
     readFix: () =>
-      readLocation({ mayShowUserSettingsDialog: true }, diagnostics, choice),
+      readLocation(
+        { mayShowUserSettingsDialog: true },
+        diagnostics,
+        choice,
+        noteAttempt,
+      ),
     // On Android a fix may otherwise raise the system's "turn on location accuracy" dialog.
     readFixWithoutDialog: () =>
-      readLocation({ mayShowUserSettingsDialog: false }, diagnostics, choice),
+      readLocation(
+        { mayShowUserSettingsDialog: false },
+        diagnostics,
+        choice,
+        noteAttempt,
+      ),
     failed(error) {
       logDeviceFailure(log, error);
+    },
+    // DIAG(android-position)
+    setAside(verdict) {
+      attempt?.noteContext("setAside", {
+        verdict,
+        maxErrorM: maxPositionErrorM,
+      });
     },
   };
 }
@@ -109,7 +140,8 @@ async function readLocation(
   options: { readonly mayShowUserSettingsDialog: boolean },
   diagnostics: PositionDiagnostics,
   choice: ChoiceHandle,
-): Promise<Position | null> {
+  noteAttempt: (attempt: AttemptHandle) => void,
+): Promise<DeviceReading | null> {
   const now = (): number => Date.now();
   const fix = await askForFix({
     platform: Platform.OS,
@@ -136,6 +168,7 @@ async function readLocation(
         choice,
       );
       readAttemptContext(attempt, now);
+      noteAttempt(attempt);
       return attempt.track(call);
     },
   });
@@ -143,7 +176,9 @@ async function readLocation(
     lat: fix.coords.latitude,
     lng: fix.coords.longitude,
   });
-  return parsed.success ? parsed.data : null;
+  return parsed.success
+    ? { position: parsed.data, accuracyM: fix.coords.accuracy }
+    : null;
 }
 
 async function logged(
@@ -157,24 +192,17 @@ async function logged(
   return choice;
 }
 
-function parseSaved(raw: string | null): Position | null {
-  if (raw === null) {
-    return null;
-  }
-  try {
-    const parsed = positionSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Builds the store, reading the saved made-up position from storage. */
+/**
+ * Builds the store, reading the saved made-up position from storage. A
+ * reading, real or made up, whose figure is over `maxPositionErrorM` metres
+ * is not reported.
+ */
 export async function loadPositionStore(
   addressParams: AddressParams,
+  maxPositionErrorM: number,
 ): Promise<PositionStore> {
   const address = addressParams.position;
-  let saved = parseSaved(await readStored(STORAGE_KEYS.savedPosition));
+  let saved = parseSavedPosition(await readStored(STORAGE_KEYS.savedPosition));
   let snapshot = madeUpPosition(address, saved);
   const listeners = new Set<() => void>();
   // DIAG(android-position)
@@ -201,10 +229,10 @@ export async function loadPositionStore(
         listeners.delete(listener);
       };
     },
-    async save(position) {
-      saved = position;
+    async save(next) {
+      saved = next;
       changed();
-      return writeStored(STORAGE_KEYS.savedPosition, JSON.stringify(position));
+      return writeStored(STORAGE_KEYS.savedPosition, savedPositionText(next));
     },
     async clearSaved() {
       saved = null;
@@ -219,7 +247,8 @@ export async function loadPositionStore(
           choosePosition({
             address,
             saved,
-            device: deviceSourceWith(diagnostics, choice),
+            device: deviceSourceWith(diagnostics, choice, maxPositionErrorM),
+            maxPositionErrorM,
           }),
         ),
       ),
@@ -229,7 +258,8 @@ export async function loadPositionStore(
           choosePositionWithoutAsking({
             address,
             saved,
-            device: deviceSourceWith(diagnostics, choice),
+            device: deviceSourceWith(diagnostics, choice, maxPositionErrorM),
+            maxPositionErrorM,
           }),
         ),
       ),

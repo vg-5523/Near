@@ -114,11 +114,11 @@ describe("accuracyFor", () => {
 });
 
 describe("fixRequest", () => {
-  it("is Balanced, the accuracy `main` asks for", () => {
+  it("is Balanced, when the rule does not choose High", () => {
     expect(APP_ACCURACY).toBe("balanced");
   });
 
-  it("with the app's accuracy, is exactly the request `main` makes", () => {
+  it("with the app's accuracy, is Balanced and the dialog's flag, and nothing else", () => {
     for (const mayShowUserSettingsDialog of [true, false]) {
       expect(
         fixRequest(APP_ACCURACY, VALUES, mayShowUserSettingsDialog),
@@ -264,6 +264,7 @@ describe("askForFix", () => {
   async function ask(options: {
     readonly platform?: string;
     readonly providers: () => Promise<ProviderAnswer>;
+    // DIAG(android-position)
     readonly override?: DeviceAccuracy | null;
     readonly mayShowUserSettingsDialog?: boolean;
   }) {
@@ -280,6 +281,7 @@ describe("askForFix", () => {
       },
       now: () => 0,
       log: recordingLogger(lines),
+      // DIAG(android-position)
       override: options.override ?? null,
       read: (request, decision) => {
         asked.push({ request, decision });
@@ -303,11 +305,12 @@ describe("askForFix", () => {
     expect(run.asked[0]?.decision).toMatchObject({
       accuracy: "high",
       ruled: { accuracy: "high", reason: "networkOff" },
+      // DIAG(android-position)
       isOverridden: false,
     });
   });
 
-  it("asks exactly as `main` does when the provider report fails", async () => {
+  it("asks for Balanced, with the dialog as given, when the provider report fails", async () => {
     const run = await ask({
       providers: () => Promise.reject(new Error("made-up failure")),
       mayShowUserSettingsDialog: true,
@@ -319,7 +322,7 @@ describe("askForFix", () => {
     expect(run.asked[0]?.decision.ruled.reason).toBe("noReport");
   });
 
-  it("does not read the providers off Android, and asks as `main` does", async () => {
+  it("does not read the providers off Android, and asks for Balanced", async () => {
     const run = await ask({
       platform: "ios",
       providers: () => Promise.resolve({ networkAvailable: false }),
@@ -331,6 +334,7 @@ describe("askForFix", () => {
     });
   });
 
+  // DIAG(android-position)
   it("asks for the debug screen's choice over the rule's", async () => {
     const run = await ask({
       override: "balanced",

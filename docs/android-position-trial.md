@@ -16,7 +16,7 @@ The same in every attempt: "Permission: granted, granted: yes, can ask again: ye
 - "Last known position: 39.237255, -123.150032, accuracy 5.0 m, 4311.4 s old, mocked: no", the old position, not the fix.
 - Screenshot: `diag-01-balanced-fresh-fix.png`.
 
-### Balanced, a minute after the last fix: attempts 7 and 8 (17:58:25 and 17:58:55); attempts 1 and 2 (21 s and 51 s after the 17:55:04 fix) ran out the same way
+### Balanced, from 21 s to a minute and a half after a fix: attempts 1 and 2 (21 s and 51 s after the 17:55:04 fix), 7 and 8 (17:58:25 and 17:58:55, after the 17:57:20 fix)
 
 - The same "Ended after 30.1 s with an error: code ERR_CURRENT_LOCATION_IS_UNAVAILABLE, …" and "The app's own time ran out: it stopped waiting 10.0 s …".
 - "Last known position: 39.237255, -123.150032, accuracy 5.0 m, 4431.5 s old, mocked: no".
@@ -34,7 +34,7 @@ The screenshots are in `C:\Users\leofo\plans\proximity-chat\phones\`.
 
 ## What it shows so far
 
-1. With Balanced, the library gives no answer for 30.1 s and then rejects with `ERR_CURRENT_LOCATION_IS_UNAVAILABLE`. The app stops waiting at its own 10 s and says the device could not find its position. Seen, five times.
+1. With Balanced, the library gives no answer for 30.1 s and then rejects with `ERR_CURRENT_LOCATION_IS_UNAVAILABLE`. The app stops waiting at its own 10 s and says the device could not find its position. Seen seven times: attempts 1 to 5, 7 and 8.
 2. With High, the library returns the position Android was given, in 4.0 s, about 30 ms old. Seen, three times.
 3. How recently the position was set made no difference to Balanced. High was seen only well after the last fix; High with a fresh fix is not seen.
 4. While Balanced fails, the permission is granted and precise (`fine`), gps is on, and the network provider is off.
@@ -48,7 +48,7 @@ The fix asks for High on Android when the provider report says network is off an
 - **The read when the app came back to the front (attempt 2, 21:28:41).** High by the rule. "Provider report before the reading: took 44 ms; network: no; gps: yes". "Ended after 4.1 s with a reading: 48.856600, 2.352198, accuracy 5.0 m, 116 ms old, mocked: no". The chat screen then said "You are not in a room. A room forms when someone else with the app is near you." (`diag-05-chat-no-room-after-fix.png`).
 - **High about a minute after the fix (attempt 3, about 21:29:11).** The report took 16 ms. "Ended after 4.4 s with a reading: 48.856600, 2.352198, accuracy 5.0 m, 120 ms old" (`diag-06-rule-high-reading.png`).
 - **High straight after fresh fixes** (`geo fix 2.2945 48.8584` every 2 s from 21:29:51 to 21:30:31; attempts 5 and 6, and 7 just after). Reports of 24 and 5 ms. "Ended after 4.3 s with a reading: 48.858400, 2.294500, accuracy 5.0 m, 62 ms old" (attempt 6), and 51 ms old (attempt 7) (`diag-08-rule-high-fresh-fix.png`).
-- **The control overrides the rule.** Balanced was chosen on the debug screen at 21:31:38. Attempts 9 and 10 said "chosen by the choice on this screen", and each "Ended after 4.3 s with a reading: 48.858400, 2.294500, accuracy 89.0 m, 23 ms old" (`diag-09-control-balanced-overrides.png`). **This differs from the first trial,** where Balanced did not get a reading in five attempts. The fix's reviewer reasoned, and it is not confirmed: the reading had High's coordinates at 89 m against High's 5 m, which looks like Google's provider answering from the gps fix it still held. So Balanced answers for a while after something else has used gps. The control was set back to the rule afterwards.
+- **The control overrides the rule.** Balanced was chosen on the debug screen at 21:31:38. Attempts 9 and 10 said "chosen by the choice on this screen", and each "Ended after 4.3 s with a reading: 48.858400, 2.294500, accuracy 89.0 m, 23 ms old" (`diag-09-control-balanced-overrides.png`). **This differs from the first trial,** where Balanced did not get a reading in seven attempts. The fix's reviewer reasoned, and it is not confirmed: the reading had High's coordinates at 89 m against High's 5 m, which looks like Google's provider answering from the gps fix it still held. So Balanced answers for a while after something else has used gps. The control was set back to the rule afterwards.
 
 The provider report took 5 to 67 ms in the seven reports seen (67, 44, 16, 24, 5, 13 and 12 ms), well inside its 1 s wait.
 

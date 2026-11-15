@@ -4,16 +4,20 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Position } from "@proximity/shared";
 import { userIdSchema } from "@proximity/shared/protocol";
 import { parseAddressParams, parsePositionInput } from "./addressParams";
 import {
   DEVICE_WAIT_MS,
-  choosePosition,
-  choosePositionWithoutAsking,
+  choosePosition as choosePositionWithLimit,
+  choosePositionWithoutAsking as choosePositionWithoutAskingWithLimit,
   madeUpPosition,
+  type DeviceReading,
   type DeviceSource,
+  type PositionChoice,
+  type PositionSources,
+  type SavedPosition,
 } from "./positionSource";
+import type { PermissionAnswer } from "./roughReading";
 import { hostFrom, resolveServerAddress } from "./serverAddress";
 import { randomString } from "./randomString";
 import {
@@ -217,14 +221,42 @@ describe("storedOrNewUserId", () => {
   );
 });
 
+/** The limit these tests choose with: the figures they use are well inside it. */
+const TEST_LIMIT_M = 500;
+
+/** `choosePosition` with the limit at `TEST_LIMIT_M`. */
+function choosePosition(
+  sources: Omit<PositionSources, "maxPositionErrorM">,
+): Promise<PositionChoice> {
+  return choosePositionWithLimit({
+    ...sources,
+    maxPositionErrorM: TEST_LIMIT_M,
+  });
+}
+
+/** `choosePositionWithoutAsking` with the limit at `TEST_LIMIT_M`. */
+function choosePositionWithoutAsking(
+  sources: Omit<PositionSources, "maxPositionErrorM">,
+): Promise<PositionChoice> {
+  return choosePositionWithoutAskingWithLimit({
+    ...sources,
+    maxPositionErrorM: TEST_LIMIT_M,
+  });
+}
+
+const GRANTED: PermissionAnswer = { isGranted: true, precision: "precise" };
+const REFUSED: PermissionAnswer = { isGranted: false, precision: "unknown" };
+
 describe("choosePosition and choosePositionWithoutAsking", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
   const here = { lat: 10, lng: 20 };
-  const saved = { lat: 30, lng: 40 };
+  const savedAt = { lat: 30, lng: 40 };
+  const saved: SavedPosition = { position: savedAt, accuracyM: null };
   const real = { lat: 50, lng: 60 };
+  const realReading: DeviceReading = { position: real, accuracyM: 20 };
   const neverAsked: DeviceSource = {
     hasPermission: () => {
       throw new Error(
@@ -251,15 +283,16 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
   /** A device whose permission is `isGranted` and whose fix is `fix`, counting permission prompts and fixes that may show a dialog. */
   function device(
     isGranted: boolean,
-    fix: () => Promise<Position | null>,
+    fix: () => Promise<DeviceReading | null>,
   ): DeviceSource & { prompts: () => number; dialogs: () => number } {
     let prompts = 0;
     let dialogs = 0;
+    const answer = isGranted ? GRANTED : REFUSED;
     return {
-      hasPermission: () => Promise.resolve(isGranted),
+      hasPermission: () => Promise.resolve(answer),
       requestPermission: () => {
         prompts += 1;
-        return Promise.resolve(isGranted);
+        return Promise.resolve(answer);
       },
       readFix: () => {
         dialogs += 1;
@@ -285,7 +318,7 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
         choose({ address: null, saved, device: neverAsked }),
       ).resolves.toEqual({
         kind: "position",
-        position: saved,
+        position: savedAt,
         source: "saved",
         isMadeUp: true,
       });
@@ -297,7 +330,7 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
       choosePosition({
         address: null,
         saved: null,
-        device: device(true, () => Promise.resolve(real)),
+        device: device(true, () => Promise.resolve(realReading)),
       }),
     ).resolves.toEqual({
       kind: "position",
@@ -320,7 +353,7 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
   });
 
   it("never asks for the permission when told not to, and gives permissionRefused without it", async () => {
-    const refused = device(false, () => Promise.resolve(real));
+    const refused = device(false, () => Promise.resolve(realReading));
     await expect(
       choosePositionWithoutAsking({
         address: null,
@@ -328,7 +361,7 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
         device: refused,
       }),
     ).resolves.toEqual({ kind: "permissionRefused" });
-    const granted = device(true, () => Promise.resolve(real));
+    const granted = device(true, () => Promise.resolve(realReading));
     await expect(
       choosePositionWithoutAsking({
         address: null,
@@ -345,10 +378,10 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
       device(true, () => Promise.reject(new Error("no fix"))),
       device(true, () => Promise.resolve(null)),
       {
-        hasPermission: () => Promise.resolve(true),
+        hasPermission: () => Promise.resolve(GRANTED),
         requestPermission: () => Promise.reject(new Error("no module")),
-        readFix: () => Promise.resolve(real),
-        readFixWithoutDialog: () => Promise.resolve(real),
+        readFix: () => Promise.resolve(realReading),
+        readFixWithoutDialog: () => Promise.resolve(realReading),
       },
     ]) {
       await expect(
@@ -380,7 +413,7 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
       ...device(
         true,
         () =>
-          new Promise<Position | null>((_resolve, reject) => {
+          new Promise<DeviceReading | null>((_resolve, reject) => {
             setTimeout(() => {
               reject(failure);
             }, DEVICE_WAIT_MS + 5_000);
@@ -405,15 +438,16 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
   it.each([
     [
       "no fix comes",
-      () => device(true, () => new Promise<Position | null>(() => undefined)),
+      () =>
+        device(true, () => new Promise<DeviceReading | null>(() => undefined)),
     ],
     [
       "the permission prompt is never answered",
       (): DeviceSource => ({
-        hasPermission: () => Promise.resolve(false),
-        requestPermission: () => new Promise<boolean>(() => undefined),
-        readFix: () => Promise.resolve(real),
-        readFixWithoutDialog: () => Promise.resolve(real),
+        hasPermission: () => Promise.resolve(REFUSED),
+        requestPermission: () => new Promise<PermissionAnswer>(() => undefined),
+        readFix: () => Promise.resolve(realReading),
+        readFixWithoutDialog: () => Promise.resolve(realReading),
       }),
     ],
   ])(
@@ -440,10 +474,12 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
     expect(madeUpPosition(null, null)).toBeNull();
     expect(madeUpPosition(here, saved)).toEqual({
       position: here,
+      accuracyM: null,
       source: "address",
     });
     expect(madeUpPosition(null, saved)).toEqual({
-      position: saved,
+      position: savedAt,
+      accuracyM: null,
       source: "saved",
     });
   });

@@ -1,6 +1,6 @@
 /**
  * DIAG(android-position): the record of device readings and the accuracy
- * choice, kept current, for the debug screen.
+ * choice, kept current, for the debug screen and the override bar.
  */
 
 import { useCallback, useSyncExternalStore } from "react";

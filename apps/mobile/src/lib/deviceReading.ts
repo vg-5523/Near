@@ -4,10 +4,10 @@
  * the device's providers.
  *
  * On Android a reading asked at Balanced is served by Google's fused
- * provider, which does not turn gps on for it. With the network provider off
- * (Google's Location Accuracy off), such a reading did not come in five
- * attempts on an emulator: the library answered after about 30 s that the
- * current location is unavailable. It came only just after High readings,
+ * provider. On one emulator, with the network provider disabled and Google's
+ * location accuracy dialog offered, such a reading did not come in seven
+ * attempts, so gps was apparently not turned on for it: the library answered
+ * after about 30 s that the current location is unavailable. It came only just after High readings,
  * apparently from the gps fix those left behind. Asked at High, the same
  * device answered from gps in about 4 s (`docs/android-position-trial.md`;
  * not run on a real phone). So on Android, with the network provider off
@@ -203,7 +203,7 @@ export interface FixDecision {
   /** The accuracy asked for. */
   readonly accuracy: DeviceAccuracy;
   readonly ruled: RuledAccuracy;
-  /** Whether the debug screen's choice was asked for in place of the rule's. */
+  /** DIAG(android-position): whether the debug screen's choice was asked for in place of the rule's. */
   readonly isOverridden: boolean;
   readonly providerReport: ProviderReport;
 }
@@ -243,12 +243,15 @@ export async function askForFix<V, F>(ask: FixAsk<V, F>): Promise<F> {
       providerReport.kind === "notAsked" ? null : providerReport.tookMs,
     reportCode: providerReport.kind === "failed" ? providerReport.code : null,
   });
-  const accuracy = ask.override ?? ruled.accuracy;
+  let accuracy = ruled.accuracy;
+  // DIAG(android-position): the debug screen's choice, in place of the rule's.
+  accuracy = ask.override ?? accuracy;
   return ask.read(
     fixRequest(accuracy, ask.values, ask.mayShowUserSettingsDialog),
     {
       accuracy,
       ruled,
+      // DIAG(android-position)
       isOverridden: ask.override !== null,
       providerReport,
     },
