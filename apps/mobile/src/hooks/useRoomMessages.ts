@@ -26,6 +26,10 @@
  * it changes or the screen's room changes, after the room action, so each
  * poll that opens in the room adds its marker line (`messageLog.ts`).
  *
+ * In the web build the log is kept in the tab after each change and given
+ * back after a reload, at the first room state, when it names the same room
+ * and reader (`keptConversation.ts`); on a phone nothing is kept.
+ *
  * Lifecycle: both subscriptions end when the screen unmounts, and no answer to
  * a send changes the log after that.
  */
@@ -33,11 +37,17 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import type { PollsState, RoomState } from "@proximity/shared/protocol";
 import {
+  keptLogText,
+  readKeptLog,
+  restoringLogReducer,
+  type RestoringLog,
+} from "../lib/keptConversation";
+import {
   EMPTY_MESSAGE_LOG,
-  messageLogReducer,
   screenRoomAction,
   type LogEntry,
 } from "../lib/messageLog";
+import { TAB_KEYS, readTab, writeTab } from "../lib/tabStore";
 import { log as rootLog } from "../lib/log";
 import { makeToken } from "../lib/random";
 import { followRoomPushes } from "../lib/roomPushes";
@@ -63,16 +73,29 @@ export function useRoomMessages(
   readonly send: (text: string) => boolean;
 } {
   const { client } = useAppServices();
-  const [messageLog, dispatch] = useReducer(
-    messageLogReducer,
-    EMPTY_MESSAGE_LOG,
+  const [restoring, dispatch] = useReducer(
+    restoringLogReducer,
+    null,
+    (): RestoringLog => ({
+      log: EMPTY_MESSAGE_LOG,
+      kept: readKeptLog(readTab(TAB_KEYS.messageLog)),
+    }),
   );
+  const messageLog = restoring.log;
   // DIAG(web-session)
   useConversationTrace(messageLog);
   const isMounted = useRef(true);
   const action = screenRoomAction(roomState);
   const { roomId, you } = action;
   const lineage = action.mergedFrom.join(" ");
+
+  // Kept after each change once the first room state has decided the kept
+  // log; a log with no room removes what is kept.
+  useEffect(() => {
+    if (restoring.kept === null) {
+      writeTab(TAB_KEYS.messageLog, keptLogText(messageLog));
+    }
+  }, [restoring]);
 
   useEffect(() => {
     isMounted.current = true;
