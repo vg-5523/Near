@@ -1,6 +1,10 @@
 /**
- * The app's text field, with its label above it: one line, or several for a
- * message being written, growing up to a capped height and then scrolling.
+ * The app's text field, with its label above it: text on a writing line, with
+ * no box, on one line or several for a message being written, growing up to a
+ * capped height and then scrolling.
+ *
+ * Its text is set in the draft's role at the theme's text factor, so it
+ * follows the theme's overrides as `AppText` does.
  */
 
 import {
@@ -9,16 +13,12 @@ import {
   type ComponentRef,
   type Ref,
 } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
-import {
-  borderWidth,
-  colors,
-  fontSize,
-  maxFieldHeight,
-  minTouchSize,
-  radius,
-  space,
-} from "../theme/tokens";
+import { TextInput, View } from "react-native";
+import { FIELD } from "../theme/parts/shared";
+import { typeStyle } from "../theme/theme";
+import { themedStyles } from "../theme/themedStyles";
+import { useTheme } from "../theme/ThemeProvider";
+import { maxFieldHeight, PRESS_MIN, STROKE, TYPE } from "../theme/tokens";
 import { AppText } from "./AppText";
 
 /** What a caller can do to a field from outside. */
@@ -79,6 +79,8 @@ export function AppTextField({
   ref,
   testID,
 }: AppTextFieldProps) {
+  const theme = useTheme();
+  const styles = useStyles();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   useImperativeHandle(ref, () => ({
     focus: () => {
@@ -103,34 +105,36 @@ export function AppTextField({
           onSubmit === undefined || isMultiline ? "default" : "send"
         }
         placeholder={placeholder}
-        placeholderTextColor={colors.textMuted}
+        placeholderTextColor={theme.palette.grey}
         maxLength={maxLength}
         multiline={isMultiline}
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
         autoCorrect={isAutoCorrected}
-        style={[styles.input, isMultiline && styles.multiline]}
+        style={[
+          styles.input,
+          typeStyle(TYPE.draft, theme),
+          isMultiline && styles.multiline,
+        ]}
         testID={testID}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  field: { gap: space.xs },
+const useStyles = themedStyles((theme) => ({
+  field: { gap: FIELD.labelGap },
   input: {
-    minHeight: minTouchSize,
-    borderColor: colors.border,
-    borderWidth: borderWidth.thin,
-    borderRadius: radius.sm,
-    paddingHorizontal: space.md,
-    fontSize: fontSize.body,
-    color: colors.text,
-    backgroundColor: colors.background,
+    minHeight: PRESS_MIN,
+    paddingTop: FIELD.padTop,
+    paddingBottom: FIELD.padBottom,
+    paddingHorizontal: 0,
+    borderBottomWidth: STROKE.line,
+    borderBottomColor: theme.palette.ink,
+    color: theme.palette.ink,
   },
   multiline: {
     maxHeight: maxFieldHeight,
-    paddingVertical: space.sm,
     textAlignVertical: "top",
   },
-});
+}));
