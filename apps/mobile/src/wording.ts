@@ -300,6 +300,11 @@ const SENTENCES = {
     isOwn: boolean;
   }) =>
     `${values.nickname}${values.isOwn ? READER_MARK : ""} · ${formatTime(values.sentAtMs)}`,
+  "chat.merge.joinedOlder": () => "Your room joined an older room.",
+  "chat.merge.joinedOlderRenamed": () =>
+    "Your room joined an older room. Someone there already had your nickname, so you have a new one.",
+  "chat.merge.roomJoined": (values: { count: number }) =>
+    `A room of ${String(values.count)} joined yours.`,
   "chat.pending": () => "Sending…",
   "chat.sent": () => "Sent.",
   "chat.notDelivered": () =>
@@ -309,6 +314,8 @@ const SENTENCES = {
     "Not sent: your room changed before the message arrived.",
   "chat.refused.EMPTY": () => "Not sent: the message is empty.",
   "chat.refused.TOO_LONG": () => "Not sent: the message is too long.",
+  "chat.refused.TOO_FAST": () =>
+    "Not sent: you are sending too fast. Wait a little and send it again.",
   "chat.refused.INVALID_PAYLOAD": () =>
     "Not sent: the server refused the message as malformed.",
   "chat.refused.INTERNAL": () =>

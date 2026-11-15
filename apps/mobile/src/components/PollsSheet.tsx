@@ -9,9 +9,8 @@
  * reader's cuss filter (`hide`, spec 006 rule 6), the reader's own poll
  * included (spec 006 default c), at draw time only: what the fields hold
  * while a person types is never changed, and a vote names its answer by
- * place. A
- * creator is shown by the last nickname the reader saw them have in this room
- * (default j); a creator the reader never saw here, one who left before the
+ * place. A creator is shown by the last nickname the reader saw them have in
+ * this room (default j); a creator the reader never saw here, one who left before the
  * reader came or before a merge carried their poll in, is named as no longer
  * in the room.
  *

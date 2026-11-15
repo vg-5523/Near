@@ -1,8 +1,10 @@
 /**
  * Room polls on the app (`docs/specs/005-room-polls.md`): the feature's state
  * source for `useFeatureState`, when a refused poll could be asked, the
- * notice an answer is told as and the room it is filed under, and the final
- * counts shown for a while after a poll closes.
+ * notice an answer is told as and the room it is filed under, the final
+ * counts shown for a while after a poll closes, and a poll as the reader is
+ * shown it, its question and answers drawn through their cuss filter
+ * (`pollAsShown`).
  *
  * Times the server sends are its own clock's. The app counts from them with
  * the server time its last welcome carried, so a phone whose clock is off
@@ -12,7 +14,8 @@
  * It imports nothing from React Native or Expo, so it is tested on its own.
  *
  * Owns: how an answer becomes a notice, which room it is shown in, which
- * answer is the newest, and which closed polls are shown.
+ * answer is the newest, which closed polls are shown, and how a poll's texts
+ * are drawn through the reader's filter.
  */
 
 import {

@@ -15,8 +15,8 @@ const library = vi.hoisted(() => ({
     canAskAgain: true,
     expires: "never",
     android: { accuracy: "fine" },
-  } as Record<string, unknown>,
-  accuracy: 30 as number | null,
+  },
+  accuracy: 30,
 }));
 
 vi.mock("expo-location", () => ({

@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Position } from "@proximity/shared";
-import type { RoomState } from "@proximity/shared/protocol";
+import { roomStateOf, type RoomState } from "@proximity/shared/protocol";
 import { roomSummary } from "./chatSummary";
 import { createPositionKeeper, type ReportStatus } from "./positionKeeper";
 import {
@@ -26,15 +26,12 @@ const LIMIT_M = 500;
 /** The app's report interval, as spec 002 sets it. */
 const INTERVAL_MS = 30_000;
 
-const NO_ROOM: RoomState = {
+const NO_ROOM: RoomState = roomStateOf({
   reason: "reply",
   you: "m1",
   room: null,
   reachM: null,
-  arrived: [],
-  left: [],
-  roomsEndedInto: 0,
-};
+});
 
 interface Reading {
   readonly position: Position;
