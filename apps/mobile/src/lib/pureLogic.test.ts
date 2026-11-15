@@ -268,6 +268,11 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
         "The device was asked although a made-up position was set.",
       );
     },
+    wouldAsk: () => {
+      throw new Error(
+        "The device was asked although a made-up position was set.",
+      );
+    },
     readFix: () => {
       throw new Error(
         "The device was asked although a made-up position was set.",
@@ -294,6 +299,7 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
         prompts += 1;
         return Promise.resolve(answer);
       },
+      wouldAsk: () => Promise.resolve(!isGranted),
       readFix: () => {
         dialogs += 1;
         return fix();
@@ -380,6 +386,7 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
       {
         hasPermission: () => Promise.resolve(GRANTED),
         requestPermission: () => Promise.reject(new Error("no module")),
+        wouldAsk: () => Promise.resolve(false),
         readFix: () => Promise.resolve(realReading),
         readFixWithoutDialog: () => Promise.resolve(realReading),
       },
@@ -446,6 +453,7 @@ describe("choosePosition and choosePositionWithoutAsking", () => {
       (): DeviceSource => ({
         hasPermission: () => Promise.resolve(REFUSED),
         requestPermission: () => new Promise<PermissionAnswer>(() => undefined),
+        wouldAsk: () => Promise.resolve(true),
         readFix: () => Promise.resolve(realReading),
         readFixWithoutDialog: () => Promise.resolve(realReading),
       }),

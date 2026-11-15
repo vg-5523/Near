@@ -206,6 +206,7 @@ const NOTHING_ELSE: Omit<
   canOpenSettings: false,
   cues: null,
   roomName: null,
+  isBeforeQuestion: false,
 };
 
 /** The page `page` stands for, as the room page's model makes it. Returns `null` when the model puts the reader in a room, which no room state here can. */

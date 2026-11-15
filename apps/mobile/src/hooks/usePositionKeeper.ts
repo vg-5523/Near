@@ -3,8 +3,11 @@
  * wiring `positionKeeper.ts`'s triggers to the app: the screen's mount, the
  * connection's state, the app's return to the front, and a timer.
  *
- * Lifecycle: the keeper is opened when the screen mounts and closed when it
- * unmounts, after which no reply is applied and no status is set.
+ * Lifecycle: the keeper is opened when the screen mounts, or once it is no
+ * longer held, and closed when the screen unmounts, after which no reply is
+ * applied and no status is set. While it is held there is no keeper: nothing
+ * is reported, nothing is asked of the phone, and the status stays as it
+ * began.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -21,8 +24,15 @@ import type { RoomStateReplies } from "./useRoomState";
 
 const log = rootLog.child({ module: "positionKeeper" });
 
-/** Reports the position as rule 1 says, and returns how the last report went. */
-export function usePositionKeeper(replies: RoomStateReplies): ReportStatus {
+/**
+ * Reports the position as rule 1 says, and returns how the last report went.
+ * While `isHeld` the keeper is not opened; it opens, and its first report may
+ * ask for the permission, when `isHeld` turns false.
+ */
+export function usePositionKeeper(
+  replies: RoomStateReplies,
+  isHeld = false,
+): ReportStatus {
   const { client, positions } = useAppServices();
   const [status, setStatus] = useState<ReportStatus>(
     client === null ? { kind: "notConfigured" } : { kind: "starting" },
@@ -30,6 +40,9 @@ export function usePositionKeeper(replies: RoomStateReplies): ReportStatus {
   const keeper = useRef<PositionKeeper | null>(null);
 
   useEffect(() => {
+    if (isHeld) {
+      return;
+    }
     const opened = createPositionKeeper({
       chooseAsking: () => positions.choose(),
       chooseWithoutAsking: () => positions.chooseWithoutAsking(),
@@ -70,7 +83,7 @@ export function usePositionKeeper(replies: RoomStateReplies): ReportStatus {
       opened.close();
       keeper.current = null;
     };
-  }, [client, positions, replies]);
+  }, [client, positions, replies, isHeld]);
 
   useAppReturnedToFront(() => {
     keeper.current?.returnedToFront();

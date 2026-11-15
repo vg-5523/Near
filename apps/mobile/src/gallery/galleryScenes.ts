@@ -236,6 +236,7 @@ export function sceneInputs(
     canOpenSettings: false,
     cues: isMock ? fixture.apart.figureNumbers : null,
     roomName: isMock ? fixture.apart.roomName : null,
+    isBeforeQuestion: fixture.apart.isBeforeLocation,
   };
 }
 

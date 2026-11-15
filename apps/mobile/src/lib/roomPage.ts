@@ -59,6 +59,7 @@ import { composerLook, type ComposerLook } from "./composerLook";
 import type { WordHider } from "./cussFilter";
 import type { FilterChoice } from "./cussFilterChoice";
 import { AGE_IN_SECONDS_UNDER_MS } from "./format";
+import { INTRO_PART, type IntroPart } from "./introPage";
 import { isSameFields, keep, type Kept } from "./keep";
 import type { Listening } from "./listening";
 import { memberChips, readerNickname, type SeenNicknames } from "./memberList";
@@ -212,8 +213,8 @@ export interface RoomPageModel {
   readonly beforeRoom: BeforeRoomPart | null;
   /** The page of a room that ended: not told yet, so it has no form. */
   readonly roomEnded: null;
-  /** The first screen, before the location question: not shown yet, so it has no form. */
-  readonly intro: null;
+  /** The first screen, over the whole page while the reader is before the location question; `null` after. */
+  readonly intro: IntroPart | null;
   /** The sheet over the page; `null` with none, and always with no room. */
   readonly open: OpenSheet | null;
   /** The members sheet's part, whenever there is a room. */
@@ -282,6 +283,8 @@ export interface RoomPageInputs {
   readonly cues: MemberCues | null;
   /** The room's name as the server gives it; `null` while it gives none. */
   readonly roomName: string | null;
+  /** Whether the reader is before the location question: it is still ahead, and they have not gone on from the first screen. */
+  readonly isBeforeQuestion: boolean;
 }
 
 /** How many figures the members key draws, at most. */
@@ -613,7 +616,7 @@ export function nextRoomPage(
     composer: composer.value,
     beforeRoom: beforeRoom.value,
     roomEnded: null,
-    intro: null,
+    intro: inputs.isBeforeQuestion ? INTRO_PART : null,
     open: context.open,
     members: kept.members.value,
     name: kept.name.value,
