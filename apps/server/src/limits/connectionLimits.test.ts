@@ -159,13 +159,15 @@ describe("ids present", () => {
     expect(refusal(limits, "b", "u3")).toBeNull();
   });
 
-  it("does not store a report from a new id over the limit, though the socket was admitted before the address filled", () => {
-    const limits = limitsOf({ maxIdsPerAddress: 1 });
+  it("stores every report of an admitted socket whatever the id limits, so the ids present pass a limit by the sockets admitted before it filled", () => {
+    const limits = limitsOf({ maxIdsPerAddress: 1, maxIds: 1 });
     const first = admit(limits, "a", "u1");
     const second = admit(limits, "a", "u2");
     expect(first.admitReport(0)).toBe(true);
-    expect(second.admitReport(0)).toBe(false);
-    expect(first.admitReport(1)).toBe(true);
+    expect(second.admitReport(0)).toBe(true);
+    expect(second.admitReport(1)).toBe(true);
+    expect(limits.sizes.presentIds).toBe(2);
+    expect(refusal(limits, "a", "u3", 2)).toBe("serverIds");
   });
 
   it("refuses a new id on the whole server once it has as many present as it may", () => {

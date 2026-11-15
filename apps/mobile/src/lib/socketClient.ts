@@ -16,7 +16,9 @@
  * connection or refuses the handshake, since the socket then tries no more,
  * except for a refusal because the server is busy (`SERVER_BUSY_CODE`): then
  * the state is `busy`, and the client asks again itself, waiting as socket.io
- * waits between its own tries (`busyRetryDelayMs`), until it is let in.
+ * waits between its own tries (`busyRetryDelayMs`), until it is let in. A try
+ * that then fails for another reason, such as a server that cannot be
+ * reached, turns `busy` into `reconnecting`, and later `offline`, as any drop.
  * `close` stops it and leaves no timer.
  * Invariants: a lost connection is a state, never a thrown error. Every
  * subscription returns its own way to stop. A listener or subscriber that
@@ -371,7 +373,6 @@ export function createSocketClient(options: {
     }
     if (!socket.isActive()) {
       if (isBusyRefusal(error)) {
-        log.warn("server busy, trying again");
         update({ state: "busy" });
         busyRetry.schedule();
         return;
@@ -379,6 +380,9 @@ export function createSocketClient(options: {
       log.warn("server refused the connection");
       stop("stopped");
       return;
+    }
+    if (snapshot.state === "busy") {
+      update({ state: "reconnecting" });
     }
     startOfflineTimer();
   });

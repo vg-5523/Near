@@ -319,9 +319,9 @@ type Admitted = WeakMap<
 >;
 
 /**
- * The check every socket's handshake passes: a valid user id, then the limits
- * on clients. An admitted socket's count ends when it disconnects, or when its
- * transport closes before it ever connects.
+ * The check every socket's handshake passes: a valid user id, a transport
+ * still open, then the limits on clients. An admitted socket's count ends when
+ * it disconnects, or when its transport closes before it ever connects.
  */
 function handshakeCheck(
   gate: ClientGate,
@@ -333,6 +333,12 @@ function handshakeCheck(
     if (!parsed.success) {
       log.warn("handshake refused", { reason: HANDSHAKE_REFUSED_CODE });
       next(new Error(HANDSHAKE_REFUSED_CODE));
+      return;
+    }
+    // A transport that closed before this check, as one request carrying the
+    // connect and the close does, fires no close for a count taken now.
+    if (socket.conn.readyState !== "open") {
+      next(new Error(SERVER_BUSY_CODE));
       return;
     }
     const ticket = gate.admitSocket(socket.conn, parsed.data.userId);

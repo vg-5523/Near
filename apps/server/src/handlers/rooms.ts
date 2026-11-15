@@ -150,14 +150,11 @@ export const roomsFeature: FeatureFactory = (start) => {
     if (result.changes.some(({ change }) => change.kind !== "members")) {
       offer.calculated(roomMoves(before, result.state), input.nowMs);
     }
-    const forgottenKeys = store.forgetUnusedMemberKeys();
     log.debug("rooms recalculated", {
       rooms: result.state.rooms.length,
       changes: result.changes.length,
       sent,
       failed,
-      forgottenKeys,
-      keptKeys: store.memberKeyCount,
     });
   }
 

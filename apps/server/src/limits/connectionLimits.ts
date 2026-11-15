@@ -15,8 +15,12 @@
  *   let in once a window ends.
  * - User ids present, reported within `ACTIVE_WINDOW`, on the whole server and
  *   from one address. A socket whose id is not present is refused at the
- *   handshake when either is full, and a report from such an id is not stored.
- * - Reports one socket may have stored: one per `MIN_REPORT_INTERVAL_MS`.
+ *   handshake when either is full. Ids are refused there only: every report
+ *   an admitted socket has stored makes its id present, so the ids present
+ *   can pass a cap by the sockets admitted before it filled.
+ * - Reports one socket may have stored: one per `MIN_REPORT_INTERVAL_MS`. The
+ *   first report of a socket is always stored, so its user has a member key
+ *   before any report of theirs is answered without being stored.
  *
  * Before any of that, a connection that has not yet asked for a socket, of
  * which a script could open any number, is refused once its address, or the
@@ -29,11 +33,12 @@
  * Delegates: the windows, to `WindowCounter`.
  * Invariants: an address key and a user id are held here and nowhere else:
  * nothing here logs. What is kept is bounded: the counts of open connections
- * and sockets by what is open, which the limits cap; the windows by
- * `MAX_TRACKED_ADDRESSES`; the present ids by `MAX_IDS`, or by the room
- * store's own reports for the same window when only the limit per address is
- * set; and nothing is kept for a limit that is unset. A release runs once,
- * however often it is called.
+ * and sockets by what is open, which the limits cap, and which are kept
+ * whether or not a limit is set; the windows by `MAX_TRACKED_ADDRESSES`, and
+ * none when the limit on new sockets is unset; the present ids by `MAX_IDS`
+ * plus the sockets open, or by the room store's own reports for the same
+ * window when only the limit per address is set, and none when neither id
+ * limit is set. A release runs once, however often it is called.
  */
 
 import type { LimitConfig } from "../config.ts";
@@ -67,9 +72,9 @@ export interface SocketTicket {
   readonly release: Release;
   /**
    * Whether a report this socket sent now may be stored, and records it when
-   * it may: refused when the socket's last stored report is less than
-   * `MIN_REPORT_INTERVAL_MS` old, or when the id is not present and its
-   * address, or the server, is full of ids.
+   * it may: refused only when the socket's last stored report is less than
+   * `MIN_REPORT_INTERVAL_MS` old, so a socket's first report is always stored.
+   * A stored report makes its id present, whatever the id limits.
    */
   admitReport(nowMs: number): boolean;
 }
@@ -211,9 +216,7 @@ export class ConnectionLimits {
           ) {
             return false;
           }
-          if (!this.notePresent(key, userId, reportMs)) {
-            return false;
-          }
+          this.notePresent(key, userId, reportMs);
           lastReportMs = reportMs;
           return true;
         },
@@ -262,14 +265,12 @@ export class ConnectionLimits {
     return null;
   }
 
-  /** Records a report of `userId` from `key` now, unless an id limit refuses it; says whether it was recorded. */
-  private notePresent(key: string, userId: string, nowMs: number): boolean {
+  /** Records a stored report of `userId` from `key` now, making the id present there. */
+  private notePresent(key: string, userId: string, nowMs: number): void {
     if (!this.isTrackingIds) {
-      return true;
+      return;
     }
-    if (this.refuseId(key, userId, nowMs) !== null) {
-      return false;
-    }
+    this.forgetAbsent(nowMs);
     const before = this.present.get(userId);
     if (before !== undefined) {
       this.present.delete(userId);
@@ -278,7 +279,6 @@ export class ConnectionLimits {
     // Deleted and set again, so the map stays in the order of each id's newest report.
     this.present.set(userId, { key, lastMs: nowMs });
     bump(this.presentByKey, key, 1);
-    return true;
   }
 
   /** Drops, from the front, every id whose newest report is `ACTIVE_WINDOW` old by `nowMs`. */

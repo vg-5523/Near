@@ -18,15 +18,8 @@
  * Delegates: nicknames, to `nicknameStore.ts`.
  * Lifecycle: one per server, made by the rooms feature's factory. Everything is
  * lost when the server stops (rule 16). A user's report is forgotten at the
- * first calculation at which they are not eligible. Their member key is kept
- * while they have a report or a hold, or a room they have been a member of
- * still exists, and is forgotten after the first calculation at which none
- * holds (`forgetUnusedMemberKeys`). A key is the same in every room where it
- * could be compared with itself: a room that still exists can only be one
- * they were in, and a room that has ended is shown to nobody again. Should
- * they report later, they are given a new key, never one given before, so
- * nobody can be taken for them. Without that, every id that ever reported
- * would keep a key for the life of the server.
+ * first calculation at which they are not eligible; their member key is kept
+ * for the life of the server.
  */
 
 import {
@@ -57,8 +50,6 @@ export class RoomStore {
   private nextMessageNumber = 1;
   private state: RoomStepState = initialRoomState();
   private readonly mergedFrom = new Map<string, readonly string[]>();
-  /** For each user, the rooms they have been a member of that still exist; a user with none has no entry. */
-  private readonly roomsOfUser = new Map<string, Set<string>>();
 
   /** The server's start time, which begins every room id and message id. */
   readonly serverStartMs: number;
@@ -140,7 +131,6 @@ export class RoomStore {
     );
     this.state = state;
     this.keepLineage(changes);
-    this.keepRoomsOfUsers(state);
     for (const userId of [...this.reports.keys()]) {
       if (!state.eligibleIds.has(userId)) {
         this.reports.delete(userId);
@@ -174,59 +164,6 @@ export class RoomStore {
         this.mergedFrom.delete(userId);
       }
     }
-  }
-
-  /** Adds every member of every room to that room's users, and drops each room that has ended. */
-  private keepRoomsOfUsers(state: RoomStepState): void {
-    const live = new Set<string>();
-    for (const room of state.rooms) {
-      live.add(room.id);
-      for (const userId of room.memberIds) {
-        const rooms = this.roomsOfUser.get(userId) ?? new Set<string>();
-        rooms.add(room.id);
-        this.roomsOfUser.set(userId, rooms);
-      }
-    }
-    for (const [userId, rooms] of this.roomsOfUser) {
-      for (const roomId of rooms) {
-        if (!live.has(roomId)) {
-          rooms.delete(roomId);
-        }
-      }
-      if (rooms.size === 0) {
-        this.roomsOfUser.delete(userId);
-      }
-    }
-  }
-
-  /**
-   * Forgets the member key of every user with no report, no hold, and no room
-   * they have been a member of that still exists, and returns how many it
-   * forgot. The rooms feature calls it once every listener has been told of
-   * the calculation, since a move out of a room that ended at it is told by
-   * the mover's key.
-   */
-  forgetUnusedMemberKeys(): number {
-    let forgotten = 0;
-    for (const [userId, memberKey] of this.memberKeys) {
-      if (
-        this.reports.has(userId) ||
-        this.state.holds.has(userId) ||
-        this.roomsOfUser.has(userId)
-      ) {
-        continue;
-      }
-      this.memberKeys.delete(userId);
-      this.userIdsByKey.delete(memberKey.key);
-      this.mergedFrom.delete(userId);
-      forgotten += 1;
-    }
-    return forgotten;
-  }
-
-  /** How many member keys are kept now. */
-  get memberKeyCount(): number {
-    return this.memberKeys.size;
   }
 
   /** Takes the position of every report kept, which after a calculation are the ones it used. */

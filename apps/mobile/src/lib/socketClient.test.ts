@@ -342,6 +342,18 @@ describe("a server that is busy", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("falls to reconnecting, then offline, when a later try fails for another reason", async () => {
+    vi.useFakeTimers();
+    const socket = startSteady();
+    refuseBusy(socket);
+    await vi.advanceTimersByTimeAsync(BUSY_RETRY_FIRST_MS);
+    socket.isSocketActive = true;
+    socket.fire("connect_error", new Error("xhr poll error"));
+    expect(current().snapshot().state).toBe("reconnecting");
+    await vi.advanceTimersByTimeAsync(OFFLINE_AFTER_MS);
+    expect(current().snapshot().state).toBe("offline");
+  });
+
   it("still stops for any other refusal", () => {
     const socket = startSteady();
     socket.isSocketActive = false;

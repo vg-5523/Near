@@ -27,8 +27,8 @@ import type { Random } from "./random.ts";
 import { attachTransport } from "./transport.ts";
 import { webFilesIn } from "./webFiles.ts";
 
-/** What `/whoami` answers with, apart from the slot, which comes from the config. */
-export type ServerIdentity = Omit<Whoami, "slot">;
+/** What `/whoami` answers with, apart from the slot, which comes from the config, and the caller's tag, which comes from the request. */
+export type ServerIdentity = Omit<Whoami, "slot" | "addressTag">;
 
 /** socket.io's own path, which `transport.ts` leaves at its default. */
 const SOCKET_IO_PATH = "/socket.io";
@@ -82,7 +82,15 @@ export function createServer(options: {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
       });
-      response.end(isHead ? undefined : body);
+      // DIAG(client-address): the caller's own tag, only behind a proxy's header.
+      const addressTag = gate.callerTag(request);
+      response.end(
+        isHead
+          ? undefined
+          : addressTag === null
+            ? body
+            : JSON.stringify({ ...whoami, addressTag }),
+      );
       return;
     }
     if (

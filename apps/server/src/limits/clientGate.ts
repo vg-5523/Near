@@ -60,6 +60,12 @@ export interface ClientGate {
   connectionOpened(connection: EngineConnection): void;
   /** Admits a socket of `connection` for `userId`; `null` when a limit refuses it. */
   admitSocket(connection: EngineConnection, userId: string): GateTicket | null;
+  /**
+   * DIAG(client-address): the tag of the client that sent `request`, the same
+   * its refusals are logged with. Returns `null` unless the client's address
+   * is read from a proxy's header, the one case the tag is for.
+   */
+  callerTag(request: IncomingMessage): string | null;
   /** Counts a request for the page's files and says whether it may be answered. */
   admitFileRequest(request: IncomingMessage): FileRequestAdmission;
   /** The limits, for a test of what they keep. */
@@ -155,6 +161,9 @@ export function createClientGate(options: {
         release: ticket.release,
         admitReport: () => ticket.admitReport(clock.now()),
       };
+    },
+    callerTag(request) {
+      return config.clientAddressHeader === null ? null : tagOf(keyOf(request));
     },
     admitFileRequest(request) {
       const key = keyOf(request);

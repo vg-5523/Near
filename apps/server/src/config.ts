@@ -33,12 +33,14 @@
  * - The nickname settings of spec 004, each optional with its
  *   starting value: `NICKNAME_CHANGES_PER_ROOM` and `NICKNAME_TRIES`.
  * - The limits that keep one client from knocking the server over
- *   (`docs/DEPLOY.md`, "Limits"), each optional with no limit when unset:
+ *   (`docs/DEPLOY.md`, "Limits"), each optional with no limit when unset or
+ *   `off` (`LIMIT_OFF`), so a host can switch one off without a new build:
  *   `MAX_SOCKETS`, `MAX_SOCKETS_PER_ADDRESS`,
  *   `MAX_NEW_SOCKETS_PER_ADDRESS_PER_MINUTE`, `MAX_IDS`, `MAX_IDS_PER_ADDRESS`,
  *   `MIN_REPORT_INTERVAL_MS` and `MAX_FILE_REQUESTS_PER_ADDRESS_PER_MINUTE`;
  *   and `CLIENT_ADDRESS_HEADER`, the header a proxy in front of the server
- *   names the client in, read only when set (`limits/clientAddress.ts`).
+ *   names the client in, read only when set and not `off`
+ *   (`limits/clientAddress.ts`).
  * - The reach settings of `docs/specs/003-room-welcome.md`, each optional
  *   with its starting value: `REACH_STEP_M` and `PRIVACY_CELL_M`, checked
  *   with the others. The reach's cap is the protocol's `REACH_CAP_M`, which
@@ -336,8 +338,15 @@ function numberOr(
 }
 
 /**
- * A limit's setting: `null` when unset or empty, else a whole number from 1 to
- * `MAX_LIMIT`.
+ * The value that switches a limit off, or `CLIENT_ADDRESS_HEADER` back to the
+ * socket's own address: a variable set on the host wins over a line of
+ * `hosted.env`, and an unset one cannot say so.
+ */
+export const LIMIT_OFF = "off";
+
+/**
+ * A limit's setting: `null` when unset, empty or `LIMIT_OFF`, else a whole
+ * number from 1 to `MAX_LIMIT`.
  *
  * @throws ConfigError when it is anything else.
  */
@@ -346,12 +355,12 @@ function limitOf(
   name: string,
 ): number | null {
   const raw = env[name];
-  if (raw === undefined || raw === "") {
+  if (raw === undefined || raw === "" || raw === LIMIT_OFF) {
     return null;
   }
   if (!/^[0-9]+$/u.test(raw) || Number(raw) < 1 || Number(raw) > MAX_LIMIT) {
     throw new ConfigError(
-      `${name} must be a whole number from 1 to ${String(MAX_LIMIT)}, or unset for no limit (got ${JSON.stringify(raw)}).`,
+      `${name} must be a whole number from 1 to ${String(MAX_LIMIT)}, or ${LIMIT_OFF} or unset for no limit (got ${JSON.stringify(raw)}).`,
     );
   }
   return Number(raw);
@@ -371,10 +380,10 @@ function parseLimitConfig(
 ): LimitConfig {
   const rawHeader = (env["CLIENT_ADDRESS_HEADER"] ?? "").toLowerCase();
   let clientAddressHeader: ClientAddressHeader | null = null;
-  if (rawHeader !== "") {
+  if (rawHeader !== "" && rawHeader !== LIMIT_OFF) {
     if (!isClientAddressHeader(rawHeader)) {
       throw new ConfigError(
-        `CLIENT_ADDRESS_HEADER must be one of ${CLIENT_ADDRESS_HEADERS.join(", ")}, or unset to read the socket's own address (got ${JSON.stringify(env["CLIENT_ADDRESS_HEADER"])}). Set it only behind a proxy that writes the header itself: any client can send one.`,
+        `CLIENT_ADDRESS_HEADER must be one of ${CLIENT_ADDRESS_HEADERS.join(", ")}, or ${LIMIT_OFF} or unset to read the socket's own address (got ${JSON.stringify(env["CLIENT_ADDRESS_HEADER"])}). Set it only behind a proxy that writes the header itself: any client can send one.`,
       );
     }
     clientAddressHeader = rawHeader;

@@ -1,10 +1,12 @@
 /**
  * The limits on clients through the real server: a refused socket is told
- * `SERVER_BUSY`, a closed one lets the next in, a forged header neither makes
- * one client many nor gets another client refused, a report over its rate or
- * from an id over its limit is answered and not stored, a file request over
- * its limit is answered 429, and no address reaches a log line, a client or
- * `/whoami`.
+ * `SERVER_BUSY`, a closed one lets the next in, a socket whose transport
+ * closed before its handshake was checked is not counted, a forged header
+ * neither makes one client many nor gets another client refused, a report
+ * over its rate is answered and not stored, a report from an admitted socket
+ * over the id limits is answered and stored, a file request over its limit is
+ * answered 429, `/whoami` tells a caller its own tag only behind a proxy's
+ * header, and no address reaches a log line, a client or `/whoami`.
  */
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -13,7 +15,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { positionAt, type Position } from "@proximity/shared";
-import { SERVER_BUSY_CODE, WHOAMI_PATH } from "@proximity/shared/protocol";
+import {
+  SERVER_BUSY_CODE,
+  WHOAMI_PATH,
+  whoamiSchema,
+} from "@proximity/shared/protocol";
 import {
   NO_LIMITS,
   STARTING_ROOM_CONFIG,
@@ -235,6 +241,133 @@ describe("ids present from one address", () => {
   });
 });
 
+describe("ids over their limits, from sockets admitted before the limits filled", () => {
+  it("are answered as any report and stored, with no failure logged", async () => {
+    const server = await serverWith({ maxIdsPerAddress: 1, maxIds: 1 });
+    const first = await server.connect(idOf(1));
+    const second = await server.connect(idOf(2));
+    expect(
+      (await first.request("position:report", { position: ORIGIN })).ok,
+    ).toBe(true);
+    const over = await second.request("position:report", {
+      position: positionAt(ORIGIN, 10, 0),
+    });
+    expect(over.ok).toBe(true);
+    expect(
+      server.logLines.filter((line) => line.includes("request handler failed")),
+    ).toEqual([]);
+    await server.clock.advance(STARTING_ROOM_CONFIG.recalcIntervalMs);
+    const met = await second.next("room:state");
+    expect(met.room?.members.length).toBe(2);
+    // A third id is refused at the handshake.
+    expect(await refusalOf(server, idOf(3))).toBe(SERVER_BUSY_CODE);
+  });
+});
+
+/** The record separator engine.io puts between the packets of one long-polling body. */
+const RECORD_SEPARATOR = String.fromCharCode(0x1e);
+
+/** Opens an engine.io long-polling session and returns its id. */
+async function pollingSession(url: string): Promise<string> {
+  const opened = await fetch(`${url}/socket.io/?EIO=4&transport=polling`);
+  const body = await opened.text();
+  const sid = /"sid":"([^"]+)"/u.exec(body)?.[1];
+  if (sid === undefined) {
+    throw new Error("The polling handshake gave no session id.");
+  }
+  return sid;
+}
+
+/** Waits until the event loop has run the server's pending work. */
+async function settle(server: TestServer): Promise<void> {
+  for (let i = 0; i < 5; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  await server.clock.advance(0);
+}
+
+describe("a socket whose transport closes before its handshake is checked", () => {
+  it("is not counted when one long-polling request carries the connect and the close", async () => {
+    const server = await serverWith({ maxSocketsPerAddress: 1 });
+    for (let i = 0; i < 5; i += 1) {
+      const sid = await pollingSession(server.url);
+      await fetch(
+        `${server.url}/socket.io/?EIO=4&transport=polling&sid=${sid}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=UTF-8" },
+          body: `40${JSON.stringify({ userId: idOf(i) })}${RECORD_SEPARATOR}1`,
+        },
+      );
+    }
+    await settle(server);
+    expect(await refusalOf(server, idOf(9))).toBeNull();
+  });
+
+  it("is not counted when a websocket sends the connect and closes at once", async () => {
+    const server = await serverWith({ maxSocketsPerAddress: 1 });
+    for (let i = 0; i < 5; i += 1) {
+      const socket = new WebSocket(
+        `${server.url.replace("http", "ws")}/socket.io/?EIO=4&transport=websocket`,
+      );
+      await new Promise<void>((resolve, reject) => {
+        socket.addEventListener("open", () => {
+          socket.send(`40${JSON.stringify({ userId: idOf(i) })}`);
+          socket.close();
+        });
+        socket.addEventListener("close", () => {
+          resolve();
+        });
+        socket.addEventListener("error", () => {
+          reject(new Error("The websocket failed."));
+        });
+      });
+    }
+    await settle(server);
+    expect(await refusalOf(server, idOf(9))).toBeNull();
+  });
+});
+
+describe("/whoami's tag for the caller", () => {
+  it("is absent when the server reads the socket's own address", async () => {
+    const server = await serverWith({ maxSocketsPerAddress: 2 });
+    const answer = await get(server.url, WHOAMI_PATH, {
+      "x-real-ip": "203.0.113.5",
+    });
+    expect(answer.body).not.toContain("addressTag");
+    expect(whoamiSchema.parse(JSON.parse(answer.body))).not.toHaveProperty(
+      "addressTag",
+    );
+  });
+
+  it("is the caller's own tag behind a proxy's header: one per address, the one its refusals are logged with", async () => {
+    const server = await serverWith({
+      maxSocketsPerAddress: 1,
+      clientAddressHeader: "x-real-ip",
+    });
+    const tagFor = async (
+      headers: Record<string, string>,
+    ): Promise<string | undefined> =>
+      whoamiSchema.parse(
+        JSON.parse((await get(server.url, WHOAMI_PATH, headers)).body),
+      ).addressTag;
+    const first = await tagFor({ "x-real-ip": "203.0.113.5" });
+    expect(first).toMatch(/^[0-9a-f]{8}$/u);
+    expect(await tagFor({ "x-real-ip": "203.0.113.5" })).toBe(first);
+    expect(await tagFor({ "x-real-ip": "203.0.113.6" })).not.toBe(first);
+    expect(await tagFor({})).not.toBe(first);
+
+    await server.connect(idOf(1), undefined, realIp("203.0.113.5"));
+    expect(await refusalOf(server, idOf(2), realIp("203.0.113.5"))).toBe(
+      SERVER_BUSY_CODE,
+    );
+    const refusal = server.logLines.find((line) =>
+      line.includes(CLIENT_REFUSED),
+    );
+    expect(refusal).toContain(`"addressTag":"${first ?? ""}"`);
+  });
+});
+
 describe("reports from one socket", () => {
   it("answers a report sooner than the interval as any other, without storing it", async () => {
     const server = await serverWith({ minReportIntervalMs: 3_000 });
@@ -343,5 +476,15 @@ describe("a client's address", () => {
       addresses.filter((address) => text.includes(address)),
     );
     expect(leaks).toEqual([]);
+    expect(whoamiSchema.parse(JSON.parse(whoami.body)).addressTag).toMatch(
+      /^[0-9a-f]{8}$/u,
+    );
+    const tagsSent = clients.flatMap((client) =>
+      client
+        .transcript()
+        .map((entry) => JSON.stringify(entry))
+        .filter((text) => text.includes("addressTag")),
+    );
+    expect(tagsSent).toEqual([]);
   });
 });

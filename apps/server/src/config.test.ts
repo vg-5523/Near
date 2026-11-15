@@ -468,3 +468,83 @@ describe("the address the server listens on", () => {
     ).toThrow(ConfigError);
   });
 });
+
+describe("the limits on clients", () => {
+  const LIMIT_NAMES = [
+    ["MAX_SOCKETS", "maxSockets"],
+    ["MAX_SOCKETS_PER_ADDRESS", "maxSocketsPerAddress"],
+    [
+      "MAX_NEW_SOCKETS_PER_ADDRESS_PER_MINUTE",
+      "maxNewSocketsPerAddressPerMinute",
+    ],
+    ["MAX_IDS", "maxIds"],
+    ["MAX_IDS_PER_ADDRESS", "maxIdsPerAddress"],
+    ["MIN_REPORT_INTERVAL_MS", "minReportIntervalMs"],
+    [
+      "MAX_FILE_REQUESTS_PER_ADDRESS_PER_MINUTE",
+      "maxFileRequestsPerAddressPerMinute",
+    ],
+  ] as const;
+
+  it("sets no limits at all when none is given", () => {
+    expect(parseConfig({ SERVER_PORT: "0" }).limits).toBeUndefined();
+  });
+
+  it.each(LIMIT_NAMES)("reads %s as a whole number", (name, field) => {
+    expect(
+      parseConfig({ SERVER_PORT: "0", [name]: "42" }).limits?.[field],
+    ).toBe(42);
+  });
+
+  it.each(LIMIT_NAMES)(
+    "takes %s=off as no limit, so a host can switch it off over hosted.env",
+    (name, field) => {
+      const env = {
+        SERVER_PORT: "0",
+        MAX_SOCKETS: "5",
+        CLIENT_ADDRESS_HEADER: "x-real-ip",
+        [name]: "off",
+      };
+      expect(parseConfig(env).limits?.[field]).toBeNull();
+    },
+  );
+
+  it("takes CLIENT_ADDRESS_HEADER=off as the socket's own address", () => {
+    const limits = parseConfig({
+      SERVER_PORT: "0",
+      MAX_SOCKETS: "5",
+      CLIENT_ADDRESS_HEADER: "off",
+    }).limits;
+    expect(limits?.clientAddressHeader).toBeNull();
+    expect(limits?.maxSockets).toBe(5);
+  });
+
+  it("sets no limits when every one is off", () => {
+    const env: Record<string, string> = {
+      SERVER_PORT: "0",
+      CLIENT_ADDRESS_HEADER: "off",
+    };
+    for (const [name] of LIMIT_NAMES) {
+      env[name] = "off";
+    }
+    expect(parseConfig(env).limits).toBeUndefined();
+  });
+
+  it.each(["0", "-1", "1.5", "OFF", "none", "10000001"])(
+    "refuses %s, naming the setting",
+    (value) => {
+      expect(() =>
+        parseConfig({ SERVER_PORT: "0", MAX_SOCKETS: value }),
+      ).toThrow(/MAX_SOCKETS/u);
+    },
+  );
+
+  it("refuses a header it does not know, naming the setting", () => {
+    expect(() =>
+      parseConfig({
+        SERVER_PORT: "0",
+        CLIENT_ADDRESS_HEADER: "x-forwarded-for",
+      }),
+    ).toThrow(/CLIENT_ADDRESS_HEADER/u);
+  });
+});

@@ -131,14 +131,6 @@ export interface RoomScene {
   namesIn(state: { readonly room: Room | null }): string[] | null;
   /** The name of the user whose member key is `memberKey`, or `?<memberKey>` for a key the scene gave nobody. */
   nameOf(memberKey: string): string;
-  /**
-   * Notes that the server has forgotten the member key of the user of this
-   * name, whose every room has ended and who has no report and no hold: their
-   * next answered report gives them a new key. Their connections opened
-   * before are checked against the old key, and those opened after against
-   * the new one. Throws when they have no key.
-   */
-  forgetKey(name: string): void;
   /** The user's open connection. */
   client(name: string): TestClient;
   /** Opens the user's app: a new connection as their user id, which replaces any older one. */
@@ -223,37 +215,6 @@ interface Actor {
   lastReportMs: number | null;
   /** The member key the server gave this user, known from the order of first answered reports; `null` before their first. */
   memberKey: string | null;
-  /** The keys the server gave this user and has forgotten, oldest first. */
-  readonly forgottenKeys: string[];
-}
-
-/** The name a connection of `who` is checked under: their name, with which of their keys it holds once one was forgotten. */
-function readerLabel(who: Actor): string {
-  const forgotten = who.forgottenKeys.length;
-  return forgotten === 0
-    ? who.name
-    : `${who.name} (key ${String(forgotten + 1)})`;
-}
-
-/** The key each label of `who` is checked against. */
-function keysOfLabels(who: Actor): [string, string][] {
-  const labelled: [string, string][] = who.forgottenKeys.map((key, index) => [
-    index === 0 ? who.name : `${who.name} (key ${String(index + 1)})`,
-    key,
-  ]);
-  if (who.memberKey !== null) {
-    labelled.push([readerLabel(who), who.memberKey]);
-  }
-  return labelled;
-}
-
-/** Moves `who`'s key to their forgotten keys; throws when they have none. */
-function forgetKeyOf(who: Actor): void {
-  if (who.memberKey === null) {
-    throw new Error(`${who.name} has no member key to forget.`);
-  }
-  who.forgottenKeys.push(who.memberKey);
-  who.memberKey = null;
 }
 
 /** The user id of `name`, with `prefix` placed to set how it sorts. */
@@ -282,7 +243,6 @@ function newActor(name: string, idPrefix: string): Actor {
     position: null,
     lastReportMs: null,
     memberKey: null,
-    forgottenKeys: [],
   };
 }
 
@@ -485,7 +445,7 @@ export async function startScene(
     const who = actor(name);
     const opened = await server.connect(who.userId, queueBeforeConnect);
     clients.push(opened);
-    owners.set(opened, readerLabel(who));
+    owners.set(opened, name);
     who.client = opened;
     return opened;
   }
@@ -504,9 +464,6 @@ export async function startScene(
     askAnother: (name, roomId) =>
       client(name).request("nickname:another", { roomId }),
     client,
-    forgetKey: (name) => {
-      forgetKeyOf(actor(name));
-    },
     open: (name) => open(name),
     openSending: (name, roomId, text) =>
       openSending(open, texts, { name, roomId, text }),
@@ -635,7 +592,7 @@ interface SceneRecord {
   readonly server: TestServer;
   readonly actors: ReadonlyMap<string, Actor>;
   readonly clients: readonly TestClient[];
-  /** The name of the user each client was opened for, with which of their keys once one was forgotten (`readerLabel`). */
+  /** The name of the user each client was opened for. */
   readonly owners: ReadonlyMap<TestClient, string>;
   readonly reported: readonly Position[];
   readonly texts: readonly string[];
@@ -647,8 +604,8 @@ function endOfCase(record: SceneRecord): string[] {
   const { server, actors, clients, owners } = record;
   const keys = new Map<string, string>();
   for (const each of actors.values()) {
-    for (const [label, key] of keysOfLabels(each)) {
-      keys.set(label, key);
+    if (each.memberKey !== null) {
+      keys.set(each.name, each.memberKey);
     }
   }
   return [

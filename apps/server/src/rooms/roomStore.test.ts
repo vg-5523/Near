@@ -8,7 +8,6 @@
 import { describe, expect, it } from "vitest";
 import {
   initialRoomState,
-  type Hold,
   type RoomChange,
   type RoomRecord,
   type RoomStepState,
@@ -649,77 +648,5 @@ describe("RoomStore nicknames", () => {
     expect(store.nicknameOf("d")).toBe(
       `${ADJECTIVES[1] ?? ""} ${ANIMALS[1] ?? ""}`,
     );
-  });
-});
-
-describe("member keys", () => {
-  function store(): RoomStore {
-    return new RoomStore(1, { random: createWalkRandom(), tries: 20 });
-  }
-
-  it("forgets the key of a user with no report, no hold and no room they were in, and gives them a new one when they report again", () => {
-    const kept = store();
-    kept.setReport("u1", HERE, 1);
-    const first = kept.memberKeyOf("u1");
-    kept.setStepState(initialRoomState(), []);
-    expect(kept.forgetUnusedMemberKeys()).toBe(1);
-    expect(kept.memberKeyOf("u1")).toBeNull();
-    expect(kept.userIdOf(first?.key ?? "")).toBeNull();
-    kept.setReport("u1", HERE, 2);
-    expect(kept.memberKeyOf("u1")?.key).not.toBe(first?.key);
-  });
-
-  it("keeps the key of a user with a report not yet calculated", () => {
-    const kept = store();
-    kept.setReport("u1", HERE, 1);
-    expect(kept.forgetUnusedMemberKeys()).toBe(0);
-    expect(kept.memberKeyOf("u1")).not.toBeNull();
-  });
-
-  it("keeps the key of a user who left a room while that room still exists, and forgets it once the room ends", () => {
-    const kept = store();
-    for (const userId of ["a", "b", "c"]) {
-      kept.setReport(userId, HERE, 1);
-    }
-    kept.setStepState(stateWith({ "1-1": ["a", "b", "c"] }), [
-      entered("a", "1-1"),
-      entered("b", "1-1"),
-      entered("c", "1-1"),
-    ]);
-    const key = kept.memberKeyOf("c")?.key;
-    kept.setStepState(stateWith({ "1-1": ["a", "b"] }), [left("c")]);
-    expect(kept.forgetUnusedMemberKeys()).toBe(0);
-    expect(kept.memberKeyOf("c")?.key).toBe(key);
-    kept.setStepState(initialRoomState(), [left("a"), left("b")]);
-    expect(kept.forgetUnusedMemberKeys()).toBe(3);
-    expect(kept.memberKeyCount).toBe(0);
-  });
-
-  it("keeps the key of a user who is held", () => {
-    const kept = store();
-    kept.setReport("a", HERE, 1);
-    const held: Hold = {
-      destination: { kind: "none" },
-      startedAtMs: 1,
-      isMergeKept: false,
-      isForWidth: false,
-    };
-    kept.setStepState(
-      { ...initialRoomState(), holds: new Map([["a", held]]) },
-      [],
-    );
-    expect(kept.forgetUnusedMemberKeys()).toBe(0);
-  });
-
-  it("keeps no more keys than users present under a flood of ids that each report once", () => {
-    const kept = store();
-    for (let i = 0; i < 10_000; i += 1) {
-      kept.setReport(`u${String(i)}`, HERE, i);
-      if (i % 100 === 99) {
-        kept.setStepState(initialRoomState(), []);
-        kept.forgetUnusedMemberKeys();
-        expect(kept.memberKeyCount).toBe(0);
-      }
-    }
   });
 });

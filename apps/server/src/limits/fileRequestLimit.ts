@@ -3,8 +3,8 @@
  * (`MAX_FILE_REQUESTS_PER_ADDRESS_PER_MINUTE`, `docs/DEPLOY.md`, "Limits").
  *
  * Every request counts, a refused one included, so a client that keeps asking
- * while refused waits for its window to end like any other. One loading of
- * the page asks for a few dozen files, so the limit lets a room behind one
+ * while refused waits for its window to end like any other. A fresh load of
+ * the page asks for about nine files, so the limit lets a room behind one
  * address load it many times over.
  *
  * Owns: each address's count in its window.

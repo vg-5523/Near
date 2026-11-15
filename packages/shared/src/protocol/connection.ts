@@ -50,12 +50,3 @@ export const HANDSHAKE_REFUSED_CODE = "INVALID_USER_ID";
  * number. The app keeps trying, as it does when the server cannot be reached.
  */
 export const SERVER_BUSY_CODE = "SERVER_BUSY";
-
-/** Every message a refused handshake carries. */
-export const HANDSHAKE_REFUSAL_CODES = [
-  HANDSHAKE_REFUSED_CODE,
-  SERVER_BUSY_CODE,
-] as const;
-
-/** A message a refused handshake carries. */
-export type HandshakeRefusalCode = (typeof HANDSHAKE_REFUSAL_CODES)[number];
