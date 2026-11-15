@@ -72,7 +72,12 @@ export function createCompanies(
     const keep = members(a).length >= members(b).length ? a : b;
     const gone = keep === a ? b : a;
     parent[gone] = keep;
-    membersOf.set(keep, [...members(keep), ...members(gone)]);
+    // The smaller company's members are added to the larger's own list.
+    const kept = membersOf.get(keep) ?? [keep];
+    for (const index of members(gone)) {
+      kept.push(index);
+    }
+    membersOf.set(keep, kept);
     membersOf.delete(gone);
 
     const goneSet = refusedBy.get(gone);
