@@ -72,6 +72,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** the Bash tool on this Windows machine.
 - **Cause:** `python3` is the Windows Store stub here, not Python; given `-` it waits on standard input that never closes, and the command runs until the tool's timeout.
 - **Fix:** use `py -3 -I`, as the owner's global rules do.
+- **Also seen:** building the Lineage vectors, 2026-11-14: `py -3 -I - <<'EOF' ... EOF` with an empty heredoc, in a Bash command that went on to other steps, never finished and was moved to the background at the tool's timeout with no output; nothing after it ran. Cause not confirmed: the `py` launcher given `-` did not see the heredoc's end. Write the script with the Write tool and run it as a file (`py -3 -I <path>`), as the heredoc entry below says.
 
 ### Unnecessary conditional, value is always truthy  @typescript-eslint/no-unnecessary-condition
 - **Where:** `npm run check`, lint of `apps/mobile/src/lib/positionKeeper.ts`, on `if (!isClosed)` after an `await`, in a function that had already returned when `isClosed` was true before the `await`.
