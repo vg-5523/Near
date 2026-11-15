@@ -30,6 +30,11 @@ import {
   senderNickname,
   type SeenNicknames,
 } from "../lib/memberList";
+import {
+  reportSentence,
+  roomSummary,
+  type RoomSummary,
+} from "../lib/chatSummary";
 import type { LogEntry } from "../lib/messageLog";
 import { resultTone } from "../lib/nicknameChoice";
 import { canPressSend, chooseSend } from "../lib/sendChoice";
@@ -39,10 +44,7 @@ import { useCussFilter, type CussFilter } from "../hooks/useCussFilter";
 import { useSeenNicknames } from "../hooks/useSeenNicknames";
 import { connectionWords, useConnection } from "../hooks/useConnection";
 import { useOpenDebug } from "../hooks/useOpenDebug";
-import {
-  usePositionKeeper,
-  type ReportStatus,
-} from "../hooks/usePositionKeeper";
+import { usePositionKeeper } from "../hooks/usePositionKeeper";
 import { useRoomMessages } from "../hooks/useRoomMessages";
 import { useRoomPolls } from "../hooks/useRoomPolls";
 import { useRoomState } from "../hooks/useRoomState";
@@ -54,42 +56,6 @@ import {
   space,
 } from "../theme/tokens";
 import { say } from "../wording";
-
-/** What the screen says about the last report, or `null` when it went well. */
-function reportWords(status: ReportStatus): string | null {
-  switch (status.kind) {
-    case "reported":
-      return null;
-    case "starting":
-      return say("report.starting");
-    case "permissionRefused":
-      return say("report.permissionRefused");
-    case "unavailable":
-      return say("report.unavailable");
-    case "tooRough":
-      return say("report.tooRough");
-    case "needsPrecise":
-      return say("report.needsPrecise");
-    case "notDelivered":
-      return say("report.notDelivered");
-    case "refused":
-      return say("report.refused");
-    case "notConfigured":
-      return say("report.notConfigured");
-    case "stopped":
-      // The connection's own line says why nothing can be sent.
-      return null;
-  }
-}
-
-/** Whether a report is on its way, or can still go, so that a room state may come. */
-function isRoomStateComing(status: ReportStatus): boolean {
-  return (
-    status.kind === "starting" ||
-    status.kind === "reported" ||
-    status.kind === "notDelivered"
-  );
-}
 
 /** The reader's own nickname, which their chip may be scrolled out of view from. */
 function ReaderName({ nickname }: { readonly nickname: string | null }) {
@@ -126,21 +92,23 @@ function AnotherNickname({
 
 function RoomHeader({
   roomState,
-  noStateText,
+  summary,
   another,
 }: {
   readonly roomState: RoomState | null;
-  /** What to say before any room state has come. */
-  readonly noStateText: string;
+  /** What stands for the room, from `roomSummary`. */
+  readonly summary: RoomSummary<NonNullable<RoomState["room"]>>;
   readonly another: ReturnType<typeof useAnotherNickname>;
 }) {
-  if (roomState === null) {
-    return <AppText testID="room-summary">{noStateText}</AppText>;
+  if (summary.kind === "sentence" || roomState === null) {
+    return (
+      <AppText testID="room-summary">
+        {say(summary.kind === "sentence" ? summary.code : "chat.unknownRoom")}
+      </AppText>
+    );
   }
-  const { room, you, reachM } = roomState;
-  if (room === null) {
-    return <AppText testID="room-summary">{say("chat.noRoom")}</AppText>;
-  }
+  const { room } = summary;
+  const { you, reachM } = roomState;
   return (
     <View style={styles.room}>
       <AppText testID="room-summary">
@@ -236,7 +204,8 @@ export function ChatScreen() {
   const [draft, setDraft] = useState("");
   const list = useRef<ComponentRef<typeof FlatList<LogEntry>>>(null);
   const status = connectionWords(connection);
-  const reportText = reportWords(reportStatus);
+  const reportCode = reportSentence(reportStatus);
+  const reportText = reportCode === null ? null : say(reportCode);
   const isStopped =
     connection !== null && isConnectionStopped(connection.state);
   const canSend = canPressSend(
@@ -246,10 +215,11 @@ export function ChatScreen() {
       connectionState: connection?.state ?? null,
     }),
   );
-  const noStateText =
-    !isStopped && isRoomStateComing(reportStatus)
-      ? say("chat.waiting")
-      : say("chat.unknownRoom");
+  const summary = roomSummary({
+    roomState,
+    status: reportStatus,
+    isStopped,
+  });
   const scrollToNewest = () => {
     list.current?.scrollToEnd({ animated: false });
   };
@@ -280,11 +250,7 @@ export function ChatScreen() {
           testID="debug-link"
         />
       </View>
-      <RoomHeader
-        roomState={roomState}
-        noStateText={noStateText}
-        another={another}
-      />
+      <RoomHeader roomState={roomState} summary={summary} another={another} />
       <PollsSheet
         polls={polls}
         roomId={roomId}

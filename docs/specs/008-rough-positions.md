@@ -1,6 +1,6 @@
 # Feature: Rough positions
 
-Author: the lead, for the owner. Date: 2026-11-14. Format version: 2. Revised the same day after intake review B (`review-b-pause-rough-positions.md` in this folder).
+Author: the lead, for the owner. Date: 2026-11-14. Format version: 2. Revised the same day after intake review B, which is kept outside the repository.
 
 **Whose each line is.** "(owner)" is the owner's decision of 2026-11-14. "(lead)" is the lead's answer of 2026-11-14 to the reviewer's questions. "(B)" is reviewer B's finding. "(put to the owner)" is a default that waits for their word. A line with no mark stands from the first version, as the lead's default.
 
@@ -127,4 +127,4 @@ None blocks a builder of the cut line.
 
 Length: about 340 words from the one sentence to "Cases", against the format's 300. Rules 5 and 6 are the two additions the lead took from the reviewer.
 
-Read for it: `review-b-pause-rough-positions.md` in this folder; `docs/DECISIONS.md`; `docs/ANDROID-SETUP.md` ("The emulators"); `docs/specs/001-room-clustering.md`; `docs/specs/002-core-loop.md` (rules 1, 2 and 15); `docs/PLATFORM.md`; `apps/mobile/src/lib/position.ts`; `apps/mobile/src/lib/positionSource.ts` (the 10 seconds); `packages/shared/src/protocol/position.ts`; the review queue's list of items.
+Read for it: intake review B (kept outside the repository); `docs/DECISIONS.md`; `docs/ANDROID-SETUP.md` ("The emulators"); `docs/specs/001-room-clustering.md`; `docs/specs/002-core-loop.md` (rules 1, 2 and 15); `docs/PLATFORM.md`; `apps/mobile/src/lib/position.ts`; `apps/mobile/src/lib/positionSource.ts` (the 10 seconds); `packages/shared/src/protocol/position.ts`; the review queue's list of items.

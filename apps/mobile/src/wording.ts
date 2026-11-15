@@ -126,11 +126,11 @@ function diagSetAside(attempt: DeviceAttempt): string {
     outcome.kind === "reading" && outcome.fix.accuracyM !== null
       ? `its accuracy, ${outcome.fix.accuracyM.toFixed(1)} m, is over`
       : "its accuracy is over";
-  const told =
+  const precision =
     setAside.verdict === "needsPrecise"
-      ? "the phone allows only an approximate position, so the chat screen says the app needs precise location"
-      : "the chat screen says the phone's position is too rough";
-  return `Set aside as too rough: ${figure} the app's limit of ${formatDistance(setAside.maxErrorM)}, so it was not reported, and ${told}.`;
+      ? ", and the phone allows only an approximate position"
+      : "";
+  return `Set aside as too rough: ${figure} the app's limit of ${formatDistance(setAside.maxErrorM)}${precision}, so it was not reported.`;
 }
 
 function diagEnded(attempt: DeviceAttempt): string {

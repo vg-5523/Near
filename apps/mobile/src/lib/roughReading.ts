@@ -94,8 +94,10 @@ export interface ReadingToJudge {
  */
 export function judgeReading(reading: ReadingToJudge): ReadingVerdict {
   const { accuracyM } = reading;
+  // Tested by type, not against null: `null <= limit` is true in
+  // JavaScript, and a library may hand `undefined`.
   if (
-    accuracyM === null ||
+    typeof accuracyM !== "number" ||
     Number.isNaN(accuracyM) ||
     accuracyM <= reading.maxErrorM
   ) {

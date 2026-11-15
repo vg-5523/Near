@@ -172,6 +172,16 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 
 ## Devices and networks
 
+### Symptom: on the web build with the browser's own position, the position stays too rough until the page is reloaded
+- **Where:** suspected from reading, not run, 2026-11-14. `node_modules/expo-location/build/ExpoLocation.web.js:119-123`.
+- **Cause:** suspected. The library's web module asks the browser with `maximumAge: Infinity`, and the app's request carries no `maximumAge` to override it. A browser may then hand back its first reading at every later ask, so a rough first reading is set aside again at every report.
+- **Fix:** none. Reload the page, or use a made-up position.
+
+### Symptom: a web user lost their room while the emulator's person was being tried with rough readings
+- **Where:** the rough-positions trial on `emulator-5556`, 2026-11-14, about 22:32 to 22:35. Web user `rough-charlie` at the address's made-up position 48.8585, 2.2946; the emulator's person with a saved made-up position 48.8584, 2.2945 and a made-up figure of 30 m, about 13 m apart, in a room of 2 from 22:31.
+- **Cause:** confirmed from the logs for what was reported; the moment the room ended is reasoned, not logged. The saved position was cleared just before 22:32:15. At 22:32:15.658 the interval's report asked the device; Android's gps provider received one location at 22:32:19.795 (`dumpsys location`), and the app chose it at 22:32:19.985 ("position chosen", source `device`, accuracy 5 m, 125 ms old, in logcat) and reported it. That provider's last location is 48.860598, 2.337600, the `geo fix` of the 21:56 trial: the `geo fix 2.2946 48.8585` meant to stand in for the made-up position was sent a few seconds after the reading and never taken up, since no gps request followed. That position is about 3.2 km from the web user, so the web user was alone, and by spec 002 loses the room one hold (60 s) and a tick later, about 22:33:25. After 22:33:09 every choice was `unavailable` or `needsPrecise` and nothing was sent. The web user's page said "You are not in a room" at about 22:35. The server's log at info level records no room changes, so the time the room ended is not in it.
+- **Fix:** none needed in the app. On an emulator, send `geo fix` before clearing a made-up position, and check `dumpsys location` for the gps provider's last location before reading a result.
+
 ### cat: C:/Program: No such file or directory
 - **Where:** `adb -s emulator-5556 shell cat /sdcard/ui.xml` from the Bash tool, 2026-11-14, reading a `uiautomator dump`.
 - **Cause:** confirmed. Git Bash rewrites an argument that starts with `/` into a Windows path before `adb.exe` sees it, so the device was asked for `C:/Program Files/Git/sdcard/ui.xml`.

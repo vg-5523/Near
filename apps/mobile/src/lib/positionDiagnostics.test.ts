@@ -405,7 +405,7 @@ describe("a reading set aside as too rough", () => {
     expect(
       say("debug.diag.setAside", { attempt: only(diagnostics.attempts()) }),
     ).toBe(
-      "Set aside as too rough: its accuracy, 800.0 m, is over the app's limit of 500 m, so it was not reported, and the chat screen says the phone's position is too rough.",
+      "Set aside as too rough: its accuracy, 800.0 m, is over the app's limit of 500 m, so it was not reported.",
     );
     attempt.noteContext("setAside", {
       verdict: "needsPrecise",
@@ -414,7 +414,7 @@ describe("a reading set aside as too rough", () => {
     expect(
       say("debug.diag.setAside", { attempt: only(diagnostics.attempts()) }),
     ).toMatch(
-      /the phone allows only an approximate position, so the chat screen says the app needs precise location\.$/u,
+      /, and the phone allows only an approximate position, so it was not reported\.$/u,
     );
   });
 });

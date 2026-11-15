@@ -18,6 +18,7 @@ import {
   type SavedPosition,
 } from "./positionSource";
 import type { PermissionPrecision, RoughVerdict } from "./roughReading";
+import { say } from "../wording";
 
 /** The spec's `MAX_POSITION_ERROR`. */
 const LIMIT_M = 500;
@@ -42,6 +43,7 @@ function device(
     requestPermission: () => answer,
     readFix: fix,
     readFixWithoutDialog: fix,
+    // DIAG(android-position)
     setAside(verdict) {
       setAsides.push(verdict);
     },
@@ -82,6 +84,7 @@ describe("choosing a position with rough readings", () => {
       });
     }
     await choosePosition(fromDevice(source));
+    // DIAG(android-position)
     expect(source.setAsides).toEqual(["tooRough"]);
   });
 
@@ -118,6 +121,7 @@ describe("choosing a position with rough readings", () => {
     await expect(choosePosition(fromDevice(source))).resolves.toEqual({
       kind: "needsPrecise",
     });
+    // DIAG(android-position)
     expect(source.setAsides).toEqual(["needsPrecise"]);
   });
 
@@ -225,5 +229,24 @@ describe("the saved made-up position", () => {
     expect(parseAccuracyInput("-1")).toBe("invalid");
     expect(parseAccuracyInput("far")).toBe("invalid");
     expect(parseAccuracyInput("Infinity")).toBe("invalid");
+  });
+});
+
+describe("the override bar's sentence", () => {
+  it("spec 008 rule 6: names the made-up figure, and says nothing of one when there is none", () => {
+    expect(
+      say("override.on", { position: HERE, source: "saved", accuracyM: 800 }),
+    ).toBe(
+      "Made-up position in use (saved on this device): 48.856600, 2.352200, made-up accuracy 800 m",
+    );
+    expect(
+      say("override.on", {
+        position: HERE,
+        source: "address",
+        accuracyM: null,
+      }),
+    ).toBe(
+      "Made-up position in use (from the page address): 48.856600, 2.352200",
+    );
   });
 });

@@ -100,3 +100,22 @@ describe("permissionAnswer", () => {
     expect(permissionAnswer({ granted: true }).precision).toBe("unknown");
   });
 });
+
+describe("judgeReading with a figure the library left out", () => {
+  it("spec 008 rule 2: a figure that arrives as undefined is no figure, and the reading is used", () => {
+    // A library's reading may carry no `accuracy` key at all, whatever its
+    // types say: the figure then arrives as undefined.
+    const reading: { readonly accuracy?: number | null } = {};
+    expect(
+      judgeReading({
+        accuracyM: reading.accuracy as number | null,
+        maxErrorM: LIMIT_M,
+        precision: "precise",
+      }),
+    ).toBe("use");
+  });
+
+  it("uses a negative figure, as the library may pass one through raw", () => {
+    expect(judge(-1, "precise")).toBe("use");
+  });
+});

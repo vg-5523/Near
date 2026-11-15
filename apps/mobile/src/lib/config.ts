@@ -33,8 +33,8 @@ export interface DevIdentity {
 
 /**
  * The roughest reading, by the phone's own figure, that places the user
- * (`MAX_POSITION_ERROR` in `docs/specs/008-rough-positions.md`). A guess, to
- * be set once real phones have shown their figures.
+ * (`MAX_POSITION_ERROR` in `docs/specs/008-rough-positions.md`). A guess:
+ * no real phone's figures have been seen.
  */
 const MAX_POSITION_ERROR_M = 500;
 
