@@ -699,8 +699,7 @@ function applyDestinations(
       sameDestination(previous.destination, destination);
     const isForWidth = placed.outForWidthIds.has(userId);
     const keepsStart = isSame || (previous?.isForWidth === true && isForWidth);
-    const startedAtMs =
-      keepsStart && previous !== undefined ? previous.startedAtMs : nowMs;
+    const startedAtMs = keepsStart ? previous.startedAtMs : nowMs;
     const isMergeKept = isSame && previous.isMergeKept;
     const isTagged = placed.mergingIds.has(userId) || isMergeKept;
     if (nowMs - startedAtMs < settings.roomHoldMs) {

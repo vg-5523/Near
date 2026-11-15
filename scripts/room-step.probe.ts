@@ -16,7 +16,7 @@
  * asked of the table. Last, the time of one `distanceM` and of one read of the
  * table, each over many calls.
  *
- * The counts are what to compare with the design's estimates: this machine is
+ * The counts are what to compare with an estimate of the cost: this machine is
  * shared, so a time is not steady from one run to the next.
  */
 
