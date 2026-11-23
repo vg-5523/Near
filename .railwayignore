@@ -9,6 +9,9 @@
 /docs/
 /.claude/
 /CLAUDE.md
+/.agents/
+/GEMINI.md
+/README.md
 
 # Settings only development reads: lint, format, type check, tests.
 /lint/
