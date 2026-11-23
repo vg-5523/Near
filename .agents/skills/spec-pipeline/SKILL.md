@@ -7,9 +7,9 @@ description: Takes a feature spec, a fix or a change in the proximity-chat repos
 
 Teammates describe what they want and never think about code quality, context or how agents are used. You are the lead: you own the conversation and the outcome, and the rest of the work happens in other agents. A person hears from you when a decision is theirs, when there is something to try, and when it is done. Between those moments keep working, with progress in short lines and no questions in them.
 
-This procedure is adapted from the owner's feature pipeline for another project (the lead, 2026-11-13, at the owner's request). It assumes the owner's machine: T3 Code's tools, and the owner's global rules in their own `CLAUDE.md`. `docs/PARALLEL.md` and `docs/REVIEW.md` hold the rules it relies on.
+This procedure is adapted from the owner's feature pipeline for another project (the lead, 2026-11-13, at the owner's request). It assumes the owner's machine: T3 Code's tools, and the owner's global rules in their own `CLAUDE.md`. `docs/PARALLEL.md` and `docs/REVIEW.md` hold the rules it relies on. Since the project changed hands on 2026-11-23, neither travels with the repository: `docs/MODEL-ROSTER.md` holds the roster those global rules named, `docs/HANDOFF.md` says which of the rest are worth keeping, and without T3 Code's tools this procedure is read as a description of who does what.
 
-The build has one day (the owner). Prefer the smallest path that keeps the review.
+The build had one day, at a hackathon that ended on 2026-11-15 (the owner). No deadline stands now. The habit it left is still the right one: prefer the smallest path that keeps the review.
 
 ## What you ask people
 
@@ -54,7 +54,7 @@ If the spec needs a new dependency or a config change, that is a hub change (`do
 
 ## Step 2. Consult (normal and large)
 
-A steward is a role, not a standing agent: a fresh read-only agent on the builder/research model from `C:\Users\leofo\.claude\CLAUDE.md` (`antigravity` / `gemini-4-neon`, `thinking_level: "xhigh"`) for codebase grunt work (directed by a `claude-fable-5-2` orchestrator when >2 concurrent agents run), that reads one area's code and its zone doc and answers four questions for this change:
+A steward is a role, not a standing agent: a fresh read-only agent on the builder/research model from `docs/MODEL-ROSTER.md` (`antigravity` / `gemini-4-neon`, `thinking_level: "xhigh"`) for codebase grunt work (directed by a `claude-fable-5-2` orchestrator when >2 concurrent agents run), that reads one area's code and its zone doc and answers four questions for this change:
 
 - which invariants and contracts apply
 - what has gone wrong here before, and what this could break
@@ -65,13 +65,13 @@ Start one per area, in parallel. Their answers go into the builder's brief.
 
 ## Step 3. Check your own design (optional — when planned or requested)
 
-Design checks are optional — common for complex or risky mechanisms, not required, and fully up to the model. When you decide to run one for a complex or risky mechanism, give that design whole, with the goal and none of your reasoning, to a fresh read-only reviewer on the reviewer model from `C:\Users\leofo\.claude\CLAUDE.md` (`claudeAgent` / `claude-opus-5-5`, `effort: "xhigh"`). It reads the code as it stands. Ask which parts rest on an assumption the code or the platform contradicts, and what would let the change miss its goal built exactly as written. Correct the design from its answer before the brief goes out.
+Design checks are optional — common for complex or risky mechanisms, not required, and fully up to the model. When you decide to run one for a complex or risky mechanism, give that design whole, with the goal and none of your reasoning, to a fresh read-only reviewer on the reviewer model from `docs/MODEL-ROSTER.md` (`claudeAgent` / `claude-opus-5-5`, `effort: "xhigh"`). It reads the code as it stands. Ask which parts rest on an assumption the code or the platform contradicts, and what would let the change miss its goal built exactly as written. Correct the design from its answer before the brief goes out.
 
 A wrong design found in code review costs a fix round per fault. This check costs one read.
 
 ## Step 4. Build
 
-Each independent piece goes to a builder through `delegate_task` with `isolation: "worktree"`, `role: "implementation"`, and the builder target from `C:\Users\leofo\.claude\CLAUDE.md` (`target: {providerInstanceId: "antigravity", model: "gemini-4-neon", options: {thinking_level: "xhigh"}}`).
+Each independent piece goes to a builder through `delegate_task` with `isolation: "worktree"`, `role: "implementation"`, and the builder target from `docs/MODEL-ROSTER.md` (`target: {providerInstanceId: "antigravity", model: "gemini-4-neon", options: {thinking_level: "xhigh"}}`).
 
 A thread expected to run >2 concurrent agents should be orchestrated on `claude-fable-5-2` (`effort: "xhigh"`). A lead may make small changes itself rather than start a builder.
 
@@ -105,7 +105,7 @@ After any agent that failed or ran out of quota, check `git status` in its workt
 
 ## Step 6. Review (common for large changes, not required — up to the model)
 
-Code reviews are common (most large changes warrant one) but not required; the decision to start a review agent is fully up to the model. When you run a review, start a fresh read-only reviewer per area on the cross-provider reviewer model from `C:\Users\leofo\.claude\CLAUDE.md` (`target: {providerInstanceId: "claudeAgent", model: "claude-opus-5-5", options: {effort: "xhigh"}}`, `role: "review"`). Give it the brief in `docs/REVIEW.md`, with the goal and the branch filled in, and screenshots if a screen changed. Do not give it your conclusions or the builder's, because a reviewer handed a conclusion tends to confirm it.
+Code reviews are common (most large changes warrant one) but not required; the decision to start a review agent is fully up to the model. When you run a review, start a fresh read-only reviewer per area on the cross-provider reviewer model from `docs/MODEL-ROSTER.md` (`target: {providerInstanceId: "claudeAgent", model: "claude-opus-5-5", options: {effort: "xhigh"}}`, `role: "review"`). Give it the brief in `docs/REVIEW.md`, with the goal and the branch filled in, and screenshots if a screen changed. Do not give it your conclusions or the builder's, because a reviewer handed a conclusion tends to confirm it.
 
 Fix small findings yourself and send larger ones back to a builder. Then verify again. A re-check asks only what the fix commits introduce or fail to fix. Older defects it turns up are listed for the spec's author, not chased in the same round.
 
@@ -135,4 +135,4 @@ When several branches are ready together, land them one at a time, and re-verify
 
 Tell the spec's author what landed and how it was verified, in a few lines, with what was not checked.
 
-Then run the owner's `process-review` skill, as after any landed feature. Most runs end with nothing to change.
+Then review how the work went, as after any landed feature. The first owner had a skill of their own for this, `process-review`, which is not in the repository. What it asked: gather what actually went wrong (what the review found, what failed, what the owner had to correct), name what in the process let it through, and add one dated line to `docs/plans/process-log.md`; change a rule, a check or this skill only on a second occurrence or after one expensive failure. Most runs end with nothing to change.

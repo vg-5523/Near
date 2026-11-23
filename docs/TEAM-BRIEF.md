@@ -2,6 +2,8 @@
 
 For teammates. Read this before you choose a feature, and paste it into your LLM together with `SPEC-FORMAT.md` when you write your spec. Written 2026-11-13. The owner (who started the project and is refining the core) updates it as the core changes. Brought up to date 2026-11-14 by the lead, at the owner's request, after the core was built and the first specs came in: who the app is for, what is built, what is being built, and what a feature may not do.
 
+**Written during the hackathon, which ended on 2026-11-15.** The one day is over, and the list of what is built, below, was last brought up to date that day by the lead (2026-11-23, for the handoff); `docs/HANDOFF.md` has what is built since and what is built but not landed.
+
 **We have one day. Wasted time is the main risk.** A feature that does not fit, or that two people design in opposite directions, costs hours nobody gets back. This page exists to prevent that.
 
 ## The idea
@@ -46,6 +48,12 @@ Built:
 - **Which member you are:** your own name and your own messages are marked on your screen.
 - **Polls.** A member asks the room a question with 2 to 4 answers; everyone in the room can vote and change their vote, and sees the count for each answer, never who voted for what. A poll closes after 5 minutes or when its asker closes it. When rooms merge, a room's polls carry on only if all of its people are in the merged room (Ethan's, landed 2026-11-14).
 - **A filter for swear words,** each person's own: listed words in what you read show as asterisks, it starts on, and you can switch it off. It changes only what you see, never what is sent or what anyone else sees (Ethan's, landed 2026-11-14).
+- **A limit on how fast you can send:** 10 messages in any 30 seconds; one more is refused as too fast.
+- **A position the phone says is very rough is not used:** rougher than 500 m counts as no position, and a phone that allows only approximate location is told to allow precise.
+- **A line in the chat when a poll opens,** naming who asked and the question; pressing it opens the polls.
+- **The new look, Lineage,** on the room page: the room's age, your name, the members and the polls in a bar at the top, the conversation drawn along one line, and pages of their own for when you have no room.
+- **A web version on a public link,** open in a phone's browser: it asks the browser for your position, offers "Try again" when the browser refuses, and gives back the conversation you had seen after a reload.
+- **Built, reviewed and not yet landed** (`docs/HANDOFF.md`): reading older messages without being pulled down; a card and quiet lines that tell you your room changed and who arrived or left; a first screen before the location question; a key to the phone's settings; and trying a failed message again.
 
 ## What follows from that
 

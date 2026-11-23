@@ -1,0 +1,64 @@
+/*
+ * The sheet and the phone frame. Nothing here styles a direction: a direction's
+ * own CSS is scoped under its own class (.dir-a, .dir-b, .dir-c).
+ */
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  background: #ececec;
+  color: #1a1a1a;
+  padding: 24px;
+}
+html[data-appearance="dark"] body { background: #1f1f1f; color: #e8e8e8; }
+
+.sheet-head { margin: 0 0 16px; }
+.sheet-head h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
+.sheet-head p { margin: 0; }
+.sheet-check { margin: 0 0 16px; padding: 12px; border: 2px solid #c00; background: #fff0f0; color: #a00; font-weight: 600; }
+.sheet-check ul { margin: 6px 0 0; padding-left: 20px; font-weight: 400; }
+.address-error { font-size: 16px; color: #a00; background: #fff0f0; border: 2px solid #c00; padding: 12px; }
+
+.sheet-grid { display: grid; grid-template-columns: repeat(3, 412px); gap: 40px 32px; align-items: start; }
+.sheet-cell { width: 412px; }
+.sheet-caption { margin-top: 8px; }
+.sheet-caption b { font-weight: 600; }
+
+/* The phone: its screen is 412 by 915 CSS pixels, one CSS pixel to one dp. */
+.frame {
+  position: relative;
+  width: 412px;
+  height: 915px;
+  overflow: hidden;
+  outline: 1px solid #888;
+  background: #fff;
+  color: #000;
+}
+.frame[data-appearance="dark"] { background: #000; color: #fff; }
+.frame-page { position: absolute; left: 0; top: 0; width: 412px; overflow: hidden; }
+.frame-page > * { width: 100%; height: 100%; box-sizing: border-box; }
+/* The status strip lies over the page's top inset, as a phone's does. */
+.frame-strip {
+  position: absolute; left: 0; top: 0; width: 412px; height: 40px;
+  display: flex; align-items: center; padding: 0 20px; box-sizing: border-box;
+  font: 600 14px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #000; pointer-events: none; z-index: 2;
+}
+.frame[data-appearance="dark"] .frame-strip { color: #fff; }
+.frame-keyboard {
+  position: absolute; left: 0; bottom: 0; width: 412px; height: 300px;
+  background: #9e9e9e; color: #333; display: flex; align-items: center; justify-content: center;
+  font: 600 16px/1 system-ui, sans-serif; letter-spacing: 0.1em; z-index: 2;
+}
+.frame-error {
+  box-sizing: border-box; padding: 56px 16px 16px; background: #fff0f0; color: #a00;
+  border: 4px solid #c00; font: 13px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word;
+}
+
+/* Nothing moves: no animation, no transition, no blinking caret. */
+.frame *, .frame *::before, .frame *::after {
+  animation: none !important;
+  transition: none !important;
+  caret-color: transparent !important;
+}

@@ -1,5 +1,7 @@
 # Building a mobile app from Windows
 
+**Read this as a record of the first owner's machine.** Its paths, firewall, emulators and network address are that machine's, as they stood on the date written. On another machine, start from `docs/HANDOFF.md`, and take from this page what to set up, not where things are.
+
 How this app is built and checked with Windows machines, no Mac, and teammates' own Android phones and iPhones. Written by the lead on 2026-11-13 from a research pass made that day.
 
 Each claim says how far it is trusted: **confirmed** means a researcher read it on a current official page that day; **reported** means a forum, vendor blog or search summary; **unverified** means nobody has checked it. None of it has been tried on this project yet. Anything relied on is tried on a real phone first.
@@ -123,7 +125,7 @@ Each says how it is known. None of it has run on a phone.
 
 ## Seen on an Android emulator (2026-11-14)
 
-The first run anywhere but a browser: two emulators of a Pixel 9 with Android 37 (Google APIs and Play Store image), Expo Go 58.0.5, this machine's slot 1. Screenshots are in `C:\Users\leofo\plans\proximity-chat\phones\`. Nothing here is a phone.
+The first run anywhere but a browser: two emulators of a Pixel 9 with Android 37 (Google APIs and Play Store image), Expo Go 58.0.5, this machine's slot 1. Screenshots are in `docs/plans/phones/`. Nothing here is a phone.
 
 - Expo Go reads the dev server's host from `Constants.expoConfig.hostUri`: the debug screen showed it, `127.0.0.1:8101`. Seen.
 - socket.io connects from inside Expo Go: "Connected to the server", and the debug screen named this checkout's server process. Seen.
