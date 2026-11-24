@@ -141,6 +141,15 @@ Some rules in `CLAUDE.md` and `docs/DECISIONS.md` were the first owner's way of 
 
 Rules that are about the code and its safety are worth keeping whoever works on it. Some stood only in a file of the first owner's machine, so they are written here: confirm a cause before a fix that changes behaviour, and ship only instrumentation when nothing confirms it; say what each fix could break; a passing check proves nothing until it has been seen to reach the code it tests; stop only processes your own run started; and a plan or a record meant to last goes where it will not be lost, which is now `docs/plans/`. The mistakes that taught these are in `docs/plans/process-log.md`.
 
+## With Claude Code and nothing else
+
+The first owner asked, the day after the handoff, whether the way this was built would survive someone picking it up with plain Claude Code from this page. The lead's answer (2026-11-24), from reading what Claude Code loads and from one trial:
+
+- **What is held by code survives whatever tool is used:** the gate (`npm run check`), the lint rules for the layers, the tokens and the rooms' seam, the tests, and `npm run land`, which lands only a tree the gate has passed.
+- **What is held by words survives as far as they are read.** Claude Code loads `CLAUDE.md` by itself in every session, and offers the `spec-pipeline` skill from `.claude/skills/`. Until 2026-11-24 three things were not in either: the rule to confirm a cause before a fix, which stood only on this page; how to run the procedure's steps without the first owner's tools; and what to do about a review by another provider's model when there is only one provider. `CLAUDE.md` now has a section, "How work is done here", and the skill ends with "With Claude Code and nothing else".
+- **One thing would have broken on the first day.** Claude Code makes its worktrees inside the checkout, in `.claude/worktrees/`, and one of them made the main checkout's gate fail on files that were not part of any change. The gate now leaves that folder alone (`540c6dd`).
+- **What does not survive:** a builder and a reviewer on two different providers, unless the teammate has both; the review queue page; the browser the agents drove for their trials; and the habit, which nothing enforces. No hook stops an edit on `main`, and nothing on GitHub runs the gate. A check that GitHub runs on every push would be the one thing that makes the gate impossible to skip; it was put to the first owner on 2026-11-24 and is theirs, or the teammate's, to add.
+
 ## Small things worth knowing
 
 - `zod` is imported by the app, and `apps/mobile/package.json` does not list it. It resolves through the workspace, since `packages/shared` and the server list it; a hub change would list it for the app too.

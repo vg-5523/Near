@@ -75,6 +75,18 @@ Every `package.json`, the lockfile, the app config, the TypeScript, lint and for
 
 A builder changes a hub file only when its brief says so. Otherwise it reports what it needs (a dependency, a config value, a token) and the lead orders that change on its own small branch, landed first. `docs/PARALLEL.md` has the rule.
 
+## How work is done here
+
+These held for everything on `main`, and none depends on one tool. The first two are the first owner's own rules, which stood in a file of their machine until the handoff (copied here by the lead, 2026-11-24). The next two are in `docs/PARALLEL.md` and `docs/REVIEW.md`, said here so that every session has them.
+
+- **Confirm the cause before a fix that changes behaviour.** If nothing confirms it, ship only instrumentation, marked `DIAG(<id>)` so it can be deleted later, and say what would confirm it. Say what each fix could break.
+- **A passing check proves nothing until you have seen it reach the code it is meant to test.** Read its output and the diff, not only the result. A new test is seen to fail with its rule broken.
+- **Code reaches `main` only through `npm run land`,** from a branch in a worktree of its own, never by an edit or a commit in the main checkout. The land tool runs the gate on the exact tree that lands. The one exception is the lead's notes: changes to docs only, committed straight to `main` while no landing runs (the owner, 2026-11-13). Every code change on `main` came this way.
+- **Whoever builds a change does not review it.** A review, when one is run (most large changes warrant one, and the choice is the lead's: the owner, 2026-11-21), goes to a fresh agent that is given the diff and the goal and none of the builder's or the lead's reasoning, and that writes nothing.
+- **The procedure is the `spec-pipeline` skill** (`.claude/skills/spec-pipeline/SKILL.md`). It was written for the first owner's tools; its last section says how each step is done with Claude Code and nothing else.
+
+Nothing but the gate is enforced by a tool: no hook and no remote check stops an edit on `main` or a skipped review. The rest holds as far as this file is followed.
+
 ## This machine is shared
 
 Other sessions, other projects and the owner's own programs run here. That was written of the first owner's machine, and it is true of any machine where more than one checkout or agent works at once. The short form, with the rest in `docs/PARALLEL.md`:

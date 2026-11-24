@@ -38,3 +38,9 @@ The first owner kept one log of process failures for all their projects, on thei
 
 - 2026-11-15 | proximity-chat: three builders of the new look's parts in one night (composer, top bar, page with no room) turned a measured height into lines with `typeStyle(...).lineHeight`, which leaves out the phone's own text scale; each review caught it by reading React Native's sources, never by a picture (the browser's scale is always 1 and the gallery's override hides it) | Nothing told a builder until the first review's line landed in docs/zones/mobile.md with `drawnLineHeight`; the later two had branched before it. Fixed: the zone doc names the helper, and every later brief points at it. A lint rule was weighed and not built: the wrong use is arithmetic on a returned value, which a rule cannot tell from a right one
 
+
+## Since the handoff
+
+Lines added in the repository, as the skill's last step says, in the same form.
+
+- 2026-11-24 | proximity-chat: a probe meant for a throwaway clone ran in the real checkout: it made a worktree and a branch there, ran three checks, and removed both, leaving the checkout clean | The clone had been cleared overnight with the scratch folder, and the command chained its steps with `;` after a `cd` that failed, so they ran where the shell already stood. Cost: nothing but the scare. Not fixed beyond the habit: `cd <dir> || exit 1` before anything that writes, which is now in the brief of the builder that followed. One occurrence.
