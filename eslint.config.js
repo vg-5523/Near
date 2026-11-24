@@ -55,7 +55,9 @@ export default defineConfig(
     // What tools generate: build output, coverage, and Expo's and Metro's own
     // folders and type file. `docs/plans/` holds design records and mockups
     // kept for reference, copied in from outside the repository, not this
-    // project's code.
+    // project's code. `.claude/worktrees/` holds worktrees of this same
+    // repository that a tool makes inside the checkout, each with a gate of
+    // its own.
     ignores: [
       "**/dist/",
       "**/coverage/",
@@ -63,6 +65,7 @@ export default defineConfig(
       "**/.metro-cache/",
       "**/expo-env.d.ts",
       "docs/plans/",
+      ".claude/worktrees/",
     ],
   },
   {

@@ -10,3 +10,4 @@ coverage/
 .expo/
 expo-env.d.ts
 .metro-cache/
+.claude/worktrees/

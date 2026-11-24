@@ -10,12 +10,13 @@
  * ran and passed.
  */
 
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { TEST_REPORT } from "./scripts/lib/paths.ts";
 
 export default defineConfig({
   test: {
     include: ["**/*.test.ts", "**/*.test.tsx"],
+    exclude: [...configDefaults.exclude, ".claude/worktrees/**"],
     passWithNoTests: false,
     allowOnly: false,
     reporters: ["default", "json"],
