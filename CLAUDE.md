@@ -94,6 +94,7 @@ Other sessions, other projects and the owner's own programs run here. That was w
 - Stop a process only if your own run started it and recorded its id, or the owner named it. Never by name, port or command line.
 - Use the ports of your slot. Never probe for a free port: on Windows two servers can bind the same one.
 - Before trusting a result, confirm it came from your own server and your own app.
+- A command of several steps stops at the first step that fails: begin it with `set -e`, or put `|| exit 1` after any step the next one depends on, a `cd` above all. Twice on 2026-11-24 the lead's did not: a probe meant for a throwaway copy ran in the main checkout after its `cd` failed, and a commit went ahead after the edit before it had failed (`docs/plans/process-log.md`).
 - Nothing that spends money, installs system software, publishes, deploys, opens a tunnel, pushes to a remote or touches credentials without the owner's word.
 
 ## Done checklist (for a builder)
