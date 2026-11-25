@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { MAX_TEXT_TRANSPORT_LENGTH } from "@proximity/shared/protocol";
-import { canPressSend, chooseSend } from "./sendChoice";
+import { canPressSend, canSendOver, chooseSend } from "./sendChoice";
 
 const EMOJI = String.fromCodePoint(0x1f600);
 
@@ -66,5 +66,16 @@ describe("chooseSend", () => {
     ).toBe("tooLong");
     expect(canPressSend("tooLong")).toBe(true);
     expect(canPressSend("send")).toBe(true);
+  });
+});
+
+describe("canSendOver", () => {
+  it("lets a message go while connected or reconnecting, and not offline, replaced, stopped or with no server", () => {
+    expect(
+      (
+        ["connected", "reconnecting", "offline", "replaced", "stopped"] as const
+      ).filter(canSendOver),
+    ).toEqual(["connected", "reconnecting"]);
+    expect(canSendOver(null)).toBe(false);
   });
 });

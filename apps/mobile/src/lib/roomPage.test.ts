@@ -35,6 +35,7 @@ import {
   nextRoomPage,
   roomPageModel,
   type RoomPageInputs,
+  type RoomPageResult,
 } from "./roomPage";
 import type { ConnectionState } from "./socketClient";
 
@@ -574,6 +575,44 @@ describe("nextRoomPage, the same parts", () => {
     const named = nextRoomPage(first, { ...withLines, roomName: "Kilo 7" });
     expect(named.model.bar?.roomName).toBe("Kilo 7");
     expect(named.model.transcript?.rows).toBe(first.model.transcript?.rows);
+  });
+
+  it("offers Try again under a failed line while a message can go, keeps the rows through a drop's first seconds, and takes it away offline or stopped", () => {
+    const counted = countingHide();
+    const failed = inputs({
+      entries: [...lines, { kind: "notDelivered", token: "t", text: "lost" }],
+      hide: counted.hide,
+    });
+    const tryAgainOf = (result: RoomPageResult) =>
+      result.model.transcript?.rows.flatMap((row) =>
+        row.kind === "message" ? [row.canTryAgain] : [],
+      );
+    const connected = nextRoomPage(null, failed);
+    expect(tryAgainOf(connected)).toEqual([false, false, true]);
+    const made = counted.calls();
+    const reconnecting = nextRoomPage(connected, {
+      ...failed,
+      connectionState: "reconnecting",
+    });
+    expect(counted.calls() - made).toBe(0);
+    expect(reconnecting.model.transcript?.rows).toBe(
+      connected.model.transcript?.rows,
+    );
+    const offline = nextRoomPage(reconnecting, {
+      ...failed,
+      connectionState: "offline",
+    });
+    expect(tryAgainOf(offline)).toEqual([false, false, false]);
+    const replaced = nextRoomPage(offline, {
+      ...failed,
+      connectionState: "replaced",
+    });
+    expect(tryAgainOf(replaced)).toEqual([false, false, false]);
+    expect(tryAgainOf(nextRoomPage(replaced, failed))).toEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 
   it("makes the rows again when the hiding rule changes", () => {

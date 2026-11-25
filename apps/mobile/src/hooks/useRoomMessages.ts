@@ -29,12 +29,19 @@
  * In the web build the log is kept in the tab after each change and given
  * back after a reload, at the first room state, when it names the same room
  * and reader (`keptConversation.ts`); on a phone nothing is kept.
+ * Trying a line again sends its text, as the reader wrote it, to the room the
+ * screen holds now, as a new message with a new token, by the same path and
+ * the same choice as Send. Only a press does it, and each line is sent again
+ * at most once: the guard is a ref checked at the press, since a second press
+ * can come before the render that takes the line away. It reads the log's
+ * lines from a ref too, so the function keeps its identity while lines come
+ * and go.
  *
  * Lifecycle: both subscriptions end when the screen unmounts, and no answer to
  * a send changes the log after that.
  */
 
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type Dispatch, type RefObject } from "react";
 import type { PollsState, RoomState } from "@proximity/shared/protocol";
 import {
   keptLogWrite,
@@ -42,19 +49,50 @@ import {
   restoringLogReducer,
   startRestoring,
 } from "../lib/keptConversation";
-import { screenRoomAction, type LogEntry } from "../lib/messageLog";
+import { lineToTryAgain, screenRoomAction, type LogEntry, type MessageLogAction } from "../lib/messageLog";
 // DIAG(web-session): `keptCopyOf`
 import { keptCopyOf, type KeptCopy } from "../lib/sessionTrace";
 import { TAB_KEEPS, TAB_KEYS, readTabChecked, writeTab } from "../lib/tabStore";
 import { log as rootLog } from "../lib/log";
 import { makeToken } from "../lib/random";
 import { followRoomPushes } from "../lib/roomPushes";
+import type { SocketClient } from "../lib/socketClient";
 import { chooseSend } from "../lib/sendChoice";
 import { useAppServices } from "./appServices";
 // DIAG(web-session)
 import { useConversationTrace } from "./useConversationTrace";
 
 const log = rootLog.child({ module: "roomMessages" });
+
+/** Asks the server to deliver the app's own line `token`, already in the log as pending, and marks it by the answer while the screen is mounted. */
+function requestDelivery(
+  sending: {
+    readonly client: SocketClient;
+    readonly dispatch: Dispatch<MessageLogAction>;
+    readonly isMounted: RefObject<boolean>;
+  },
+  message: {
+    readonly roomId: string;
+    readonly token: string;
+    readonly text: string;
+  },
+): void {
+  const { client, dispatch, isMounted } = sending;
+  const { token } = message;
+  void client.request("message:send", message).then((outcome) => {
+    if (!isMounted.current) {
+      return;
+    }
+    if (!outcome.isDelivered) {
+      dispatch({ type: "notDelivered", token });
+    } else if (outcome.reply.ok) {
+      dispatch({ type: "accepted", token });
+    } else {
+      log.debug("message refused", { code: outcome.reply.code });
+      dispatch({ type: "refused", token, code: outcome.reply.code });
+    }
+  });
+}
 
 /** The current room's messages, and the way to send one to it, for the room state the screen holds. */
 export function useRoomMessages(
@@ -69,6 +107,14 @@ export function useRoomMessages(
    * send.
    */
   readonly send: (text: string) => boolean;
+  /**
+   * Sends again the reader's own line `token`, not delivered or refused for a
+   * reason a second try could cure, as a new message to the current room: the
+   * line goes and a pending one takes its text at the foot. Returns whether
+   * it did: `false`, doing nothing, for a line it may not send again or has
+   * sent again already, with no room or no usable connection.
+   */
+  readonly tryAgain: (token: string) => boolean;
 } {
   const { client } = useAppServices();
   const [start] = useState(() => {
@@ -87,6 +133,10 @@ export function useRoomMessages(
   // DIAG(web-session)
   useConversationTrace(restoring, start.keptCopy);
   const isMounted = useRef(true);
+  // The log's lines as last rendered, read at a press of Try again.
+  const entriesNow = useRef(messageLog.entries);
+  // The tokens of the lines sent again: a line goes once, however often it is pressed.
+  const triedTokens = useRef(new Set<string>());
   const action = screenRoomAction(roomState);
   const { roomId, you } = action;
   const lineage = action.mergedFrom.join(" ");
@@ -99,6 +149,9 @@ export function useRoomMessages(
       writeTab(TAB_KEYS.messageLog, write.text);
     }
   }, [restoring]);
+  useLayoutEffect(() => {
+    entriesNow.current = messageLog.entries;
+  }, [messageLog.entries]);
 
   useEffect(() => {
     isMounted.current = true;
@@ -149,25 +202,42 @@ export function useRoomMessages(
         dispatch({ type: "refused", token, code: "TOO_LONG" });
         return true;
       }
-      void client
-        .request("message:send", { roomId, text, token })
-        .then((outcome) => {
-          if (!isMounted.current) {
-            return;
-          }
-          if (!outcome.isDelivered) {
-            dispatch({ type: "notDelivered", token });
-          } else if (outcome.reply.ok) {
-            dispatch({ type: "accepted", token });
-          } else {
-            log.debug("message refused", { code: outcome.reply.code });
-            dispatch({ type: "refused", token, code: outcome.reply.code });
-          }
-        });
+      requestDelivery({ client, dispatch, isMounted }, { roomId, token, text });
       return true;
     },
     [client, roomId],
   );
 
-  return { entries: messageLog.entries, send };
+  const tryAgain = useCallback(
+    (token: string) => {
+      const line = lineToTryAgain(
+        entriesNow.current,
+        triedTokens.current,
+        token,
+      );
+      if (client === null || roomId === null || line === null) {
+        return false;
+      }
+      const { text } = line;
+      const choice = chooseSend({
+        text,
+        roomId,
+        connectionState: client.snapshot().state,
+      });
+      if (choice !== "send") {
+        return false;
+      }
+      triedTokens.current.add(token);
+      const newToken = makeToken();
+      dispatch({ type: "tryAgain", token, newToken, roomId });
+      requestDelivery(
+        { client, dispatch, isMounted },
+        { roomId, token: newToken, text },
+      );
+      return true;
+    },
+    [client, roomId],
+  );
+
+  return { entries: messageLog.entries, send, tryAgain };
 }

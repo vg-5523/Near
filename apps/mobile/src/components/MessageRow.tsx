@@ -7,7 +7,9 @@
  * knot on the line and the reader's name underlined. A row in a dense room
  * has its figure on every row, the name set inline before the text, and no
  * time. Under the reader's own line not yet delivered stands its state square
- * and its sentence; a refused text is cut at three lines.
+ * and its sentence; a refused text is cut at three lines. Under a failed line
+ * the row says may be sent again stands its Try again key, a secondary press
+ * fitted to its word (`.e-retry`), which sends the line again by its key.
  *
  * It draws what the row says and decides nothing: the text arrives as the
  * reader is shown it, and the time as a time, set in the phone's own form at
@@ -17,12 +19,14 @@
  * row it is the platform's.
  *
  * The row carries `message-row`; its name `sender`, its time `message-time`,
- * its text `message-text` and its status row `message-state`, as the mockup
- * marks `.e-msg`, `.e-sender`, `.e-time`, `.e-text` and `.e-status`.
+ * its text `message-text`, its status row `message-state` and its key
+ * `try-again`, as the mockup marks `.e-msg`, `.e-sender`, `.e-time`,
+ * `.e-text`, `.e-status` and `.e-retry`.
  */
 
 import { memo } from "react";
 import { Text, View } from "react-native";
+import type { RoomPageActions } from "../lib/roomPage";
 import type { MessageRow as MessageLine } from "../lib/transcriptRows";
 import { KNOT_PLACE } from "../theme/parts/drawn";
 import { MESSAGE_ROW } from "../theme/parts/transcript";
@@ -30,6 +34,7 @@ import { typeStyle } from "../theme/theme";
 import { themedStyles } from "../theme/themedStyles";
 import { PAGE, TEXT_LINE, TYPE } from "../theme/tokens";
 import { say } from "../wording";
+import { AppButton } from "./AppButton";
 import { Figure } from "./Figure";
 import { Knot } from "./Knot";
 import { StateLine } from "./StateLine";
@@ -37,6 +42,8 @@ import { StateLine } from "./StateLine";
 /** Props of `MessageRow`. */
 export interface MessageRowProps {
   readonly row: MessageLine;
+  /** Sends the line again by its row's key; called only from the key the row offers. */
+  readonly tryAgain: RoomPageActions["tryAgain"];
 }
 
 const useStyles = themedStyles((theme) => ({
@@ -93,21 +100,45 @@ const useStyles = themedStyles((theme) => ({
   },
   inlineName: typeStyle(TYPE.senderInline, theme),
   inlineOwn: { textDecorationLine: "underline" },
+  // The press fits its word, at the text's left (`.e-retry`).
+  tryAgain: {
+    alignSelf: "flex-start",
+    marginTop: MESSAGE_ROW.tryAgainTop,
+    marginBottom: MESSAGE_ROW.tryAgainBottom,
+  },
 }));
 
 type Styles = ReturnType<typeof useStyles>;
 
-/** The state line under the reader's own line not yet delivered; `null` for a delivered message. */
-function Status({ row }: MessageRowProps) {
+/** The state line under the reader's own line not yet delivered, and its Try again key when the row offers one; `null` for a delivered message. */
+function Status({
+  row,
+  tryAgain,
+  styles,
+}: MessageRowProps & { readonly styles: Styles }) {
   if (row.state === null || row.stateSentence === null) {
     return null;
   }
   return (
-    <StateLine
-      state={row.state}
-      sentence={say(row.stateSentence)}
-      testID="message-state"
-    />
+    <>
+      <StateLine
+        state={row.state}
+        sentence={say(row.stateSentence)}
+        testID="message-state"
+      />
+      {row.canTryAgain ? (
+        <View style={styles.tryAgain}>
+          <AppButton
+            kind="secondary"
+            label={say("line.tryAgain")}
+            onPress={() => {
+              tryAgain(row.key);
+            }}
+            testID="try-again"
+          />
+        </View>
+      ) : null}
+    </>
   );
 }
 
@@ -115,7 +146,7 @@ function Status({ row }: MessageRowProps) {
 function HeadLine({
   row,
   styles,
-}: MessageRowProps & { readonly styles: Styles }) {
+}: Pick<MessageRowProps, "row"> & { readonly styles: Styles }) {
   return (
     <View style={styles.headLine}>
       <View style={styles.nameBox}>
@@ -135,6 +166,7 @@ function HeadLine({
 
 function DenseRow({
   row,
+  tryAgain,
   styles,
 }: MessageRowProps & { readonly styles: Styles }) {
   return (
@@ -159,16 +191,16 @@ function DenseRow({
           </Text>{" "}
           {row.text}
         </Text>
-        <Status row={row} />
+        <Status row={row} tryAgain={tryAgain} styles={styles} />
       </View>
     </View>
   );
 }
 
-function MessageRowView({ row }: MessageRowProps) {
+function MessageRowView({ row, tryAgain }: MessageRowProps) {
   const styles = useStyles();
   if (row.isDense) {
-    return <DenseRow row={row} styles={styles} />;
+    return <DenseRow row={row} tryAgain={tryAgain} styles={styles} />;
   }
   return (
     <View
@@ -197,11 +229,11 @@ function MessageRowView({ row }: MessageRowProps) {
         >
           {row.text}
         </Text>
-        <Status row={row} />
+        <Status row={row} tryAgain={tryAgain} styles={styles} />
       </View>
     </View>
   );
 }
 
-/** A message of the conversation, drawn again only when its row changes. */
+/** A message of the conversation, drawn again only when its row or the way to try a line again changes. */
 export const MessageRow = memo(MessageRowView);

@@ -90,6 +90,7 @@ function input(
     isDense: false,
     listening: NOT_YET_LISTENING,
     cues: null,
+    canSend: true,
     ...change,
   };
 }
@@ -144,6 +145,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
         text: "text of 1-1",
         state: null,
         stateSentence: null,
+        canTryAgain: false,
         beforeJoin: null,
       },
       {
@@ -159,6 +161,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
         text: "text of 1-2",
         state: null,
         stateSentence: null,
+        canTryAgain: false,
         beforeJoin: null,
       },
       {
@@ -174,6 +177,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
         text: "text of 1-3",
         state: null,
         stateSentence: null,
+        canTryAgain: false,
         beforeJoin: null,
       },
       {
@@ -189,6 +193,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
         text: "text of p1",
         state: "pending",
         stateSentence: "chat.pending",
+        canTryAgain: false,
         beforeJoin: null,
       },
     ]);
@@ -209,6 +214,40 @@ describe("transcriptRows, heads, names, figures and times", () => {
       ["notDelivered", "chat.notDelivered"],
       ["refused", "chat.refused.TOO_FAST"],
     ]);
+  });
+
+  it("offers Try again under a line not delivered and a refusal a second try could cure, and under no other line", () => {
+    const rows = messages(
+      transcriptRows(
+        input([
+          delivered("1-1", T0, READER),
+          { kind: "pending", token: "p", text: "a" },
+          { kind: "sent", token: "s", text: "b" },
+          { kind: "notDelivered", token: "n", text: "c" },
+          { kind: "refused", token: "fast", text: "d", code: "TOO_FAST" },
+          { kind: "refused", token: "wrong", text: "e", code: "WRONG_ROOM" },
+          { kind: "refused", token: "long", text: "f", code: "TOO_LONG" },
+        ]),
+      ),
+    );
+    expect(rows.filter((row) => row.canTryAgain).map((row) => row.key)).toEqual(
+      ["n", "fast", "wrong"],
+    );
+  });
+
+  it("offers no Try again while a message cannot go", () => {
+    const rows = messages(
+      transcriptRows(
+        input(
+          [
+            { kind: "notDelivered", token: "n", text: "c" },
+            { kind: "refused", token: "fast", text: "d", code: "TOO_FAST" },
+          ],
+          { canSend: false },
+        ),
+      ),
+    );
+    expect(rows.map((row) => row.canTryAgain)).toEqual([false, false]);
   });
 
   it("shows a sender who changed name under the name now, by member key", () => {

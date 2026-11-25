@@ -21,6 +21,12 @@
  * heads the next message and gives it its time is this model's rule: the
  * stretch claims no length, so the time says when talk is heard again.
  *
+ * A line of the reader's own that may be sent again (`mayTryAgain`: not
+ * delivered, or refused for a reason a second try could cure) carries its
+ * Try again key while a message can go, by Send's own rule (`canSendOver`):
+ * none while the connection is offline, replaced or stopped, or with no
+ * server, since its press could send nothing then.
+ *
  * Each row carries what its component draws and nothing to work out: the
  * text as the reader is shown it, through the one `hide` the screen holds,
  * so no component calls `hide`; the sender's name as it is now; the figure's
@@ -43,7 +49,12 @@ import { isSameFields } from "./keep";
 import { lineSentAtMs, wasNotHeard, type Listening } from "./listening";
 import { memberCue } from "./memberCue";
 import { senderNickname, type SeenNicknames } from "./memberList";
-import type { LogEntry, LogMarker, SendRefusalCode } from "./messageLog";
+import {
+  mayTryAgain,
+  type LogEntry,
+  type LogMarker,
+  type SendRefusalCode,
+} from "./messageLog";
 import { silenceGapMs, silenceTicks } from "./silence";
 import { SILENCE } from "../theme/tokens";
 
@@ -81,6 +92,8 @@ export interface MessageRow {
   readonly state: StateSquareKind | null;
   /** The sentence beside the state square; `null` when there is none. */
   readonly stateSentence: LineStateSentence | null;
+  /** Whether its Try again key stands: the reader's own line that `mayTryAgain` allows, while a message can go. */
+  readonly canTryAgain: boolean;
   /** How the row is marked above the join of a room absorbed into an older one: no row is marked yet, so it has no form. */
   readonly beforeJoin: null;
 }
@@ -173,6 +186,8 @@ export interface TranscriptInput {
   readonly listening: Listening;
   /** Each member's figure number from the server; `null` while it gives none. */
   readonly cues: MemberCues | null;
+  /** Whether a message can go now (`canSendOver`): a line's Try again key stands only then. */
+  readonly canSend: boolean;
 }
 
 /** A log line as the rows read it: a marker's row, or a message with what its row needs. */
@@ -190,6 +205,7 @@ type ReadLine =
       readonly text: string;
       readonly state: StateSquareKind | null;
       readonly stateSentence: LineStateSentence | null;
+      readonly canTryAgain: boolean;
     };
 
 function markerRow(
@@ -232,7 +248,7 @@ function markerRow(
 /** The reader's own line not yet delivered, with its state. */
 function ownLine(
   input: TranscriptInput,
-  line: { readonly token: string; readonly text: string },
+  line: Exclude<LogEntry, { kind: "delivered" | "marker" }>,
   state: StateSquareKind,
   stateSentence: LineStateSentence,
 ): ReadLine {
@@ -247,6 +263,7 @@ function ownLine(
     text: input.hide(line.text),
     state,
     stateSentence,
+    canTryAgain: input.canSend && mayTryAgain(line),
   };
 }
 
@@ -271,6 +288,7 @@ function readLine(entry: LogEntry, input: TranscriptInput): ReadLine {
         text: input.hide(message.text),
         state: null,
         stateSentence: null,
+        canTryAgain: false,
       };
     }
     case "pending":
@@ -362,6 +380,7 @@ export function transcriptRows(
       text: line.text,
       state: line.state,
       stateSentence: line.stateSentence,
+      canTryAgain: line.canTryAgain,
       beforeJoin: null,
     });
     hasMessage = true;

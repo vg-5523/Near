@@ -25,8 +25,10 @@ import { GALLERY_FRAMES } from "./gallery";
  * dense row (the script's `messageRow`); the gap between the name and the time
  * (`.e-head`); the space above and below the text (`.e-text`, none in a dense
  * row, `.e-text-dense`); and the lines a refused text is cut at
- * (`.e-text-clamp`). The state line under the reader's own line not yet
- * delivered takes its measures from `STATE_LINE` in `drawn.ts`.
+ * (`.e-text-clamp`); and the space above and below the Try again key under a
+ * failed line of the reader's own (`.e-retry`). The state line under the
+ * reader's own line not yet delivered takes its measures from `STATE_LINE` in
+ * `drawn.ts`.
  *
  * `nameBaseline` is how far down the sender's line of 19 its baseline lies in
  * the fact face at a text scale of 1, read off the mockup's drawing in a
@@ -43,6 +45,8 @@ export const MESSAGE_ROW = {
   textPad: 1,
   refusedLines: 3,
   nameBaseline: 13,
+  tryAgainTop: 2,
+  tryAgainBottom: 4,
 } as const;
 
 /** The paper laid over the room's line in a silence or a not-heard stretch, before its own line is drawn (`.e-silence .e-gutter-cover`). */

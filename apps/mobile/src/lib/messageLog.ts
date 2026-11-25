@@ -74,6 +74,17 @@
  * dropped and once delivered. The count is kept at a room action that keeps
  * the room and through a merge, and is 0 at a change of room.
  *
+ * A line of the reader's own that was not delivered, or refused for a reason
+ * a second try could cure (`mayTryAgain`), can be sent again by the reader,
+ * as a new message: the line goes from where it stood and a pending line with
+ * its text and a new token is added at the foot, as any send is, to the room
+ * the send names. Nothing is sent again by itself. Since one line goes and one
+ * comes, nothing is cut from the front, `droppedBefore` stays, and every line
+ * after the one tried moves up one, as at the reader's own delivery. The old
+ * token is no longer carried; it stays among the tokens waiting for their
+ * delivery, so a copy the server did deliver after all still shows as the
+ * reader's own.
+ *
  * A delivered message is the user's own exactly when its member key is the
  * reader's, which the server says; while no room state has named the reader,
  * nothing is. A token only matches the user's own delivered message to the
@@ -169,6 +180,62 @@ export type LogEntry =
 
 type OwnEntry = Exclude<LogEntry, { kind: "delivered" | "marker" }>;
 
+/** A line of the reader's own that may be sent again: not delivered, or refused for a reason a second try could cure. */
+export type FailedEntry = Extract<
+  LogEntry,
+  { kind: "refused" | "notDelivered" }
+>;
+
+/**
+ * Whether a second send of the same text could cure each refusal: the room
+ * changed or was not known (`WRONG_ROOM`, `NO_ROOM`, sent to the room the
+ * reader is in now), the sender was too fast (`TOO_FAST`, spec 007, once the
+ * wait is over) or the server failed (`INTERNAL`). An empty or too long text,
+ * a malformed request and another version of the server are refused again.
+ * A new code fails to compile here until it is decided.
+ */
+const IS_CURABLE: Readonly<Record<SendRefusalCode, boolean>> = {
+  NO_ROOM: true,
+  WRONG_ROOM: true,
+  EMPTY: false,
+  TOO_LONG: false,
+  TOO_FAST: true,
+  INVALID_PAYLOAD: false,
+  INTERNAL: true,
+  UNKNOWN_REQUEST: false,
+};
+
+/** Whether `entry` is a line of the reader's own that may be sent again: not delivered, or refused for a reason a second try could cure. */
+export function mayTryAgain(entry: LogEntry): entry is FailedEntry {
+  return (
+    entry.kind === "notDelivered" ||
+    (entry.kind === "refused" && IS_CURABLE[entry.code])
+  );
+}
+
+/**
+ * The line `token` among `entries` that a press of Try again sends again: the
+ * reader's own line `mayTryAgain` allows, unless `tried` holds its token.
+ * Returns `null` for any other token. The caller adds the token to `tried`
+ * once it sends the line, so a second press, even one that comes before the
+ * render that takes the line away, sends nothing.
+ */
+export function lineToTryAgain(
+  entries: readonly LogEntry[],
+  tried: ReadonlySet<string>,
+  token: string,
+): FailedEntry | null {
+  if (tried.has(token)) {
+    return null;
+  }
+  return (
+    entries.find(
+      (entry): entry is FailedEntry =>
+        mayTryAgain(entry) && entry.token === token,
+    ) ?? null
+  );
+}
+
 /** The log of one room. */
 export interface MessageLog {
   /** The room the log belongs to; `null` when the app has no room. */
@@ -217,6 +284,13 @@ export type MessageLogAction =
       readonly code: SendRefusalCode;
     }
   | { readonly type: "notDelivered"; readonly token: string }
+  | {
+      /** Sends again the reader's own line `token`, which `mayTryAgain` allows, as a new pending line `newToken` to the room `roomId`; nothing when there is no such line. */
+      readonly type: "tryAgain";
+      readonly token: string;
+      readonly newToken: string;
+      readonly roomId: string;
+    }
   | { readonly type: "polls"; readonly state: PollsState };
 
 /** The action that tells the log its room and its reader. */
@@ -515,6 +589,54 @@ function withPolls(log: MessageLog, state: PollsState): MessageLog {
   };
 }
 
+/** The log with the app's own message `token` added at the foot as pending: a carried line when it names a room other than the log's. */
+function sent(
+  log: MessageLog,
+  send: {
+    readonly roomId: string;
+    readonly token: string;
+    readonly text: string;
+  },
+): MessageLog {
+  const line: LogEntry = {
+    kind: "pending",
+    token: send.token,
+    text: send.text,
+  };
+  if (send.roomId !== log.roomId) {
+    const carriedTokens = new Set(log.carriedTokens);
+    carriedTokens.add(send.token);
+    return { ...log, carriedTokens, ...newest(log, [...log.entries, line]) };
+  }
+  const ownTokens = new Set(log.ownTokens);
+  ownTokens.add(send.token);
+  return { ...log, ownTokens, ...newest(log, [...log.entries, line]) };
+}
+
+/** The log with the line `action.token` sent again: the line gone, and a pending one with its text at the foot; `log` itself when no line of that token may be tried again. */
+function triedAgain(
+  log: MessageLog,
+  action: Extract<MessageLogAction, { type: "tryAgain" }>,
+): MessageLog {
+  const line = log.entries.find(
+    (entry): entry is FailedEntry =>
+      mayTryAgain(entry) && entry.token === action.token,
+  );
+  if (line === undefined) {
+    return log;
+  }
+  const carriedTokens = new Set(log.carriedTokens);
+  carriedTokens.delete(line.token);
+  return sent(
+    {
+      ...log,
+      carriedTokens,
+      entries: log.entries.filter((entry) => entry !== line),
+    },
+    { roomId: action.roomId, token: action.newToken, text: line.text },
+  );
+}
+
 /** The log after `action`. */
 export function messageLogReducer(
   log: MessageLog,
@@ -525,30 +647,10 @@ export function messageLogReducer(
       return followRoom(log, action);
     case "delivered":
       return delivered(log, action.message);
-    case "sent": {
-      if (action.roomId !== log.roomId) {
-        const carriedTokens = new Set(log.carriedTokens);
-        carriedTokens.add(action.token);
-        return {
-          ...log,
-          carriedTokens,
-          ...newest(log, [
-            ...log.entries,
-            { kind: "pending", token: action.token, text: action.text },
-          ]),
-        };
-      }
-      const ownTokens = new Set(log.ownTokens);
-      ownTokens.add(action.token);
-      return {
-        ...log,
-        ownTokens,
-        ...newest(log, [
-          ...log.entries,
-          { kind: "pending", token: action.token, text: action.text },
-        ]),
-      };
-    }
+    case "sent":
+      return sent(log, action);
+    case "tryAgain":
+      return triedAgain(log, action);
     case "accepted":
       return accepted(log, action.token);
     case "refused":

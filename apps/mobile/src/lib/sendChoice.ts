@@ -10,7 +10,8 @@
  * the app says there is no connection, nothing is taken: the words stay in
  * the field. A message taken in those first seconds whose connection does not
  * return in time is still marked "may or may not have been delivered", though
- * it was never sent.
+ * it was never sent. A line's Try again key stands by the same rule
+ * (`canSendOver`), so it is offered exactly while Send could take a message.
  *
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
@@ -44,6 +45,11 @@ function isSendingOff(state: ConnectionState): boolean {
   }
 }
 
+/** Whether a message can go over a connection in `connectionState`: connected, or reconnecting, when it goes as the connection returns. `null` is the app with no server, which sends nothing. */
+export function canSendOver(connectionState: ConnectionState | null): boolean {
+  return connectionState !== null && !isSendingOff(connectionState);
+}
+
 /** What becomes of `text`, written in the room `roomId` over a connection in `connectionState`. */
 export function chooseSend(message: {
   readonly text: string;
@@ -52,11 +58,7 @@ export function chooseSend(message: {
   /** The connection's state; `null` when the app has no server. */
   readonly connectionState: ConnectionState | null;
 }): SendChoice {
-  if (
-    message.connectionState === null ||
-    isSendingOff(message.connectionState) ||
-    message.roomId === null
-  ) {
+  if (!canSendOver(message.connectionState) || message.roomId === null) {
     return "unavailable";
   }
   const length = countCodePoints(message.text);

@@ -546,6 +546,7 @@ const SENTENCES = {
     values.count === 1
       ? "1 new message"
       : `${String(values.count)} new messages`,
+  "line.tryAgain": () => "Try again",
   "composer.noRoom": () => "You can write when you're in a room.",
   "composer.stopped": () => "Nothing can be sent from here.",
   "strip.useHere": () => "Use it here",

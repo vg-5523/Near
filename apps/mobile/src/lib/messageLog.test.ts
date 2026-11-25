@@ -1,6 +1,7 @@
 /**
  * Tests of the message log: rooms and the reader's member key, delivered
- * messages, and the app's own messages from pending to delivered.
+ * messages, the app's own messages from pending to delivered, and a failed
+ * one sent again.
  */
 
 import { describe, expect, expectTypeOf, it } from "vitest";
@@ -12,12 +13,16 @@ import {
 import {
   EMPTY_MESSAGE_LOG,
   MAX_LOG_ENTRIES,
+  lineToTryAgain,
+  mayTryAgain,
   messageLogReducer,
   roomAction,
   screenRoomAction,
   type DeliveredMessage,
+  type LogEntry,
   type MessageLog,
   type MessageLogAction,
+  type SendRefusalCode,
   isCountedMessage,
 } from "./messageLog";
 
@@ -1374,5 +1379,230 @@ describe("messageLogReducer, poll lines", () => {
       state: pollsState("1-7", ["1-7.1"]),
     });
     expect(again).toBe(log);
+  });
+});
+
+describe("trying a line of the reader's own again", () => {
+  /** The reader's line `token`, sent to 1-7 and answered by `answer`. */
+  function failed(
+    token: string,
+    answer:
+      | { readonly type: "notDelivered" }
+      | { readonly type: "refused"; readonly code: SendRefusalCode },
+  ): MessageLogAction[] {
+    return [
+      { type: "sent", roomId: "1-7", token, text: `text of ${token}` },
+      { ...answer, token },
+    ];
+  }
+
+  /** Sends the line `token` again, as `newToken`, to 1-7. */
+  function tryAgain(token: string, newToken = "again"): MessageLogAction {
+    return { type: "tryAgain", token, newToken, roomId: "1-7" };
+  }
+
+  const ALL_CODES: readonly SendRefusalCode[] = [
+    "NO_ROOM",
+    "WRONG_ROOM",
+    "EMPTY",
+    "TOO_LONG",
+    "TOO_FAST",
+    "INVALID_PAYLOAD",
+    "INTERNAL",
+    "UNKNOWN_REQUEST",
+  ];
+
+  it("allows a line not delivered, and a refusal a second try could cure: no room, wrong room, too fast, the server failed", () => {
+    expect(
+      ALL_CODES.filter((code) =>
+        mayTryAgain({ kind: "refused", token: "t", text: "x", code }),
+      ),
+    ).toEqual(["NO_ROOM", "WRONG_ROOM", "TOO_FAST", "INTERNAL"]);
+    expect(mayTryAgain({ kind: "notDelivered", token: "t", text: "x" })).toBe(
+      true,
+    );
+  });
+
+  it("allows no line on its way, sent, delivered or marking something", () => {
+    const lines: readonly LogEntry[] = [
+      { kind: "pending", token: "t", text: "x" },
+      { kind: "sent", token: "t", text: "x" },
+      { kind: "delivered", message: mine({ token: "t" }), isOwn: true },
+      {
+        kind: "marker",
+        key: "merged:1-3",
+        marker: { code: "joinedOlder", isRenamed: false },
+      },
+    ];
+    expect(lines.filter(mayTryAgain)).toEqual([]);
+  });
+
+  it("takes the line from where it stood and adds a pending line with its text and the new token at the foot", () => {
+    const before = run(IN_ROOM, ...failed("t", { type: "notDelivered" }), {
+      type: "delivered",
+      message: delivered({ id: "1-20" }),
+    });
+    const after = messageLogReducer(before, tryAgain("t"));
+    expect(after.entries).toEqual([
+      before.entries[1],
+      { kind: "pending", token: "again", text: "text of t" },
+    ]);
+    expect(after.ownTokens.has("again")).toBe(true);
+  });
+
+  it("sends again a line refused by the send limit (spec 007)", () => {
+    const log = run(
+      IN_ROOM,
+      ...failed("t", { type: "refused", code: "TOO_FAST" }),
+      tryAgain("t"),
+    );
+    expect(log.entries).toEqual([
+      { kind: "pending", token: "again", text: "text of t" },
+    ]);
+  });
+
+  it("marks the new line by its own answer, and replaces it with its own delivery", () => {
+    const tried = run(
+      IN_ROOM,
+      ...failed("t", { type: "refused", code: "INTERNAL" }),
+      tryAgain("t"),
+    );
+    const accepted = messageLogReducer(tried, {
+      type: "accepted",
+      token: "again",
+    });
+    expect(accepted.entries).toEqual([
+      { kind: "sent", token: "again", text: "text of t" },
+    ]);
+    const own = mine({ id: "1-30", token: "again", text: "text of t" });
+    expect(
+      messageLogReducer(accepted, { type: "delivered", message: own }).entries,
+    ).toEqual([{ kind: "delivered", message: own, isOwn: true }]);
+  });
+
+  it("does nothing for a line it may not send again, a token it does not hold, or a line already sent again", () => {
+    const tooLong = run(
+      IN_ROOM,
+      ...failed("t", { type: "refused", code: "TOO_LONG" }),
+    );
+    expect(messageLogReducer(tooLong, tryAgain("t"))).toBe(tooLong);
+    const waiting = run(IN_ROOM, {
+      type: "sent",
+      roomId: "1-7",
+      token: "t",
+      text: "x",
+    });
+    expect(messageLogReducer(waiting, tryAgain("t"))).toBe(waiting);
+    expect(messageLogReducer(waiting, tryAgain("nobody"))).toBe(waiting);
+    const once = run(
+      IN_ROOM,
+      ...failed("t", { type: "notDelivered" }),
+      tryAgain("t", "again"),
+    );
+    expect(messageLogReducer(once, tryAgain("t", "twice"))).toBe(once);
+  });
+
+  it("keeps the count of messages dropped from the front, markers not counted, and the number of lines, at the cap", () => {
+    let log = run(
+      IN_ROOM,
+      { type: "polls", state: pollsState("1-7", ["1-7.1"]) },
+      ...failed("t", { type: "notDelivered" }),
+    );
+    for (let i = 0; i < MAX_LOG_ENTRIES + 3; i += 1) {
+      log = messageLogReducer(log, {
+        type: "delivered",
+        message: delivered({ id: `1-${String(i + 100)}` }),
+      });
+      if (i === MAX_LOG_ENTRIES - 5) {
+        log = messageLogReducer(log, {
+          type: "sent",
+          roomId: "1-7",
+          token: "late",
+          text: "late",
+        });
+        log = messageLogReducer(log, { type: "notDelivered", token: "late" });
+      }
+    }
+    expect(log.entries).toHaveLength(MAX_LOG_ENTRIES);
+    expect(log.entries.some((entry) => entry.kind === "marker")).toBe(false);
+    // Cut so far: the poll's marker, the failed line and four messages; the marker is not counted.
+    expect(log.droppedBefore).toBe(5);
+    const tried = messageLogReducer(log, tryAgain("late"));
+    expect(tried.entries).toHaveLength(MAX_LOG_ENTRIES);
+    expect(tried.droppedBefore).toBe(log.droppedBefore);
+    expect(tried.entries.at(-1)).toEqual({
+      kind: "pending",
+      token: "again",
+      text: "late",
+    });
+    expect(tried.entries.filter(isCountedMessage)).toHaveLength(
+      log.entries.filter(isCountedMessage).length,
+    );
+  });
+
+  it("makes a line carried from the room left a line of this room: its acceptance shows it as sent", () => {
+    const carried = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "t", text: "mine" },
+      roomAction(roomState("1-8")),
+      { type: "refused", token: "t", code: "WRONG_ROOM" },
+    );
+    expect(carried.carriedTokens.has("t")).toBe(true);
+    const tried = messageLogReducer(carried, {
+      type: "tryAgain",
+      token: "t",
+      newToken: "again",
+      roomId: "1-8",
+    });
+    expect(tried.carriedTokens.has("t")).toBe(false);
+    expect(tried.carriedTokens.has("again")).toBe(false);
+    expect(
+      messageLogReducer(tried, { type: "accepted", token: "again" }).entries,
+    ).toEqual([{ kind: "sent", token: "again", text: "mine" }]);
+  });
+
+  it("adds the new line as carried when the send names a room other than the log's", () => {
+    const tried = messageLogReducer(
+      run(IN_ROOM, ...failed("t", { type: "notDelivered" })),
+      { type: "tryAgain", token: "t", newToken: "again", roomId: "1-6" },
+    );
+    expect(tried.carriedTokens.has("again")).toBe(true);
+    expect(tried.entries).toEqual([
+      { kind: "pending", token: "again", text: "text of t" },
+    ]);
+  });
+
+  it("still shows the first copy as the reader's own when the server did deliver it after all", () => {
+    const tried = run(
+      IN_ROOM,
+      ...failed("t", { type: "notDelivered" }),
+      tryAgain("t"),
+    );
+    const first = mine({ id: "1-40", token: "t", text: "text of t" });
+    expect(
+      messageLogReducer(tried, { type: "delivered", message: first }).entries,
+    ).toEqual([
+      { kind: "pending", token: "again", text: "text of t" },
+      { kind: "delivered", message: first, isOwn: true },
+    ]);
+  });
+});
+
+describe("lineToTryAgain", () => {
+  const LINES: readonly LogEntry[] = [
+    { kind: "notDelivered", token: "lost", text: "lost text" },
+    { kind: "refused", token: "long", text: "long text", code: "TOO_LONG" },
+    { kind: "pending", token: "going", text: "going text" },
+  ];
+
+  it("gives the line a press sends again, and nothing for a line it may not", () => {
+    expect(lineToTryAgain(LINES, new Set(), "lost")).toEqual(LINES[0]);
+    expect(lineToTryAgain(LINES, new Set(), "long")).toBeNull();
+    expect(lineToTryAgain(LINES, new Set(), "going")).toBeNull();
+    expect(lineToTryAgain(LINES, new Set(), "nobody")).toBeNull();
+  });
+
+  it("gives nothing for a line already sent again, though a stale render still holds it", () => {
+    expect(lineToTryAgain(LINES, new Set(["lost"]), "lost")).toBeNull();
   });
 });

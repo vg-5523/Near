@@ -121,14 +121,15 @@ function rowKey(row: TranscriptRow): string {
   return row.key;
 }
 
-/** The component that draws `row`; a poll's marker line runs `openPolls` when pressed. */
+/** The component that draws `row`; a poll's marker line runs `openPolls` when pressed, and a failed line's key `tryAgain`. */
 function renderRow(
   { item }: ListRenderItemInfo<TranscriptRow>,
   openPolls: () => void,
+  tryAgain: RoomPageActions["tryAgain"],
 ): ReactElement {
   switch (item.kind) {
     case "message":
-      return <MessageRow row={item} />;
+      return <MessageRow row={item} tryAgain={tryAgain} />;
     case "silence":
     case "notHeard":
       return <SilenceRow quiet={item} />;
@@ -221,8 +222,8 @@ function TranscriptView({ transcript, actions, footInset }: TranscriptProps) {
     openSheet("polls");
   }, [openSheet]);
   const renderItem = useCallback(
-    (info: ListRenderItemInfo<TranscriptRow>) => renderRow(info, openPolls),
-    [openPolls],
+    (info: ListRenderItemInfo<TranscriptRow>) => renderRow(info, openPolls, actions.tryAgain),
+    [openPolls, actions.tryAgain],
   );
   const list = useRef<ComponentRef<typeof FlatList<TranscriptRow>>>(null);
   const lastKey = transcript.rows.at(-1)?.key ?? null;

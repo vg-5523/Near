@@ -26,7 +26,8 @@
  * and the list is sent to the newest at a change of room that is not a merge
  * (`useListHold`). The settings key is offered only where the platform can
  * open phone settings; browser location retry is separate. While the first
- * screen stands the position keeper is held until the reader goes on.
+ * screen stands the position keeper is held until the reader goes on. Retry
+ * sends again from the original line through `useRoomMessages`.
  *
  * Owns: the draft, which sheet is open, and the order of the hooks.
  * Delegates: every decision about the page to `roomPage.ts`, sending to
@@ -105,7 +106,7 @@ export function useRoomPage(): RoomPageWiring {
     isAskingAgain,
   } = usePositionKeeper(replies, firstScreen.stands);
   const roomId = roomState?.room?.id ?? null;
-  const { entries, send } = useRoomMessages(roomState, polls.state);
+  const { entries, send, tryAgain } = useRoomMessages(roomState, polls.state);
   const another = useAnotherNickname(roomId);
   const seen = useSeenNicknames(roomState);
   const cussFilter = useCussFilter();
@@ -210,7 +211,7 @@ export function useRoomPage(): RoomPageWiring {
       goToNewest,
       noteView,
       closeCard,
-      tryAgain: nothing,
+      tryAgain,
       openSettings,
       askLocationAgain: askAgain,
       connectHere: nothing,
@@ -219,6 +220,7 @@ export function useRoomPage(): RoomPageWiring {
     }),
     [
       send,
+      tryAgain,
       roomId,
       ask,
       toggle,
