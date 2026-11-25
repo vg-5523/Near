@@ -21,7 +21,7 @@
  * page, at a large text or on a small screen, they are scrolled to and never
  * cut, and the mark stays beside them.
  *
- * Blip's mark heads the column, above the headline at the column's left and
+ * Near's mark heads the column, above the headline at the column's left and
  * one gap above it, at a place of its own that the words' layout never moves.
  *
  * Its part's `key` is drawn in the key slot, last in the column under the
@@ -30,7 +30,7 @@
  * settings is not drawn: no caller says the platform can open the phone's
  * settings, and its word has no wording code.
  *
- * It carries `before-room`; its parts carry `blip-mark`,
+ * It carries `before-room`; its parts carry `near-mark`,
  * `thread`, `seek`, `thread-break`, `thread-bar`, `knot`, `state-headline`,
  * `state-sub`, `connection-line` with its `state-square`, and
  * `connection-sentence`, and `before-room-key`.
@@ -52,11 +52,11 @@ import {
   THREAD,
 } from "../theme/parts/beforeRoom";
 import { themedStyles } from "../theme/themedStyles";
-import { BLIP_MARK, PAGE, ROOM_LINE_LEFT, STROKE, TYPE } from "../theme/tokens";
+import { NEAR_MARK, PAGE, ROOM_LINE_LEFT, STROKE, TYPE } from "../theme/tokens";
 import { say } from "../wording";
 import { AppButton } from "./AppButton";
 import { AppText } from "./AppText";
-import { BlipMark } from "./BlipMark";
+import { NearMark } from "./NearMark";
 import { EmptyHead } from "./EmptyHead";
 import { Knot } from "./Knot";
 import { LineSegment } from "./LineSegment";
@@ -136,7 +136,7 @@ const useStyles = themedStyles((theme) => ({
   brand: {
     position: "absolute",
     left: BEFORE_ROOM_COLUMN.left,
-    top: BEFORE_ROOM_COLUMN.top - BEFORE_ROOM_COLUMN.gap - BLIP_MARK.side,
+    top: BEFORE_ROOM_COLUMN.top - BEFORE_ROOM_COLUMN.gap - NEAR_MARK.side,
   },
   connection: {
     flexDirection: "row",
@@ -223,7 +223,7 @@ function BeforeRoomPageView({ beforeRoom, actions }: BeforeRoomPageProps) {
       </View>
       <View style={styles.column}>
         <View style={styles.brand}>
-          <BlipMark />
+          <NearMark />
         </View>
         <AppText role="stateHeadline" variant="title" testID="state-headline">
           {say(headline)}

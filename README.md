@@ -1,6 +1,6 @@
-# Blip
+# Near
 
-A chat that puts you in a room with the people physically around you. Nobody picks a room, types a name or adds a friend: open it near other people and you are talking with them. Built at a hackathon from 2026-11-13 to 2026-11-15, mostly by agents working from specs the team wrote. The repository and its packages are named `proximity-chat`; the app is named Blip.
+A chat that puts you in a room with the people physically around you. Nobody picks a room, types a name or adds a friend: open it near other people and you are talking with them. The app is called Near. Its package identifiers remain `proximity-chat` and `@proximity`.
 
 - **Carrying on from someone else? Start with [`docs/HANDOFF.md`](docs/HANDOFF.md).** It says what exists, what is live, what is built but not landed, and what nobody has checked.
 - **An agent working here reads [`CLAUDE.md`](CLAUDE.md) first.**
