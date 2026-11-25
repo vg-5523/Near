@@ -54,6 +54,16 @@ describe("openSettings on a phone", () => {
       expect(warned).toEqual(["settings could not be opened"]);
     });
   });
+
+  it("logs a native module that is missing, which throws at once, and lets nothing escape", () => {
+    linking.openSettings.mockImplementation(() => {
+      throw new Error("Got unexpected null");
+    });
+    expect(() => {
+      nativeSettings.openSettings();
+    }).not.toThrow();
+    expect(warned).toEqual(["settings could not be opened"]);
+  });
 });
 
 describe("openSettings in the web build", () => {
