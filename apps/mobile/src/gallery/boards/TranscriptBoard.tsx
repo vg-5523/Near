@@ -340,7 +340,7 @@ export function TranscriptBoard() {
       />
       <Sample
         label="The reader's failed lines with no connection: no Try again"
-        height={TRANSCRIPT_BOARD.shortHeight}
+        height={TRANSCRIPT_BOARD.failedOfflineHeight}
         transcript={FAILED_OFFLINE}
       />
       <Sample

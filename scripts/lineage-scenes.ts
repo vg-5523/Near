@@ -24,6 +24,7 @@
  * | `ui.readingOlder` | Where the list stands |
  * | `isKeyboardOpen` | The frame 412 × 615 and a bottom inset of 0 |
  * | The figure numbers, the room's name, the room before and its names, the nearest area, the changes left | Kept apart, under `apart`, as what the app does not hold |
+ * | `notHeldToday` | `apart.mockupNotes`, less the notes the app now holds (`NOTES_NOW_HELD`) |
  *
  * The scenes say which room is the room of five only from its own side: in
  * `merged-in` it is the room the arrivals came from, and the scenes that
@@ -907,11 +908,62 @@ function frameOf(scene: Scene): Value {
 }
 
 /**
+ * The mockup's notes of what the app did not hold that the app now holds, by
+ * the note's name, each with what holds it. The fixtures leave them out of
+ * `mockupNotes`, which keeps only what the app still does not hold. A name
+ * here that no scene's notes carry stops the files being written, so the list
+ * never outlives the mockup's notes.
+ */
+const NOTES_NOW_HELD: Readonly<Record<string, string>> = {
+  retry:
+    "the Try again key under a failed line of the reader's own (apps/mobile/src/lib/tryAgain.ts)",
+  openSettings:
+    "the settings key on the refused page, on a phone; the web build has none (apps/mobile/src/lib/openSettings.native.ts)",
+};
+
+/** The mockup's notes of `scene`, each read and checked, the app now holding them or not. */
+function notesOf(scene: Scene): readonly {
+  readonly name: string;
+  readonly fact: string;
+  readonly wouldTake: string;
+}[] {
+  const at = scene.reading.at;
+  return list(scene.fields["notHeldToday"], at("notHeldToday")).map((item) => {
+    const note = exactly(
+      item,
+      ["name", "fact", "wouldTake"],
+      at("a note of notHeldToday"),
+    );
+    return {
+      name: text(note["name"], at("a note's name")),
+      fact: text(note["fact"], at("a note's fact")),
+      wouldTake: text(note["wouldTake"], at("a note's wouldTake")),
+    };
+  });
+}
+
+/** Refuses a name of `NOTES_NOW_HELD` that no scene's notes carry. */
+function checkNotesNowHeld(scenes: readonly Scene[]): void {
+  const carried = new Set(
+    scenes.flatMap((scene) => notesOf(scene).map((note) => note.name)),
+  );
+  const stale = Object.keys(NOTES_NOW_HELD).filter(
+    (name) => !carried.has(name),
+  );
+  if (stale.length > 0) {
+    throw new ToolError(
+      `notes the app is said to hold now that no scene carries: ${stale.join(", ")}`,
+    );
+  }
+}
+
+/**
  * Row: the figure numbers, the room's name, the room before and its names,
  * the nearest area and the changes left are kept apart, as what the app does
  * not hold; with them the scene's other facts the app does not hold (the step
  * before the location question, a name just changed), the names the scene
- * lets past the server's word lists, and the mockup's own notes.
+ * lets past the server's word lists, and the mockup's own notes but those the
+ * app now holds (`NOTES_NOW_HELD`).
  */
 function apartOf(scene: Scene, changesLeft: number | null): Value {
   const at = scene.reading.at;
@@ -947,19 +999,8 @@ function apartOf(scene: Scene, changesLeft: number | null): Value {
       scene.fields["namesBeyondTodaysLists"],
       at("namesBeyondTodaysLists"),
     ).map((name) => text(name, at("a name beyond today's lists"))),
-    mockupNotes: list(scene.fields["notHeldToday"], at("notHeldToday")).map(
-      (item) => {
-        const note = exactly(
-          item,
-          ["name", "fact", "wouldTake"],
-          at("a note of notHeldToday"),
-        );
-        return {
-          name: text(note["name"], at("a note's name")),
-          fact: text(note["fact"], at("a note's fact")),
-          wouldTake: text(note["wouldTake"], at("a note's wouldTake")),
-        };
-      },
+    mockupNotes: notesOf(scene).filter(
+      (note) => !Object.hasOwn(NOTES_NOW_HELD, note.name),
     ),
   };
 }
@@ -1385,6 +1426,7 @@ async function makeModules(
     );
   }
   const scenes = mockup.scenes.map((scene, i) => sceneOf(scene, i));
+  checkNotesNowHeld(scenes);
   const fixtures = scenes.map((scene) => fixtureOf(scene, scenes));
   const vectors = mockup.scenes.map((scene, i) =>
     vectorsOf(mockup, scene, need(fixtures[i], `fixture of ${scene.name}`)),

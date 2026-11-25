@@ -266,14 +266,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       isBeforeLocation: false,
       isNameJustChanged: false,
       namesBeyondTodaysLists: [],
-      mockupNotes: [
-        {
-          name: "openSettings",
-          fact: "A way from the app to the phone's settings after location was refused.",
-          wouldTake:
-            "The app opening the system's settings page; today it has no control for it.",
-        },
-      ],
+      mockupNotes: [],
     },
   },
   {
@@ -11519,12 +11512,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
             "Nothing the app can know: no answer came in time, and the delivered copy, if it comes, replaces the line.",
         },
         {
-          name: "retry",
-          fact: "Trying a failed message again, on the message itself.",
-          wouldTake:
-            "The app sending the line's text again with a new token; today a failed line stays as it is and nothing sends it again.",
-        },
-        {
           name: "cueNumber",
           fact: "A cue number given by the server with each name.",
           wouldTake:
@@ -20100,12 +20087,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
           fact: "Whether a message marked not delivered did reach the room.",
           wouldTake:
             "Nothing the app can know: no answer came in time, and the delivered copy, if it comes, replaces the line.",
-        },
-        {
-          name: "retry",
-          fact: "Trying a failed message again, on the message itself.",
-          wouldTake:
-            "The app sending the line's text again with a new token; today a failed line stays as it is and nothing sends it again.",
         },
         {
           name: "cueNumber",

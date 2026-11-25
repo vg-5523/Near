@@ -24,6 +24,7 @@ import { useOpenDebug } from "../hooks/useOpenDebug";
 import { createWordHider } from "../lib/cussFilter";
 import { CUSS_LIST } from "../lib/cussList";
 import { closeCard } from "../lib/roomChange";
+import { canOpenSettings } from "../lib/openSettings";
 import {
   nextRoomPage,
   type OpenSheet,
@@ -67,9 +68,10 @@ function nothing() {
 export function ScenePage({ scene, data, frame }: ScenePageProps) {
   const { fixture } = scene;
   const styles = useStyles();
-  const [start] = useState(() =>
-    sceneStart(fixture, sceneHide(createWordHider(CUSS_LIST))),
-  );
+  const [start] = useState(() => ({
+    ...sceneStart(fixture, sceneHide(createWordHider(CUSS_LIST))),
+    canOpenSettings,
+  }));
   const [open, setOpen] = useState<OpenSheet | null>(start.open);
   const [draft, setDraft] = useState(start.draft);
   const [change, setChange] = useState(start.change);

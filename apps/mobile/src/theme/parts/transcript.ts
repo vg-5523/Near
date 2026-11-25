@@ -108,13 +108,14 @@ export const TRANSCRIPT_LIST = {
 /**
  * The conversation's gallery board, the app's own: the width of a sample, the
  * gallery's widest phone frame; the heights of a short sample and a tall
- * one; and the heights that hold every kind of message, and every silence,
- * without scrolling.
+ * one; and the heights that hold every kind of message, the reader's failed
+ * lines with no connection, and every silence, without scrolling.
  */
 export const TRANSCRIPT_BOARD = {
   width: GALLERY_FRAMES["412x915"].width,
   shortHeight: 220,
   tallHeight: 520,
-  everyKindHeight: 760,
+  everyKindHeight: 840,
+  failedOfflineHeight: 270,
   everySilenceHeight: 1060,
 } as const;

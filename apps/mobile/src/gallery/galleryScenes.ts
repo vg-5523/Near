@@ -22,6 +22,11 @@
  * nothing stands behind that key yet. What changed is noted as the page
  * notes it, from the room before where the scene keeps one apart
  * (`sceneChange`).
+ * Whether the phone's settings can be opened, which no fixture
+ * says, is the platform's when a scene is held, so it draws the settings key
+ * where the app would on the device the gallery runs on, and none in a
+ * browser; as the mockup has it, it can, since the mockup draws a phone and
+ * puts the key on its refused page.
  *
  * For the gallery and its tests only: never import this from the app's own
  * screens.
@@ -93,6 +98,8 @@ export interface SceneHeld {
   readonly change: RoomChange;
   /** Where the conversation's list stands: the fixture's place, the list sent to its last row in view. */
   readonly list: ListHold;
+  /** Whether the platform the gallery runs on can open the phone's settings; `false` until the gallery says. */
+  readonly canOpenSettings: boolean;
 }
 
 /** The cuss filter's choice in every scene: read, with nothing stored, so on. */
@@ -299,9 +306,11 @@ export function sceneInputs(
     nowMs: fixture.nowMs,
     open: held.open,
     list: held.list,
-    canOpenSettings: false,
     canAskLocationAgain: false,
     isAskingLocationAgain: false,
+    lastKeyInView:
+      fixture.list.kind === "older" ? fixture.list.lastKeyInView : null,
+    canOpenSettings: isMock || held.canOpenSettings,
     cues: isMock ? fixture.apart.figureNumbers : null,
     roomName: isMock ? fixture.apart.roomName : null,
     isBeforeQuestion: fixture.apart.isBeforeLocation,
@@ -314,7 +323,7 @@ export function sceneHide(hider: WordHider): WordHider {
   return ruleFor(SCENE_FILTER, hider);
 }
 
-/** What the gallery holds of `fixture` when it opens: the fixture's own sheet and draft, `hide`, the record of what was not heard, and what changed. */
+/** What the gallery holds of a fixture: its sheet, draft, filter, listening state, room change, list position and platform settings capability. */
 export function sceneStart(fixture: SceneFixture, hide: WordHider): SceneHeld {
   return {
     open: fixture.open,
@@ -333,6 +342,7 @@ export function sceneStart(fixture: SceneFixture, hide: WordHider): SceneHeld {
             pull: { count: 0, toKey: fixture.list.lastKeyInView },
           }
         : FIRST_HOLD,
+    canOpenSettings: false,
   };
 }
 
