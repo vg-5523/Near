@@ -435,18 +435,18 @@ export const FIGURE_SIZES = {
 export type FigureWidth = keyof typeof FIGURE_SIZES;
 
 /**
- * Blip's own colours, from its logo (`apps/mobile/assets/brand/blip-mark.svg`):
+ * Near's own colours, from its tile mark (`apps/mobile/assets/brand/near-mark.svg`):
  * its middle square's green and its corner square's magenta. They are the
  * same in both appearances; the logo's dark squares are the theme's ink.
  */
 export const BRAND = { green: "#258D73", magenta: "#B33460" } as const;
 
 /**
- * Blip's mark as `BlipMark` draws it, in density-independent pixels: three
+ * Near's mark as `NearMark` draws it, in density-independent pixels: three
  * squares and two gaps across and down, in the logo's 6 to 1, the whole as
  * high as the page with no room's headline is large (`TYPE.stateHeadline`).
  */
-export const BLIP_MARK = {
+export const NEAR_MARK = {
   side: TYPE.stateHeadline.size,
   square: (TYPE.stateHeadline.size * 6) / 20,
   gap: TYPE.stateHeadline.size / 20,

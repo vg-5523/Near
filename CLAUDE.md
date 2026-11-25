@@ -1,6 +1,6 @@
 # proximity-chat
 
-A mobile chat app that puts each user in a room with the people physically around them. It was built at a hackathon, from 2026-11-13 to 2026-11-15, mostly by agents, from feature specs that human teammates submit. The app's name is Blip (the owner's, 2026-11-14); "proximity-chat" stays as the name of the repository and its packages (the lead's, 2026-11-13).
+A mobile chat app that puts each user in a room with the people physically around them. The app is called Near. Its package identifiers remain `proximity-chat` and `@proximity`.
 
 **The project changed hands on 2026-11-23.** Its first owner handed it to a teammate through GitHub, with nothing but this repository. `docs/HANDOFF.md` is the page to start from: what exists, what is live, what is built and not landed, and what nobody has seen run. The records that used to be kept outside the repository are in `docs/plans/`.
 
@@ -8,7 +8,7 @@ A mobile chat app that puts each user in a room with the people physically aroun
 
 **Eight specs have landed on it** (`docs/specs/`): 001, the calculation that says which groups exist and its sandbox page; 002, rooms that last and messages; 003, the room's rough size; 004, names the server gives each member for each room; 005, polls a member asks the room; 006, a filter each person can switch off that hides listed words in what they read; 007, a limit on how often a member may send; and 008, which treats a position the phone says is rougher than 500 m as no position. `docs/zones/rooms.md` is the place to start for anything about rooms, members or messages, and `docs/zones/mobile.md` for the app's side.
 
-**On top of them, by 2026-11-15:** the new look, Lineage, on the room page at `/`, with the old page kept at `/plain` and a gallery of its scenes at `/gallery`; a room no wider than 1 km; a line in the chat when a poll opens; Blip's logo; and the web build published on a host, where the server serves the page, a browser is asked for its position by its own call, a conversation is kept over a reload, and limits hold off a flood (`docs/DEPLOY.md`). `docs/plans/ui/phase4/plan.md` is the plan for the parts of the look that are not built.
+**On top of them, by 2026-11-15:** the new look, Lineage, on the room page at `/`, with the old page kept at `/plain` and a gallery of its scenes at `/gallery`; a room no wider than 1 km; a line in the chat when a poll opens; the app's tile mark; and the web build published on a host, where the server serves the page, a browser is asked for its position by its own call, a conversation is kept over a reload, and limits hold off a flood (`docs/DEPLOY.md`). `docs/plans/ui/phase4/plan.md` is the plan for the parts of the look that are not built.
 
 ## Who is who
 
