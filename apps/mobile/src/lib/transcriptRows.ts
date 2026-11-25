@@ -25,7 +25,9 @@
  * delivered, or refused for a reason a second try could cure) carries its
  * Try again key while a message can go, by Send's own rule (`canSendOver`):
  * none while the connection is offline, replaced or stopped, or with no
- * server, since its press could send nothing then.
+ * server, since its press could send nothing then. The key's word says where
+ * a press sends it (`tryAgainWordOf`): "Try again" for a line sent to the
+ * reader's room now, "Send to this room" for one sent to another room.
  *
  * Each row carries what its component draws and nothing to work out: the
  * text as the reader is shown it, through the one `hide` the screen holds,
@@ -61,6 +63,9 @@ import { SILENCE } from "../theme/tokens";
 /** The kind of state square: on its way, sent, may not have arrived, refused. */
 export type StateSquareKind = "pending" | "sent" | "notDelivered" | "refused";
 
+/** The word of the key that sends one of the reader's own failed lines again: for a line of the room now, and for one carried from another room. */
+export type TryAgainWord = "line.tryAgain" | "line.sendToThisRoom";
+
 /** The sentence under one of the reader's own lines that has not been delivered. */
 export type LineStateSentence =
   | "chat.pending"
@@ -92,8 +97,8 @@ export interface MessageRow {
   readonly state: StateSquareKind | null;
   /** The sentence beside the state square; `null` when there is none. */
   readonly stateSentence: LineStateSentence | null;
-  /** Whether its Try again key stands: the reader's own line that `mayTryAgain` allows, while a message can go. */
-  readonly canTryAgain: boolean;
+  /** The word of its key that sends it again, `tryAgainWordOf`'s; `null` with no key. */
+  readonly tryAgainWord: TryAgainWord | null;
   /** How the row is marked above the join of a room absorbed into an older one: no row is marked yet, so it has no form. */
   readonly beforeJoin: null;
 }
@@ -205,7 +210,7 @@ type ReadLine =
       readonly text: string;
       readonly state: StateSquareKind | null;
       readonly stateSentence: LineStateSentence | null;
-      readonly canTryAgain: boolean;
+      readonly tryAgainWord: TryAgainWord | null;
     };
 
 function markerRow(
@@ -245,6 +250,24 @@ function markerRow(
   }
 }
 
+/**
+ * The word of the key under the reader's own line `line` that sends it
+ * again: "Try again" for a line sent to the reader's room now, and "Send to
+ * this room" for one sent to another room, carried from the room left
+ * through a move, no room or a merge alike, since a press sends it to the
+ * people here. Returns `null`, with no key, for a line `mayTryAgain` does not
+ * allow, or while no message can go.
+ */
+function tryAgainWordOf(
+  line: Exclude<LogEntry, { kind: "delivered" | "marker" }>,
+  input: TranscriptInput,
+): TryAgainWord | null {
+  if (!input.canSend || !mayTryAgain(line)) {
+    return null;
+  }
+  return line.roomId === input.roomId ? "line.tryAgain" : "line.sendToThisRoom";
+}
+
 /** The reader's own line not yet delivered, with its state. */
 function ownLine(
   input: TranscriptInput,
@@ -263,7 +286,7 @@ function ownLine(
     text: input.hide(line.text),
     state,
     stateSentence,
-    canTryAgain: input.canSend && mayTryAgain(line),
+    tryAgainWord: tryAgainWordOf(line, input),
   };
 }
 
@@ -288,7 +311,7 @@ function readLine(entry: LogEntry, input: TranscriptInput): ReadLine {
         text: input.hide(message.text),
         state: null,
         stateSentence: null,
-        canTryAgain: false,
+        tryAgainWord: null,
       };
     }
     case "pending":
@@ -380,7 +403,7 @@ export function transcriptRows(
       text: line.text,
       state: line.state,
       stateSentence: line.stateSentence,
-      canTryAgain: line.canTryAgain,
+      tryAgainWord: line.tryAgainWord,
       beforeJoin: null,
     });
     hasMessage = true;

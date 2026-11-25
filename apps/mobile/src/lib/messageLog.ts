@@ -8,7 +8,9 @@
  * together. A room id other than the one held is a different room: the log is
  * emptied, except for the app's own lines of the room left that are still
  * waiting for their answer or were refused because the room had changed
- * (`WRONG_ROOM`, `NO_ROOM`). Those are carried to the head of the new log. A
+ * (`WRONG_ROOM`, `NO_ROOM`). Those are carried to the head of the new log,
+ * each still holding the room it was sent to, as every line of the reader's
+ * own does, so the page can tell a line written for another room. A
  * waiting one is marked by its answer as in any room, except that acceptance
  * removes it, since the message went to a conversation the app no longer
  * shows. Leaving a room drops every carried line, whatever its state;
@@ -152,6 +154,15 @@ export type SendRefusalCode = Extract<
   { ok: false }
 >["code"];
 
+/** What a line of the reader's own not yet delivered holds, whatever its state. */
+export interface OwnLine {
+  readonly token: string;
+  /** The text as the reader wrote it. */
+  readonly text: string;
+  /** The room the line was sent to, the one it was written for; it stays when the line is carried into another room. */
+  readonly roomId: string;
+}
+
 /** One line of the log. */
 export type LogEntry =
   | {
@@ -159,19 +170,13 @@ export type LogEntry =
       readonly message: DeliveredMessage;
       readonly isOwn: boolean;
     }
-  | { readonly kind: "pending"; readonly token: string; readonly text: string }
-  | { readonly kind: "sent"; readonly token: string; readonly text: string }
-  | {
+  | ({ readonly kind: "pending" } & OwnLine)
+  | ({ readonly kind: "sent" } & OwnLine)
+  | ({
       readonly kind: "refused";
-      readonly token: string;
-      readonly text: string;
       readonly code: SendRefusalCode;
-    }
-  | {
-      readonly kind: "notDelivered";
-      readonly token: string;
-      readonly text: string;
-    }
+    } & OwnLine)
+  | ({ readonly kind: "notDelivered" } & OwnLine)
   | {
       /** A line that marks a merge, `merged:<room id entered>` or `joined:<room id that joined>`, or a poll that opened, `poll:<poll id>`. */
       readonly kind: "marker";
@@ -343,13 +348,13 @@ function newest(
 function replacePending(
   log: MessageLog,
   token: string,
-  replace: (text: string) => LogEntry,
+  replace: (line: OwnLine) => LogEntry,
 ): MessageLog {
   return {
     ...log,
     entries: log.entries.map((entry) =>
       entry.kind === "pending" && entry.token === token
-        ? replace(entry.text)
+        ? replace({ token, text: entry.text, roomId: entry.roomId })
         : entry,
     ),
   };
@@ -422,11 +427,7 @@ function sameRoom(log: MessageLog, you: string | null): MessageLog {
 /** Accepts the app's own pending message with this token: removed when it was carried from the room left, shown as sent otherwise. */
 function accepted(log: MessageLog, token: string): MessageLog {
   if (!log.carriedTokens.has(token)) {
-    return replacePending(log, token, (text) => ({
-      kind: "sent",
-      token,
-      text,
-    }));
+    return replacePending(log, token, (line) => ({ ...line, kind: "sent" }));
   }
   return {
     ...log,
@@ -580,6 +581,7 @@ function sent(
     kind: "pending",
     token: send.token,
     text: send.text,
+    roomId: send.roomId,
   };
   if (send.roomId !== log.roomId) {
     const carriedTokens = new Set(log.carriedTokens);
@@ -632,17 +634,15 @@ export function messageLogReducer(
     case "accepted":
       return accepted(log, action.token);
     case "refused":
-      return replacePending(log, action.token, (text) => ({
+      return replacePending(log, action.token, (line) => ({
+        ...line,
         kind: "refused",
-        token: action.token,
-        text,
         code: action.code,
       }));
     case "notDelivered":
-      return replacePending(log, action.token, (text) => ({
+      return replacePending(log, action.token, (line) => ({
+        ...line,
         kind: "notDelivered",
-        token: action.token,
-        text,
       }));
     case "polls":
       return withPolls(log, action.state);

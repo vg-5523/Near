@@ -580,12 +580,15 @@ describe("nextRoomPage, the same parts", () => {
   it("offers Try again under a failed line while a message can go, keeps the rows through a drop's first seconds, and takes it away offline or stopped", () => {
     const counted = countingHide();
     const failed = inputs({
-      entries: [...lines, { kind: "notDelivered", token: "t", text: "lost" }],
+      entries: [
+        ...lines,
+        { kind: "notDelivered", token: "t", text: "lost", roomId: ROOM },
+      ],
       hide: counted.hide,
     });
     const tryAgainOf = (result: RoomPageResult) =>
       result.model.transcript?.rows.flatMap((row) =>
-        row.kind === "message" ? [row.canTryAgain] : [],
+        row.kind === "message" ? [row.tryAgainWord !== null] : [],
       );
     const connected = nextRoomPage(null, failed);
     expect(tryAgainOf(connected)).toEqual([false, false, true]);

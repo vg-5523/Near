@@ -73,7 +73,7 @@ function delivered(
 }
 
 function pending(token: string): LogEntry {
-  return { kind: "pending", token, text: `text of ${token}` };
+  return { kind: "pending", token, text: `text of ${token}`, roomId: ROOM };
 }
 
 function input(
@@ -145,7 +145,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
         text: "text of 1-1",
         state: null,
         stateSentence: null,
-        canTryAgain: false,
+        tryAgainWord: null,
         beforeJoin: null,
       },
       {
@@ -161,7 +161,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
         text: "text of 1-2",
         state: null,
         stateSentence: null,
-        canTryAgain: false,
+        tryAgainWord: null,
         beforeJoin: null,
       },
       {
@@ -177,7 +177,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
         text: "text of 1-3",
         state: null,
         stateSentence: null,
-        canTryAgain: false,
+        tryAgainWord: null,
         beforeJoin: null,
       },
       {
@@ -193,7 +193,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
         text: "text of p1",
         state: "pending",
         stateSentence: "chat.pending",
-        canTryAgain: false,
+        tryAgainWord: null,
         beforeJoin: null,
       },
     ]);
@@ -203,9 +203,15 @@ describe("transcriptRows, heads, names, figures and times", () => {
     const rows = messages(
       transcriptRows(
         input([
-          { kind: "sent", token: "s", text: "a" },
-          { kind: "notDelivered", token: "n", text: "b" },
-          { kind: "refused", token: "r", text: "c", code: "TOO_FAST" },
+          { kind: "sent", token: "s", text: "a", roomId: ROOM },
+          { kind: "notDelivered", token: "n", text: "b", roomId: ROOM },
+          {
+            kind: "refused",
+            token: "r",
+            text: "c",
+            code: "TOO_FAST",
+            roomId: ROOM,
+          },
         ]),
       ),
     );
@@ -216,38 +222,117 @@ describe("transcriptRows, heads, names, figures and times", () => {
     ]);
   });
 
-  it("offers Try again under a line not delivered and a refusal a second try could cure, and under no other line", () => {
+  it("offers Try again under a line of this room not delivered or refused for a reason a second try could cure, and no key under any other line", () => {
     const rows = messages(
       transcriptRows(
         input([
           delivered("1-1", T0, READER),
-          { kind: "pending", token: "p", text: "a" },
-          { kind: "sent", token: "s", text: "b" },
-          { kind: "notDelivered", token: "n", text: "c" },
-          { kind: "refused", token: "fast", text: "d", code: "TOO_FAST" },
-          { kind: "refused", token: "wrong", text: "e", code: "WRONG_ROOM" },
-          { kind: "refused", token: "long", text: "f", code: "TOO_LONG" },
+          { kind: "pending", token: "p", text: "a", roomId: ROOM },
+          { kind: "sent", token: "s", text: "b", roomId: ROOM },
+          { kind: "notDelivered", token: "n", text: "c", roomId: ROOM },
+          {
+            kind: "refused",
+            token: "fast",
+            text: "d",
+            code: "TOO_FAST",
+            roomId: ROOM,
+          },
+          {
+            kind: "refused",
+            token: "wrong",
+            text: "e",
+            code: "WRONG_ROOM",
+            roomId: ROOM,
+          },
+          {
+            kind: "refused",
+            token: "long",
+            text: "f",
+            code: "TOO_LONG",
+            roomId: ROOM,
+          },
         ]),
       ),
     );
-    expect(rows.filter((row) => row.canTryAgain).map((row) => row.key)).toEqual(
-      ["n", "fast", "wrong"],
-    );
+    expect(rows.map((row) => [row.key, row.tryAgainWord])).toEqual([
+      ["1-1", null],
+      ["p", null],
+      ["s", null],
+      ["n", "line.tryAgain"],
+      ["fast", "line.tryAgain"],
+      ["wrong", "line.tryAgain"],
+      ["long", null],
+    ]);
   });
 
-  it("offers no Try again while a message cannot go", () => {
+  it("offers Send to this room under a line carried from another room: refused for the room changing, for no room, or never answered; and no key where a line of this room would have none", () => {
+    const left = "1794387600000-9";
+    const rows = messages(
+      transcriptRows(
+        input([
+          {
+            kind: "refused",
+            token: "wrong",
+            text: "a",
+            code: "WRONG_ROOM",
+            roomId: left,
+          },
+          {
+            kind: "refused",
+            token: "none",
+            text: "b",
+            code: "NO_ROOM",
+            roomId: left,
+          },
+          { kind: "notDelivered", token: "lost", text: "c", roomId: left },
+          { kind: "pending", token: "going", text: "d", roomId: left },
+          {
+            kind: "refused",
+            token: "long",
+            text: "e",
+            code: "TOO_LONG",
+            roomId: left,
+          },
+          { kind: "notDelivered", token: "here", text: "f", roomId: ROOM },
+        ]),
+      ),
+    );
+    expect(rows.map((row) => [row.key, row.tryAgainWord])).toEqual([
+      ["wrong", "line.sendToThisRoom"],
+      ["none", "line.sendToThisRoom"],
+      ["lost", "line.sendToThisRoom"],
+      ["going", null],
+      ["long", null],
+      ["here", "line.tryAgain"],
+    ]);
+  });
+
+  it("offers no key while a message cannot go, for a line of this room or a carried one", () => {
     const rows = messages(
       transcriptRows(
         input(
           [
-            { kind: "notDelivered", token: "n", text: "c" },
-            { kind: "refused", token: "fast", text: "d", code: "TOO_FAST" },
+            { kind: "notDelivered", token: "n", text: "c", roomId: ROOM },
+            {
+              kind: "refused",
+              token: "fast",
+              text: "d",
+              code: "TOO_FAST",
+              roomId: ROOM,
+            },
+            {
+              kind: "refused",
+              token: "wrong",
+              text: "e",
+              code: "WRONG_ROOM",
+              roomId: "1794387600000-9",
+            },
           ],
           { canSend: false },
         ),
       ),
     );
-    expect(rows.map((row) => row.canTryAgain)).toEqual([false, false]);
+    expect(rows.map((row) => row.tryAgainWord)).toEqual([null, null, null]);
   });
 
   it("shows a sender who changed name under the name now, by member key", () => {

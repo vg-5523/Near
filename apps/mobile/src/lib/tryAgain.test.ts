@@ -9,10 +9,22 @@ import type { LogEntry } from "./messageLog";
 import { claimTryAgain } from "./tryAgain";
 
 const LINES: readonly LogEntry[] = [
-  { kind: "notDelivered", token: "lost", text: "lost text" },
-  { kind: "refused", token: "fast", text: "fast text", code: "TOO_FAST" },
-  { kind: "refused", token: "long", text: "long text", code: "TOO_LONG" },
-  { kind: "pending", token: "going", text: "going text" },
+  { kind: "notDelivered", token: "lost", text: "lost text", roomId: "1-7" },
+  {
+    kind: "refused",
+    token: "fast",
+    text: "fast text",
+    code: "TOO_FAST",
+    roomId: "1-7",
+  },
+  {
+    kind: "refused",
+    token: "long",
+    text: "long text",
+    code: "TOO_LONG",
+    roomId: "1-7",
+  },
+  { kind: "pending", token: "going", text: "going text", roomId: "1-7" },
 ];
 
 /** A press on `token` in the room 1-7 over an open connection, with `change` applied. */
@@ -82,8 +94,14 @@ describe("claimTryAgain", () => {
       kind: "notDelivered",
       token: "huge",
       text: "x".repeat(MAX_TEXT_TRANSPORT_LENGTH + 1),
+      roomId: "1-7",
     };
-    const empty: LogEntry = { kind: "notDelivered", token: "empty", text: "" };
+    const empty: LogEntry = {
+      kind: "notDelivered",
+      token: "empty",
+      text: "",
+      roomId: "1-7",
+    };
     const entries = [overBound, empty];
     expect(claimTryAgain(tried, press("huge", { entries }))).toBeNull();
     expect(claimTryAgain(tried, press("empty", { entries }))).toBeNull();

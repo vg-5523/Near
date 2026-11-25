@@ -90,7 +90,7 @@ describe("followRoomPushes", () => {
       expect(log().carriedTokens).toEqual(new Set(["mine"]));
       dispatch({ type: "refused", token: "mine", code });
       expect(log().entries).toEqual([
-        { kind: "refused", token: "mine", text: "hi", code },
+        { kind: "refused", token: "mine", text: "hi", code, roomId: "1-7" },
       ]);
     },
   );
@@ -109,7 +109,7 @@ describe("followRoomPushes", () => {
     pushes.push("room:state", roomState("1-9"));
     pushes.push("message:delivered", message);
     expect(log().entries).toEqual([
-      { kind: "pending", token: "mine", text: "hi" },
+      { kind: "pending", token: "mine", text: "hi", roomId: "1-7" },
       { kind: "delivered", message, isOwn: false },
     ]);
   });

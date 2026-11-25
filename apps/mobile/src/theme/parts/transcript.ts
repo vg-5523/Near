@@ -107,15 +107,20 @@ export const TRANSCRIPT_LIST = {
 
 /**
  * The conversation's gallery board, the app's own: the width of a sample, the
- * gallery's widest phone frame; the heights of a short sample and a tall
- * one; and the heights that hold every kind of message, the reader's failed
- * lines with no connection, and every silence, without scrolling.
+ * gallery's widest phone frame, and of a narrow one, its smallest; the
+ * heights of a short sample and a tall one; and the heights that hold every
+ * kind of message, the reader's failed lines with no connection, the lines
+ * carried from the room left, wide and narrow, and every silence, without
+ * scrolling.
  */
 export const TRANSCRIPT_BOARD = {
   width: GALLERY_FRAMES["412x915"].width,
+  narrowWidth: GALLERY_FRAMES["320x640"].width,
   shortHeight: 220,
   tallHeight: 520,
   everyKindHeight: 840,
   failedOfflineHeight: 270,
+  carriedHeight: 500,
+  carriedNarrowHeight: 540,
   everySilenceHeight: 1060,
 } as const;

@@ -8,8 +8,9 @@
  * has its figure on every row, the name set inline before the text, and no
  * time. Under the reader's own line not yet delivered stands its state square
  * and its sentence; a refused text is cut at three lines. Under a failed line
- * the row says may be sent again stands its Try again key, a secondary press
- * fitted to its word (`.e-retry`), which sends the line again by its key.
+ * the row says may be sent again stands its key, a secondary press fitted to
+ * its word (`.e-retry`), which sends the line again by its key; the row gives
+ * the word, "Try again" or "Send to this room", which is also its spoken name.
  *
  * It draws what the row says and decides nothing: the text arrives as the
  * reader is shown it, and the time as a time, set in the phone's own form at
@@ -126,18 +127,18 @@ function Status({
         sentence={say(row.stateSentence)}
         testID="message-state"
       />
-      {row.canTryAgain ? (
+      {row.tryAgainWord === null ? null : (
         <View style={styles.tryAgain}>
           <AppButton
             kind="secondary"
-            label={say("line.tryAgain")}
+            label={say(row.tryAgainWord)}
             onPress={() => {
               tryAgain(row.key);
             }}
             testID="try-again"
           />
         </View>
-      ) : null}
+      )}
     </>
   );
 }
