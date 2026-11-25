@@ -152,14 +152,27 @@ describe("lineSentAtMs", () => {
   it("is a delivered message's time, and none for a marker or the reader's line not yet delivered", () => {
     expect(lineSentAtMs(delivered("1-2", 7_000))).toBe(7_000);
     expect(
-      lineSentAtMs({ kind: "pending", token: "a", text: "hi" }),
-    ).toBeNull();
-    expect(lineSentAtMs({ kind: "sent", token: "a", text: "hi" })).toBeNull();
-    expect(
-      lineSentAtMs({ kind: "notDelivered", token: "a", text: "hi" }),
+      lineSentAtMs({ kind: "pending", token: "a", text: "hi", roomId: "1-9" }),
     ).toBeNull();
     expect(
-      lineSentAtMs({ kind: "refused", token: "a", text: "hi", code: "EMPTY" }),
+      lineSentAtMs({ kind: "sent", token: "a", text: "hi", roomId: "1-9" }),
+    ).toBeNull();
+    expect(
+      lineSentAtMs({
+        kind: "notDelivered",
+        token: "a",
+        text: "hi",
+        roomId: "1-9",
+      }),
+    ).toBeNull();
+    expect(
+      lineSentAtMs({
+        kind: "refused",
+        token: "a",
+        text: "hi",
+        code: "EMPTY",
+        roomId: "1-9",
+      }),
     ).toBeNull();
     expect(
       lineSentAtMs({
@@ -175,7 +188,7 @@ describe("oldestLineAtMs", () => {
   it("is the earliest delivered message's time, whatever the order", () => {
     expect(
       oldestLineAtMs([
-        { kind: "pending", token: "a", text: "hi" },
+        { kind: "pending", token: "a", text: "hi", roomId: "1-9" },
         delivered("1-2", 7_000),
         delivered("1-3", 5_000),
         {
@@ -190,7 +203,9 @@ describe("oldestLineAtMs", () => {
   it("is null with no delivered message", () => {
     expect(oldestLineAtMs([])).toBeNull();
     expect(
-      oldestLineAtMs([{ kind: "pending", token: "a", text: "hi" }]),
+      oldestLineAtMs([
+        { kind: "pending", token: "a", text: "hi", roomId: "1-9" },
+      ]),
     ).toBeNull();
   });
 });

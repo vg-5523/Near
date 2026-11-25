@@ -1,6 +1,7 @@
 /**
  * Tests of the message log: rooms and the reader's member key, delivered
- * messages, and the app's own messages from pending to delivered.
+ * messages, the app's own messages from pending to delivered, and a failed
+ * one sent again.
  */
 
 import { describe, expect, expectTypeOf, it } from "vitest";
@@ -12,12 +13,15 @@ import {
 import {
   EMPTY_MESSAGE_LOG,
   MAX_LOG_ENTRIES,
+  mayTryAgain,
   messageLogReducer,
   roomAction,
   screenRoomAction,
   type DeliveredMessage,
+  type LogEntry,
   type MessageLog,
   type MessageLogAction,
+  type SendRefusalCode,
   isCountedMessage,
 } from "./messageLog";
 
@@ -217,6 +221,7 @@ describe("a merge", () => {
         token: "mine",
         text: "hi",
         code: "WRONG_ROOM",
+        roomId: "1-7",
       });
       // Marked at the merge when the refusal came first, else at the next state for the merged room.
       expect(log.carriedTokens.has("mine")).toBe(refuseFirst);
@@ -236,7 +241,7 @@ describe("a merge", () => {
       { type: "accepted", token: "mine" },
     );
     expect(log.entries).toEqual([
-      { kind: "sent", token: "mine", text: "hi" },
+      { kind: "sent", token: "mine", text: "hi", roomId: "1-7" },
       joinedOlder("1-3"),
     ]);
   });
@@ -254,6 +259,7 @@ describe("a merge", () => {
       token: "mine",
       text: "hi",
       code: "WRONG_ROOM",
+      roomId: "1-5",
     });
     expect(
       messageLogReducer(merged, roomAction(roomState("1-9"))).entries,
@@ -505,7 +511,7 @@ describe("messageLogReducer", () => {
       { type: "delivered", message: mine({ token: "mine", text: "hi" }) },
     );
     expect(log.entries).toEqual([
-      { kind: "pending", token: "mine", text: "hi" },
+      { kind: "pending", token: "mine", text: "hi", roomId: "1-7" },
       {
         kind: "delivered",
         message: mine({ token: "mine", text: "hi" }),
@@ -532,13 +538,15 @@ describe("messageLogReducer", () => {
       text: "hi",
     });
     expect(pending.entries).toEqual([
-      { kind: "pending", token: "mine", text: "hi" },
+      { kind: "pending", token: "mine", text: "hi", roomId: "1-7" },
     ]);
     const sent = messageLogReducer(pending, {
       type: "accepted",
       token: "mine",
     });
-    expect(sent.entries).toEqual([{ kind: "sent", token: "mine", text: "hi" }]);
+    expect(sent.entries).toEqual([
+      { kind: "sent", token: "mine", text: "hi", roomId: "1-7" },
+    ]);
     const own = mine({ token: "mine", text: "hi" });
     const after = messageLogReducer(sent, { type: "delivered", message: own });
     expect(after.entries).toEqual([
@@ -557,9 +565,15 @@ describe("messageLogReducer", () => {
       { type: "notDelivered", token: "b" },
     );
     expect(log.entries).toEqual([
-      { kind: "refused", token: "a", text: "one", code: "TOO_LONG" },
-      { kind: "notDelivered", token: "b", text: "two" },
-      { kind: "pending", token: "c", text: "three" },
+      {
+        kind: "refused",
+        token: "a",
+        text: "one",
+        code: "TOO_LONG",
+        roomId: "1-7",
+      },
+      { kind: "notDelivered", token: "b", text: "two", roomId: "1-7" },
+      { kind: "pending", token: "c", text: "three", roomId: "1-7" },
     ]);
   });
 
@@ -590,7 +604,7 @@ describe("messageLogReducer", () => {
       { type: "delivered", message: forged },
     );
     expect(log.entries).toEqual([
-      { kind: "notDelivered", token: "mine", text: "hi" },
+      { kind: "notDelivered", token: "mine", text: "hi", roomId: "1-7" },
       { kind: "delivered", message: forged, isOwn: false },
     ]);
     expect(log.ownTokens).toEqual(new Set(["mine"]));
@@ -635,7 +649,7 @@ describe("messageLogReducer", () => {
       { type: "delivered", message: own },
     );
     expect(log.entries).toEqual([
-      { kind: "pending", token: "mine", text: "waiting" },
+      { kind: "pending", token: "mine", text: "waiting", roomId: "1-7" },
       { kind: "delivered", message: own, isOwn: true },
     ]);
     expect(log.ownTokens).toEqual(new Set(["mine"]));
@@ -670,6 +684,7 @@ describe("messageLogReducer", () => {
       kind: "pending",
       token: "mine",
       text: "hi",
+      roomId: "1-7",
     });
   });
 
@@ -704,7 +719,7 @@ describe("messageLogReducer", () => {
     };
     const log = run(IN_ROOM, late);
     expect(log.entries).toEqual([
-      { kind: "pending", token: "a", text: "late" },
+      { kind: "pending", token: "a", text: "late", roomId: "1-8" },
     ]);
     expect(log.ownTokens).toEqual(new Set());
     expect(log.carriedTokens).toEqual(new Set(["a"]));
@@ -715,7 +730,13 @@ describe("messageLogReducer", () => {
         code: "WRONG_ROOM",
       }).entries,
     ).toEqual([
-      { kind: "refused", token: "a", text: "late", code: "WRONG_ROOM" },
+      {
+        kind: "refused",
+        token: "a",
+        text: "late",
+        code: "WRONG_ROOM",
+        roomId: "1-8",
+      },
     ]);
     expect(
       messageLogReducer(log, { type: "accepted", token: "a" }).entries,
@@ -725,7 +746,7 @@ describe("messageLogReducer", () => {
         type: "delivered",
         message: mine({ roomId: "1-8", token: "a", text: "late" }),
       }).entries,
-    ).toEqual([{ kind: "pending", token: "a", text: "late" }]);
+    ).toEqual([{ kind: "pending", token: "a", text: "late", roomId: "1-8" }]);
     expect(run(IN_ROOM, late, roomAction(roomState("1-9"))).entries).toEqual(
       [],
     );
@@ -748,7 +769,7 @@ describe("a change of room while the app's own line waits for its answer or was 
       );
       expect(log.roomId).toBe(roomId);
       expect(log.entries).toEqual([
-        { kind: "refused", token: "mine", text: "hi", code },
+        { kind: "refused", token: "mine", text: "hi", code, roomId: "1-7" },
       ]);
     },
   );
@@ -760,7 +781,7 @@ describe("a change of room while the app's own line waits for its answer or was 
       roomAction(roomState("1-9")),
     );
     expect(moved.entries).toEqual([
-      { kind: "pending", token: "mine", text: "hi" },
+      { kind: "pending", token: "mine", text: "hi", roomId: "1-7" },
     ]);
     expect(moved.ownTokens).toEqual(new Set());
     const fresh = delivered({ roomId: "1-9" });
@@ -772,7 +793,7 @@ describe("a change of room while the app's own line waits for its answer or was 
       { type: "notDelivered", token: "mine" },
     );
     expect(log.entries).toEqual([
-      { kind: "notDelivered", token: "mine", text: "hi" },
+      { kind: "notDelivered", token: "mine", text: "hi", roomId: "1-7" },
       { kind: "delivered", message: fresh, isOwn: false },
     ]);
   });
@@ -797,8 +818,8 @@ describe("a change of room while the app's own line waits for its answer or was 
       roomAction(roomState("1-9")),
     );
     expect(log.entries).toEqual([
-      { kind: "pending", token: "e", text: "five" },
-      { kind: "pending", token: "f", text: "six" },
+      { kind: "pending", token: "e", text: "five", roomId: "1-7" },
+      { kind: "pending", token: "f", text: "six", roomId: "1-7" },
     ]);
     expect(log.carriedTokens).toEqual(new Set(["e", "f"]));
   });
@@ -831,7 +852,7 @@ describe("a change of room while the app's own line waits for its answer or was 
       { type: "accepted", token: "new" },
     );
     expect(log.entries).toEqual([
-      { kind: "sent", token: "new", text: "again" },
+      { kind: "sent", token: "new", text: "again", roomId: "1-9" },
     ]);
   });
 
@@ -845,7 +866,13 @@ describe("a change of room while the app's own line waits for its answer or was 
       { type: "notDelivered", token: "mine" },
     );
     expect(refusedFirst.entries).toEqual([
-      { kind: "refused", token: "mine", text: "hi", code: "WRONG_ROOM" },
+      {
+        kind: "refused",
+        token: "mine",
+        text: "hi",
+        code: "WRONG_ROOM",
+        roomId: "1-7",
+      },
     ]);
     const acceptedFirst = run(
       IN_ROOM,
@@ -872,7 +899,7 @@ describe("a change of room while the app's own line waits for its answer or was 
         roomAction(roomState("1-7")),
       );
       expect(log.entries).toEqual([
-        { kind: "pending", token: "new", text: "again" },
+        { kind: "pending", token: "new", text: "again", roomId: "1-9" },
       ]);
       expect(log.carriedTokens).toEqual(new Set(["new"]));
       const throughNoRoom = run(
@@ -901,7 +928,7 @@ describe("a change of room while the app's own line waits for its answer or was 
         roomAction(roomState(roomId)),
       );
       expect(log.entries).toEqual([
-        { kind: "refused", token: "mine", text: "hi", code },
+        { kind: "refused", token: "mine", text: "hi", code, roomId: "1-7" },
       ]);
       expect(log.carriedTokens).toEqual(new Set(["mine"]));
       // Leaving a room drops a carried line; leaving no room keeps it for the next room.
@@ -945,6 +972,7 @@ describe("a change of room while the app's own line waits for its answer or was 
       kind: "pending",
       token: "mine",
       text: "hi",
+      roomId: "1-7",
     });
     const log = run(...actions);
     expect(log.entries).toHaveLength(MAX_LOG_ENTRIES);
@@ -991,7 +1019,13 @@ describe("the page with no room, between two rooms", () => {
       roomAction(roomState("1-9")),
     );
     expect(log.entries).toEqual([
-      { kind: "refused", token: "late", text: "hi", code: "NO_ROOM" },
+      {
+        kind: "refused",
+        token: "late",
+        text: "hi",
+        code: "NO_ROOM",
+        roomId: "1-7",
+      },
     ]);
     expect(
       messageLogReducer(log, roomAction(roomState("1-5"))).entries,
@@ -1374,5 +1408,223 @@ describe("messageLogReducer, poll lines", () => {
       state: pollsState("1-7", ["1-7.1"]),
     });
     expect(again).toBe(log);
+  });
+});
+
+describe("trying a line of the reader's own again", () => {
+  /** The reader's line `token`, sent to 1-7 and answered by `answer`. */
+  function failed(
+    token: string,
+    answer:
+      | { readonly type: "notDelivered" }
+      | { readonly type: "refused"; readonly code: SendRefusalCode },
+  ): MessageLogAction[] {
+    return [
+      { type: "sent", roomId: "1-7", token, text: `text of ${token}` },
+      { ...answer, token },
+    ];
+  }
+
+  /** Sends the line `token` again, as `newToken`, to 1-7. */
+  function tryAgain(token: string, newToken = "again"): MessageLogAction {
+    return { type: "tryAgain", token, newToken, roomId: "1-7" };
+  }
+
+  const ALL_CODES: readonly SendRefusalCode[] = [
+    "NO_ROOM",
+    "WRONG_ROOM",
+    "EMPTY",
+    "TOO_LONG",
+    "TOO_FAST",
+    "INVALID_PAYLOAD",
+    "INTERNAL",
+    "UNKNOWN_REQUEST",
+  ];
+
+  it("allows a line not delivered, and a refusal a second try could cure: no room, wrong room, too fast, the server failed", () => {
+    expect(
+      ALL_CODES.filter((code) =>
+        mayTryAgain({
+          kind: "refused",
+          token: "t",
+          text: "x",
+          code,
+          roomId: "1-7",
+        }),
+      ),
+    ).toEqual(["NO_ROOM", "WRONG_ROOM", "TOO_FAST", "INTERNAL"]);
+    expect(
+      mayTryAgain({
+        kind: "notDelivered",
+        token: "t",
+        text: "x",
+        roomId: "1-7",
+      }),
+    ).toBe(true);
+  });
+
+  it("allows no line on its way, sent, delivered or marking something", () => {
+    const lines: readonly LogEntry[] = [
+      { kind: "pending", token: "t", text: "x", roomId: "1-7" },
+      { kind: "sent", token: "t", text: "x", roomId: "1-7" },
+      { kind: "delivered", message: mine({ token: "t" }), isOwn: true },
+      {
+        kind: "marker",
+        key: "merged:1-3",
+        marker: { code: "joinedOlder", isRenamed: false },
+      },
+    ];
+    expect(lines.filter(mayTryAgain)).toEqual([]);
+  });
+
+  it("takes the line from where it stood and adds a pending line with its text and the new token at the foot", () => {
+    const before = run(IN_ROOM, ...failed("t", { type: "notDelivered" }), {
+      type: "delivered",
+      message: delivered({ id: "1-20" }),
+    });
+    const after = messageLogReducer(before, tryAgain("t"));
+    expect(after.entries).toEqual([
+      before.entries[1],
+      { kind: "pending", token: "again", text: "text of t", roomId: "1-7" },
+    ]);
+    expect(after.ownTokens.has("again")).toBe(true);
+  });
+
+  it("sends again a line refused by the send limit (spec 007)", () => {
+    const log = run(
+      IN_ROOM,
+      ...failed("t", { type: "refused", code: "TOO_FAST" }),
+      tryAgain("t"),
+    );
+    expect(log.entries).toEqual([
+      { kind: "pending", token: "again", text: "text of t", roomId: "1-7" },
+    ]);
+  });
+
+  it("marks the new line by its own answer, and replaces it with its own delivery", () => {
+    const tried = run(
+      IN_ROOM,
+      ...failed("t", { type: "refused", code: "INTERNAL" }),
+      tryAgain("t"),
+    );
+    const accepted = messageLogReducer(tried, {
+      type: "accepted",
+      token: "again",
+    });
+    expect(accepted.entries).toEqual([
+      { kind: "sent", token: "again", text: "text of t", roomId: "1-7" },
+    ]);
+    const own = mine({ id: "1-30", token: "again", text: "text of t" });
+    expect(
+      messageLogReducer(accepted, { type: "delivered", message: own }).entries,
+    ).toEqual([{ kind: "delivered", message: own, isOwn: true }]);
+  });
+
+  it("does nothing for a line it may not send again, a token it does not hold, or a line already sent again", () => {
+    const tooLong = run(
+      IN_ROOM,
+      ...failed("t", { type: "refused", code: "TOO_LONG" }),
+    );
+    expect(messageLogReducer(tooLong, tryAgain("t"))).toBe(tooLong);
+    const waiting = run(IN_ROOM, {
+      type: "sent",
+      roomId: "1-7",
+      token: "t",
+      text: "x",
+    });
+    expect(messageLogReducer(waiting, tryAgain("t"))).toBe(waiting);
+    expect(messageLogReducer(waiting, tryAgain("nobody"))).toBe(waiting);
+    const once = run(
+      IN_ROOM,
+      ...failed("t", { type: "notDelivered" }),
+      tryAgain("t", "again"),
+    );
+    expect(messageLogReducer(once, tryAgain("t", "twice"))).toBe(once);
+  });
+
+  it("keeps the count of messages dropped from the front, markers not counted, and the number of lines, at the cap", () => {
+    let log = run(
+      IN_ROOM,
+      { type: "polls", state: pollsState("1-7", ["1-7.1"]) },
+      ...failed("t", { type: "notDelivered" }),
+    );
+    for (let i = 0; i < MAX_LOG_ENTRIES + 3; i += 1) {
+      log = messageLogReducer(log, {
+        type: "delivered",
+        message: delivered({ id: `1-${String(i + 100)}` }),
+      });
+      if (i === MAX_LOG_ENTRIES - 5) {
+        log = messageLogReducer(log, {
+          type: "sent",
+          roomId: "1-7",
+          token: "late",
+          text: "late",
+        });
+        log = messageLogReducer(log, { type: "notDelivered", token: "late" });
+      }
+    }
+    expect(log.entries).toHaveLength(MAX_LOG_ENTRIES);
+    expect(log.entries.some((entry) => entry.kind === "marker")).toBe(false);
+    // Cut so far: the poll's marker, the failed line and four messages; the marker is not counted.
+    expect(log.droppedBefore).toBe(5);
+    const tried = messageLogReducer(log, tryAgain("late"));
+    expect(tried.entries).toHaveLength(MAX_LOG_ENTRIES);
+    expect(tried.droppedBefore).toBe(log.droppedBefore);
+    expect(tried.entries.at(-1)).toEqual({
+      kind: "pending",
+      token: "again",
+      text: "late",
+      roomId: "1-7",
+    });
+    expect(tried.entries.filter(isCountedMessage)).toHaveLength(
+      log.entries.filter(isCountedMessage).length,
+    );
+  });
+
+  it("makes a line carried from the room left a line of this room: its acceptance shows it as sent", () => {
+    const carried = run(
+      IN_ROOM,
+      { type: "sent", roomId: "1-7", token: "t", text: "mine" },
+      roomAction(roomState("1-8")),
+      { type: "refused", token: "t", code: "WRONG_ROOM" },
+    );
+    expect(carried.carriedTokens.has("t")).toBe(true);
+    const tried = messageLogReducer(carried, {
+      type: "tryAgain",
+      token: "t",
+      newToken: "again",
+      roomId: "1-8",
+    });
+    expect(tried.carriedTokens.has("t")).toBe(false);
+    expect(tried.carriedTokens.has("again")).toBe(false);
+    expect(
+      messageLogReducer(tried, { type: "accepted", token: "again" }).entries,
+    ).toEqual([{ kind: "sent", token: "again", text: "mine", roomId: "1-8" }]);
+  });
+
+  it("adds the new line as carried when the send names a room other than the log's", () => {
+    const tried = messageLogReducer(
+      run(IN_ROOM, ...failed("t", { type: "notDelivered" })),
+      { type: "tryAgain", token: "t", newToken: "again", roomId: "1-6" },
+    );
+    expect(tried.carriedTokens.has("again")).toBe(true);
+    expect(tried.entries).toEqual([
+      { kind: "pending", token: "again", text: "text of t", roomId: "1-6" },
+    ]);
+  });
+
+  it("still shows the first copy as the reader's own when the server did deliver it after all", () => {
+    const tried = run(
+      IN_ROOM,
+      ...failed("t", { type: "notDelivered" }),
+      tryAgain("t"),
+    );
+    const first = mine({ id: "1-40", token: "t", text: "text of t" });
+    expect(
+      messageLogReducer(tried, { type: "delivered", message: first }).entries,
+    ).toEqual([
+      { kind: "pending", token: "again", text: "text of t", roomId: "1-7" },
+      { kind: "delivered", message: first, isOwn: true },
+    ]);
   });
 });

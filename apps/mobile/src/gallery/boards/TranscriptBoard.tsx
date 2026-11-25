@@ -6,7 +6,9 @@
  * rows and for the foot (`transcriptRows`, `transcriptTail`), as the page
  * makes them, so a row on the board is a row the page can draw: another's
  * run and the reader's, each state of the reader's own line, a long name, a
- * long text, a refused text cut at three lines; a silence of every number of
+ * long text, a refused text cut at three lines, the Try again key under a
+ * failed line and none while nothing can be sent, "Send to this room" under
+ * a line carried from the room left; a silence of every number of
  * ticks; a stretch the phone did not hear, between two lines and at the
  * foot; the three marker lines; a conversation with no message, with one, a
  * dense room, and the longest conversation the phone keeps.
@@ -109,6 +111,8 @@ function conversationOf(sample: {
   readonly nowMs: number;
   readonly listening?: Listening;
   readonly isDense?: boolean;
+  /** Whether a message can go, as while connected; `false` draws no Try again key. */
+  readonly canSend?: boolean;
 }): TranscriptPart {
   const listening = sample.listening ?? HEARD;
   const rows = transcriptRows({
@@ -121,6 +125,7 @@ function conversationOf(sample: {
     isDense: sample.isDense ?? false,
     listening,
     cues: null,
+    canSend: sample.canSend ?? true,
   });
   return {
     rows,
@@ -140,6 +145,63 @@ function conversationOf(sample: {
 const LONG_TEXT =
   "A long message runs on over several lines, as people write when they have a lot to say about where to meet, what to bring and who is coming along later in the evening, and it wraps at the text's right margin without being cut.";
 
+/** The reader's lines that failed, each with its Try again key but the one refused as too long. */
+const FAILED_LINES: readonly LogEntry[] = [
+  {
+    kind: "notDelivered",
+    token: "own-not-delivered",
+    text: "Did that go through?",
+    roomId: ROOM,
+  },
+  {
+    kind: "refused",
+    token: "own-refused",
+    code: "TOO_FAST",
+    text: LONG_TEXT,
+    roomId: ROOM,
+  },
+  {
+    kind: "refused",
+    token: "own-too-long",
+    code: "TOO_LONG",
+    text: "A message the server found too long.",
+    roomId: ROOM,
+  },
+];
+
+/** The room the reader was in before this one, which the carried lines were sent to. */
+const ROOM_LEFT = "1794387600000-9";
+
+/** The reader's lines carried from the room left, each with its key to send it to this room, under a line of this room with its Try again. */
+const CARRIED_LINES: readonly LogEntry[] = [
+  {
+    kind: "refused",
+    token: "carried-wrong-room",
+    code: "WRONG_ROOM",
+    text: "Is the café still open?",
+    roomId: ROOM_LEFT,
+  },
+  {
+    kind: "refused",
+    token: "carried-no-room",
+    code: "NO_ROOM",
+    text: "Anyone near the bridge?",
+    roomId: ROOM_LEFT,
+  },
+  {
+    kind: "notDelivered",
+    token: "carried-unanswered",
+    text: "I'll wait by the door.",
+    roomId: ROOM_LEFT,
+  },
+  {
+    kind: "notDelivered",
+    token: "here-unanswered",
+    text: "Hello, this room.",
+    roomId: ROOM,
+  },
+];
+
 /** Another's run and the reader's, each state of the reader's own line, a long name, a long text and a refused text. */
 const EVERY_KIND = conversationOf({
   entries: [
@@ -154,22 +216,27 @@ const EVERY_KIND = conversationOf({
     said("k4", "m1", START_MS + 50 * SECOND_MS, "I'm by the steps."),
     said("k5", "m1", START_MS + 55 * SECOND_MS, "Grey coat."),
     said("k6", "m3", START_MS + 60 * SECOND_MS, LONG_TEXT),
-    { kind: "sent", token: "own-sent", text: "Coming over now." },
-    { kind: "pending", token: "own-pending", text: "Two minutes." },
+    { kind: "sent", token: "own-sent", text: "Coming over now.", roomId: ROOM },
     {
-      kind: "notDelivered",
-      token: "own-not-delivered",
-      text: "Did that go through?",
+      kind: "pending",
+      token: "own-pending",
+      text: "Two minutes.",
+      roomId: ROOM,
     },
-    {
-      kind: "refused",
-      token: "own-refused",
-      code: "TOO_FAST",
-      text: LONG_TEXT,
-    },
+    ...FAILED_LINES,
   ],
   nowMs: START_MS + 70 * SECOND_MS,
 });
+
+/** The reader's failed lines while nothing can be sent: no Try again key. */
+const FAILED_OFFLINE = conversationOf({
+  entries: FAILED_LINES,
+  nowMs: START_MS,
+  canSend: false,
+});
+
+/** Lines carried from the room left, and one of this room. */
+const CARRIED = conversationOf({ entries: CARRIED_LINES, nowMs: START_MS });
 
 /** Lines spaced so the silences between them draw 1 to 10 ticks: each gap twice the one before, from `SILENCE.fromMs`. */
 const SILENCE_ENTRIES: readonly LogEntry[] = Array.from(
@@ -251,7 +318,18 @@ const DENSE = conversationOf({
         i % 4 === 3 ? LONG_TEXT : `Line ${String(i + 1)} in a crowded room.`,
       ),
     ),
-    { kind: "pending", token: "dense-pending", text: "On its way." },
+    {
+      kind: "pending",
+      token: "dense-pending",
+      text: "On its way.",
+      roomId: ROOM,
+    },
+    {
+      kind: "notDelivered",
+      token: "dense-failed",
+      text: "Lost on its way.",
+      roomId: ROOM,
+    },
   ],
   isDense: true,
   nowMs: START_MS + 200 * SECOND_MS,
@@ -287,16 +365,19 @@ function Sample({
   label,
   height,
   transcript,
+  width = TRANSCRIPT_BOARD.width,
 }: {
   readonly label: string;
   readonly height: number;
   readonly transcript: TranscriptPart;
+  /** The sample's width: the widest phone's, unless given. */
+  readonly width?: number;
 }): ReactNode {
   const styles = useStyles();
   return (
     <View style={styles.sample}>
       <AppText variant="caption">{label}</AppText>
-      <View style={[styles.box, { height }]}>
+      <View style={[styles.box, { height, width }]}>
         <OwnScroll>
           <Transcript transcript={transcript} actions={ACTIONS} footInset={0} />
         </OwnScroll>
@@ -311,9 +392,25 @@ export function TranscriptBoard() {
   return (
     <View style={styles.board}>
       <Sample
-        label="Every kind of message: another's run, the reader's with its knot, each state, a long name, a long text, a refused text cut at three lines"
+        label="Every kind of message: another's run, the reader's with its knot, each state, a long name, a long text, a refused text cut at three lines, Try again under each failed line but the one too long"
         height={TRANSCRIPT_BOARD.everyKindHeight}
         transcript={EVERY_KIND}
+      />
+      <Sample
+        label="The reader's failed lines with no connection: no Try again"
+        height={TRANSCRIPT_BOARD.failedOfflineHeight}
+        transcript={FAILED_OFFLINE}
+      />
+      <Sample
+        label="Lines carried from the room left, refused for the room changing, for no room, and never answered: Send to this room; a line of this room: Try again"
+        height={TRANSCRIPT_BOARD.carriedHeight}
+        transcript={CARRIED}
+      />
+      <Sample
+        label="The same lines on the smallest phone, so the longer key's word is seen whole at a large text"
+        height={TRANSCRIPT_BOARD.carriedNarrowHeight}
+        transcript={CARRIED}
+        width={TRANSCRIPT_BOARD.narrowWidth}
       />
       <Sample
         label="Silences of 1 to 10 ticks, and the silence to the present"

@@ -266,14 +266,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       isBeforeLocation: false,
       isNameJustChanged: false,
       namesBeyondTodaysLists: [],
-      mockupNotes: [
-        {
-          name: "openSettings",
-          fact: "A way from the app to the phone's settings after location was refused.",
-          wouldTake:
-            "The app opening the system's settings page; today it has no control for it.",
-        },
-      ],
+      mockupNotes: [],
     },
   },
   {
@@ -1059,6 +1052,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
           kind: "pending",
           token: "CbZAun5jgL4tWi3aBRDFVC",
           text: "coming over now, save me a step too",
+          roomId: "1794387600000-37",
         },
       ],
       droppedBefore: 0,
@@ -11442,12 +11436,14 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
           kind: "refused",
           token: "bQyAsi6B3g54pcjctEko8-",
           text: "ok I'm writing this down before I forget because last year was chaos: if we get separated, the meeting point is the bike racks behind the hot chocolate stand, not the fountain, because the fountain is where everyone says to meet and you can't find anyone there. if your phone dies, stay at the bike racks until half eight. the drumline usually walks through the crowd near the end so don't stand on the path or you'll get swept along with them. the last bus from the main road is at 22:40 and it fills up, so leave by 22:20 if you need it. and someone please remember the spare battery this time, I mean it, every year.",
+          roomId: "1794387600000-37",
           code: "TOO_LONG",
         },
         {
           kind: "notDelivered",
           token: "vN__kvCzk_Ze3GSlSxbRaE",
           text: "is the drumline before or after the projections?",
+          roomId: "1794387600000-37",
         },
       ],
       droppedBefore: 0,
@@ -11517,12 +11513,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
           fact: "Whether a message marked not delivered did reach the room.",
           wouldTake:
             "Nothing the app can know: no answer came in time, and the delivered copy, if it comes, replaces the line.",
-        },
-        {
-          name: "retry",
-          fact: "Trying a failed message again, on the message itself.",
-          wouldTake:
-            "The app sending the line's text again with a new token; today a failed line stays as it is and nothing sends it again.",
         },
         {
           name: "cueNumber",
@@ -15618,6 +15608,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
           kind: "sent",
           token: "CbZAun5jgL4tWi3aBRDFVC",
           text: "coming over now, save me a step too",
+          roomId: "1794387600000-37",
         },
       ],
       droppedBefore: 0,
@@ -19559,6 +19550,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
           kind: "pending",
           token: "CbZAun5jgL4tWi3aBRDFVC",
           text: "coming over now, save me a step too",
+          roomId: "1794387600000-37",
         },
       ],
       droppedBefore: 0,
@@ -20019,6 +20011,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
           kind: "notDelivered",
           token: "CbZAun5jgL4tWi3aBRDFVC",
           text: "coming over now, save me a step too",
+          roomId: "1794387600000-37",
         },
       ],
       droppedBefore: 0,
@@ -20100,12 +20093,6 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
           fact: "Whether a message marked not delivered did reach the room.",
           wouldTake:
             "Nothing the app can know: no answer came in time, and the delivered copy, if it comes, replaces the line.",
-        },
-        {
-          name: "retry",
-          fact: "Trying a failed message again, on the message itself.",
-          wouldTake:
-            "The app sending the line's text again with a new token; today a failed line stays as it is and nothing sends it again.",
         },
         {
           name: "cueNumber",
@@ -20491,6 +20478,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
           kind: "notDelivered",
           token: "CbZAun5jgL4tWi3aBRDFVC",
           text: "coming over now, save me a step too",
+          roomId: "1794387600000-37",
         },
       ],
       droppedBefore: 0,

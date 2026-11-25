@@ -546,10 +546,13 @@ const SENTENCES = {
     values.count === 1
       ? "1 new message"
       : `${String(values.count)} new messages`,
+  "line.tryAgain": () => "Try again",
+  "line.sendToThisRoom": () => "Send to this room",
   "composer.noRoom": () => "You can write when you're in a room.",
   "composer.stopped": () => "Nothing can be sent from here.",
   "strip.useHere": () => "Use it here",
   "sheet.close": () => "Close",
+  "settings.open": () => "Open settings",
   "polls.key": () => "Polls",
 
   "polls.toggle": (values: { count: number | null; isShown: boolean }) =>

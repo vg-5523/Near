@@ -8,13 +8,16 @@
  * together. A room id other than the one held is a different room: the log is
  * emptied, except for the app's own lines of the room left that are still
  * waiting for their answer or were refused because the room had changed
- * (`WRONG_ROOM`, `NO_ROOM`). Those are carried to the head of the new log. A
+ * (`WRONG_ROOM`, `NO_ROOM`). Those are carried to the head of the new log,
+ * each still holding the room it was sent to, as every line of the reader's
+ * own does, so the page can tell a line written for another room. A
  * waiting one is marked by its answer as in any room, except that acceptance
  * removes it, since the message went to a conversation the app no longer
  * shows. Leaving a room drops every carried line, whatever its state;
  * leaving the page with no room drops none. So a line lives at most from the
  * room it was sent in, through no room, to the end of the next room, and
- * nothing is sent again. A delivered message whose room id is not the current
+ * nothing is sent again by itself: only the reader's press of Try again sends
+ * a line again. A delivered message whose room id is not the current
  * one is dropped, a carried line's own copy included.
  *
  * A room action that keeps the room id marks every line refused as
@@ -73,6 +76,17 @@
  * that is dropped and whose copy is delivered later is counted twice, once
  * dropped and once delivered. The count is kept at a room action that keeps
  * the room and through a merge, and is 0 at a change of room.
+ *
+ * A line of the reader's own that was not delivered, or refused for a reason
+ * a second try could cure (`mayTryAgain`), can be sent again by the reader,
+ * as a new message: the line goes from where it stood and a pending line with
+ * its text and a new token is added at the foot, as any send is, to the room
+ * the send names. Nothing is sent again by itself. Since one line goes and one
+ * comes, nothing is cut from the front, `droppedBefore` stays, and every line
+ * after the one tried moves up one, as at the reader's own delivery. The old
+ * token is no longer carried; it stays among the tokens waiting for their
+ * delivery, so a copy the server did deliver after all still shows as the
+ * reader's own.
  *
  * A delivered message is the user's own exactly when its member key is the
  * reader's, which the server says; while no room state has named the reader,
@@ -140,6 +154,15 @@ export type SendRefusalCode = Extract<
   { ok: false }
 >["code"];
 
+/** What a line of the reader's own not yet delivered holds, whatever its state. */
+export interface OwnLine {
+  readonly token: string;
+  /** The text as the reader wrote it. */
+  readonly text: string;
+  /** The room the line was sent to, the one it was written for; it stays when the line is carried into another room. */
+  readonly roomId: string;
+}
+
 /** One line of the log. */
 export type LogEntry =
   | {
@@ -147,19 +170,13 @@ export type LogEntry =
       readonly message: DeliveredMessage;
       readonly isOwn: boolean;
     }
-  | { readonly kind: "pending"; readonly token: string; readonly text: string }
-  | { readonly kind: "sent"; readonly token: string; readonly text: string }
-  | {
+  | ({ readonly kind: "pending" } & OwnLine)
+  | ({ readonly kind: "sent" } & OwnLine)
+  | ({
       readonly kind: "refused";
-      readonly token: string;
-      readonly text: string;
       readonly code: SendRefusalCode;
-    }
-  | {
-      readonly kind: "notDelivered";
-      readonly token: string;
-      readonly text: string;
-    }
+    } & OwnLine)
+  | ({ readonly kind: "notDelivered" } & OwnLine)
   | {
       /** A line that marks a merge, `merged:<room id entered>` or `joined:<room id that joined>`, or a poll that opened, `poll:<poll id>`. */
       readonly kind: "marker";
@@ -168,6 +185,39 @@ export type LogEntry =
     };
 
 type OwnEntry = Exclude<LogEntry, { kind: "delivered" | "marker" }>;
+
+/** A line of the reader's own that may be sent again: not delivered, or refused for a reason a second try could cure. */
+export type FailedEntry = Extract<
+  LogEntry,
+  { kind: "refused" | "notDelivered" }
+>;
+
+/**
+ * Whether a second send of the same text could cure each refusal: the room
+ * changed or was not known (`WRONG_ROOM`, `NO_ROOM`, sent to the room the
+ * reader is in now), the sender was too fast (`TOO_FAST`, spec 007, once the
+ * wait is over) or the server failed (`INTERNAL`). An empty or too long text,
+ * a malformed request and another version of the server are refused again.
+ * A new code fails to compile here until it is decided.
+ */
+const IS_CURABLE: Readonly<Record<SendRefusalCode, boolean>> = {
+  NO_ROOM: true,
+  WRONG_ROOM: true,
+  EMPTY: false,
+  TOO_LONG: false,
+  TOO_FAST: true,
+  INVALID_PAYLOAD: false,
+  INTERNAL: true,
+  UNKNOWN_REQUEST: false,
+};
+
+/** Whether `entry` is a line of the reader's own that may be sent again: not delivered, or refused for a reason a second try could cure. */
+export function mayTryAgain(entry: LogEntry): entry is FailedEntry {
+  return (
+    entry.kind === "notDelivered" ||
+    (entry.kind === "refused" && IS_CURABLE[entry.code])
+  );
+}
 
 /** The log of one room. */
 export interface MessageLog {
@@ -217,6 +267,13 @@ export type MessageLogAction =
       readonly code: SendRefusalCode;
     }
   | { readonly type: "notDelivered"; readonly token: string }
+  | {
+      /** Sends again the reader's own line `token`, which `mayTryAgain` allows, as a new pending line `newToken` to the room `roomId`; nothing when there is no such line. */
+      readonly type: "tryAgain";
+      readonly token: string;
+      readonly newToken: string;
+      readonly roomId: string;
+    }
   | { readonly type: "polls"; readonly state: PollsState };
 
 /** The action that tells the log its room and its reader. */
@@ -291,13 +348,13 @@ function newest(
 function replacePending(
   log: MessageLog,
   token: string,
-  replace: (text: string) => LogEntry,
+  replace: (line: OwnLine) => LogEntry,
 ): MessageLog {
   return {
     ...log,
     entries: log.entries.map((entry) =>
       entry.kind === "pending" && entry.token === token
-        ? replace(entry.text)
+        ? replace({ token, text: entry.text, roomId: entry.roomId })
         : entry,
     ),
   };
@@ -370,11 +427,7 @@ function sameRoom(log: MessageLog, you: string | null): MessageLog {
 /** Accepts the app's own pending message with this token: removed when it was carried from the room left, shown as sent otherwise. */
 function accepted(log: MessageLog, token: string): MessageLog {
   if (!log.carriedTokens.has(token)) {
-    return replacePending(log, token, (text) => ({
-      kind: "sent",
-      token,
-      text,
-    }));
+    return replacePending(log, token, (line) => ({ ...line, kind: "sent" }));
   }
   return {
     ...log,
@@ -515,6 +568,55 @@ function withPolls(log: MessageLog, state: PollsState): MessageLog {
   };
 }
 
+/** The log with the app's own message `token` added at the foot as pending: a carried line when it names a room other than the log's. */
+function sent(
+  log: MessageLog,
+  send: {
+    readonly roomId: string;
+    readonly token: string;
+    readonly text: string;
+  },
+): MessageLog {
+  const line: LogEntry = {
+    kind: "pending",
+    token: send.token,
+    text: send.text,
+    roomId: send.roomId,
+  };
+  if (send.roomId !== log.roomId) {
+    const carriedTokens = new Set(log.carriedTokens);
+    carriedTokens.add(send.token);
+    return { ...log, carriedTokens, ...newest(log, [...log.entries, line]) };
+  }
+  const ownTokens = new Set(log.ownTokens);
+  ownTokens.add(send.token);
+  return { ...log, ownTokens, ...newest(log, [...log.entries, line]) };
+}
+
+/** The log with the line `action.token` sent again: the line gone, and a pending one with its text at the foot; `log` itself when no line of that token may be tried again. */
+function triedAgain(
+  log: MessageLog,
+  action: Extract<MessageLogAction, { type: "tryAgain" }>,
+): MessageLog {
+  const line = log.entries.find(
+    (entry): entry is FailedEntry =>
+      mayTryAgain(entry) && entry.token === action.token,
+  );
+  if (line === undefined) {
+    return log;
+  }
+  const carriedTokens = new Set(log.carriedTokens);
+  carriedTokens.delete(line.token);
+  return sent(
+    {
+      ...log,
+      carriedTokens,
+      entries: log.entries.filter((entry) => entry !== line),
+    },
+    { roomId: action.roomId, token: action.newToken, text: line.text },
+  );
+}
+
 /** The log after `action`. */
 export function messageLogReducer(
   log: MessageLog,
@@ -525,44 +627,22 @@ export function messageLogReducer(
       return followRoom(log, action);
     case "delivered":
       return delivered(log, action.message);
-    case "sent": {
-      if (action.roomId !== log.roomId) {
-        const carriedTokens = new Set(log.carriedTokens);
-        carriedTokens.add(action.token);
-        return {
-          ...log,
-          carriedTokens,
-          ...newest(log, [
-            ...log.entries,
-            { kind: "pending", token: action.token, text: action.text },
-          ]),
-        };
-      }
-      const ownTokens = new Set(log.ownTokens);
-      ownTokens.add(action.token);
-      return {
-        ...log,
-        ownTokens,
-        ...newest(log, [
-          ...log.entries,
-          { kind: "pending", token: action.token, text: action.text },
-        ]),
-      };
-    }
+    case "sent":
+      return sent(log, action);
+    case "tryAgain":
+      return triedAgain(log, action);
     case "accepted":
       return accepted(log, action.token);
     case "refused":
-      return replacePending(log, action.token, (text) => ({
+      return replacePending(log, action.token, (line) => ({
+        ...line,
         kind: "refused",
-        token: action.token,
-        text,
         code: action.code,
       }));
     case "notDelivered":
-      return replacePending(log, action.token, (text) => ({
+      return replacePending(log, action.token, (line) => ({
+        ...line,
         kind: "notDelivered",
-        token: action.token,
-        text,
       }));
     case "polls":
       return withPolls(log, action.state);

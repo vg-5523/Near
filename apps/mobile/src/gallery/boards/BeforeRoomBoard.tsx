@@ -6,7 +6,9 @@
  *
  * Its pages are the four the mockup draws, looking, no position, refused and
  * nobody near; the two pages of a reading set aside, too rough with no
- * position and needs precise with refused; looking's frame with each other
+ * position and needs precise with refused; the refused pages as a phone
+ * draws them, with the settings key, and as the web build does, without it;
+ * looking's frame with each other
  * report and state of the connection that has its own sentence; and nobody
  * near with a report sentence under it and with the connection down. Its
  * last page is the longest headline on the smallest phone, in a box near the
@@ -50,6 +52,8 @@ interface BoardPage {
   readonly isOnSmallestPhone?: boolean;
   /** In a browser, Try again: ready, or off while its report is on its way; absent on a phone. */
   readonly askAgain?: "ready" | "asking";
+  /** Whether the page is made as on a phone, which can open its settings; otherwise as in the web build, which cannot. */
+  readonly canOpenSettings?: boolean;
 }
 
 const PAGES: readonly BoardPage[] = [
@@ -132,22 +136,37 @@ const PAGES: readonly BoardPage[] = [
     connection: "reconnecting",
   },
   {
-    label: "Refused (permission-refused)",
+    label: "Refused, on a phone, with its settings key (permission-refused)",
+    roomState: "none",
+    report: { kind: "permissionRefused" },
+    connection: "connected",
+    canOpenSettings: true,
+  },
+  {
+    label: "Refused, in the web build, which has no settings key",
     roomState: "none",
     report: { kind: "permissionRefused" },
     connection: "connected",
   },
   {
-    label: "Refused, needs precise location",
+    label: "Refused, needs precise location, on a phone",
+    roomState: "none",
+    report: { kind: "needsPrecise" },
+    connection: "connected",
+    canOpenSettings: true,
+  },
+  {
+    label: "Refused, needs precise location, in the web build",
     roomState: "none",
     report: { kind: "needsPrecise" },
     connection: "connected",
   },
   {
-    label: "Refused, no connection",
+    label: "Refused, no connection, on a phone",
     roomState: "none",
     report: { kind: "permissionRefused" },
     connection: "offline",
+    canOpenSettings: true,
   },
   {
     label: "Refused, in a browser: Try again",
@@ -196,6 +215,7 @@ const PAGES: readonly BoardPage[] = [
     report: { kind: "needsPrecise" },
     connection: "offline",
     isOnSmallestPhone: true,
+    canOpenSettings: true,
   },
 ];
 
@@ -214,10 +234,10 @@ const NO_ROOM: RoomState = {
 /** The board's present, made up: nothing on a page with no room reads it. */
 const BOARD_NOW_MS = 1_794_674_400_000;
 
-/** What the model is made from on every page but its room state, report and connection: nothing written, seen or asked, no settings key. */
+/** What the model is made from on every page but its room state, report, connection and settings: nothing written, seen or asked. */
 const NOTHING_ELSE: Omit<
   RoomPageInputs,
-  "connectionState" | "roomState" | "reportStatus"
+  "connectionState" | "roomState" | "reportStatus" | "canOpenSettings"
 > = {
   entries: [],
   seen: NO_NICKNAMES_SEEN,
@@ -230,7 +250,6 @@ const NOTHING_ELSE: Omit<
   nowMs: BOARD_NOW_MS,
   open: null,
   list: FIRST_HOLD,
-  canOpenSettings: false,
   canAskLocationAgain: false,
   isAskingLocationAgain: false,
   cues: null,
@@ -248,6 +267,7 @@ function partOf(page: BoardPage): BeforeRoomPart | null {
     reportStatus: page.report,
     canAskLocationAgain: page.askAgain !== undefined,
     isAskingLocationAgain: page.askAgain === "asking",
+    canOpenSettings: page.canOpenSettings === true,
   }).beforeRoom;
 }
 

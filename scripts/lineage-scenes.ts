@@ -21,9 +21,11 @@
  * | `anotherName` | `canAsk`, `isAsking`, `result` |
  * | `connection`, a bare state | A snapshot: the state, and a last welcome at the scene's time; none (`null`) in a scene before the first connection |
  * | `droppedBefore` | The log's dropped count |
+ * | A line of the reader's own not yet delivered, which names no room | The same line, sent to the log's room; refused in a scene with no room, and before a merge's marker |
  * | `ui.readingOlder` | Where the list stands |
  * | `isKeyboardOpen` | The frame 412 × 615 and a bottom inset of 0 |
  * | The figure numbers, the room's name, the room before and its names, the nearest area, the changes left | Kept apart, under `apart`, as what the app does not hold |
+ * | `notHeldToday` | `apart.mockupNotes`, less the notes the app now holds (`NOTES_NOW_HELD`) |
  *
  * The scenes say which room is the room of five only from its own side: in
  * `merged-in` it is the room the arrivals came from, and the scenes that
@@ -507,9 +509,17 @@ const SEND_REFUSAL_CODES = [...messageSend.codes, ...COMMON_CODES];
 /**
  * One line of the mockup as a line of the log: the same shapes, checked by
  * the protocol's schemas, a delivered message own exactly when its member key
- * is the reader's.
+ * is the reader's, and a line of the reader's own not yet delivered sent to
+ * `roomId`, the log's room, since the mockup's own lines name no room. A
+ * scene with no room holding such a line is refused: it was sent to no room
+ * the scene names.
  */
-function logEntryOf(line: Value, you: string | null, reading: Reading): Value {
+function logEntryOf(
+  line: Value,
+  you: string | null,
+  roomId: string | null,
+  reading: Reading,
+): Value {
   const kind = oneOf(
     line["kind"],
     ["delivered", "pending", "sent", "refused", "notDelivered"],
@@ -555,10 +565,16 @@ function logEntryOf(line: Value, you: string | null, reading: Reading): Value {
   if (!messageTokenSchema.safeParse(token).success) {
     throw new ToolError(reading.at(`the token ${token} fails the schema`));
   }
+  if (roomId === null) {
+    throw new ToolError(
+      reading.at(`the own line ${token} stands in a scene with no room`),
+    );
+  }
   const own = {
     kind,
     token,
     text: text(entry["text"], reading.at("an own line's text")),
+    roomId,
   };
   return kind === "refused"
     ? {
@@ -615,8 +631,9 @@ function entriesOf(
   readerNickname: string | null,
 ): readonly Value[] {
   const you = scene.roomState?.you ?? null;
+  const roomId = scene.roomState?.roomId ?? null;
   const entries = scene.lines.map((line) =>
-    logEntryOf(line, you, scene.reading),
+    logEntryOf(line, you, roomId, scene.reading),
   );
   const after = textOrNull(
     scene.ui["mergeAfterKey"],
@@ -645,6 +662,12 @@ function entriesOf(
   if (at < 0) {
     throw new ToolError(
       scene.reading.at(`ui.mergeAfterKey ${after} is no line's key`),
+    );
+  }
+  // Such a line was sent to the room before the merge, which no own line names.
+  if (entries.slice(0, at + 1).some((entry) => entry["kind"] !== "delivered")) {
+    throw new ToolError(
+      scene.reading.at("an own line not yet delivered stands before a merge"),
     );
   }
   const marker = markerOf(scene, roomState, readerNickname);
@@ -907,11 +930,62 @@ function frameOf(scene: Scene): Value {
 }
 
 /**
+ * The mockup's notes of what the app did not hold that the app now holds, by
+ * the note's name, each with what holds it. The fixtures leave them out of
+ * `mockupNotes`, which keeps only what the app still does not hold. A name
+ * here that no scene's notes carry stops the files being written, so the list
+ * never outlives the mockup's notes.
+ */
+const NOTES_NOW_HELD: Readonly<Record<string, string>> = {
+  retry:
+    "the Try again key under a failed line of the reader's own (apps/mobile/src/lib/tryAgain.ts)",
+  openSettings:
+    "the settings key on the refused page, on a phone; the web build has none (apps/mobile/src/lib/openSettings.native.ts)",
+};
+
+/** The mockup's notes of `scene`, each read and checked, the app now holding them or not. */
+function notesOf(scene: Scene): readonly {
+  readonly name: string;
+  readonly fact: string;
+  readonly wouldTake: string;
+}[] {
+  const at = scene.reading.at;
+  return list(scene.fields["notHeldToday"], at("notHeldToday")).map((item) => {
+    const note = exactly(
+      item,
+      ["name", "fact", "wouldTake"],
+      at("a note of notHeldToday"),
+    );
+    return {
+      name: text(note["name"], at("a note's name")),
+      fact: text(note["fact"], at("a note's fact")),
+      wouldTake: text(note["wouldTake"], at("a note's wouldTake")),
+    };
+  });
+}
+
+/** Refuses a name of `NOTES_NOW_HELD` that no scene's notes carry. */
+function checkNotesNowHeld(scenes: readonly Scene[]): void {
+  const carried = new Set(
+    scenes.flatMap((scene) => notesOf(scene).map((note) => note.name)),
+  );
+  const stale = Object.keys(NOTES_NOW_HELD).filter(
+    (name) => !carried.has(name),
+  );
+  if (stale.length > 0) {
+    throw new ToolError(
+      `notes the app is said to hold now that no scene carries: ${stale.join(", ")}`,
+    );
+  }
+}
+
+/**
  * Row: the figure numbers, the room's name, the room before and its names,
  * the nearest area and the changes left are kept apart, as what the app does
  * not hold; with them the scene's other facts the app does not hold (the step
  * before the location question, a name just changed), the names the scene
- * lets past the server's word lists, and the mockup's own notes.
+ * lets past the server's word lists, and the mockup's own notes but those the
+ * app now holds (`NOTES_NOW_HELD`).
  */
 function apartOf(scene: Scene, changesLeft: number | null): Value {
   const at = scene.reading.at;
@@ -947,19 +1021,8 @@ function apartOf(scene: Scene, changesLeft: number | null): Value {
       scene.fields["namesBeyondTodaysLists"],
       at("namesBeyondTodaysLists"),
     ).map((name) => text(name, at("a name beyond today's lists"))),
-    mockupNotes: list(scene.fields["notHeldToday"], at("notHeldToday")).map(
-      (item) => {
-        const note = exactly(
-          item,
-          ["name", "fact", "wouldTake"],
-          at("a note of notHeldToday"),
-        );
-        return {
-          name: text(note["name"], at("a note's name")),
-          fact: text(note["fact"], at("a note's fact")),
-          wouldTake: text(note["wouldTake"], at("a note's wouldTake")),
-        };
-      },
+    mockupNotes: notesOf(scene).filter(
+      (note) => !Object.hasOwn(NOTES_NOW_HELD, note.name),
     ),
   };
 }
@@ -1385,6 +1448,7 @@ async function makeModules(
     );
   }
   const scenes = mockup.scenes.map((scene, i) => sceneOf(scene, i));
+  checkNotesNowHeld(scenes);
   const fixtures = scenes.map((scene) => fixtureOf(scene, scenes));
   const vectors = mockup.scenes.map((scene, i) =>
     vectorsOf(mockup, scene, need(fixtures[i], `fixture of ${scene.name}`)),

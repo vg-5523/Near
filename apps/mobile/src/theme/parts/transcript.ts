@@ -25,8 +25,10 @@ import { GALLERY_FRAMES } from "./gallery";
  * dense row (the script's `messageRow`); the gap between the name and the time
  * (`.e-head`); the space above and below the text (`.e-text`, none in a dense
  * row, `.e-text-dense`); and the lines a refused text is cut at
- * (`.e-text-clamp`). The state line under the reader's own line not yet
- * delivered takes its measures from `STATE_LINE` in `drawn.ts`.
+ * (`.e-text-clamp`); and the space above and below the Try again key under a
+ * failed line of the reader's own (`.e-retry`). The state line under the
+ * reader's own line not yet delivered takes its measures from `STATE_LINE` in
+ * `drawn.ts`.
  *
  * `nameBaseline` is how far down the sender's line of 19 its baseline lies in
  * the fact face at a text scale of 1, read off the mockup's drawing in a
@@ -43,6 +45,8 @@ export const MESSAGE_ROW = {
   textPad: 1,
   refusedLines: 3,
   nameBaseline: 13,
+  tryAgainTop: 2,
+  tryAgainBottom: 4,
 } as const;
 
 /** The paper laid over the room's line in a silence or a not-heard stretch, before its own line is drawn (`.e-silence .e-gutter-cover`). */
@@ -103,14 +107,20 @@ export const TRANSCRIPT_LIST = {
 
 /**
  * The conversation's gallery board, the app's own: the width of a sample, the
- * gallery's widest phone frame; the heights of a short sample and a tall
- * one; and the heights that hold every kind of message, and every silence,
- * without scrolling.
+ * gallery's widest phone frame, and of a narrow one, its smallest; the
+ * heights of a short sample and a tall one; and the heights that hold every
+ * kind of message, the reader's failed lines with no connection, the lines
+ * carried from the room left, wide and narrow, and every silence, without
+ * scrolling.
  */
 export const TRANSCRIPT_BOARD = {
   width: GALLERY_FRAMES["412x915"].width,
+  narrowWidth: GALLERY_FRAMES["320x640"].width,
   shortHeight: 220,
   tallHeight: 520,
-  everyKindHeight: 760,
+  everyKindHeight: 840,
+  failedOfflineHeight: 270,
+  carriedHeight: 500,
+  carriedNarrowHeight: 540,
   everySilenceHeight: 1060,
 } as const;

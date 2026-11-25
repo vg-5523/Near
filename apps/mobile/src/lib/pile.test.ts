@@ -62,13 +62,19 @@ function lineOf(letter: string, index: number): LogEntry {
     case "o":
       return { kind: "delivered", message: message(index, ME), isOwn: true };
     case "p":
-      return { kind: "pending", token, text: "hi" };
+      return { kind: "pending", token, text: "hi", roomId: ROOM };
     case "s":
-      return { kind: "sent", token, text: "hi" };
+      return { kind: "sent", token, text: "hi", roomId: ROOM };
     case "r":
-      return { kind: "refused", token, text: "hi", code: "TOO_LONG" };
+      return {
+        kind: "refused",
+        token,
+        text: "hi",
+        code: "TOO_LONG",
+        roomId: ROOM,
+      };
     case "n":
-      return { kind: "notDelivered", token, text: "hi" };
+      return { kind: "notDelivered", token, text: "hi", roomId: ROOM };
     default:
       return other(index);
   }

@@ -37,8 +37,9 @@
  * `nextRoomPage` joins the parts and keeps each one that its own inputs did
  * not change, the same object: the rows change only with the log's lines,
  * the names seen, the room and the reader, `hide`, the room's size class,
- * the not-heard record or the figure numbers, never with the draft, the
- * clock or the scroll.
+ * the not-heard record, the figure numbers or whether a message can go
+ * (which a line's Try again key follows), never with the draft, the clock or
+ * the scroll.
  *
  * Owns: the page's model, which part stands, and when the page's clock
  * steps.
@@ -87,6 +88,7 @@ import {
   type RoomEndedPart,
 } from "./roomChange";
 import type { ReportStatus } from "./positionKeeper";
+import { canSendOver } from "./sendChoice";
 import { isConnectionStopped, type ConnectionState } from "./socketClient";
 import { standingOf, type Standing } from "./standing";
 import {
@@ -526,16 +528,28 @@ function keepRoomParts(
   };
 }
 
-/** The conversation: its rows, kept while the log's lines, the names, the room and its reader, `hide`, the room's size class, the not-heard record and the figure numbers are the same; its foot, kept while it reads the same; and the stack over its foot, kept while the count below is the same. */
+/** Conversation rows depend on the send state, counts and room features; its foot and list overlay are held separately. */
 function keepTranscript(
   was: KeptParts | undefined,
   { inputs, room, you, name }: PageContext,
 ): Pick<KeptParts, "rows" | "tail" | "quiet" | "transcript" | "listOverlay"> {
   const { entries, seen, hide, listening, nowMs, cues, change } = inputs;
   const isDense = room !== null && isDenseRoom(room.members.length);
+  const canSend = canSendOver(inputs.connectionState);
   const rows = keep(
     was?.rows,
-    [entries, room?.id, you, name, seen, hide, isDense, listening, cues],
+    [
+      entries,
+      room?.id,
+      you,
+      name,
+      seen,
+      hide,
+      isDense,
+      listening,
+      cues,
+      canSend,
+    ],
     () =>
       room === null
         ? null
@@ -550,6 +564,7 @@ function keepTranscript(
               isDense,
               listening,
               cues,
+              canSend,
             },
             was?.rows.value ?? [],
           ),
