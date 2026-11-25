@@ -252,8 +252,6 @@ const NOTHING_ELSE: Omit<
   list: FIRST_HOLD,
   canAskLocationAgain: false,
   isAskingLocationAgain: false,
-  lastKeyInView: null,
-  canOpenSettings: false,
   cues: null,
   roomName: null,
   isBeforeQuestion: false,

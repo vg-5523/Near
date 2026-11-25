@@ -52,9 +52,9 @@ import {
 } from "./messageLog";
 
 /** The version of what is kept; a kept text of any other is discarded. */
-export const KEPT_VERSION = 1;
+export const KEPT_VERSION = 2;
 
-const tokenLine = { token: z.string(), text: z.string() };
+const tokenLine = { token: z.string(), text: z.string(), roomId: z.string() };
 
 const markerSchema = z.discriminatedUnion("code", [
   z.object({ code: z.literal("joinedOlder"), isRenamed: z.boolean() }),
@@ -171,9 +171,7 @@ export function revivedLog(log: MessageLog): MessageLog {
   return {
     ...log,
     entries: log.entries.map((entry) =>
-      entry.kind === "pending"
-        ? { kind: "notDelivered", token: entry.token, text: entry.text }
-        : entry,
+      entry.kind === "pending" ? { ...entry, kind: "notDelivered" } : entry,
     ),
   };
 }

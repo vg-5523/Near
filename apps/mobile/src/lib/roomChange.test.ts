@@ -118,7 +118,7 @@ const FOUR_A = room(ROOM_A, [HERON, WREN, PANDA, OTTER]);
 /** The log's lines when each change is noted, and their keys. */
 const LOG: readonly LogEntry[] = [
   delivered("1794387600000-40", NOW_MS - 1_000),
-  { kind: "pending", token: "own1", text: "made up" },
+  { kind: "pending", token: "own1", text: "made up", roomId: ROOM_A },
 ];
 const KNOWN = lineKeysOf(LOG);
 
@@ -576,6 +576,7 @@ describe("quietRowsOf", () => {
       token: "own1",
       text: "made up",
       code: "TOO_FAST",
+      roomId: ROOM_A,
     };
     expect(
       quietRowsOf({ ...input, entries: [LOG[0] ?? refused, refused] }),
@@ -607,7 +608,12 @@ describe("quietRowsOf", () => {
 
   it("ends at the reader's own new line", () => {
     const input = inputOf(noted(stateOf("entered", FOUR_A)), FOUR_A);
-    const own: LogEntry = { kind: "pending", token: "own2", text: "made up" };
+    const own: LogEntry = {
+      kind: "pending",
+      token: "own2",
+      text: "made up",
+      roomId: ROOM_A,
+    };
     expect(quietRowsOf({ ...input, entries: [...LOG, own] })).toBeNull();
   });
 

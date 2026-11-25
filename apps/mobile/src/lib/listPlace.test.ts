@@ -64,7 +64,7 @@ function delivered(id: string, memberKey: string, n: number): LogEntry {
 
 /** The reader's own line `token`, on its way. */
 function pending(token: string): LogEntry {
-  return { kind: "pending", token, text: `own ${token}` };
+  return { kind: "pending", token, text: `own ${token}`, roomId: ROOM };
 }
 
 /** A marker line of a poll that opened. */
@@ -92,6 +92,7 @@ function rowsOf(entries: readonly LogEntry[]): readonly TranscriptRow[] {
     hide: SHOW_EVERYTHING,
     isDense: false,
     listening: HEARD,
+    canSend: true,
     cues: null,
   });
 }

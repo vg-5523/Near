@@ -165,11 +165,21 @@ function KeyInSlot({
     case "askLocationAgain":
     case "askingLocationAgain":
       return (
-        <AppButton label={say("app.retry")} onPress={actions.askLocationAgain}
-          isDisabled={name === "askingLocationAgain"} testID="before-room-key" />
+        <AppButton
+          label={say("app.retry")}
+          onPress={actions.askLocationAgain}
+          isDisabled={name === "askingLocationAgain"}
+          testID="before-room-key"
+        />
       );
     case "openSettings":
-      return <AppButton label={say("settings.open")} onPress={actions.openSettings} testID="before-room-key" />;
+      return (
+        <AppButton
+          label={say("settings.open")}
+          onPress={actions.openSettings}
+          testID="before-room-key"
+        />
+      );
   }
 }
 
@@ -247,7 +257,11 @@ function BeforeRoomPageView({ beforeRoom, actions }: BeforeRoomPageProps) {
             </View>
           </View>
         )}
-        {key === null ? null : <View style={styles.keySlot}><KeyInSlot name={key} actions={actions} /></View>}
+        {key === null ? null : (
+          <View style={styles.keySlot}>
+            <KeyInSlot name={key} actions={actions} />
+          </View>
+        )}
       </View>
     </ScrollView>
   );

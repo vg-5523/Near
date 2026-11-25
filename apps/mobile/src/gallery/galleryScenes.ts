@@ -308,8 +308,6 @@ export function sceneInputs(
     list: held.list,
     canAskLocationAgain: false,
     isAskingLocationAgain: false,
-    lastKeyInView:
-      fixture.list.kind === "older" ? fixture.list.lastKeyInView : null,
     canOpenSettings: isMock || held.canOpenSettings,
     cues: isMock ? fixture.apart.figureNumbers : null,
     roomName: isMock ? fixture.apart.roomName : null,

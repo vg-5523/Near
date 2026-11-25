@@ -157,7 +157,6 @@ export function useRoomPage(): RoomPageWiring {
       list: hold,
       canAskLocationAgain,
       isAskingLocationAgain: isAskingAgain,
-      lastKeyInView: null,
       canOpenSettings,
       cues: null,
       roomName: null,

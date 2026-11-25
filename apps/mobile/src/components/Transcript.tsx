@@ -222,7 +222,8 @@ function TranscriptView({ transcript, actions, footInset }: TranscriptProps) {
     openSheet("polls");
   }, [openSheet]);
   const renderItem = useCallback(
-    (info: ListRenderItemInfo<TranscriptRow>) => renderRow(info, openPolls, actions.tryAgain),
+    (info: ListRenderItemInfo<TranscriptRow>) =>
+      renderRow(info, openPolls, actions.tryAgain),
     [openPolls, actions.tryAgain],
   );
   const list = useRef<ComponentRef<typeof FlatList<TranscriptRow>>>(null);

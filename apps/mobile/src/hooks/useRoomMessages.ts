@@ -41,7 +41,16 @@
  * a send changes the log after that.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type Dispatch, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+} from "react";
 import type { PollsState, RoomState } from "@proximity/shared/protocol";
 import {
   keptLogWrite,
@@ -49,7 +58,11 @@ import {
   restoringLogReducer,
   startRestoring,
 } from "../lib/keptConversation";
-import { screenRoomAction, type LogEntry, type MessageLogAction } from "../lib/messageLog";
+import {
+  screenRoomAction,
+  type LogEntry,
+  type MessageLogAction,
+} from "../lib/messageLog";
 // DIAG(web-session): `keptCopyOf`
 import { keptCopyOf, type KeptCopy } from "../lib/sessionTrace";
 import { TAB_KEEPS, TAB_KEYS, readTabChecked, writeTab } from "../lib/tabStore";

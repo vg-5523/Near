@@ -1,6 +1,7 @@
 {
   "expo": {
     "name": "Near",
+    "owner": "vg_55",
     "slug": "proximity-chat",
     "scheme": "proximitychat",
     "orientation": "portrait",
