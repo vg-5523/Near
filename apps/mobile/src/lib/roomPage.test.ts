@@ -141,6 +141,7 @@ function inputs(change: Partial<RoomPageInputs> = {}): RoomPageInputs {
     isAskingLocationAgain: false,
     cues: null,
     roomName: null,
+    isBeforeQuestion: false,
     change: NO_CHANGE,
     ...change,
   };
@@ -871,6 +872,48 @@ describe("roomPageModel, with no room", () => {
         }
       }
     }
+  });
+});
+
+describe("roomPageModel, before the location question", () => {
+  const starting = inputs({
+    roomState: null,
+    reportStatus: { kind: "starting" },
+  });
+
+  it("stands the first screen only while the reader is before the question", () => {
+    expect(
+      roomPageModel({ ...starting, isBeforeQuestion: true }).intro,
+    ).toEqual({
+      headline: "intro.headline",
+      sentences: ["intro.uses", "intro.sees"],
+      promise: "intro.promise",
+      goOn: "intro.continue",
+    });
+    expect(roomPageModel(starting).intro).toBeNull();
+  });
+
+  it("names the app in its headline, and only sentences the wording has", () => {
+    const intro = roomPageModel({ ...starting, isBeforeQuestion: true }).intro;
+    expect(intro).not.toBeNull();
+    if (intro !== null) {
+      expect(say(intro.headline)).toBe(
+        "Blip puts you in a chat with the people around you.",
+      );
+      for (const code of [...intro.sentences, intro.promise, intro.goOn]) {
+        expect(say(code)).not.toBe("");
+      }
+    }
+  });
+
+  it("keeps the whole model while the first screen stays, and drops only it when the reader goes on", () => {
+    const first = nextRoomPage(null, { ...starting, isBeforeQuestion: true });
+    const again = nextRoomPage(first, { ...starting, isBeforeQuestion: true });
+    expect(again.model).toBe(first.model);
+    const on = nextRoomPage(again, starting);
+    expect(on.model.intro).toBeNull();
+    expect(on.model.beforeRoom).toBe(first.model.beforeRoom);
+    expect(on.model.composer).toBe(first.model.composer);
   });
 });
 

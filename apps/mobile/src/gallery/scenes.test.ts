@@ -78,14 +78,8 @@ interface Mismatch {
   readonly reason: string;
 }
 
-/** The scenes left out of the comparison. */
-const LEFT_OUT: readonly LeftOut[] = [
-  {
-    scene: "before-location",
-    reason:
-      "The first screen, before the location question, has no form in the model yet (`intro` is null), and the mockup draws no composer there.",
-  },
-];
+/** The scenes left out of the comparison: none. */
+const LEFT_OUT: readonly LeftOut[] = [];
 
 /** Where the owner's answer stands in place of the drawing. */
 const OWNERS_ANSWERS: readonly OwnersAnswer[] = [
@@ -189,15 +183,16 @@ function drawnRows(
   return rows;
 }
 
-/** What `model` draws for `fixture`, in the vectors' shape. */
+/** What `model` draws for `fixture`, in the vectors' shape: under the first screen, which lies over the whole page, no composer shows. */
 function drawnOf(model: RoomPageModel, fixture: SceneFixture): Drawn {
   const membersKey = model.bar?.membersKey ?? null;
+  const isUnderIntro = model.intro !== null;
   return {
     name: fixture.name,
     rows: drawnRows(model, fixture),
     strip: model.strip?.tone ?? null,
-    send: model.composer.send,
-    line: model.composer.line,
+    send: isUnderIntro ? null : model.composer.send,
+    line: isUnderIntro ? null : model.composer.line,
     members:
       membersKey === null
         ? null
@@ -267,6 +262,16 @@ describe("the room page's model of each scene, against what the mockup drew", ()
       SCENE_FIXTURES.map((fixture) => fixture.name),
     );
     expect(SCENE_FIXTURES.length).toBeGreaterThan(0);
+  });
+
+  it("stands the first screen in the scene before the location question, and in no other", () => {
+    for (const data of ["held", "mock"] as const) {
+      expect(
+        SCENE_FIXTURES.filter(
+          (fixture) => modelOf(fixture, data).intro !== null,
+        ).map((fixture) => fixture.name),
+      ).toEqual(["before-location"]);
+    }
   });
 
   it("names only scenes there are among those left out, answered and mismatched", () => {

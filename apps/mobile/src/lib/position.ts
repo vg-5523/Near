@@ -14,7 +14,13 @@
  * A reading too rough to use is set aside by `positionSource.ts`; the phone's
  * figure is never sent to the server.
  *
- * Owns: the saved made-up position, and telling subscribers when it changes.
+ * Whether the system's location question is still ahead is read once, as the
+ * store loads, so the first screen is known before the room page is first
+ * drawn; nothing is read for it while a made-up position is set. It stays
+ * ahead until the first `choose`, which asks.
+ *
+ * Owns: the saved made-up position, telling subscribers when it changes, and
+ * whether the location question is still ahead.
  *
  * Delegates: the order of the sources, to `positionSource.ts`; which accuracy
  * to ask for, to `deviceReading.ts`; the device's position, to
@@ -34,6 +40,7 @@ import {
 } from "./deviceReading";
 import type { DevicePermission } from "./browserCheckRecorder";
 import { log as rootLog } from "./log";
+import { permissionAnswer } from "./roughReading";
 // DIAG(android-position): the record of device readings and the accuracy choice.
 import {
   browserCheckRecorder,
@@ -48,9 +55,11 @@ import {
   DEVICE_WAIT_MS,
   choosePosition,
   choosePositionWithoutAsking,
+  isQuestionAhead,
   madeUpPosition,
   parseSavedPosition,
   savedPositionText,
+  wouldSystemAsk,
   type DeviceReading,
   type DeviceSource,
   type MadeUpPosition,
@@ -77,6 +86,12 @@ export interface PositionStore {
   choose(): Promise<PositionChoice>;
   /** The position to report now, or why there is none, without asking for the location permission. */
   chooseWithoutAsking(): Promise<PositionChoice>;
+  /**
+   * Whether the system's location question is still ahead of the user: as
+   * read when the store loaded, true when no made-up position was set and the
+   * system would still put the question; false from the first `choose` on.
+   */
+  isQuestionAhead(): boolean;
   /** DIAG(android-position): each attempt to read the device's position, and the accuracy asked for. */
   readonly diagnostics: PositionDiagnostics;
 }
@@ -87,6 +102,28 @@ const ACCURACY_VALUES: AccuracyValues<Location.Accuracy> = {
   high: Location.Accuracy.High,
   highest: Location.Accuracy.Highest,
   bestForNavigation: Location.Accuracy.BestForNavigation,
+};
+
+/** The device's location permission: its own calls, which read no position. */
+const PERMISSION: Pick<
+  DeviceSource,
+  "hasPermission" | "requestPermission" | "wouldAsk" | "failed"
+> = {
+  async hasPermission() {
+    return permissionAnswer(await Location.getForegroundPermissionsAsync());
+  },
+  async requestPermission() {
+    return permissionAnswer(await Location.requestForegroundPermissionsAsync());
+  },
+  async wouldAsk() {
+    return wouldSystemAsk(
+      await Location.getForegroundPermissionsAsync(),
+      Platform.OS,
+    );
+  },
+  failed(error) {
+    logDeviceFailure(log, error);
+  },
 };
 
 // DIAG(android-position): `diagnostics`, `choice`, `maxPositionErrorM` and
@@ -103,6 +140,7 @@ function deviceSourceWith(
     attempt = begun;
   };
   return {
+    ...PERMISSION,
     // In a browser the browser's own call decides (`devicePermission.web.ts`).
     hasPermission: () => permission.read(record),
     requestPermission: () => permission.ask(record),
@@ -192,10 +230,11 @@ async function logged(
 }
 
 /**
- * Builds the store, reading the saved made-up position from storage. A
- * reading, real or made up, whose figure is over `maxPositionErrorM` metres
- * is not reported. The permission is asked and read through `permission`,
- * the platform's (`devicePermission.native.ts`, `devicePermission.web.ts`).
+ * Builds the store, reading the saved made-up position from storage and
+ * whether the location question is still ahead. The permission used for a
+ * report is supplied by the platform (`devicePermission.native.ts` or
+ * `devicePermission.web.ts`). A reading, real or made up, whose figure is
+ * over `maxPositionErrorM` metres is not reported.
  */
 export async function loadPositionStore(
   addressParams: AddressParams,
@@ -205,6 +244,7 @@ export async function loadPositionStore(
   const address = addressParams.position;
   let saved = parseSavedPosition(await readStored(STORAGE_KEYS.savedPosition));
   let snapshot = madeUpPosition(address, saved);
+  let isAhead = await isQuestionAhead({ address, saved, device: PERMISSION });
   const listeners = new Set<() => void>();
   // DIAG(android-position)
   const diagnostics = createPositionDiagnostics({
@@ -242,8 +282,9 @@ export async function loadPositionStore(
     },
     // DIAG(android-position): `watchChoice` and the choice handed to the
     // device are for the record only.
-    choose: () =>
-      logged(
+    choose: () => {
+      isAhead = false;
+      return logged(
         diagnostics.watchChoice((choice) =>
           choosePosition({
             address,
@@ -257,7 +298,8 @@ export async function loadPositionStore(
             maxPositionErrorM,
           }),
         ),
-      ),
+      );
+    },
     chooseWithoutAsking: () =>
       logged(
         diagnostics.watchChoice((choice) =>
@@ -274,6 +316,7 @@ export async function loadPositionStore(
           }),
         ),
       ),
+    isQuestionAhead: () => isAhead,
     // DIAG(android-position)
     diagnostics,
   };

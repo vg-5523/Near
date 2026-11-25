@@ -81,7 +81,7 @@ Opening the `/whoami` address in the phone's browser shows only that the browser
 
 ## Location permission
 
-When the app opens it asks for your location once, **while using the app** only. It never asks for background location.
+The app asks for your location once, **while using the app** only, and never for background location. On the room page, the page the app opens on, the question comes after a first screen that says what the app does with your location: it comes when you press **Continue**, and not before. The first screen shows only while the phone would still ask; once you have allowed location, the app opens straight on the room page. With a made-up position (`?lat=&lng=` in the page address, or one saved on the debug screen) there is no first screen and no question. The plain page at `/plain` has no first screen: it asks as soon as it opens.
 
 - **Android:** "Allow Expo Go to access this device's location?" with Precise or Approximate. Choose **Precise** and **While using the app**. Seen on an emulator. A second question in Expo Go's own words may follow when the same app is opened at a new address; answer **Allow**. Seen on an emulator. Google may then ask to turn on "Location Accuracy", which agrees to Google collecting wireless data; that is your choice to make.
 - **iPhone:** "Allow 'Expo Go' to use your location?" Choose **Allow While Using App**, with Precise Location on. Not seen.

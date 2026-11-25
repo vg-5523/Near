@@ -53,6 +53,7 @@ function phone(readings: readonly Reading[]) {
   const device: DeviceSource = {
     hasPermission: () => granted,
     requestPermission: () => granted,
+    wouldAsk: () => Promise.resolve(false),
     readFix: fix,
     readFixWithoutDialog: fix,
   };

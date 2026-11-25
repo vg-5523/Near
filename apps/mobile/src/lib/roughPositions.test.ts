@@ -41,6 +41,7 @@ function device(
   return {
     hasPermission: () => answer,
     requestPermission: () => answer,
+    wouldAsk: () => Promise.resolve(false),
     readFix: fix,
     readFixWithoutDialog: fix,
     // DIAG(android-position)
@@ -54,6 +55,7 @@ function device(
 const NEVER_ASKED: DeviceSource = {
   hasPermission: () => Promise.reject(new Error("the device was asked")),
   requestPermission: () => Promise.reject(new Error("the device was asked")),
+  wouldAsk: () => Promise.reject(new Error("the device was asked")),
   readFix: () => Promise.reject(new Error("the device was asked")),
   readFixWithoutDialog: () => Promise.reject(new Error("the device was asked")),
 };

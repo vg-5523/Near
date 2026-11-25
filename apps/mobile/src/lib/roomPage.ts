@@ -64,6 +64,7 @@ import { composerLook, type ComposerLook } from "./composerLook";
 import type { WordHider } from "./cussFilter";
 import type { FilterChoice } from "./cussFilterChoice";
 import { AGE_IN_SECONDS_UNDER_MS } from "./format";
+import { INTRO_PART, type IntroPart } from "./introPage";
 import { isSameFields, keep, type Kept } from "./keep";
 import type { Listening } from "./listening";
 import {
@@ -234,8 +235,8 @@ export interface RoomPageModel {
   readonly beforeRoom: BeforeRoomPart | null;
   /** The page of a room that ended, in place of the page with no room while it says nobody is near; `null` otherwise. */
   readonly roomEnded: RoomEndedPart | null;
-  /** The first screen, before the location question: not shown yet, so it has no form. */
-  readonly intro: null;
+  /** The first screen, over the whole page while the reader is before the location question; `null` after. */
+  readonly intro: IntroPart | null;
   /** The sheet over the page; `null` with none, and always with no room. */
   readonly open: OpenSheet | null;
   /** The members sheet's part, whenever there is a room. */
@@ -312,6 +313,8 @@ export interface RoomPageInputs {
   readonly cues: MemberCues | null;
   /** The room's name as the server gives it; `null` while it gives none. */
   readonly roomName: string | null;
+  /** Whether the reader is before the location question: it is still ahead, and they have not gone on from the first screen. */
+  readonly isBeforeQuestion: boolean;
   /** What the page has noted of the reader's room states, to tell what changed. */
   readonly change: RoomChange;
 }
@@ -683,7 +686,7 @@ export function nextRoomPage(
     composer: composer.value,
     beforeRoom: roomEnded.value === null ? beforeRoom.value : null,
     roomEnded: roomEnded.value,
-    intro: null,
+    intro: inputs.isBeforeQuestion ? INTRO_PART : null,
     open: context.open,
     members: kept.members.value,
     name: kept.name.value,

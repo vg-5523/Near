@@ -11,6 +11,9 @@
  * used, by `judgeReading` in `roughReading.ts`: the choice is then "too rough"
  * or "needs precise", which, like "unavailable", reports nothing.
  *
+ * Whether the system's location question is still ahead is read the same
+ * way, without asking: the room page's first screen stands while it is.
+ *
  * It imports nothing from React Native or Expo, so it is tested on its own;
  * `position.ts` hands in the real sources.
  */
@@ -25,6 +28,9 @@ import {
 
 /** How long the device is given to answer, permission question and fix together. */
 export const DEVICE_WAIT_MS = 10_000;
+
+/** How long the permission's state is waited for when the app starts, before it goes on as if the question were ahead. */
+export const PERMISSION_READ_WAIT_MS = 1_000;
 
 /** Where a position came from. Every source but `device` is made up. */
 export type PositionSourceName = "address" | "saved" | "device";
@@ -42,6 +48,8 @@ export interface DeviceSource {
   hasPermission(): Promise<PermissionAnswer>;
   /** Asks for the "while using" location permission; resolves to the answer. */
   requestPermission(): Promise<PermissionAnswer>;
+  /** Whether the system would still put its location question if asked now, read without asking (`wouldSystemAsk`). */
+  wouldAsk(): Promise<boolean>;
   /**
    * Reads one fix, and may show the system's own dialog asking the user to turn
    * on better location. Resolves to `null` when the fix is not a valid position.
@@ -291,4 +299,63 @@ export function choosePositionWithoutAsking(
     isAllowed: (device) => device.hasPermission(),
     readFix: (device) => device.readFixWithoutDialog(),
   });
+}
+
+/** The library's permission answer, as far as whether the system would still ask is read from it. */
+export interface QuestionAnswerShape {
+  readonly granted: boolean;
+  /** `"granted"`, `"denied"` or `"undetermined"`, the library's `PermissionStatus`. */
+  readonly status: string;
+  readonly canAskAgain: boolean;
+}
+
+/**
+ * Whether the system would still put its location question, from the
+ * library's answer on `platform` (React Native's `Platform.OS`). Never once
+ * the permission is granted. Always while it has never been asked: the
+ * library's "undetermined", a browser's "prompt". Once refused, only where the
+ * library says it can ask again (Android, until the user has refused for
+ * good) and never in a browser, which does not ask again once it has blocked
+ * location, though the library's web answer always says it can.
+ */
+export function wouldSystemAsk(
+  answer: QuestionAnswerShape,
+  platform: string,
+): boolean {
+  if (answer.granted) {
+    return false;
+  }
+  if (answer.status === "undetermined") {
+    return true;
+  }
+  return answer.canAskAgain && platform !== "web";
+}
+
+/** Where the question ahead is read from: the made-up positions, and the device's permission. */
+export interface QuestionSources {
+  readonly address: Position | null;
+  readonly saved: SavedPosition | null;
+  readonly device: Pick<DeviceSource, "wouldAsk" | "failed">;
+}
+
+/**
+ * Whether the system's location question is still ahead: no made-up position
+ * is set, so the device would be asked, and the system would still put its
+ * question. The device is not read while a made-up position is set. A
+ * permission whose reading fails, or does not come within
+ * `PERMISSION_READ_WAIT_MS`, counts as ahead: what stands while it is ahead
+ * asks nothing itself, while one taken as not ahead would ask at once.
+ */
+export function isQuestionAhead(sources: QuestionSources): Promise<boolean> {
+  if (madeUpPosition(sources.address, sources.saved) !== null) {
+    return Promise.resolve(false);
+  }
+  return withDeadline(
+    sources.device.wouldAsk(),
+    PERMISSION_READ_WAIT_MS,
+    true,
+    (error) => {
+      sources.device.failed?.(error);
+    },
+  );
 }

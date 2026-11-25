@@ -6,7 +6,9 @@
  * actions, and beyond those only the extra its place needs: the top bar the
  * polls key as its third key, the conversation the height of the stack over
  * its foot, the stack its three places, the composer the draft, a pile which
- * of the two it is, a sheet the page's bottom inset, which it stands over. A part is placed only while its part of the model stands;
+ * of the two it is, a sheet the page's bottom inset, which it stands over,
+ * and the first screen both insets, as two numbers, since it lies over them.
+ * A part is placed only while its part of the model stands;
  * one whose part is always `null` today is placed the day its part has a
  * form, with no change here.
  *
@@ -198,7 +200,12 @@ export function RoomPage({
       <Composer composer={model.composer} actions={actions} draft={draft} />
       {placed(model.intro, (intro) => (
         <View style={styles.intro}>
-          <IntroPage intro={intro} actions={actions} />
+          <IntroPage
+            intro={intro}
+            actions={actions}
+            topInset={insets.top}
+            bottomInset={insets.bottom}
+          />
         </View>
       ))}
     </PageFrame>

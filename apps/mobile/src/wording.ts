@@ -410,6 +410,13 @@ const SENTENCES = {
   "app.crashed": () => "Something in the app failed. The details are below.",
   "app.retry": () => "Try again",
 
+  "intro.headline": () => "Blip puts you in a chat with the people around you.",
+  "intro.uses": () => "It uses your location to find who is near.",
+  "intro.sees": () =>
+    "People in your room see a made-up name for you and roughly how big the room is.",
+  "intro.promise": () => "Nobody is shown where you are.",
+  "intro.continue": () => "Continue",
+
   "connection.connected": () => "Connected to the server.",
   "connection.reconnecting": () => "Connecting to the server…",
   "connection.offline": () =>

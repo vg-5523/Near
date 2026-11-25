@@ -24,9 +24,10 @@
  * open never shows again in the next room. The draft stays through a change
  * of room. Where the conversation's list stands is held from the list's word,
  * and the list is sent to the newest at a change of room that is not a merge
- * (`useListHold`). Nothing stands behind the card, Try again, Open settings,
- * Use it here or the first screen yet, so their keys are absent from the
- * model and their actions do nothing.
+ * (`useListHold`). Nothing stands behind Try again, Open settings or Use it
+ * here yet, so those keys are absent from the model and their actions do
+ * nothing. While the first screen stands the position keeper is held, so
+ * nothing is asked of the phone until the reader goes on.
  *
  * Owns: the draft, which sheet is open, and the order of the hooks.
  * Delegates: every decision about the page to `roomPage.ts`, sending to
@@ -50,6 +51,7 @@ import {
 import { useAnotherNickname } from "./useAnotherNickname";
 import { useConnection } from "./useConnection";
 import { useCussFilter } from "./useCussFilter";
+import { useFirstScreen } from "./useFirstScreen";
 import { useListening } from "./useListening";
 import { useOpenDebug } from "./useOpenDebug";
 import { usePageClock } from "./usePageClock";
@@ -88,7 +90,7 @@ interface OpenedSheet {
 
 /** An action with nothing behind it yet; no part offers its key. */
 function nothing() {
-  // Try again, Open settings, Use it here and the first screen are not built.
+  // Try again, Open settings and Use it here are not built.
 }
 
 /** The room page's model, actions, draft and polls, from the app's services. */
@@ -96,11 +98,12 @@ export function useRoomPage(): RoomPageWiring {
   const connection = useConnection();
   const { roomState, replies } = useRoomState();
   const polls = useRoomPolls(roomState);
+  const firstScreen = useFirstScreen();
   const {
     status: reportStatus,
     askAgain,
     isAskingAgain,
-  } = usePositionKeeper(replies);
+  } = usePositionKeeper(replies, firstScreen.stands);
   const roomId = roomState?.room?.id ?? null;
   const { entries, send } = useRoomMessages(roomState, polls.state);
   const another = useAnotherNickname(roomId);
@@ -156,6 +159,7 @@ export function useRoomPage(): RoomPageWiring {
       isAskingLocationAgain: isAskingAgain,
       cues: null,
       roomName: null,
+      isBeforeQuestion: firstScreen.stands,
       change,
     });
     previous.current = next;
@@ -179,6 +183,7 @@ export function useRoomPage(): RoomPageWiring {
     change,
     hold,
     isAskingAgain,
+    firstScreen.stands,
   ]);
 
   const actions = useMemo<RoomPageActions>(
@@ -208,7 +213,7 @@ export function useRoomPage(): RoomPageWiring {
       openSettings: nothing,
       askLocationAgain: askAgain,
       connectHere: nothing,
-      goOn: nothing,
+      goOn: firstScreen.goOn,
       openDebug,
     }),
     [
@@ -221,6 +226,7 @@ export function useRoomPage(): RoomPageWiring {
       noteView,
       closeCard,
       askAgain,
+      firstScreen.goOn,
     ],
   );
 

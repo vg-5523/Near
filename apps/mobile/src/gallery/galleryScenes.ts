@@ -304,6 +304,7 @@ export function sceneInputs(
     isAskingLocationAgain: false,
     cues: isMock ? fixture.apart.figureNumbers : null,
     roomName: isMock ? fixture.apart.roomName : null,
+    isBeforeQuestion: fixture.apart.isBeforeLocation,
     change: held.change,
   };
 }

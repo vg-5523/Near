@@ -808,6 +808,7 @@ describe("the change, as the room page's model carries it", () => {
       isAskingLocationAgain: false,
       cues: null,
       roomName: null,
+      isBeforeQuestion: false,
       change,
     };
   }

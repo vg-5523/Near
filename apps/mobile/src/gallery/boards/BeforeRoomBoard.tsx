@@ -235,6 +235,7 @@ const NOTHING_ELSE: Omit<
   isAskingLocationAgain: false,
   cues: null,
   roomName: null,
+  isBeforeQuestion: false,
   change: NO_CHANGE,
 };
 
