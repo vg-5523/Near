@@ -65,6 +65,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 
 const { loadPositionStore } = await import("./position");
 const { STORAGE_KEYS } = await import("./storage");
+const { DEVICE_PERMISSION } = await import("./devicePermission.native");
 
 const NO_ADDRESS = { userId: null, position: null, ignored: [] };
 
@@ -81,7 +82,7 @@ describe("loadPositionStore reading the location library", () => {
   });
 
   it("spec 008 cases 1 and 2: takes the reading's own figure from the library", async () => {
-    const store = await loadPositionStore(NO_ADDRESS, 500);
+    const store = await loadPositionStore(NO_ADDRESS, 500, DEVICE_PERMISSION);
     await expect(store.choose()).resolves.toMatchObject({
       kind: "position",
       source: "device",
@@ -99,7 +100,7 @@ describe("loadPositionStore reading the location library", () => {
       android: { accuracy: "coarse" },
     };
     library.accuracy = 2_000;
-    const store = await loadPositionStore(NO_ADDRESS, 500);
+    const store = await loadPositionStore(NO_ADDRESS, 500, DEVICE_PERMISSION);
     await expect(store.choose()).resolves.toEqual({ kind: "needsPrecise" });
     await expect(store.chooseWithoutAsking()).resolves.toEqual({
       kind: "needsPrecise",
@@ -108,7 +109,7 @@ describe("loadPositionStore reading the location library", () => {
 
   it("judges by the limit it is handed", async () => {
     library.accuracy = 800;
-    const store = await loadPositionStore(NO_ADDRESS, 1_000);
+    const store = await loadPositionStore(NO_ADDRESS, 1_000, DEVICE_PERMISSION);
     await expect(store.choose()).resolves.toMatchObject({ kind: "position" });
   });
 });
@@ -127,7 +128,7 @@ describe("loadPositionStore and the location question ahead", () => {
   });
 
   it("reads the question as ahead when the permission was never asked, until the first choice, which asks", async () => {
-    const store = await loadPositionStore(NO_ADDRESS, 500);
+    const store = await loadPositionStore(NO_ADDRESS, 500, DEVICE_PERMISSION);
     expect(store.isQuestionAhead()).toBe(true);
     await store.chooseWithoutAsking();
     expect(store.isQuestionAhead()).toBe(true);
@@ -141,24 +142,29 @@ describe("loadPositionStore and the location question ahead", () => {
       status: "granted",
       granted: true,
     };
-    expect((await loadPositionStore(NO_ADDRESS, 500)).isQuestionAhead()).toBe(
-      false,
-    );
+    expect(
+      (
+        await loadPositionStore(NO_ADDRESS, 500, DEVICE_PERMISSION)
+      ).isQuestionAhead(),
+    ).toBe(false);
     library.permission = {
       ...library.permission,
       status: "denied",
       granted: false,
       canAskAgain: false,
     };
-    expect((await loadPositionStore(NO_ADDRESS, 500)).isQuestionAhead()).toBe(
-      false,
-    );
+    expect(
+      (
+        await loadPositionStore(NO_ADDRESS, 500, DEVICE_PERMISSION)
+      ).isQuestionAhead(),
+    ).toBe(false);
   });
 
   it("reads nothing, and no question ahead, with the address's made-up position", async () => {
     const store = await loadPositionStore(
       { ...NO_ADDRESS, position: { lat: 48.8566, lng: 2.3522 } },
       500,
+      DEVICE_PERMISSION,
     );
     expect(store.isQuestionAhead()).toBe(false);
     expect(library.permissionReads).toBe(0);
@@ -169,7 +175,7 @@ describe("loadPositionStore and the location question ahead", () => {
       STORAGE_KEYS.savedPosition,
       JSON.stringify({ lat: 48.8566, lng: 2.3522 }),
     );
-    const store = await loadPositionStore(NO_ADDRESS, 500);
+    const store = await loadPositionStore(NO_ADDRESS, 500, DEVICE_PERMISSION);
     expect(store.saved()).not.toBeNull();
     expect(store.isQuestionAhead()).toBe(false);
     expect(library.permissionReads).toBe(0);

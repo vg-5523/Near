@@ -42,7 +42,8 @@ const useStyles = themedStyles(() => ({
     alignSelf: "stretch",
     justifyContent: "flex-end",
   },
-  newMessages: { marginLeft: PAGE.inset },
+  // It may narrow, so the key's words wrap on a narrow screen at a large text.
+  newMessages: { marginLeft: PAGE.inset, flexShrink: 1 },
   card: { marginHorizontal: PAGE.inset },
 }));
 

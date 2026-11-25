@@ -9,7 +9,9 @@
  *
  * Owns: which connection belongs to which user id, connection ids, the order
  * hooks run in, and how a request's payload, reply and failure are handled.
- * Delegates: what each request means, to the features' handlers.
+ * Delegates: what each request means, to the features' handlers; who may
+ * connect and whose report may be stored, to the limits (`ClientGate`), which
+ * this module only asks.
  * Invariants: a user id has at most one connection, the newest. Every request
  * sent with an acknowledgement is answered exactly once, an unknown one
  * included. Nothing leaves the server that its schema does not declare: every
@@ -23,6 +25,7 @@ import type { Server as HttpServer } from "node:http";
 import { Server as SocketServer, type Socket } from "socket.io";
 import {
   HANDSHAKE_REFUSED_CODE,
+  SERVER_BUSY_CODE,
   checkPayload,
   checkReply,
   connectionReplaced,
@@ -42,6 +45,11 @@ import type {
   RequestContext,
   RequestHandler,
 } from "./feature.ts";
+import type {
+  ClientGate,
+  EngineConnection,
+  GateTicket,
+} from "./limits/clientGate.ts";
 import type { Logger } from "./log.ts";
 import type { Random } from "./random.ts";
 
@@ -65,6 +73,8 @@ interface Connection {
   readonly userId: UserId;
   readonly socket: Socket;
   readonly log: Logger;
+  /** The connection's part of the limits on clients. */
+  readonly ticket: GateTicket;
 }
 
 /** Makes the context a handler or hook is given, around its own logger. */
@@ -176,11 +186,12 @@ export function attachTransport(options: {
   readonly random: Random;
   readonly logger: Logger;
   readonly features: readonly FeatureFactory[];
+  readonly gate: ClientGate;
 }): Transport {
-  const { config, clock, random } = options;
+  const { config, clock, random, gate } = options;
   const log = options.logger.child({ module: "transport" });
   const connections = new Map<UserId, Connection>();
-  const userIds = new WeakMap<Socket, UserId>();
+  const admitted: Admitted = new WeakMap();
   const hookQueues = new Map<UserId, Promise<void>>();
   const cancels = new Set<Cancel>();
   let nextConnectionNumber = 1;
@@ -236,31 +247,30 @@ export function attachTransport(options: {
     serveClient: false,
     cors: { origin: "*" },
     maxHttpBufferSize: MAX_MESSAGE_BYTES,
+    allowRequest: (request, answer) => {
+      answer(null, gate.allowConnection(request));
+    },
+  });
+  io.engine.on("connection", (conn: EngineConnection) => {
+    gate.connectionOpened(conn);
   });
 
-  io.use((socket, next) => {
-    const parsed = handshakeAuthSchema.safeParse(socket.handshake.auth);
-    if (!parsed.success) {
-      log.warn("handshake refused", { reason: HANDSHAKE_REFUSED_CODE });
-      next(new Error(HANDSHAKE_REFUSED_CODE));
-      return;
-    }
-    userIds.set(socket, parsed.data.userId);
-    next();
-  });
+  io.use(handshakeCheck(gate, log, admitted));
 
   io.on("connection", (socket) => {
-    const userId = userIds.get(socket);
-    if (userId === undefined || isClosing) {
+    const admission = admitted.get(socket);
+    if (admission === undefined || isClosing) {
       socket.disconnect(true);
       return;
     }
+    const { userId, ticket } = admission;
     const id = `c${String(nextConnectionNumber++)}`;
     const connection: Connection = {
       id,
       userId,
       socket,
       log: log.child({ connectionId: id }),
+      ticket,
     };
     connection.log.info("connection opened");
 
@@ -299,6 +309,47 @@ export function attachTransport(options: {
       await io.close();
       await Promise.all(hookQueues.values());
     },
+  };
+}
+
+/** What the handshake's check keeps for each socket it admits. */
+type Admitted = WeakMap<
+  Socket,
+  { readonly userId: UserId; readonly ticket: GateTicket }
+>;
+
+/**
+ * The check every socket's handshake passes: a valid user id, a transport
+ * still open, then the limits on clients. An admitted socket's count ends when
+ * it disconnects, or when its transport closes before it ever connects.
+ */
+function handshakeCheck(
+  gate: ClientGate,
+  log: Logger,
+  admitted: Admitted,
+): (socket: Socket, next: (error?: Error) => void) => void {
+  return (socket, next) => {
+    const parsed = handshakeAuthSchema.safeParse(socket.handshake.auth);
+    if (!parsed.success) {
+      log.warn("handshake refused", { reason: HANDSHAKE_REFUSED_CODE });
+      next(new Error(HANDSHAKE_REFUSED_CODE));
+      return;
+    }
+    // A transport that closed before this check, as one request carrying the
+    // connect and the close does, fires no close for a count taken now.
+    if (socket.conn.readyState !== "open") {
+      next(new Error(SERVER_BUSY_CODE));
+      return;
+    }
+    const ticket = gate.admitSocket(socket.conn, parsed.data.userId);
+    if (ticket === null) {
+      next(new Error(SERVER_BUSY_CODE));
+      return;
+    }
+    socket.once("disconnect", ticket.release);
+    socket.conn.once("close", ticket.release);
+    admitted.set(socket, { userId: parsed.data.userId, ticket });
+    next();
   };
 }
 
@@ -402,6 +453,7 @@ async function answer(
     const context: RequestContext = {
       ...contextFor(requestLog),
       userId: connection.userId,
+      admitReport: () => connection.ticket.admitReport(),
     };
     const reply = checkReply(handler.request, await bound(context));
     if (reply === null) {

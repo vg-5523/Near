@@ -1,20 +1,25 @@
 # proximity-chat
 
-A mobile chat app that puts each user in a room with the people physically around them. It is built in one day at a hackathon, mostly by agents, from feature specs that human teammates submit. The app's name is Blip (the owner's, 2026-11-14); "proximity-chat" stays as the name of the repository and its packages (the lead's, 2026-11-13).
+A mobile chat app that puts each user in a room with the people physically around them. The app is called Near. Its package identifiers remain `proximity-chat` and `@proximity`.
 
-**The foundation has landed** (`docs/specs/000-foundation.md`): the four workspaces and the gate `npm run check`; the wire protocol, the server skeleton and its test harness; the app skeleton with its connection, identity, position override, theme and wording; and the tools for parallel work, `npm run setup`, `npm run dev:start`, `npm run dev:stop` and `npm run land`. The app has run on two Android emulators (2026-11-14) and on no phone yet: `npm run dev:start -- --phone` serves a checkout to phones, and `npm run dev:start -- --emulator <serial>` opens it on an emulator (`docs/PHONES.md`). `docs/DECISIONS.md` lists what the owner still has to settle.
+**The project changed hands on 2026-11-23.** Its first owner handed it to a teammate through GitHub, with nothing but this repository. `docs/HANDOFF.md` is the page to start from: what exists, what is live, what is built and not landed, and what nobody has seen run. The records that used to be kept outside the repository are in `docs/plans/`.
+
+**The foundation has landed** (`docs/specs/000-foundation.md`): the four workspaces and the gate `npm run check`; the wire protocol, the server skeleton and its test harness; the app skeleton with its connection, identity, position override, theme and wording; and the tools for parallel work, `npm run setup`, `npm run dev:start`, `npm run dev:stop` and `npm run land`. The app has run on two Android emulators (2026-11-14) and on the first owner's iPhone in Expo Go (2026-11-15), and the first owner reported three or more phones in one room working that day: `npm run dev:start -- --phone` serves a checkout to phones, and `npm run dev:start -- --emulator <serial>` opens it on an emulator (`docs/PHONES.md`). `docs/DECISIONS.md` lists what is still to be settled, under "Open".
 
 **Eight specs have landed on it** (`docs/specs/`): 001, the calculation that says which groups exist and its sandbox page; 002, rooms that last and messages; 003, the room's rough size; 004, names the server gives each member for each room; 005, polls a member asks the room; 006, a filter each person can switch off that hides listed words in what they read; 007, a limit on how often a member may send; and 008, which treats a position the phone says is rougher than 500 m as no position. `docs/zones/rooms.md` is the place to start for anything about rooms, members or messages, and `docs/zones/mobile.md` for the app's side.
 
+**On top of them, by 2026-11-15:** the new look, Lineage, on the room page at `/`, with the old page kept at `/plain` and a gallery of its scenes at `/gallery`; a room no wider than 1 km; a line in the chat when a poll opens; the app's tile mark; and the web build published on a host, where the server serves the page, a browser is asked for its position by its own call, a conversation is kept over a reload, and limits hold off a flood (`docs/DEPLOY.md`). `docs/plans/ui/phase4/plan.md` is the plan for the parts of the look that are not built.
+
 ## Who is who
 
-- **The owner** started the project, refines the app's main function and keeps the work on track. They decide the stack, anything on the "needs the owner's word" list in `docs/PARALLEL.md`, any conflict between two specs, and anything about how rooms are formed.
+- **The owner** started the project, refines the app's main function and keeps the work on track. Until 2026-11-23 that was one person, named "the owner" in every record; whoever continues from the handoff takes this part (`docs/HANDOFF.md`). They decide the stack, anything on the "needs the owner's word" list in `docs/PARALLEL.md`, any conflict between two specs, and anything about how rooms are formed.
 - **A spec author** is a teammate who submits a feature spec. They answer product questions about their own spec, try the feature on their phone, and say when it is right. The owner approves every whole feature. A minor change to an existing feature, and a fix, land without the owner.
 - **The lead** is the agent session a person is talking to. It owns the outcome: it reads the spec, starts every other agent, verifies their work, and lands it. Its procedure is the `spec-pipeline` skill in `.claude/skills/spec-pipeline/SKILL.md`.
 - **Builders, stewards and reviewers** are agents the lead starts. A builder works in its own worktree and starts no agents. Stewards and reviewers are read-only.
 
 ## Read first
 
+- `docs/HANDOFF.md`: where everything stood when the project changed hands, and what to read next.
 - `docs/DECISIONS.md`: what has been decided, by whom, and what is still open. Read it before assuming anything about the product or the stack.
 - `docs/TEAM-BRIEF.md`: the idea, how rooms work, and what a feature may count on. It is what teammates were told.
 - `docs/PARALLEL.md`: the rules that keep several agents on one machine from damaging each other's work. Read it before starting a server, an emulator or a build, and before stopping any process.
@@ -25,6 +30,9 @@ A mobile chat app that puts each user in a room with the people physically aroun
 - `docs/KNOWN-ERRORS.md`: every failure already hit, by its exact text. When something fails, search it first.
 - `docs/specs/`: the specs. `docs/specs/SPEC-FORMAT.md` is the shape a teammate's spec takes.
 - `docs/zones/`: what a fresh agent would get wrong in each part of the code. Read the one for the area you are about to change. One is written when a review finds something worth keeping.
+- `docs/DEPLOY.md`: how the web build is hosted, what a public link exposes, and the limits on the published server. Read it before a deploy.
+- `docs/MODEL-ROSTER.md`: which model builds, which reviews and which leads.
+- `docs/plans/`: the plan for the look, the mockups it is measured against, the teammates' specs with their reviews, and the designs. `docs/plans/README.md` says what is there and how to read a path written before the handoff.
 
 ## The stack (decided by the lead, 2026-11-13; the owner delegated the choice)
 
@@ -67,13 +75,26 @@ Every `package.json`, the lockfile, the app config, the TypeScript, lint and for
 
 A builder changes a hub file only when its brief says so. Otherwise it reports what it needs (a dependency, a config value, a token) and the lead orders that change on its own small branch, landed first. `docs/PARALLEL.md` has the rule.
 
+## How work is done here
+
+These held for everything on `main`, and none depends on one tool. The first two are the first owner's own rules, which stood in a file of their machine until the handoff (copied here by the lead, 2026-11-24). The next two are in `docs/PARALLEL.md` and `docs/REVIEW.md`, said here so that every session has them.
+
+- **Confirm the cause before a fix that changes behaviour.** If nothing confirms it, ship only instrumentation, marked `DIAG(<id>)` so it can be deleted later, and say what would confirm it. Say what each fix could break.
+- **A passing check proves nothing until you have seen it reach the code it is meant to test.** Read its output and the diff, not only the result. A new test is seen to fail with its rule broken.
+- **Code reaches `main` only through `npm run land`,** from a branch in a worktree of its own, never by an edit or a commit in the main checkout. The land tool runs the gate on the exact tree that lands. The one exception is the lead's notes: changes to docs only, committed straight to `main` while no landing runs (the owner, 2026-11-13). Every code change on `main` came this way.
+- **Whoever builds a change does not review it.** A review, when one is run (most large changes warrant one, and the choice is the lead's: the owner, 2026-11-21), goes to a fresh agent that is given the diff and the goal and none of the builder's or the lead's reasoning, and that writes nothing.
+- **The procedure is the `spec-pipeline` skill** (`.claude/skills/spec-pipeline/SKILL.md`). It was written for the first owner's tools; its last section says how each step is done with Claude Code and nothing else.
+
+Nothing but the gate is enforced by a tool: no hook and no remote check stops an edit on `main` or a skipped review. The rest holds as far as this file is followed.
+
 ## This machine is shared
 
-Other sessions, other projects and the owner's own programs run here. The short form, with the rest in `docs/PARALLEL.md`:
+Other sessions, other projects and the owner's own programs run here. That was written of the first owner's machine, and it is true of any machine where more than one checkout or agent works at once. The short form, with the rest in `docs/PARALLEL.md`:
 
 - Stop a process only if your own run started it and recorded its id, or the owner named it. Never by name, port or command line.
 - Use the ports of your slot. Never probe for a free port: on Windows two servers can bind the same one.
 - Before trusting a result, confirm it came from your own server and your own app.
+- A command of several steps stops at the first step that fails: begin it with `set -e`, or put `|| exit 1` after any step the next one depends on, a `cd` above all. Twice on 2026-11-24 the lead's did not: a probe meant for a throwaway copy ran in the main checkout after its `cd` failed, and a commit went ahead after the edit before it had failed (`docs/plans/process-log.md`).
 - Nothing that spends money, installs system software, publishes, deploys, opens a tunnel, pushes to a remote or touches credentials without the owner's word.
 
 ## Done checklist (for a builder)
@@ -92,6 +113,6 @@ Other sessions, other projects and the owner's own programs run here. The short 
 
 - Ask a person only a product question: what the feature should do when the spec leaves it open, a behaviour change or deletion you are unsure of, approval to land, and anything that needs the owner's word. Ask the fewest you can, all at once, each with your recommendation.
 - Never ask how to build it, which agents to use or in what order.
-- Keep every message to the owner short: the answer or the result in a few lines, and no question in it. Every question to the owner goes on their review queue, the one page for everything that needs them, decisions and pictures alike, and each item there carries what they need to decide it without opening anything else: what it is, why it matters, the choices and what each leads to, and your recommendation. `docs/DECISIONS.md`, under "Open", says where the page is and how it is built. The thread gets one line when the queue changes. (The owner, 2026-11-13: long reports were going unread; 2026-11-14: "I will no longer address any questions written here. Only in the index website.")
+- Keep every message to the owner short: the answer or the result in a few lines, and no question in it. Every question to the owner goes on their review queue, the one page for everything that needs them, decisions and pictures alike, and each item there carries what they need to decide it without opening anything else: what it is, why it matters, the choices and what each leads to, and your recommendation. `docs/DECISIONS.md`, under "Open", says where the page is and how it is built. The thread gets one line when the queue changes. (The owner, 2026-11-13: long reports were going unread; 2026-11-14: "I will no longer address any questions written here. Only in the index website.") This was the first owner's way of working, and the page was on their machine: whoever continues keeps it or says otherwise (`docs/HANDOFF.md`).
 - A spec's questions go to its author. A conflict between two specs, and anything about how rooms are formed, goes to the owner.
 - When you write down a rule or a decision, say who made it and when. A default you chose is marked as yours. An approval given once is written as once.

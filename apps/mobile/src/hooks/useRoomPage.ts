@@ -22,21 +22,24 @@
  * What is open over the page is held with the room it was opened in, and is
  * closed whenever the room id changes, to none or to another: a sheet left
  * open never shows again in the next room. The draft stays through a change
- * of room. The list always follows the newest line, and nothing stands behind
- * reading older, the card, Try again, Open settings or Use it here yet, so
- * their keys are absent from the model and their actions do nothing. While
- * the first screen stands the position keeper is held, so nothing is asked of
- * the phone until the reader goes on.
+ * of room. Where the conversation's list stands is held from the list's word,
+ * and the list is sent to the newest at a change of room that is not a merge
+ * (`useListHold`). Nothing stands behind Try again, Open settings or Use it
+ * here yet, so those keys are absent from the model and their actions do
+ * nothing. While the first screen stands the position keeper is held, so
+ * nothing is asked of the phone until the reader goes on.
  *
  * Owns: the draft, which sheet is open, and the order of the hooks.
  * Delegates: every decision about the page to `roomPage.ts`, sending to
  * `useRoomMessages`, the record of what was not heard to `useListening`, the
- * clock to `usePageClock`.
+ * clock to `usePageClock`, the record of what changed and its card's Close to
+ * `useRoomChange`, where the list stands to `useListHold`.
  * Lifecycle: every subscription is its hook's, and ends with the page.
  */
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { WordHider } from "../lib/cussFilter";
+import { canAskLocationAgain } from "../lib/devicePermission";
 import type { SeenNicknames } from "../lib/memberList";
 import {
   nextRoomPage,
@@ -53,10 +56,12 @@ import { useListening } from "./useListening";
 import { useOpenDebug } from "./useOpenDebug";
 import { usePageClock } from "./usePageClock";
 import { usePositionKeeper } from "./usePositionKeeper";
+import { useRoomChange } from "./useRoomChange";
 import { useRoomMessages } from "./useRoomMessages";
 import { useRoomPolls, type RoomPolls } from "./useRoomPolls";
 import { useRoomState } from "./useRoomState";
 import { useSeenNicknames } from "./useSeenNicknames";
+import { useListHold } from "./useTranscriptFollow";
 
 /** What the polls panel's body is drawn from, whole, in the room the page holds. */
 export interface PollsPanelInputs {
@@ -85,7 +90,7 @@ interface OpenedSheet {
 
 /** An action with nothing behind it yet; no part offers its key. */
 function nothing() {
-  // Reading older, the card, Try again, Open settings and Use it here are not built.
+  // Try again, Open settings and Use it here are not built.
 }
 
 /** The room page's model, actions, draft and polls, from the app's services. */
@@ -94,7 +99,11 @@ export function useRoomPage(): RoomPageWiring {
   const { roomState, replies } = useRoomState();
   const polls = useRoomPolls(roomState);
   const firstScreen = useFirstScreen();
-  const reportStatus = usePositionKeeper(replies, firstScreen.stands);
+  const {
+    status: reportStatus,
+    askAgain,
+    isAskingAgain,
+  } = usePositionKeeper(replies, firstScreen.stands);
   const roomId = roomState?.room?.id ?? null;
   const { entries, send } = useRoomMessages(roomState, polls.state);
   const another = useAnotherNickname(roomId);
@@ -109,12 +118,22 @@ export function useRoomPage(): RoomPageWiring {
     setOpened({ roomId, sheet: null });
   }
   const open = opened.roomId === roomId ? opened.sheet : null;
+  const { change, closeCard } = useRoomChange(roomState, entries);
   const listening = useListening(entries);
   const nowMs = usePageClock(
     roomState?.room?.beganAtMs ?? null,
     connection?.lastWelcome ?? null,
   );
   const previous = useRef<RoomPageResult | null>(null);
+  const rowsNow = useCallback(
+    () => previous.current?.model.transcript?.rows ?? [],
+    [],
+  );
+  const { hold, noteView, goToNewest } = useListHold(
+    roomId,
+    roomState?.mergedFrom ?? [],
+    rowsNow,
+  );
   const connectionState = connection?.state ?? null;
   const { canAsk, isAsking, result, ask } = another;
   const { hide, choice, toggle } = cussFilter;
@@ -134,11 +153,14 @@ export function useRoomPage(): RoomPageWiring {
       draft,
       nowMs,
       open,
-      lastKeyInView: null,
+      list: hold,
       canOpenSettings: false,
+      canAskLocationAgain,
+      isAskingLocationAgain: isAskingAgain,
       cues: null,
       roomName: null,
       isBeforeQuestion: firstScreen.stands,
+      change,
     });
     previous.current = next;
     return next.model;
@@ -158,6 +180,9 @@ export function useRoomPage(): RoomPageWiring {
     draft,
     nowMs,
     open,
+    change,
+    hold,
+    isAskingAgain,
     firstScreen.stands,
   ]);
 
@@ -181,15 +206,28 @@ export function useRoomPage(): RoomPageWiring {
       },
       askAnotherName: ask,
       switchFilter: toggle,
-      goToNewest: nothing,
-      closeCard: nothing,
+      goToNewest,
+      noteView,
+      closeCard,
       tryAgain: nothing,
       openSettings: nothing,
+      askLocationAgain: askAgain,
       connectHere: nothing,
       goOn: firstScreen.goOn,
       openDebug,
     }),
-    [send, roomId, ask, toggle, openDebug, firstScreen.goOn],
+    [
+      send,
+      roomId,
+      ask,
+      toggle,
+      openDebug,
+      goToNewest,
+      noteView,
+      closeCard,
+      askAgain,
+      firstScreen.goOn,
+    ],
   );
 
   return {

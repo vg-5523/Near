@@ -65,7 +65,7 @@ Cases 7 to 13 use a list of two entries, "damn" and "ass", so that each result c
 | cuss_list | The 263 entries of Ethan's file `cuss-list-v2.txt`, handed in 2026-11-14 *[Ethan's change, approved by the owner, 2026-11-15.]* | Which words are hidden |
 | filter_default | On (Ethan's answer 11) | Whether a new person starts with it on |
 
-The list is not copied into this spec. It is the file `C:\Users\leofo\plans\proximity-chat\specs-intake\ethan-03\cuss-list-v2.txt`, his first list less 42 entries he removed, and it is read like this: *[Ethan's change, approved by the owner, 2026-11-15.]*
+The list is not copied into this spec. It is the file `docs/plans/specs-intake/ethan-03/cuss-list-v2.txt`, his first list less 42 entries he removed, and it is read like this: *[Ethan's change, approved by the owner, 2026-11-15.]*
 
 - A line that starts with `#` is a note or a heading, and a blank line is nothing. Neither is an entry. The file has 8 such lines and 5 blank ones.
 - Every other line is one entry: 263 of them, no two the same. *[Ethan's change, approved by the owner, 2026-11-15.]*

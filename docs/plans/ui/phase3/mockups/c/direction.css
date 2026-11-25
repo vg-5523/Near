@@ -1,0 +1,324 @@
+/* Direction C, "Signal". Every rule is scoped under .dir-c. Flexbox and absolute positioning only.
+   Type: sizes 13, 15, 16, 20, 24, 34; weights 400, 600, 700. */
+
+/* ---- tokens ---------------------------------------------------------------- */
+.dir-c[data-appearance="light"] {
+  --bg: #FFFFFF;
+  --panel: #F3F2F8;
+  --line: #E2E0EB;
+  --control-edge: #85829A;
+  --text: #16151C;
+  --text2: #5B5869;
+  --accent: #4B3BDB;
+  --accent-ink: #4231CF;
+  --on-accent: #FFFFFF;
+  --accent-soft: #E6E2FF;
+  --dock: #F3F2F8;
+  --warn-bg: #FFF1D4;
+  --warn-ink: #6B4100;
+  --warn-mark: #A86400;
+  --warn-glyph: #FFFFFF;
+  --danger-bg: #FDE8E6;
+  --danger-ink: #A0180F;
+  --danger-mark: #C5251A;
+  --danger-glyph: #FFFFFF;
+  --field: #FFFFFF;
+  --scrim: #0B0A12;
+  --scrim-opacity: 0.38;
+  --sheet: #FFFFFF;
+  --sheet-edge: #E2E0EB;
+  --off-bg: #ECEBF1;
+  --ring-faint: #CFCCDB;
+}
+.dir-c[data-appearance="dark"] {
+  --bg: #0F0F14;
+  --panel: #1A1922;
+  --line: #2C2A37;
+  --control-edge: #77738C;
+  --text: #F2F1F6;
+  --text2: #A9A5B8;
+  --accent: #9C90FF;
+  --accent-ink: #ABA2FF;
+  --on-accent: #120E33;
+  --accent-soft: #2A2552;
+  --dock: #1E1D29;
+  --warn-bg: #2E2410;
+  --warn-ink: #F6C76E;
+  --warn-mark: #E9A93A;
+  --warn-glyph: #1A1000;
+  --danger-bg: #3A1715;
+  --danger-ink: #FF9C92;
+  --danger-mark: #FF6E61;
+  --danger-glyph: #1A0503;
+  --field: #16151D;
+  --scrim: #000000;
+  --scrim-opacity: 0.62;
+  --sheet: #1A1922;
+  --sheet-edge: #77738C;
+  --off-bg: #24232E;
+  --ring-faint: #2C2A37;
+}
+
+.dir-c { height: 100%; }
+.dir-c * { box-sizing: border-box; }
+.dir-c p, .dir-c h2 { margin: 0; }
+.dir-c .c-page {
+  position: relative; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bg); color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px; line-height: 22px; font-weight: 400;
+}
+
+/* ---- buttons --------------------------------------------------------------- */
+.dir-c .c-btn {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 48px; min-width: 48px; padding: 0 20px; border-radius: 24px;
+  font-size: 16px; font-weight: 600; line-height: 22px; text-align: center;
+}
+.dir-c .c-btn-accent { background: var(--accent); color: var(--on-accent); }
+.dir-c .c-btn-outline { border: 1.5px solid var(--control-edge); color: var(--text); background: var(--bg); }
+.dir-c .c-sheet .c-btn-outline { background: var(--sheet); }
+.dir-c .c-btn-ghost { color: var(--accent-ink); padding: 0 14px; }
+.dir-c .c-btn-off { background: var(--off-bg); color: var(--text2); border: 1.5px solid var(--control-edge); }
+.dir-c .c-btn-wide { align-self: stretch; }
+.dir-c .c-btn-tall { min-height: 52px; }
+
+/* ---- marks ----------------------------------------------------------------- */
+.dir-c .c-mark { display: flex; flex-shrink: 0; }
+.dir-c .c-mark-dot { width: 12px; height: 12px; border-radius: 6px; }
+.dir-c .c-mark-square { width: 11px; height: 11px; border-radius: 2px; }
+.dir-c .c-mark-bar { width: 14px; height: 8px; border-radius: 4px; }
+.dir-c .c-mark-away { background: transparent; border-width: 2px; border-style: solid; }
+.dir-c .c-me {
+  display: flex; flex-shrink: 0; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border-radius: 12px; border: 2px solid var(--accent);
+}
+.dir-c .c-me-big { width: 30px; height: 30px; border-radius: 15px; }
+.dir-c .c-me .c-mark-dot { width: 10px; height: 10px; border-radius: 5px; }
+.dir-c .c-me .c-mark-square { width: 9px; height: 9px; }
+.dir-c .c-me .c-mark-bar { width: 12px; height: 7px; border-radius: 4px; }
+.dir-c .c-me-dot { display: flex; width: 8px; height: 8px; border-radius: 4px; background: var(--accent); }
+.dir-c .c-tone {
+  display: flex; flex-shrink: 0; align-items: center; justify-content: center;
+  width: 20px; height: 20px; font-size: 13px; line-height: 20px; font-weight: 700;
+}
+.dir-c .c-tone-quiet { border: 2px solid var(--text2); border-radius: 10px; }
+.dir-c .c-tone-warning { background: var(--warn-mark); color: var(--warn-glyph); border-radius: 4px; }
+.dir-c .c-tone-danger { background: var(--danger-mark); color: var(--danger-glyph); border-radius: 10px; font-size: 15px; }
+.dir-c .c-tone-refusal { border: 2px solid var(--text2); border-radius: 10px; }
+.dir-c .c-tone-bar { display: flex; width: 10px; height: 2px; background: var(--text2); }
+.dir-c .c-pending {
+  display: flex; flex-shrink: 0; width: 14px; height: 14px; border-radius: 7px;
+  border: 2px solid var(--text2); border-top-color: transparent;
+}
+.dir-c .c-chev { display: flex; flex-shrink: 0; font-size: 24px; line-height: 30px; color: var(--text2); padding-left: 6px; }
+
+/* ---- the place ------------------------------------------------------------- */
+.dir-c .c-place { position: relative; flex-shrink: 0; }
+.dir-c .c-ring { position: absolute; border-radius: 9999px; }
+.dir-c .c-ring-outer { border: 1.5px solid var(--control-edge); }
+.dir-c .c-ring-mid, .dir-c .c-ring-inner { border: 1px solid var(--ring-faint); }
+.dir-c .c-place-looking .c-ring-outer, .dir-c .c-place-looking .c-ring-mid { border-style: dashed; }
+.dir-c .c-place-refused .c-ring { border-style: dotted; border-color: var(--control-edge); }
+.dir-c .c-reach { background: var(--accent-soft); border: 1.5px solid var(--accent); }
+.dir-c .c-reach-was { border: 2px dashed var(--control-edge); }
+.dir-c .c-you { background: var(--accent); }
+.dir-c .c-you-hollow { border: 2px solid var(--accent); background: var(--panel); }
+
+/* ---- waiting: the panel is the whole page (a scroll view) ------------------- */
+.dir-c .c-wait { flex: 1; display: flex; flex-direction: column; background: var(--panel); overflow-y: auto; }
+.dir-c .c-wait-figure { display: flex; justify-content: center; margin-top: 128px; flex-shrink: 0; }
+.dir-c .c-wait-text { display: flex; flex-direction: column; gap: 12px; padding: 32px 28px 0; flex-shrink: 0; }
+.dir-c .c-wait-head { font-size: 24px; line-height: 32px; font-weight: 600; text-align: center; }
+.dir-c .c-wait-sub { font-size: 16px; line-height: 24px; color: var(--text2); text-align: center; }
+.dir-c .c-wait-action { display: flex; flex-direction: column; padding: 28px 28px 0; flex-shrink: 0; }
+.dir-c .c-wait-foot { display: flex; flex-direction: column; gap: 12px; margin-top: auto; padding: 24px 20px 16px; flex-shrink: 0; }
+.dir-c .c-wait-standing { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px; font-size: 15px; line-height: 22px; color: var(--text2); }
+
+/* ---- the panel ------------------------------------------------------------- */
+.dir-c .c-panel { flex-shrink: 0; display: flex; flex-direction: column; background: var(--panel); border-bottom: 1px solid var(--line); }
+.dir-c .c-band { display: flex; flex-direction: column; gap: 10px; margin: 8px 12px 0; padding: 12px 14px; border-radius: 14px; max-height: 10em; overflow-y: auto; flex-shrink: 0; }
+.dir-c .c-band-row { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; }
+.dir-c .c-band-row .c-tone { margin-top: 1px; }
+.dir-c .c-band-text { flex: 1; font-size: 15px; line-height: 22px; }
+.dir-c .c-band-quiet { background: var(--bg); color: var(--text2); border: 1px solid var(--line); }
+.dir-c .c-band-warning { background: var(--warn-bg); color: var(--warn-ink); }
+.dir-c .c-band-danger { background: var(--danger-bg); color: var(--danger-ink); }
+.dir-c .c-band-more { padding-top: 10px; border-top: 1px solid var(--band-rule); }
+.dir-c .c-band-quiet { --band-rule: var(--line); }
+.dir-c .c-band-warning { --band-rule: rgba(107, 65, 0, 0.22); }
+.dir-c[data-appearance="dark"] .c-band-warning { --band-rule: rgba(246, 199, 110, 0.22); }
+.dir-c .c-band-danger { --band-rule: rgba(160, 24, 15, 0.2); }
+.dir-c .c-band-warning .c-band-more .c-tone-quiet { border-color: var(--warn-ink); }
+.dir-c .c-band-compact { margin-top: 6px; padding: 8px 12px; }
+.dir-c .c-band-compact .c-band-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* The room block has one height whatever happens in the room: count, reach, who. */
+.dir-c .c-room { display: flex; flex-direction: row; align-items: center; gap: 14px; min-height: 100px; padding: 6px 14px 6px 20px; }
+.dir-c .c-room-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.dir-c .c-count-line { display: flex; flex-direction: row; align-items: flex-end; column-gap: 14px; flex-wrap: wrap; min-height: 2.625em; }
+.dir-c .c-here { display: flex; flex-direction: row; align-items: baseline; font-size: 16px; line-height: 22px; font-weight: 600; color: var(--text); }
+.dir-c .c-count { font-size: 34px; line-height: 42px; font-weight: 700; padding-right: 6px; }
+.dir-c .c-count-small { font-size: 20px; line-height: 26px; font-weight: 700; padding-right: 4px; }
+.dir-c .c-away { display: flex; flex-direction: row; align-items: center; gap: 6px; margin-bottom: 2px; font-size: 15px; line-height: 22px; color: var(--text2); }
+.dir-c .c-away-ring { display: flex; width: 10px; height: 10px; border-radius: 5px; border: 1.5px solid var(--text2); }
+.dir-c .c-reach-text { font-size: 15px; line-height: 1.334em; min-height: 1.334em; color: var(--text2); }
+.dir-c .c-who { display: flex; flex-direction: row; align-items: center; gap: 7px; font-size: 15px; line-height: 1.334em; height: 1.6em; margin-top: 0.134em; overflow: hidden; }
+.dir-c .c-who-name { display: flex; flex-direction: row; align-items: center; gap: 6px; padding-right: 6px; font-size: 15px; line-height: 20px; color: var(--text); white-space: nowrap; }
+.dir-c .c-who-away { color: var(--text2); }
+.dir-c .c-who-slot { display: flex; flex-shrink: 0; width: 14px; justify-content: center; align-items: center; }
+.dir-c .c-who-more { flex-shrink: 0; font-size: 13px; line-height: 1.334em; color: var(--text2); padding-left: 2px; }
+.dir-c .c-alone-text { font-size: 15px; line-height: 1.334em; min-height: 3.067em; padding-top: 0.2em; color: var(--text); }
+.dir-c .c-panel-rule { height: 1px; margin: 4px 16px 4px 20px; background: var(--line); }
+.dir-c .c-id { display: flex; flex-direction: row; align-items: center; gap: 12px; min-height: 52px; padding: 4px 16px 4px 18px; }
+.dir-c .c-id-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.dir-c .c-id-text { font-size: 16px; line-height: 22px; color: var(--text); }
+.dir-c .c-id-name { color: var(--accent-ink); font-weight: 700; }
+.dir-c .c-id-asking { font-size: 13px; line-height: 18px; color: var(--text2); }
+.dir-c .c-id-new { background: var(--accent-soft); }
+.dir-c .c-id .c-pending { margin: 0 6px; }
+
+/* compact panel, with the keyboard open */
+.dir-c .c-compact { display: flex; flex-direction: row; align-items: center; padding: 2px 4px 2px 8px; min-height: 52px; }
+.dir-c .c-compact-count { display: flex; flex-direction: row; align-items: center; min-height: 48px; padding: 0 8px 0 12px; }
+.dir-c .c-compact-count .c-count-line { height: auto; }
+.dir-c .c-compact-count .c-here { font-size: 15px; }
+.dir-c .c-compact-rule { width: 1px; height: 24px; background: var(--line); margin: 0 4px; }
+.dir-c .c-id-compact { flex: 1; min-height: 48px; padding: 2px 8px; gap: 10px; }
+.dir-c .c-id-compact .c-id-text { font-size: 15px; line-height: 20px; }
+
+/* ---- the conversation ------------------------------------------------------ */
+.dir-c .c-streamwrap { flex: 1; min-height: 0; position: relative; }
+.dir-c .c-stream {
+  position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; padding: 12px 16px;
+}
+.dir-c .c-list { display: flex; flex-direction: column; gap: 16px; flex-shrink: 0; }
+.dir-c .c-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px; }
+.dir-c .c-empty-text { font-size: 15px; line-height: 22px; color: var(--text2); text-align: center; }
+.dir-c .c-empty-lead { font-size: 16px; line-height: 24px; font-weight: 600; color: var(--text); text-align: center; }
+
+.dir-c .c-other { display: flex; flex-direction: column; gap: 3px; padding-right: 32px; }
+.dir-c .c-other-head { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; }
+.dir-c .c-other-head .c-mark { margin-top: 5px; }
+.dir-c .c-other-name { flex: 1; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--text); }
+.dir-c .c-other-time { font-size: 13px; font-weight: 400; color: var(--text2); }
+.dir-c .c-other-text { font-size: 16px; line-height: 22px; padding-left: 24px; color: var(--text); overflow-wrap: anywhere; }
+
+.dir-c .c-own { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding-left: 56px; }
+.dir-c .c-bubble { max-width: 100%; padding: 9px 14px; border-radius: 20px; border-bottom-right-radius: 6px; background: var(--accent); color: var(--on-accent); }
+.dir-c .c-bubble-text { font-size: 16px; line-height: 22px; overflow-wrap: anywhere; }
+.dir-c .c-clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.dir-c .c-clamp1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.dir-c .c-clamp3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.dir-c .c-clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dir-c .c-bubble-failed { background: var(--bg); color: var(--text); border: 1.5px dashed var(--control-edge); }
+.dir-c .c-bubble-warning { border-color: var(--warn-mark); }
+.dir-c .c-bubble-danger { border-color: var(--danger-mark); }
+.dir-c .c-own-time { font-size: 13px; line-height: 18px; color: var(--text2); padding-right: 4px; }
+.dir-c .c-status-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 100%; }
+.dir-c .c-status { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 18px; text-align: right; }
+.dir-c .c-status .c-tone { width: 18px; height: 18px; line-height: 18px; margin-top: 0; }
+.dir-c .c-status .c-pending { margin-top: 2px; }
+.dir-c .c-status-quiet { color: var(--text2); }
+.dir-c .c-status-warning { color: var(--warn-ink); }
+.dir-c .c-status-danger { color: var(--danger-ink); }
+.dir-c .c-status-refusal { color: var(--text); }
+.dir-c .c-status-text { flex-shrink: 1; }
+.dir-c .c-st-sent { display: flex; flex-shrink: 0; font-weight: 700; }
+.dir-c .c-retry { min-height: 48px; padding: 0 18px; font-size: 15px; }
+
+/* ---- the dock: lies over the conversation's foot --------------------------- */
+/* The layer spans the conversation and lets touches through (pointerEvents box-none); the card shrinks to fit it and scrolls. */
+.dir-c .c-dock-layer { position: absolute; left: 12px; right: 12px; top: 8px; bottom: 8px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; pointer-events: none; }
+.dir-c .c-newbelow-row { display: flex; flex-direction: row; justify-content: flex-end; flex-shrink: 0; }
+.dir-c .c-newbelow-row .c-newbelow { pointer-events: auto; }
+.dir-c .c-dock-layer .c-dock { pointer-events: auto; flex-shrink: 1; min-height: 0; }
+.dir-c .c-dock-pad { opacity: 0; margin: 16px -4px 0; flex-shrink: 0; }
+.dir-c .c-dock {
+  position: relative; display: flex; flex-direction: row; align-items: flex-start; gap: 4px;
+  padding: 12px 4px 4px 18px; border-radius: 16px; overflow: hidden;
+  background: var(--dock); border: 1px solid var(--line); max-height: 16em; overflow-y: auto;
+}
+.dir-c .c-dock-edge { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent); }
+.dir-c .c-dock-body { flex: 1; display: flex; flex-direction: row; align-items: flex-start; gap: 12px; padding-bottom: 8px; min-width: 0; }
+.dir-c .c-dock-col { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dir-c .c-dock-icon { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); font-size: 15px; font-weight: 700; line-height: 24px; }
+.dir-c .c-dock-place { display: flex; flex-shrink: 0; }
+.dir-c .c-dock-lead { font-size: 15px; line-height: 22px; font-weight: 600; color: var(--text); }
+.dir-c .c-dock-text { font-size: 15px; line-height: 22px; color: var(--text); }
+.dir-c .c-dock-muted { color: var(--text2); }
+.dir-c .c-dock-accent { color: var(--accent-ink); font-weight: 700; }
+.dir-c .c-dock-names { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; font-size: 15px; line-height: 22px; }
+.dir-c .c-dock-was, .dir-c .c-dock-now { display: flex; flex-direction: row; align-items: center; gap: 7px; }
+.dir-c .c-dock-now .c-me { width: 20px; height: 20px; border-radius: 10px; }
+.dir-c .c-dock-old { color: var(--text2); text-decoration-line: line-through; }
+.dir-c .c-dock-arrow { color: var(--text2); }
+.dir-c .c-dock-new { color: var(--accent-ink); font-weight: 700; }
+.dir-c .c-dock-close { flex-shrink: 0; margin-top: -8px; }
+.dir-c .c-dock-result .c-tone, .dir-c .c-dock-name .c-me { margin-top: 1px; }
+.dir-c .c-dock-moved { background: var(--accent-soft); border-color: var(--accent); }
+.dir-c .c-dock-moved .c-dock-icon { background: var(--accent); color: var(--on-accent); }
+.dir-c .c-dock-quiet { padding-bottom: 4px; }
+.dir-c .c-dock-quiet .c-dock-edge { background: var(--control-edge); }
+.dir-c .c-dock-quiet .c-dock-col { gap: 2px; }
+.dir-c .c-change-sign { font-weight: 700; padding-right: 8px; }
+.dir-c .c-dock-compact { padding-top: 8px; max-height: 6.5em; }
+.dir-c .c-dock-moved-compact { max-height: 8em; }
+.dir-c .c-dock-moved-compact .c-dock-col { gap: 4px; }
+.dir-c .c-dock-compact .c-dock-close { margin-top: -6px; }
+.dir-c .c-dock-compact .c-dock-body { padding-bottom: 6px; }
+.dir-c .c-newbelow-layer { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: row; }
+.dir-c .c-newbelow {
+  display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 48px; padding: 0 20px 0 16px;
+  border-radius: 24px; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600;
+  border: 2px solid var(--bg);
+}
+.dir-c .c-newbelow-arrow { font-size: 16px; font-weight: 700; }
+
+/* ---- the composer ---------------------------------------------------------- */
+.dir-c .c-composer { flex-shrink: 0; display: flex; flex-direction: row; align-items: flex-end; gap: 8px; padding: 8px 12px; background: var(--bg); border-top: 1px solid var(--line); }
+.dir-c .c-field { flex: 1; display: flex; align-items: center; min-height: 48px; max-height: 136px; overflow: hidden; padding: 12px 18px; border-radius: 24px; background: var(--field); border: 1.5px solid var(--control-edge); }
+.dir-c .c-field-focus { border: 2px solid var(--accent); }
+.dir-c .c-field-text { font-size: 16px; line-height: 22px; color: var(--text); }
+.dir-c .c-field-hint { font-size: 16px; line-height: 22px; color: var(--text2); }
+.dir-c .c-send {
+  display: flex; flex-shrink: 0; align-items: center; justify-content: center; min-width: 72px; min-height: 48px; padding: 0 18px;
+  border-radius: 24px; font-size: 16px; font-weight: 600; color: var(--text2); border: 1.5px solid var(--control-edge); background: var(--bg);
+}
+.dir-c .c-send-on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.dir-c .c-composer-mark { display: flex; align-items: center; justify-content: center; width: 24px; min-height: 48px; flex-shrink: 0; }
+.dir-c .c-composer-off { flex: 1; display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 48px; padding: 8px 16px; border-radius: 24px; background: var(--off-bg); color: var(--text2); font-size: 15px; line-height: 20px; }
+.dir-c .c-usehere { flex-shrink: 0; }
+
+/* ---- sheets ---------------------------------------------------------------- */
+.dir-c .c-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 5; }
+.dir-c .c-scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: var(--scrim); opacity: var(--scrim-opacity); }
+.dir-c .c-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 12px;
+  padding: 16px 20px 16px; background: var(--sheet);
+  border-top: 1.5px solid var(--sheet-edge); border-left: 1px solid var(--line); border-right: 1px solid var(--line);
+  border-top-left-radius: 24px; border-top-right-radius: 24px; box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18);
+}
+.dir-c .c-sheet-members { top: 112px; overflow: hidden; }
+.dir-c .c-sheet-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+.dir-c .c-sheet-title { flex: 1; font-size: 20px; line-height: 28px; font-weight: 700; }
+.dir-c .c-sheet-close { min-width: 88px; }
+.dir-c .c-sheet-facts { display: flex; flex-direction: row; gap: 8px; font-size: 15px; line-height: 22px; color: var(--text2); }
+.dir-c .c-sheet-reach { display: flex; flex-direction: row; align-items: center; gap: 10px; font-size: 15px; line-height: 22px; color: var(--text2); }
+.dir-c .c-mlist { display: flex; flex-direction: column; overflow: hidden; margin: 4px -20px 0; padding: 0 20px; border-top: 1px solid var(--line); }
+.dir-c .c-msection { padding: 14px 0 6px; font-size: 13px; line-height: 18px; font-weight: 700; letter-spacing: 0.4px; color: var(--text2); }
+.dir-c .c-mrow { display: flex; flex-direction: row; align-items: center; gap: 12px; min-height: 44px; padding: 0 2px; border-bottom: 1px solid var(--line); }
+.dir-c .c-mrow-mark { display: flex; width: 24px; justify-content: center; flex-shrink: 0; }
+.dir-c .c-mrow-name { font-size: 16px; line-height: 22px; }
+.dir-c .c-mrow-me { min-height: 52px; }
+.dir-c .c-mrow-me .c-mrow-name { color: var(--accent-ink); font-weight: 700; }
+.dir-c .c-mrow-away .c-mrow-name { color: var(--text2); }
+
+.dir-c .c-sheet-name { gap: 16px; }
+.dir-c .c-name-big { display: flex; flex-direction: row; align-items: flex-start; gap: 14px; }
+.dir-c .c-name-big .c-me { margin-top: 1px; }
+.dir-c .c-name-sentence { flex: 1; font-size: 24px; line-height: 32px; font-weight: 600; }
+.dir-c .c-name-note { font-size: 16px; line-height: 24px; color: var(--text2); }
+.dir-c .c-sheet-name .c-status { text-align: left; font-size: 15px; line-height: 22px; }
+.dir-c .c-name-actions { display: flex; flex-direction: column; gap: 12px; padding-top: 4px; }

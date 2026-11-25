@@ -10,7 +10,7 @@
  * began.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { REPORT_INTERVAL_MS } from "@proximity/shared/protocol";
 import { log as rootLog } from "../lib/log";
 import {
@@ -24,22 +24,30 @@ import type { RoomStateReplies } from "./useRoomState";
 
 const log = rootLog.child({ module: "positionKeeper" });
 
+/** How the last report went, and the press that asks again. */
+export interface PositionReports {
+  readonly status: ReportStatus;
+  /** Runs one report that may ask for the permission, unless one is on its way. */
+  readonly askAgain: () => void;
+  /** Whether a report the person started by `askAgain` is on its way. */
+  readonly isAskingAgain: boolean;
+}
+
 /**
- * Reports the position as rule 1 says, and returns how the last report went.
- * While `isHeld` the keeper is not opened; it opens, and its first report may
- * ask for the permission, when `isHeld` turns false. Every caller says it,
- * so a page with a screen before the location question cannot forget to hold
- * the keeper behind it.
+ * Reports the position as rule 1 says, and returns its status and retry
+ * action. While `isHeld` the keeper is not opened; it opens, and its first
+ * report may ask for permission, when `isHeld` turns false.
  */
 export function usePositionKeeper(
   replies: RoomStateReplies,
   isHeld: boolean,
-): ReportStatus {
+): PositionReports {
   const { client, positions } = useAppServices();
   const [status, setStatus] = useState<ReportStatus>(
     client === null ? { kind: "notConfigured" } : { kind: "starting" },
   );
   const keeper = useRef<PositionKeeper | null>(null);
+  const [isAskingAgain, setIsAskingAgain] = useState(false);
 
   useEffect(() => {
     if (isHeld) {
@@ -67,6 +75,7 @@ export function usePositionKeeper(
           log.warn("position report refused", { code: next.code });
         }
         setStatus(next);
+        setIsAskingAgain(false);
       },
       onFailure: (error) => {
         log.error("position report failed", { error });
@@ -91,5 +100,11 @@ export function usePositionKeeper(
     keeper.current?.returnedToFront();
   });
 
-  return status;
+  const askAgain = useCallback(() => {
+    if (keeper.current?.askAgain() === true) {
+      setIsAskingAgain(true);
+    }
+  }, []);
+
+  return { status, askAgain, isAskingAgain };
 }

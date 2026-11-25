@@ -1,2 +1,4 @@
 *.md
 package-lock.json
+docs/plans/
+.claude/worktrees/

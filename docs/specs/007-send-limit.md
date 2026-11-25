@@ -4,7 +4,7 @@ Author: the lead, for the owner. Date: 2026-11-14. Format version: 2.
 
 The owner chose this for a spec on 2026-11-14 and said no more. It was put to them as: "Today nothing limits it, so one person can flood a room." Every rule and number here is the lead's default, open to the owner.
 
-*Revised 2026-11-14 from the intake review (`C:\Users\leofo\plans\proximity-chat\specs-intake\owner-01\review-a-send-limit-room-names.md`, "01 Send limit") and the lead's answers to its two questions. A line with no note after it is the lead's original text. A note in brackets after a line says whose the change is. This file is what gets built.*
+*Revised 2026-11-14 from the intake review (`docs/plans/specs-intake/owner-01/review-a-send-limit-room-names.md`, "01 Send limit") and the lead's answers to its two questions. A line with no note after it is the lead's original text. A note in brackets after a line says whose the change is. This file is what gets built.*
 
 **What is built:** rules 1, 2 and 4 to 7, the cut line. A refusal says "too fast" and no number. Rule 3 is not built (see the rule).
 

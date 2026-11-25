@@ -2,7 +2,10 @@
  * Tests of reading the server's settings from the environment.
  */
 
-import { describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   ConfigError,
   STARTING_ROOM_CONFIG,
@@ -310,6 +313,9 @@ describe("parseConfig", () => {
     ["a fractional port", { SERVER_PORT: "3101.5" }],
     ["a port above 65535", { SERVER_PORT: "65536" }],
     ["port 8780", { SERVER_PORT: "8780" }],
+    ["a host's port 8780", { PORT: "8780" }],
+    ["a host's port that is not a number", { PORT: "eighty" }],
+    ["a host's port above 65535", { PORT: "65536" }],
     ["a slot that is not a number", { SERVER_PORT: "3101", DEV_SLOT: "one" }],
     ["an unknown log level", { SERVER_PORT: "3101", LOG_LEVEL: "loud" }],
     [
@@ -364,6 +370,78 @@ describe("parseConfig", () => {
   });
 });
 
+describe("a host's port", () => {
+  it("takes PORT when SERVER_PORT is absent", () => {
+    expect(parseConfig({ PORT: "8080" })).toEqual({
+      port: 8080,
+      host: "127.0.0.1",
+      slot: null,
+      logLevel: "info",
+      rooms: STARTING_ROOM_CONFIG,
+    });
+  });
+
+  it("takes SERVER_PORT over PORT, as a slot's server does", () => {
+    expect(parseConfig({ SERVER_PORT: "3104", PORT: "8080" }).port).toBe(3104);
+  });
+
+  it("names both settings when neither is set", () => {
+    expect(() => parseConfig({})).toThrow(
+      /SERVER_PORT, or PORT when SERVER_PORT is absent, must be set/u,
+    );
+  });
+
+  it("names the setting it read when the port is refused", () => {
+    expect(() => parseConfig({ PORT: "8780" })).toThrow(/^PORT is 8780/u);
+    expect(() => parseConfig({ SERVER_PORT: "8780", PORT: "8080" })).toThrow(
+      /^SERVER_PORT is 8780/u,
+    );
+  });
+});
+
+describe("the web export's folder", () => {
+  let base = "";
+
+  beforeEach(() => {
+    base = mkdtempSync(join(tmpdir(), "web-dir-config-"));
+  });
+
+  afterEach(() => {
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  it("serves no folder when WEB_DIR is unset or empty", () => {
+    expect(parseConfig({ SERVER_PORT: "0" })).not.toHaveProperty("webDir");
+    expect(parseConfig({ SERVER_PORT: "0", WEB_DIR: "" })).not.toHaveProperty(
+      "webDir",
+    );
+  });
+
+  it("takes a folder holding index.html as a full path, a relative one from where the server starts", () => {
+    writeFileSync(join(base, "index.html"), "<!doctype html>");
+    expect(parseConfig({ SERVER_PORT: "0", WEB_DIR: base }).webDir).toBe(
+      resolve(base),
+    );
+    expect(
+      parseConfig({ SERVER_PORT: "0", WEB_DIR: relative(process.cwd(), base) })
+        .webDir,
+    ).toBe(resolve(base));
+  });
+
+  it("refuses a folder that does not exist, or holds no index.html file", () => {
+    expect(() =>
+      parseConfig({ SERVER_PORT: "0", WEB_DIR: join(base, "missing") }),
+    ).toThrow(/WEB_DIR must name a folder/u);
+    expect(() => parseConfig({ SERVER_PORT: "0", WEB_DIR: base })).toThrow(
+      /WEB_DIR must name a folder/u,
+    );
+    mkdirSync(join(base, "index.html"));
+    expect(() => parseConfig({ SERVER_PORT: "0", WEB_DIR: base })).toThrow(
+      /WEB_DIR's index\.html is not a file/u,
+    );
+  });
+});
+
 describe("the address the server listens on", () => {
   it("listens on this machine only when SERVER_HOST is unset or empty", () => {
     expect(parseConfig({ SERVER_PORT: "3101" }).host).toBe("127.0.0.1");
@@ -388,5 +466,85 @@ describe("the address the server listens on", () => {
     expect(() =>
       parseConfig({ SERVER_PORT: "3101", SERVER_HOST: "localhost" }),
     ).toThrow(ConfigError);
+  });
+});
+
+describe("the limits on clients", () => {
+  const LIMIT_NAMES = [
+    ["MAX_SOCKETS", "maxSockets"],
+    ["MAX_SOCKETS_PER_ADDRESS", "maxSocketsPerAddress"],
+    [
+      "MAX_NEW_SOCKETS_PER_ADDRESS_PER_MINUTE",
+      "maxNewSocketsPerAddressPerMinute",
+    ],
+    ["MAX_IDS", "maxIds"],
+    ["MAX_IDS_PER_ADDRESS", "maxIdsPerAddress"],
+    ["MIN_REPORT_INTERVAL_MS", "minReportIntervalMs"],
+    [
+      "MAX_FILE_REQUESTS_PER_ADDRESS_PER_MINUTE",
+      "maxFileRequestsPerAddressPerMinute",
+    ],
+  ] as const;
+
+  it("sets no limits at all when none is given", () => {
+    expect(parseConfig({ SERVER_PORT: "0" }).limits).toBeUndefined();
+  });
+
+  it.each(LIMIT_NAMES)("reads %s as a whole number", (name, field) => {
+    expect(
+      parseConfig({ SERVER_PORT: "0", [name]: "42" }).limits?.[field],
+    ).toBe(42);
+  });
+
+  it.each(LIMIT_NAMES)(
+    "takes %s=off as no limit, so a host can switch it off over hosted.env",
+    (name, field) => {
+      const env = {
+        SERVER_PORT: "0",
+        MAX_SOCKETS: "5",
+        CLIENT_ADDRESS_HEADER: "x-real-ip",
+        [name]: "off",
+      };
+      expect(parseConfig(env).limits?.[field]).toBeNull();
+    },
+  );
+
+  it("takes CLIENT_ADDRESS_HEADER=off as the socket's own address", () => {
+    const limits = parseConfig({
+      SERVER_PORT: "0",
+      MAX_SOCKETS: "5",
+      CLIENT_ADDRESS_HEADER: "off",
+    }).limits;
+    expect(limits?.clientAddressHeader).toBeNull();
+    expect(limits?.maxSockets).toBe(5);
+  });
+
+  it("sets no limits when every one is off", () => {
+    const env: Record<string, string> = {
+      SERVER_PORT: "0",
+      CLIENT_ADDRESS_HEADER: "off",
+    };
+    for (const [name] of LIMIT_NAMES) {
+      env[name] = "off";
+    }
+    expect(parseConfig(env).limits).toBeUndefined();
+  });
+
+  it.each(["0", "-1", "1.5", "OFF", "none", "10000001"])(
+    "refuses %s, naming the setting",
+    (value) => {
+      expect(() =>
+        parseConfig({ SERVER_PORT: "0", MAX_SOCKETS: value }),
+      ).toThrow(/MAX_SOCKETS/u);
+    },
+  );
+
+  it("refuses a header it does not know, naming the setting", () => {
+    expect(() =>
+      parseConfig({
+        SERVER_PORT: "0",
+        CLIENT_ADDRESS_HEADER: "x-forwarded-for",
+      }),
+    ).toThrow(/CLIENT_ADDRESS_HEADER/u);
   });
 });

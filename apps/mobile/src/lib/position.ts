@@ -38,9 +38,12 @@ import {
   logDeviceFailure,
   type AccuracyValues,
 } from "./deviceReading";
+import type { DevicePermission } from "./browserCheckRecorder";
 import { log as rootLog } from "./log";
+import { permissionAnswer } from "./roughReading";
 // DIAG(android-position): the record of device readings and the accuracy choice.
 import {
+  browserCheckRecorder,
   createPositionDiagnostics,
   type AttemptHandle,
   type ChoiceHandle,
@@ -63,7 +66,6 @@ import {
   type PositionChoice,
   type SavedPosition,
 } from "./positionSource";
-import { permissionAnswer } from "./roughReading";
 import { STORAGE_KEYS, readStored, removeStored, writeStored } from "./storage";
 
 const log = rootLog.child({ module: "position" });
@@ -127,16 +129,21 @@ const PERMISSION: Pick<
 // DIAG(android-position): `diagnostics`, `choice`, `maxPositionErrorM` and
 // the attempt kept here are for the record only.
 function deviceSourceWith(
+  permission: DevicePermission,
   diagnostics: PositionDiagnostics,
   choice: ChoiceHandle,
   maxPositionErrorM: number,
 ): DeviceSource {
   let attempt: AttemptHandle | null = null;
+  const record = browserCheckRecorder(diagnostics, choice, () => Date.now());
   const noteAttempt = (begun: AttemptHandle): void => {
     attempt = begun;
   };
   return {
     ...PERMISSION,
+    // In a browser the browser's own call decides (`devicePermission.web.ts`).
+    hasPermission: () => permission.read(record),
+    requestPermission: () => permission.ask(record),
     readFix: () =>
       readLocation(
         { mayShowUserSettingsDialog: true },
@@ -152,6 +159,10 @@ function deviceSourceWith(
         choice,
         noteAttempt,
       ),
+    failed(error) {
+      permission.readingFailed(error);
+      logDeviceFailure(log, error);
+    },
     // DIAG(android-position)
     setAside(verdict) {
       attempt?.noteContext("setAside", {
@@ -219,13 +230,16 @@ async function logged(
 }
 
 /**
- * Builds the store, reading the saved made-up position from storage and then
- * whether the location question is still ahead. A reading, real or made up,
- * whose figure is over `maxPositionErrorM` metres is not reported.
+ * Builds the store, reading the saved made-up position from storage and
+ * whether the location question is still ahead. The permission used for a
+ * report is supplied by the platform (`devicePermission.native.ts` or
+ * `devicePermission.web.ts`). A reading, real or made up, whose figure is
+ * over `maxPositionErrorM` metres is not reported.
  */
 export async function loadPositionStore(
   addressParams: AddressParams,
   maxPositionErrorM: number,
+  permission: DevicePermission,
 ): Promise<PositionStore> {
   const address = addressParams.position;
   let saved = parseSavedPosition(await readStored(STORAGE_KEYS.savedPosition));
@@ -275,7 +289,12 @@ export async function loadPositionStore(
           choosePosition({
             address,
             saved,
-            device: deviceSourceWith(diagnostics, choice, maxPositionErrorM),
+            device: deviceSourceWith(
+              permission,
+              diagnostics,
+              choice,
+              maxPositionErrorM,
+            ),
             maxPositionErrorM,
           }),
         ),
@@ -287,7 +306,12 @@ export async function loadPositionStore(
           choosePositionWithoutAsking({
             address,
             saved,
-            device: deviceSourceWith(diagnostics, choice, maxPositionErrorM),
+            device: deviceSourceWith(
+              permission,
+              diagnostics,
+              choice,
+              maxPositionErrorM,
+            ),
             maxPositionErrorM,
           }),
         ),

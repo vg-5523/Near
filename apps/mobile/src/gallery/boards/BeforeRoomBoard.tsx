@@ -21,8 +21,10 @@ import { BeforeRoomPage } from "../../components/BeforeRoomPage";
 import type { BeforeRoomPart } from "../../lib/beforeRoomPage";
 import { UNREAD_CHOICE } from "../../lib/cussFilterChoice";
 import { NOT_YET_LISTENING } from "../../lib/listening";
+import { FIRST_HOLD } from "../../lib/listPlace";
 import { NO_NICKNAMES_SEEN } from "../../lib/memberList";
 import type { ReportStatus } from "../../lib/positionKeeper";
+import { NO_CHANGE } from "../../lib/roomChange";
 import {
   roomPageModel,
   type RoomPageActions,
@@ -46,6 +48,8 @@ interface BoardPage {
   readonly connection: ConnectionState | null;
   /** Whether it is drawn as on the smallest phone the gallery has, rather than the mockup's. */
   readonly isOnSmallestPhone?: boolean;
+  /** In a browser, Try again: ready, or off while its report is on its way; absent on a phone. */
+  readonly askAgain?: "ready" | "asking";
 }
 
 const PAGES: readonly BoardPage[] = [
@@ -146,6 +150,29 @@ const PAGES: readonly BoardPage[] = [
     connection: "offline",
   },
   {
+    label: "Refused, in a browser: Try again",
+    roomState: "none",
+    report: { kind: "permissionRefused" },
+    connection: "connected",
+    askAgain: "ready",
+  },
+  {
+    label: "Refused, in a browser: Try again off while it asks",
+    roomState: "none",
+    report: { kind: "permissionRefused" },
+    connection: "connected",
+    askAgain: "asking",
+  },
+  {
+    label:
+      "Refused, in a browser, needs precise location, on the smallest phone",
+    roomState: "none",
+    report: { kind: "needsPrecise" },
+    connection: "offline",
+    isOnSmallestPhone: true,
+    askAgain: "ready",
+  },
+  {
     label: "Nobody near (no-room)",
     roomState: "noRoom",
     report: { kind: "reported" },
@@ -202,11 +229,14 @@ const NOTHING_ELSE: Omit<
   draft: "",
   nowMs: BOARD_NOW_MS,
   open: null,
-  lastKeyInView: null,
+  list: FIRST_HOLD,
   canOpenSettings: false,
+  canAskLocationAgain: false,
+  isAskingLocationAgain: false,
   cues: null,
   roomName: null,
   isBeforeQuestion: false,
+  change: NO_CHANGE,
 };
 
 /** The page `page` stands for, as the room page's model makes it. Returns `null` when the model puts the reader in a room, which no room state here can. */
@@ -216,6 +246,8 @@ function partOf(page: BoardPage): BeforeRoomPart | null {
     connectionState: page.connection,
     roomState: page.roomState === "none" ? null : NO_ROOM,
     reportStatus: page.report,
+    canAskLocationAgain: page.askAgain !== undefined,
+    isAskingLocationAgain: page.askAgain === "asking",
   }).beforeRoom;
 }
 
@@ -245,9 +277,11 @@ const ACTIONS: RoomPageActions = {
   askAnotherName: nothing,
   switchFilter: nothing,
   goToNewest: nothing,
+  noteView: nothing,
   closeCard: nothing,
   tryAgain: nothing,
   openSettings: nothing,
+  askLocationAgain: nothing,
   connectHere: nothing,
   goOn: nothing,
   openDebug: nothing,

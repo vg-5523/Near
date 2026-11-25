@@ -26,23 +26,33 @@
  * it changes or the screen's room changes, after the room action, so each
  * poll that opens in the room adds its marker line (`messageLog.ts`).
  *
+ * In the web build the log is kept in the tab after each change and given
+ * back after a reload, at the first room state, when it names the same room
+ * and reader (`keptConversation.ts`); on a phone nothing is kept.
+ *
  * Lifecycle: both subscriptions end when the screen unmounts, and no answer to
  * a send changes the log after that.
  */
 
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { PollsState, RoomState } from "@proximity/shared/protocol";
 import {
-  EMPTY_MESSAGE_LOG,
-  messageLogReducer,
-  screenRoomAction,
-  type LogEntry,
-} from "../lib/messageLog";
+  keptLogWrite,
+  readKeptLog,
+  restoringLogReducer,
+  startRestoring,
+} from "../lib/keptConversation";
+import { screenRoomAction, type LogEntry } from "../lib/messageLog";
+// DIAG(web-session): `keptCopyOf`
+import { keptCopyOf, type KeptCopy } from "../lib/sessionTrace";
+import { TAB_KEEPS, TAB_KEYS, readTabChecked, writeTab } from "../lib/tabStore";
 import { log as rootLog } from "../lib/log";
 import { makeToken } from "../lib/random";
 import { followRoomPushes } from "../lib/roomPushes";
 import { chooseSend } from "../lib/sendChoice";
 import { useAppServices } from "./appServices";
+// DIAG(web-session)
+import { useConversationTrace } from "./useConversationTrace";
 
 const log = rootLog.child({ module: "roomMessages" });
 
@@ -61,14 +71,34 @@ export function useRoomMessages(
   readonly send: (text: string) => boolean;
 } {
   const { client } = useAppServices();
-  const [messageLog, dispatch] = useReducer(
-    messageLogReducer,
-    EMPTY_MESSAGE_LOG,
+  const [start] = useState(() => {
+    const read = readTabChecked(TAB_KEYS.messageLog);
+    const kept = readKeptLog(read.text);
+    // DIAG(web-session): what the tab held, for the session record.
+    const keptCopy: KeptCopy = keptCopyOf(read, kept !== null);
+    return { kept, keptCopy };
+  });
+  const [restoring, dispatch] = useReducer(
+    restoringLogReducer,
+    start.kept,
+    startRestoring,
   );
+  const messageLog = restoring.log;
+  // DIAG(web-session)
+  useConversationTrace(restoring, start.keptCopy);
   const isMounted = useRef(true);
   const action = screenRoomAction(roomState);
   const { roomId, you } = action;
   const lineage = action.mergedFrom.join(" ");
+
+  // Kept after each change once the first room state has decided the kept
+  // log, where the tab keeps; a log with no room removes what is kept.
+  useEffect(() => {
+    const write = keptLogWrite(restoring, TAB_KEEPS);
+    if (write !== null) {
+      writeTab(TAB_KEYS.messageLog, write.text);
+    }
+  }, [restoring]);
 
   useEffect(() => {
     isMounted.current = true;
