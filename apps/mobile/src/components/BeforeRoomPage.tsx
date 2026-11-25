@@ -24,16 +24,18 @@
  * Near's mark heads the column, above the headline at the column's left and
  * one gap above it, at a place of its own that the words' layout never moves.
  *
- * Its part's `key` is drawn in the key slot, last in the column under the
- * words, so nothing pressable lies under the debug corner at the page's top
- * left: Try again in a browser, off while its report is on its way. Open
- * settings is not drawn: no caller says the platform can open the phone's
- * settings, and its word has no wording code.
+ * The part's key, when it names one, is a primary press fitted to its word
+ * (`.e-settings`), in the column under the sentences and over the
+ * connection's line. The model names the settings key only on the refused
+ * page and the needs-precise page, and only where the platform can open the
+ * phone's settings, which a browser cannot.
  *
- * It carries `before-room`; its parts carry `near-mark`,
- * `thread`, `seek`, `thread-break`, `thread-bar`, `knot`, `state-headline`,
- * `state-sub`, `connection-line` with its `state-square`, and
- * `connection-sentence`, and `before-room-key`.
+ * A browser instead offers Try again in a key slot at the column's left edge,
+ * off while its location report is on its way. Both actions stay below the
+ * words and clear of the debug corner. It carries `before-room`; its parts
+ * carry `near-mark`, `thread`, `seek`, `thread-break`, `thread-bar`, `knot`,
+ * `state-headline`, `state-sub`, `before-room-key`, `connection-line` with
+ * its `state-square`, and `connection-sentence`.
  */
 
 import { memo, type ReactElement } from "react";
@@ -138,6 +140,8 @@ const useStyles = themedStyles((theme) => ({
     left: BEFORE_ROOM_COLUMN.left,
     top: BEFORE_ROOM_COLUMN.top - BEFORE_ROOM_COLUMN.gap - NEAR_MARK.side,
   },
+  // The press fits its word, at the column's left (`.e-settings`).
+  key: { alignSelf: "flex-start" },
   connection: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -149,27 +153,23 @@ const useStyles = themedStyles((theme) => ({
   keySlot: { alignSelf: "flex-start" },
 }));
 
-/** The key in the key slot; `null` for a key with nothing drawn yet. */
+/** The key in the slot; a new key must have a press and a word. */
 function KeyInSlot({
   name,
   actions,
 }: {
   readonly name: BeforeRoomKey;
   readonly actions: RoomPageActions;
-}): ReactElement | null {
+}): ReactElement {
   switch (name) {
     case "askLocationAgain":
     case "askingLocationAgain":
       return (
-        <AppButton
-          label={say("app.retry")}
-          onPress={actions.askLocationAgain}
-          isDisabled={name === "askingLocationAgain"}
-          testID="before-room-key"
-        />
+        <AppButton label={say("app.retry")} onPress={actions.askLocationAgain}
+          isDisabled={name === "askingLocationAgain"} testID="before-room-key" />
       );
     case "openSettings":
-      return null;
+      return <AppButton label={say("settings.open")} onPress={actions.openSettings} testID="before-room-key" />;
   }
 }
 
@@ -247,11 +247,7 @@ function BeforeRoomPageView({ beforeRoom, actions }: BeforeRoomPageProps) {
             </View>
           </View>
         )}
-        {key === null ? null : (
-          <View style={styles.keySlot}>
-            <KeyInSlot name={key} actions={actions} />
-          </View>
-        )}
+        {key === null ? null : <View style={styles.keySlot}><KeyInSlot name={key} actions={actions} /></View>}
       </View>
     </ScrollView>
   );
