@@ -31,7 +31,8 @@
  * Owns: the draft, which sheet is open, and the order of the hooks.
  * Delegates: every decision about the page to `roomPage.ts`, sending to
  * `useRoomMessages`, the record of what was not heard to `useListening`, the
- * clock to `usePageClock`, where the list stands to `useListHold`.
+ * clock to `usePageClock`, the record of what changed and its card's Close to
+ * `useRoomChange`, where the list stands to `useListHold`.
  * Lifecycle: every subscription is its hook's, and ends with the page.
  */
 
@@ -53,6 +54,7 @@ import { useListening } from "./useListening";
 import { useOpenDebug } from "./useOpenDebug";
 import { usePageClock } from "./usePageClock";
 import { usePositionKeeper } from "./usePositionKeeper";
+import { useRoomChange } from "./useRoomChange";
 import { useRoomMessages } from "./useRoomMessages";
 import { useRoomPolls, type RoomPolls } from "./useRoomPolls";
 import { useRoomState } from "./useRoomState";
@@ -86,7 +88,7 @@ interface OpenedSheet {
 
 /** An action with nothing behind it yet; no part offers its key. */
 function nothing() {
-  // The card, Try again, Open settings, Use it here and the first screen are not built.
+  // Try again, Open settings, Use it here and the first screen are not built.
 }
 
 /** The room page's model, actions, draft and polls, from the app's services. */
@@ -113,6 +115,7 @@ export function useRoomPage(): RoomPageWiring {
     setOpened({ roomId, sheet: null });
   }
   const open = opened.roomId === roomId ? opened.sheet : null;
+  const { change, closeCard } = useRoomChange(roomState, entries);
   const listening = useListening(entries);
   const nowMs = usePageClock(
     roomState?.room?.beganAtMs ?? null,
@@ -153,6 +156,7 @@ export function useRoomPage(): RoomPageWiring {
       isAskingLocationAgain: isAskingAgain,
       cues: null,
       roomName: null,
+      change,
     });
     previous.current = next;
     return next.model;
@@ -172,6 +176,7 @@ export function useRoomPage(): RoomPageWiring {
     draft,
     nowMs,
     open,
+    change,
     hold,
     isAskingAgain,
   ]);
@@ -198,7 +203,7 @@ export function useRoomPage(): RoomPageWiring {
       switchFilter: toggle,
       goToNewest,
       noteView,
-      closeCard: nothing,
+      closeCard,
       tryAgain: nothing,
       openSettings: nothing,
       askLocationAgain: askAgain,
@@ -206,7 +211,17 @@ export function useRoomPage(): RoomPageWiring {
       goOn: nothing,
       openDebug,
     }),
-    [send, roomId, ask, toggle, openDebug, goToNewest, noteView, askAgain],
+    [
+      send,
+      roomId,
+      ask,
+      toggle,
+      openDebug,
+      goToNewest,
+      noteView,
+      closeCard,
+      askAgain,
+    ],
   );
 
   return {

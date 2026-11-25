@@ -7,9 +7,10 @@
  * will stand on that phone.
  *
  * The scene's clock stands at the fixture's present. The gallery holds what
- * the reader changes while the scene is open, the sheet open and the draft,
- * so a sheet opens and closes as on the page; every other press does
- * nothing, but the corner's long press, which opens the debug screen. The
+ * the reader changes while the scene is open, the sheet open, the draft and
+ * whether the card is closed, so a sheet opens and closes and a card closes
+ * as on the page; every other press does nothing, but the corner's long
+ * press, which opens the debug screen. The
  * model is kept as the page keeps it, from the previous one through
  * `nextRoomPage`, so a part whose inputs did not change is the same object.
  * While the scene is open the browser offers `window.readParts()`.
@@ -22,6 +23,7 @@ import { RoomPage } from "../components/RoomPage";
 import { useOpenDebug } from "../hooks/useOpenDebug";
 import { createWordHider } from "../lib/cussFilter";
 import { CUSS_LIST } from "../lib/cussList";
+import { closeCard } from "../lib/roomChange";
 import {
   nextRoomPage,
   type OpenSheet,
@@ -70,6 +72,7 @@ export function ScenePage({ scene, data, frame }: ScenePageProps) {
   );
   const [open, setOpen] = useState<OpenSheet | null>(start.open);
   const [draft, setDraft] = useState(start.draft);
+  const [change, setChange] = useState(start.change);
   const previous = useRef<RoomPageResult | null>(null);
   const openDebug = useOpenDebug();
   const deviceBottom = useSafeAreaInsets().bottom;
@@ -77,11 +80,11 @@ export function ScenePage({ scene, data, frame }: ScenePageProps) {
   const model = useMemo(() => {
     const result = nextRoomPage(
       previous.current,
-      sceneInputs(fixture, { ...start, open, draft }, data),
+      sceneInputs(fixture, { ...start, open, draft, change }, data),
     );
     previous.current = result;
     return result.model;
-  }, [fixture, start, open, draft, data]);
+  }, [fixture, start, open, draft, change, data]);
   const actions = useMemo<RoomPageActions>(
     () => ({
       send: nothing,
@@ -93,8 +96,10 @@ export function ScenePage({ scene, data, frame }: ScenePageProps) {
       askAnotherName: nothing,
       switchFilter: nothing,
       goToNewest: nothing,
+      closeCard: () => {
+        setChange(closeCard);
+      },
       noteView: nothing,
-      closeCard: nothing,
       tryAgain: nothing,
       openSettings: nothing,
       askLocationAgain: nothing,

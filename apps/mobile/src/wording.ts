@@ -79,6 +79,21 @@ function roomReach(reachM: number | null): string {
   return ` that reaches about ${formatDistance(reachM)} from you,`;
 }
 
+/**
+ * Who came or went, as a quiet row says it: one name, two names joined by
+ * "and", or with no names their count.
+ */
+function whoChanged(names: readonly string[] | null, count: number): string {
+  const [first, second] = names ?? [];
+  if (first !== undefined && second !== undefined) {
+    return `${first} and ${second}`;
+  }
+  if (first !== undefined) {
+    return first;
+  }
+  return count === 1 ? "1 person" : `${String(count)} people`;
+}
+
 /** A made-up position's made-up figure, after its coordinates; nothing when it has none. */
 function madeUpFigure(accuracyM: number | null): string {
   return accuracyM === null
@@ -450,6 +465,25 @@ const SENTENCES = {
     "Your room joined an older room. Someone there already had your name, so you have a new one.",
   "chat.merge.roomJoined": (values: { count: number }) =>
     `A room of ${String(values.count)} joined yours.`,
+  "change.joined": (values: { others: number }) =>
+    values.others === 1
+      ? "You're in a room with one other person."
+      : `You're in a room with ${String(values.others)} other people.`,
+  "change.moved": () =>
+    "You're in a different room now. Messages from the room before aren't shown here.",
+  "change.newName": (values: { nickname: string }) =>
+    `Your name here is ${values.nickname}.`,
+  "change.renamed": (values: { nickname: string }) =>
+    `You are now ${values.nickname}.`,
+  "change.alone": () =>
+    "Nobody else is in this room right now. A message would reach nobody.",
+  "change.arrived": (values: {
+    names: readonly string[] | null;
+    count: number;
+  }) => `${whoChanged(values.names, values.count)} arrived.`,
+  "change.left": (values: { names: readonly string[] | null; count: number }) =>
+    `${whoChanged(values.names, values.count)} left.`,
+  "change.roomEnded": () => "You're no longer in a room.",
   "chat.pollOpened": (values: { nickname: string | null; question: string }) =>
     `${values.nickname ?? "Someone no longer in the room"} asked the room: “${values.question}” Tap to vote.`,
   "chat.pending": () => "Sending…",
