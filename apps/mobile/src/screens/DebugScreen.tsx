@@ -2,20 +2,26 @@
  * The debug screen: which worktree, slot and branch this bundle was served for,
  * which server it talks to and what that server says it is, who this user is,
  * the controls for the made-up position, and the record of device readings
- * (DIAG(android-position)). In a development bundle it also opens the gallery
+ * (DIAG(android-position)). In a browser it also shows this page's session
+ * (DIAG(web-session)) and what the browser reported for the keyboard
+ * (DIAG(web-keyboard)). In a development bundle it also opens the gallery
  * and the recording trial (DIAG(audio-trial)).
  *
  * It is what proves a result on a device came from the right app and server
  * (`docs/PARALLEL.md`).
  */
 
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { AppButton } from "../components/AppButton";
 import { AppText } from "../components/AppText";
 import { AppTextField } from "../components/AppTextField";
+// DIAG(web-keyboard)
+import { KeyboardTraceCard } from "../components/KeyboardTraceCard";
 // DIAG(android-position)
 import { PositionDiagnosticsCard } from "../components/PositionDiagnosticsCard";
 import { ScreenFrame } from "../components/ScreenFrame";
+// DIAG(web-session)
+import { SessionTraceCard } from "../components/SessionTraceCard";
 import { useAppServices } from "../hooks/appServices";
 import { connectionWords, useConnection } from "../hooks/useConnection";
 import { useMadeUpPosition } from "../hooks/useMadeUpPosition";
@@ -90,6 +96,24 @@ function PlainPageRow() {
       onPress={openPlainPage}
       testID="debug-plain-page"
     />
+  );
+}
+
+/**
+ * The diagnostic records: in a browser this page's session (DIAG(web-session))
+ * and the keyboard's measures (DIAG(web-keyboard)), then the device's
+ * position readings (DIAG(android-position)).
+ */
+function DiagnosticCards() {
+  return (
+    <>
+      {/* DIAG(web-session) */}
+      {Platform.OS === "web" ? <SessionTraceCard /> : null}
+      {/* DIAG(web-keyboard) */}
+      {Platform.OS === "web" ? <KeyboardTraceCard /> : null}
+      {/* DIAG(android-position) */}
+      <PositionDiagnosticsCard />
+    </>
   );
 }
 
@@ -239,8 +263,8 @@ export function DebugScreen() {
         testID="debug-clear"
       />
 
-      {/* DIAG(android-position) */}
-      <PositionDiagnosticsCard />
+      {/* DIAG(android-position), DIAG(web-session), DIAG(web-keyboard) */}
+      <DiagnosticCards />
     </ScreenFrame>
   );
 }

@@ -20,7 +20,11 @@ import { createLogger, type LogLevel } from "../log.ts";
 import type { Random } from "../random.ts";
 import { createServer, type ServerIdentity } from "../server.ts";
 import { createHarnessFeature } from "./harnessFeature.ts";
-import { connectTestClient, type TestClient } from "./testClient.ts";
+import {
+  connectTestClient,
+  type ConnectFrom,
+  type TestClient,
+} from "./testClient.ts";
 import { createTestClock, type TestClock } from "./testClock.ts";
 import { createWalkRandom } from "./testRandom.ts";
 
@@ -34,6 +38,9 @@ export const TEST_START_MS = Date.UTC(2026, 0, 1);
  * position.
  */
 export const TEST_EVEN_SPLIT_SEED = 1;
+
+/** The salt of every test server's address tags. */
+export const TEST_ADDRESS_SALT = "0123456789abcdef";
 
 /** The made-up identity every test server answers `/whoami` with. */
 export const TEST_IDENTITY: ServerIdentity = {
@@ -52,10 +59,11 @@ export interface TestServer {
   readonly clock: TestClock;
   /** Every log line written so far, in order. */
   readonly logLines: readonly string[];
-  /** Opens a scripted connection as `userId`, handing it first to `queueBeforeConnect` when given (`connectTestClient`). Rejects if the server refuses it. */
+  /** Opens a scripted connection as `userId`, handing it first to `queueBeforeConnect` when given (`connectTestClient`), from where `from` says. Rejects if the server refuses it. */
   connect(
     userId: string,
     queueBeforeConnect?: (client: TestClient) => void,
+    from?: ConnectFrom,
   ): Promise<TestClient>;
   /** Disconnects every client this harness opened and closes the server. */
   close(): Promise<void>;
@@ -101,6 +109,7 @@ export async function startTestServer(
     logger,
     identity: TEST_IDENTITY,
     features: [...FEATURES, ...(options.features ?? []), harness.factory],
+    addressSalt: TEST_ADDRESS_SALT,
   });
   const port = await server.listen(0, "127.0.0.1");
   const url = `http://127.0.0.1:${String(port)}`;
@@ -110,12 +119,13 @@ export async function startTestServer(
     url,
     clock,
     logLines,
-    async connect(userId, queueBeforeConnect) {
+    async connect(userId, queueBeforeConnect, from) {
       const client = await connectTestClient(
         url,
         userId,
         () => harness.nextDisconnect(userId),
         queueBeforeConnect,
+        from,
       );
       clients.push(client);
       return client;

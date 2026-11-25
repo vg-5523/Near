@@ -1,5 +1,7 @@
 # Setting up the Android emulator on this machine
 
+**Read this as a record of the first owner's machine.** Its paths, firewall, emulators and network address are that machine's, as they stood on the date written. On another machine, start from `docs/HANDOFF.md`, and take from this page what to set up, not where things are.
+
 For the owner. Written by the lead on 2026-11-13 from Expo's guide for SDK 58 (`docs.expo.dev/workflow/android-studio-emulator`, as modified 2026-10-16) and Android's own pages on installing the Studio and on emulator acceleration, all read that day. **None of it has been run on this machine yet.** It takes about half an hour, most of it downloads, and one restart.
 
 ## What this machine has today (read 2026-11-14)
@@ -24,7 +26,7 @@ Made and first run by the builder of the phone and emulator tools, reported to t
 
 - **Created** with `avdmanager.bat`, which took the image's name with its `;` from Git Bash unsplit: `echo no | avdmanager.bat create avd -n proximity-a -k 'system-images;android-37.0;google_apis_playstore;x86_64' -d pixel_9`, and the same for `proximity-b`. `android emulator create` takes only a profile, with no name and no image, so it could not make them. The Play Store is switched off in both.
 - **Started** with `emulator.exe -avd proximity-a -port 5554 -no-window -no-audio -no-boot-anim`, and `proximity-b` on port 5556, so the serials are `emulator-5554` and `emulator-5556`. They booted in 43 and 53 seconds.
-- **The app ran on both** inside Expo Go 58.0.5: connected to the server, one room of 2, a name each, a message sent and received. The screenshots are in `C:\Users\leofo\plans\proximity-chat\phones\`.
+- **The app ran on both** inside Expo Go 58.0.5: connected to the server, one room of 2, a name each, a message sent and received. The screenshots are in `docs/plans/phones/`.
 - **Expo Go does not reach this machine at `10.0.2.2`,** though `adb shell` does. The tool uses `adb reverse` on the slot's two ports and opens `exp://127.0.0.1:<port>`.
 - **`adb emu geo fix <longitude> <latitude>` sets a position that Android reports** (`dumpsys location`), once an app has asked for location. **The app did not receive it** on either emulator and said the device could not find its position. The cause is not confirmed. Suspected: the app asks for a rough position, which Android serves from Google's Location Accuracy service, and that service's consent dialog was answered "No thanks".
 

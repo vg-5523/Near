@@ -1,0 +1,42 @@
+# What `railway up` leaves out besides what .gitignore names; it leaves out
+# .git and node_modules by itself (docs/DEPLOY.md). This is the second guard:
+# the deploy is made from a clean export of the branch without these folders.
+# Every workspace's package.json stays, since the install needs each one.
+# A leading slash holds an entry to the repository's root: without it, a name
+# matches at every depth.
+
+# The team's notes, which name people and this machine's paths.
+/docs/
+/.claude/
+/CLAUDE.md
+/.agents/
+/GEMINI.md
+/README.md
+
+# Settings only development reads: lint, format, type check, tests.
+/lint/
+/eslint.config.js
+/.prettierrc.json
+/.prettierignore
+/vitest.config.ts
+/workspaces.js
+/workspaces.test.ts
+/tsconfig.json
+/.env.example
+/.gitattributes
+
+# Tests and the server's test harness.
+*.test.ts
+*.test.tsx
+/apps/server/src/testing/
+
+# The sandbox page, but for its package.json.
+/apps/sandbox/*
+!/apps/sandbox/package.json
+
+# The dev tools, but for the hosted build.
+/scripts/*
+!/scripts/hosted-build.ts
+!/scripts/lib/
+/scripts/lib/*
+!/scripts/lib/hostedBuild.ts

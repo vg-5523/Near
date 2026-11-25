@@ -13,9 +13,20 @@ import { useEffect, useState } from "react";
 import { readAddressParams } from "../lib/address";
 import { appConfig } from "../lib/config";
 import { loadIdentity } from "../lib/identity";
+// DIAG(web-keyboard)
+import { createKeyboardTrace } from "../lib/keyboardTrace";
 import { log as rootLog } from "../lib/log";
+import { DEVICE_PERMISSION } from "../lib/devicePermission";
+// DIAG(web-session)
+import { browserNavigationType } from "../lib/navigationType";
 import { loadPositionStore } from "../lib/position";
-import { createSocketClient } from "../lib/socketClient";
+// DIAG(web-session)
+import {
+  browserSessionStore,
+  createSessionTrace,
+  tracedSocketFactory,
+} from "../lib/sessionTrace";
+import { createSocketClient, socketIoFactory } from "../lib/socketClient";
 import type { AppServices } from "./appServices";
 
 const log = rootLog.child({ module: "wiring" });
@@ -27,10 +38,20 @@ export type Wiring =
   | { readonly kind: "failed"; readonly error: Error };
 
 async function build(): Promise<AppServices> {
+  // DIAG(web-session)
+  const sessionTrace = createSessionTrace({
+    now: () => Date.now(),
+    store: browserSessionStore(),
+    navigationType: browserNavigationType(),
+  });
   const addressParams = readAddressParams();
   const [identity, positions] = await Promise.all([
     loadIdentity(addressParams.userId),
-    loadPositionStore(addressParams, appConfig.maxPositionErrorM),
+    loadPositionStore(
+      addressParams,
+      appConfig.maxPositionErrorM,
+      DEVICE_PERMISSION,
+    ),
   ]);
   const server = appConfig.server;
   const client = server.isConfigured
@@ -38,6 +59,8 @@ async function build(): Promise<AppServices> {
         url: server.url,
         userId: identity.userId,
         now: () => Date.now(),
+        // DIAG(web-session)
+        makeSocket: tracedSocketFactory(socketIoFactory, sessionTrace),
       })
     : null;
   return {
@@ -46,6 +69,10 @@ async function build(): Promise<AppServices> {
     addressParams,
     positions,
     client,
+    // DIAG(web-keyboard)
+    keyboardTrace: createKeyboardTrace(),
+    // DIAG(web-session)
+    sessionTrace,
   };
 }
 

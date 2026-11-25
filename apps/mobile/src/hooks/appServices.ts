@@ -10,7 +10,11 @@ import { createContext, useContext } from "react";
 import type { AddressParams } from "../lib/addressParams";
 import type { AppConfig } from "../lib/config";
 import type { Identity } from "../lib/identity";
+// DIAG(web-keyboard)
+import type { KeyboardTrace } from "../lib/keyboardTrace";
 import type { PositionStore } from "../lib/position";
+// DIAG(web-session)
+import type { SessionTrace } from "../lib/sessionTrace";
 import type { SocketClient } from "../lib/socketClient";
 
 /** What the root layout hands down. */
@@ -21,6 +25,10 @@ export interface AppServices {
   readonly positions: PositionStore;
   /** The connection to the server. `null` when the app does not know where its server is. */
   readonly client: SocketClient | null;
+  /** DIAG(web-keyboard): what the browser reported while the keyboard opened, for the debug screen. */
+  readonly keyboardTrace: KeyboardTrace;
+  /** DIAG(web-session): this page's loads, connects and each page's conversation events, for the debug screen. */
+  readonly sessionTrace: SessionTrace;
 }
 
 /** Carries the app's services from the root layout down. */

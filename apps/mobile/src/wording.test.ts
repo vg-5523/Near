@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import { formatDistance } from "./lib/format";
-import { say } from "./wording";
+import { diagClock, say } from "./wording";
 
 /** The room line for a room of 12 that began at the epoch, with `reachM`. */
 function roomLine(reachM: number | null): string {
@@ -176,7 +176,7 @@ describe("line.time", () => {
 
 describe("chat.title", () => {
   it("names the app", () => {
-    expect(say("chat.title")).toBe("Blip");
+    expect(say("chat.title")).toBe("Near");
   });
 });
 
@@ -193,6 +193,52 @@ describe("chat.pollOpened", () => {
   it("names an asker never seen in the room as no longer in it", () => {
     expect(say("chat.pollOpened", { nickname: null, question: "Tea?" })).toBe(
       "Someone no longer in the room asked the room: \u201cTea?\u201d Tap to vote.",
+    );
+  });
+});
+
+// DIAG(web-keyboard), DIAG(web-session)
+describe("the diagnostic records' times", () => {
+  const at = new Date(2026, 10, 15, 9, 4, 7, 42).getTime();
+
+  it("shows the time to the millisecond", () => {
+    expect(diagClock(at)).toBe("09:04:07.042");
+  });
+
+  it("shows a keyboard sample's gap from the one before", () => {
+    const sample = {
+      atMs: at,
+      shownHeight: 500,
+      shownOffsetTop: 0,
+      shownPageTop: 0,
+      shownScale: 1,
+      innerHeight: 844,
+      clientHeight: 844,
+      scrollY: 0,
+      frameTop: 0,
+      frameBottom: 844,
+      hasTextFocus: true,
+      focused: { top: 780, bottom: 820 },
+      wouldInset: { top: 0, bottom: 0 },
+    };
+    expect(
+      say("debug.keyboard.heading", { sample, previousAtMs: at - 312 }),
+    ).toBe("09:04:07.042 (+312 ms) · text field focused: yes");
+    expect(say("debug.keyboard.heading", { sample, previousAtMs: null })).toBe(
+      "09:04:07.042 · text field focused: yes",
+    );
+    expect(say("debug.keyboard.focused", { sample })).toBe(
+      "focused element top 780, bottom 820",
+    );
+  });
+
+  it("names the page of a conversation event", () => {
+    expect(
+      say("debug.session.event", {
+        event: { kind: "fell", page: "plain", atMs: at, from: 9, to: 0 },
+      }),
+    ).toBe(
+      "09:04:07.042, plain page (/plain): lines fell from 9 to 0 with no change of room seen",
     );
   });
 });

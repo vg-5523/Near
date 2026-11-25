@@ -2,7 +2,7 @@
 
 The trial of `DIAG(android-position)` on `emulator-5556`, run on 2026-11-14 from 17:53 to 18:01 by this branch's builder, at the lead's order. It was cut short when the session had to stop, so it is partial. Expo Go was 58.0.5, opened at `exp://127.0.0.1:8102` through `adb reverse`. The debug screen named this worktree, slot 2 and server process 42904, the one this run started. The made-up position saved there from the earlier run was cleared on the debug screen at 17:55:10. After that the screen said "Position in use: the device's own position", and the app went on to read the device.
 
-The position was set with `adb -s emulator-5556 emu geo fix 2.2945 48.8584`, a made-up place. At 17:55:04 `dumpsys location` showed `network provider: last location=null enabled=false allowed=false`. The gps and fused providers showed an older `39.237255,-123.150032`, not the new fix: no app had asked for gps yet.
+The position was set with `adb -s emulator-5556 emu geo fix 2.2945 48.8584`, a made-up place. At 17:55:04 `dumpsys location` showed `network provider: last location=null enabled=false allowed=false`. The gps and fused providers showed an older position, not the new fix (its numbers are left out of this record since 2026-11-23: nobody recorded where that older position came from): no app had asked for gps yet.
 
 ## What the diagnostics section showed, word for word
 
@@ -13,13 +13,13 @@ The same in every attempt: "Permission: granted, granted: yes, can ask again: ye
 - "Asked: getCurrentPositionAsync, accuracy Balanced (the library's value 3), settings dialog may show: no. Time allowed: the app waits 10.0 s for the permission check and the reading together; the call itself is given no limit."
 - "Ended after 30.1 s with an error: code ERR_CURRENT_LOCATION_IS_UNAVAILABLE, "Current location is unavailable. Make sure that location services are enabled""
 - "The app's own time ran out: it stopped waiting 10.0 s after the call began, and said the device could not find its position."
-- "Last known position: 39.237255, -123.150032, accuracy 5.0 m, 4311.4 s old, mocked: no", the old position, not the fix.
+- "Last known position: (the older position, numbers left out), accuracy 5.0 m, 4311.4 s old, mocked: no", the old position, not the fix.
 - Screenshot: `diag-01-balanced-fresh-fix.png`.
 
 ### Balanced, from 21 s to a minute and a half after a fix: attempts 1 and 2 (21 s and 51 s after the 17:55:04 fix), 7 and 8 (17:58:25 and 17:58:55, after the 17:57:20 fix)
 
 - The same "Ended after 30.1 s with an error: code ERR_CURRENT_LOCATION_IS_UNAVAILABLE, …" and "The app's own time ran out: it stopped waiting 10.0 s …".
-- "Last known position: 39.237255, -123.150032, accuracy 5.0 m, 4431.5 s old, mocked: no".
+- "Last known position: (the older position, numbers left out), accuracy 5.0 m, 4431.5 s old, mocked: no".
 - Screenshot: `diag-02-balanced-minute-after.png`.
 
 ### High, about 3 minutes after the last fix: attempts 10, 11 and 12 (17:59:55, 18:00:25, 18:00:55)
@@ -30,7 +30,7 @@ The same in every attempt: "Permission: granted, granted: yes, can ask again: ye
 - "Last known position: 48.858400, 2.294500, accuracy 5.0 m, 26.2 s old, mocked: no".
 - Screenshot: `diag-03-high-minute-after.png`.
 
-The screenshots are in `C:\Users\leofo\plans\proximity-chat\phones\`.
+The screenshots are in `docs/plans/phones/`.
 
 ## What it shows so far
 

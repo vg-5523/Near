@@ -1,5 +1,7 @@
 # Parallel work on one machine
 
+**Written for the first owner's machine,** where other projects, other sessions and the owner's own programs ran beside this one. That machine's alone: port 8780, the number of emulators its memory allows, and the tool named for starting an agent in a worktree (T3 Code's `delegate_task`). The rules themselves hold on any machine where more than one checkout or agent works at once. `docs/HANDOFF.md` says how to make a worktree and land a branch with git alone.
+
 Several agents build at once, beside the owner's other projects and programs. These rules keep them from damaging each other. Most come from the owner's Chromium and NoDriver projects, where each answers a real incident (adapted by the lead, 2026-11-13, at the owner's request). A rule that is the lead's own says so.
 
 A mobile project in git worktrees shares almost no files between agents. What stays scarce is outside the repository: ports, emulators, phones, cloud builds, the deployed server, and the few hub files.

@@ -218,7 +218,7 @@ export function ChatScreen() {
   const connection = useConnection();
   const { roomState, replies } = useRoomState();
   const polls = useRoomPolls(roomState);
-  const reportStatus = usePositionKeeper(replies);
+  const reportStatus = usePositionKeeper(replies).status;
   const roomId = roomState?.room?.id ?? null;
   const { entries, send } = useRoomMessages(roomState);
   const another = useAnotherNickname(roomId);

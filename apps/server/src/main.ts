@@ -3,8 +3,9 @@
  *
  * Wiring only. It makes the logger, reads the config and the server's identity,
  * builds the server with the real clock, scheduler and randomness and every feature, and
- * listens on `SERVER_PORT` at `SERVER_HOST`. The one `listening` line carries
- * the port actually bound.
+ * listens on `SERVER_PORT` (or a host's `PORT`) at `SERVER_HOST`. The one
+ * `listening` line carries the port actually bound and the web folder served,
+ * if any. On a host it is started by `npm run start:hosted` (`docs/DEPLOY.md`).
  */
 
 import { dirname } from "node:path";
@@ -13,6 +14,7 @@ import { systemClock, systemScheduler } from "./clock.ts";
 import { ConfigError, loadConfig, type ServerConfig } from "./config.ts";
 import { FEATURES } from "./handlers/index.ts";
 import { readGitIdentity } from "./identity.ts";
+import { drawAddressSalt } from "./limits/clientGate.ts";
 import { createLogger, stdoutSink } from "./log.ts";
 import { systemRandom } from "./random.ts";
 import { createServer } from "./server.ts";
@@ -61,7 +63,14 @@ const server = createServer({
     startedAtMs,
   },
   features: FEATURES,
+  addressSalt: drawAddressSalt(systemRandom),
 });
 
 const port = await server.listen(config.port, config.host);
-log.info("listening", { port, host: config.host, pid: process.pid });
+log.info("listening", {
+  port,
+  host: config.host,
+  pid: process.pid,
+  webDir: config.webDir ?? null,
+  limits: config.limits ?? null,
+});

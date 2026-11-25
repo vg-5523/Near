@@ -37,6 +37,7 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { WordHider } from "../lib/cussFilter";
+import { canAskLocationAgain } from "../lib/devicePermission";
 import type { SeenNicknames } from "../lib/memberList";
 import {
   nextRoomPage,
@@ -93,7 +94,11 @@ export function useRoomPage(): RoomPageWiring {
   const connection = useConnection();
   const { roomState, replies } = useRoomState();
   const polls = useRoomPolls(roomState);
-  const reportStatus = usePositionKeeper(replies);
+  const {
+    status: reportStatus,
+    askAgain,
+    isAskingAgain,
+  } = usePositionKeeper(replies);
   const roomId = roomState?.room?.id ?? null;
   const { entries, send } = useRoomMessages(roomState, polls.state);
   const another = useAnotherNickname(roomId);
@@ -144,6 +149,8 @@ export function useRoomPage(): RoomPageWiring {
       open,
       list: hold,
       canOpenSettings: false,
+      canAskLocationAgain,
+      isAskingLocationAgain: isAskingAgain,
       cues: null,
       roomName: null,
     });
@@ -166,6 +173,7 @@ export function useRoomPage(): RoomPageWiring {
     nowMs,
     open,
     hold,
+    isAskingAgain,
   ]);
 
   const actions = useMemo<RoomPageActions>(
@@ -193,11 +201,12 @@ export function useRoomPage(): RoomPageWiring {
       closeCard: nothing,
       tryAgain: nothing,
       openSettings: nothing,
+      askLocationAgain: askAgain,
       connectHere: nothing,
       goOn: nothing,
       openDebug,
     }),
-    [send, roomId, ask, toggle, openDebug, goToNewest, noteView],
+    [send, roomId, ask, toggle, openDebug, goToNewest, noteView, askAgain],
   );
 
   return {

@@ -1,5 +1,7 @@
 # Building a mobile app from Windows
 
+**Read this as a record of the first owner's machine.** Its paths, firewall, emulators and network address are that machine's, as they stood on the date written. On another machine, start from `docs/HANDOFF.md`, and take from this page what to set up, not where things are.
+
 How this app is built and checked with Windows machines, no Mac, and teammates' own Android phones and iPhones. Written by the lead on 2026-11-13 from a research pass made that day.
 
 Each claim says how far it is trusted: **confirmed** means a researcher read it on a current official page that day; **reported** means a forum, vendor blog or search summary; **unverified** means nobody has checked it. None of it has been tried on this project yet. Anything relied on is tried on a real phone first.
@@ -116,14 +118,14 @@ Each says how it is known. None of it has run on a phone.
 - `expo start` writes nothing into the worktree as the app is configured (typed routes off, the TypeScript set-up switched off). Seen: `git status` stays empty.
 - `expo install --check` runs with no network, against the list inside the installed `expo` package. That list says what the SDK supports, not what Expo Go contains.
 - A random id from `crypto.randomUUID` fails on a page served over plain `http` at a LAN address, which is how a phone's browser opens the web build. The app uses `getRandomValues`.
-- In a phone's browser the web build's keyboard handling does nothing, so a field pinned to the bottom may sit under the keyboard. Read in the installed web library's source.
+- In a phone's browser the web build's keyboard handling does nothing, so a field pinned to the bottom may sit under the keyboard. Read in the installed web library's source. The room page gives up nothing for the keyboard in a browser, so the browser does whatever it does by itself: keeping the page above the keyboard through `window.visualViewport` collapsed the page on an iPhone's Safari, for a cause not confirmed, and is taken out (`docs/KNOWN-ERRORS.md`, `docs/zones/mobile.md`).
 - The dev server binds every interface unless it is started with `--localhost`, which binds `127.0.0.1`; `EXPO_OFFLINE` leaves the host type at "lan". Read in `@expo/cli` 58.1.20 (`resolveOptions`, `MetroBundlerDevServer`), and seen: before `dev:start` passed `--localhost`, slot 1's dev server listened on `::` and answered at the machine's network address, while its log said `Waiting on http://localhost:8101`.
 - The manifest's `hostUri` comes from a request's `Forwarded` or `X-Forwarded-Host` header first, then `EXPO_PACKAGER_PROXY_URL`, then `REACT_NATIVE_PACKAGER_HOSTNAME`, then the host the request came in on. Offline (`EXPO_OFFLINE`), the manifest names no Expo account. `Constants.expoConfig` is the manifest's `extra.expoClient`. Read in `UrlCreator`, `ManifestMiddleware` and `expo-constants`; seen from this machine: asked the way Expo Go asks, phone mode's manifest gave `192.168.1.87:8101`, and with `Host: 10.0.2.2:8101` and no override it gave `10.0.2.2:8101`.
 - Expo's own open on Android runs `adb reverse` on every attached device, and its Expo Go installer, run without a terminal, uninstalls a copy of another version without asking, then downloads one from Expo's servers. Read in `adbReverse.js` and `ExpoGoInstaller.js`. The emulator command uses neither.
 
 ## Seen on an Android emulator (2026-11-14)
 
-The first run anywhere but a browser: two emulators of a Pixel 9 with Android 37 (Google APIs and Play Store image), Expo Go 58.0.5, this machine's slot 1. Screenshots are in `C:\Users\leofo\plans\proximity-chat\phones\`. Nothing here is a phone.
+The first run anywhere but a browser: two emulators of a Pixel 9 with Android 37 (Google APIs and Play Store image), Expo Go 58.0.5, this machine's slot 1. Screenshots are in `docs/plans/phones/`. Nothing here is a phone.
 
 - Expo Go reads the dev server's host from `Constants.expoConfig.hostUri`: the debug screen showed it, `127.0.0.1:8101`. Seen.
 - socket.io connects from inside Expo Go: "Connected to the server", and the debug screen named this checkout's server process. Seen.

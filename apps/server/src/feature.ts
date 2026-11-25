@@ -79,6 +79,12 @@ export interface FeatureStart extends FeatureContext {
 export interface RequestContext extends FeatureContext {
   /** The user id of the connection that sent the request. A secret: never log it. */
   readonly userId: UserId;
+  /**
+   * Whether a position report this connection sent now may be stored, by the
+   * server's limits on clients (`limits/connectionLimits.ts`), and records it
+   * when it may. Only the handler of `position:report` asks, once per report.
+   */
+  admitReport(): boolean;
 }
 
 /** A value, or a promise of one. */

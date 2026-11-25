@@ -255,6 +255,8 @@ export interface RoomPageActions {
   readonly tryAgain: (key: string) => void;
   /** Opens the phone's settings for the app. */
   readonly openSettings: () => void;
+  /** Runs one report that may ask for the location permission, from the refused page. */
+  readonly askLocationAgain: () => void;
   /** Takes the connection back to this page, from where it is open. */
   readonly connectHere: () => void;
   /** Goes on from the first screen to the location question. */
@@ -291,6 +293,10 @@ export interface RoomPageInputs {
   readonly list: ListHold;
   /** Whether this platform can open the phone's settings for the app. */
   readonly canOpenSettings: boolean;
+  /** Whether this platform asks again by a press on the refused page: the web build. */
+  readonly canAskLocationAgain: boolean;
+  /** Whether a report that press started is on its way. */
+  readonly isAskingLocationAgain: boolean;
   /** Each member's figure number as the server gives it, by member key; `null` while it gives none, when every figure is the stand-in `memberCue`. */
   readonly cues: MemberCues | null;
   /** The room's name as the server gives it; `null` while it gives none. */
@@ -605,6 +611,8 @@ export function nextRoomPage(
       reportStatus,
       connectionState,
       inputs.canOpenSettings,
+      inputs.canAskLocationAgain,
+      inputs.isAskingLocationAgain,
     ],
     () =>
       summary.kind === "room"
@@ -614,6 +622,8 @@ export function nextRoomPage(
             reportStatus,
             connectionState,
             canOpenSettings: inputs.canOpenSettings,
+            canAskLocationAgain: inputs.canAskLocationAgain,
+            isAskingLocationAgain: inputs.isAskingLocationAgain,
           }),
   );
   const kept: KeptParts = {

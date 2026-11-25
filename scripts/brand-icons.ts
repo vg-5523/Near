@@ -1,6 +1,6 @@
 /**
  * `node scripts/brand-icons.ts`: draws the app's icons from the logo's SVG,
- * `apps/mobile/assets/brand/blip-mark.svg`, into the same folder.
+ * `apps/mobile/assets/brand/near-mark.svg`, into the same folder.
  *
  * It reads the SVG's geometry, a rounded tile and the filled squares of its
  * paths, and draws those rectangles scaled, with no other drawing library:
@@ -337,7 +337,7 @@ function pictures(mark: Mark): Record<string, Picture> {
   };
 }
 
-const mark = readMark(readFileSync(join(BRAND, "blip-mark.svg"), "utf8"));
+const mark = readMark(readFileSync(join(BRAND, "near-mark.svg"), "utf8"));
 for (const [name, picture] of Object.entries(pictures(mark))) {
   const png = encodePng(picture.side, draw(picture), picture.hasAlpha);
   writeFileSync(join(BRAND, name), png);

@@ -1,0 +1,350 @@
+/*
+ * Direction A, "Stream". Every rule is scoped under .dir-a.
+ * Tokens first, per appearance; then the page, the bar, standing, the stream,
+ * the composer, the sheets and the first screen. Flexbox and absolute
+ * positioning only; one outer shadow, on the sheets; font weights in hundreds.
+ */
+
+/* ---- tokens: light ---------------------------------------------------- */
+.dir-a {
+  --ground: #f7f7f9;
+  --surface: #ffffff;
+  --line: #e3e3e9;
+  --line-strong: #c9c9d3;
+  --ink: #15151a;
+  --ink-2: #55555f;
+  --ink-3: #62626d;
+  --accent: #4448d4;
+  --on-accent: #ffffff;
+  --accent-ink: #3d41c9;
+  --own: #e4e5fc;
+  --warn-bg: #fff4e0;
+  --warn-ink: #7a4a00;
+  --warn-mark: #9a5b00;
+  --danger-bg: #fdeceb;
+  --danger-ink: #a8231f;
+  --danger-mark: #c62c27;
+  --quiet-bg: #eeeef3;
+  --idle: #ececf1;
+  --scrim: rgba(12, 12, 20, 0.42);
+  --field: #f2f2f6;
+  --off-ink: #5f5f6a;
+  --mark-ring: #ffffff;
+  --sheet-edge: #c9c9d3;
+  /* members: fill of the mark and colour of the name; initials in --m-on. No blue or violet: those are the accent's. */
+  --m0: #c0234f; --m1: #a84800; --m2: #5a5a3a; --m3: #1f6a2a;
+  --m4: #006e65; --m5: #0b6584; --m6: #b02d8c;
+  --m-on: #ffffff;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+}
+
+/* ---- tokens: dark ----------------------------------------------------- */
+.dir-a[data-appearance="dark"] {
+  --ground: #0e0e12;
+  --surface: #17171d;
+  --line: #2a2a33;
+  --line-strong: #3d3d48;
+  --ink: #ededf2;
+  --ink-2: #a9a9b5;
+  --ink-3: #9a9aa6;
+  --accent: #a3a6ff;
+  --on-accent: #0e0e12;
+  --accent-ink: #aeb1ff;
+  --own: #24264d;
+  --warn-bg: #2e2208;
+  --warn-ink: #f3c46b;
+  --warn-mark: #e6a53a;
+  --danger-bg: #351414;
+  --danger-ink: #ff9d97;
+  --danger-mark: #ff7d76;
+  --quiet-bg: #20202a;
+  --idle: #24242d;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --field: #202028;
+  --off-ink: #a3a3ae;
+  --mark-ring: #17171d;
+  --sheet-edge: #5a5a68;
+  --m0: #ff8fa5; --m1: #ffa566; --m2: #ccc6a0; --m3: #a0dc8a;
+  --m4: #4fd3c4; --m5: #7fd0f0; --m6: #ff9ce0;
+  --m-on: #111116;
+}
+
+.dir-a .a-hue-0 { --m: var(--m0); } .dir-a .a-hue-1 { --m: var(--m1); }
+.dir-a .a-hue-2 { --m: var(--m2); } .dir-a .a-hue-3 { --m: var(--m3); }
+.dir-a .a-hue-4 { --m: var(--m4); } .dir-a .a-hue-5 { --m: var(--m5); }
+.dir-a .a-hue-6 { --m: var(--m6); }
+
+/* ---- the page ------------------------------------------------------------ */
+.dir-a .a-page {
+  position: relative; height: 100%; box-sizing: border-box; display: flex; flex-direction: column;
+  background: var(--ground); overflow: hidden; font-size: 15px; line-height: 21px;
+}
+.dir-a .a-page * { box-sizing: border-box; }
+
+/* ---- marks (initials keep their size whatever the phone's text setting; the name beside them grows) */
+.dir-a .a-mark {
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  background: var(--m); color: var(--m-on); border-radius: 999px; font-weight: 700; letter-spacing: 0.2px;
+}
+.dir-a .a-mark-56 { width: 56px; height: 56px; font-size: 20px; }
+.dir-a .a-mark-32 { width: 32px; height: 32px; font-size: 12px; }
+.dir-a .a-mark-28 { width: 28px; height: 28px; font-size: 11px; }
+.dir-a .a-mark-24 { width: 24px; height: 24px; font-size: 10px; }
+.dir-a .a-mark-18 { width: 18px; height: 18px; }
+.dir-a .a-mark-sq.a-mark-56 { border-radius: 16px; }
+.dir-a .a-mark-sq.a-mark-32 { border-radius: 9px; }
+.dir-a .a-mark-sq.a-mark-28 { border-radius: 8px; }
+.dir-a .a-mark-sq.a-mark-24 { border-radius: 7px; }
+.dir-a .a-mark-sq.a-mark-18 { border-radius: 5px; }
+.dir-a .a-mark-text { line-height: 1; }
+.dir-a .a-mark-ringed { border: 2px solid var(--mark-ring); }
+.dir-a .a-mark-overlap { margin-left: -6px; }
+/* away: the colour as a ring, initials in the colour; the label also says (away) */
+.dir-a .a-mark-away { background: transparent; color: var(--m); border: 2px solid var(--m); }
+/* gone (left, or a name before): dashed ring */
+.dir-a .a-mark-gone { background: transparent; color: var(--m); border: 2px dashed var(--m); }
+/* an empty slot where a mark will be */
+.dir-a .a-mark-empty { background: transparent; border: 1.5px dashed var(--ink-3); }
+/* no room, no mark: a plain grey ring */
+.dir-a .a-mark-none { background: transparent; border: 2px solid var(--ink-3); }
+.dir-a .a-mark-sample { background: var(--accent); }
+
+/* ---- small glyphs ------------------------------------------------------- */
+.dir-a .a-g { width: 18px; height: 18px; flex-shrink: 0; position: relative; display: flex; align-items: center; justify-content: center; border-radius: 999px; }
+.dir-a .a-g-ring { border: 2px solid var(--accent); }
+.dir-a .a-g-dashed { border: 1.5px dashed var(--ink-3); }
+/* waiting: a ring with a gap, turned so the gap sits top right */
+.dir-a .a-g-wait { border: 2px solid var(--ink-3); border-top-color: transparent; transform: rotate(45deg); }
+.dir-a .a-g-warn { background: var(--warn-mark); border-radius: 5px; color: #ffffff; font-size: 12px; line-height: 12px; font-weight: 800; }
+.dir-a[data-appearance="dark"] .a-g-warn { color: #1a1206; }
+.dir-a .a-g-danger { background: var(--danger-mark); color: #ffffff; font-size: 14px; line-height: 14px; font-weight: 800; }
+.dir-a[data-appearance="dark"] .a-g-danger { color: #1e0909; }
+/* refusal: a grey ring with a bar, not the red of a failure */
+.dir-a .a-g-refusal { border: 2px solid var(--ink-2); }
+.dir-a .a-g-bar { display: flex; width: 8px; height: 2px; background: var(--ink-2); border-radius: 1px; }
+.dir-a .a-g-pending { width: 12px; height: 12px; border: 1.5px solid var(--ink-3); }
+.dir-a .a-g-sent { width: 12px; height: 12px; background: var(--ink-3); }
+.dir-a .a-g-merge-a, .dir-a .a-g-merge-b { position: absolute; width: 12px; height: 12px; border-radius: 6px; border: 2px solid var(--accent); top: 3px; }
+.dir-a .a-g-merge-a { left: 0; }
+.dir-a .a-g-merge-b { left: 6px; }
+.dir-a .a-g-move { background: var(--accent); color: var(--on-accent); font-size: 13px; line-height: 13px; font-weight: 800; }
+.dir-a .a-g-join { border: 2px solid var(--accent); }
+.dir-a .a-g-join-dot { display: flex; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
+
+/* the room's reach: three rings and a dot, lit from the centre out; lit rings are thicker as well as coloured */
+.dir-a .a-reach { position: relative; width: 20px; height: 20px; flex-shrink: 0; }
+.dir-a .a-reach-ring { position: absolute; border-radius: 999px; border: 1px solid var(--ink-3); }
+.dir-a .a-reach-4 { left: 0; top: 0; width: 20px; height: 20px; }
+.dir-a .a-reach-3 { left: 3px; top: 3px; width: 14px; height: 14px; }
+.dir-a .a-reach-2 { left: 6px; top: 6px; width: 8px; height: 8px; }
+.dir-a .a-reach-lit { border: 2px solid var(--accent); }
+.dir-a .a-reach-dot { position: absolute; left: 8px; top: 8px; width: 4px; height: 4px; border-radius: 2px; background: var(--accent); }
+
+/* ---- the room bar: its surface runs up under the status strip ----------- */
+.dir-a .a-bar { flex-shrink: 0; background: var(--surface); border-bottom: 1px solid var(--line); padding: 4px 8px; }
+.dir-a .a-bar-press, .dir-a .a-bar-still { display: flex; flex-direction: row; align-items: center; gap: 12px; min-height: 52px; padding: 4px 8px; border-radius: 12px; }
+.dir-a .a-bar-marks { display: flex; flex-direction: row; align-items: center; flex-shrink: 0; }
+.dir-a .a-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dir-a .a-bar-count { display: flex; flex-direction: row; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.dir-a .a-bar-here { font-size: 16px; line-height: 21px; font-weight: 700; color: var(--ink); }
+.dir-a .a-bar-sep { color: var(--ink-3); }
+.dir-a .a-bar-away { font-size: 15px; color: var(--ink-2); }
+.dir-a .a-bar-reach { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.dir-a .a-chev { flex-shrink: 0; font-size: 24px; line-height: 24px; color: var(--ink-3); padding: 0 2px 3px; }
+/* opened elsewhere: the room is the last one known, not live */
+.dir-a .a-bar-stale .a-bar-here { color: var(--ink-2); font-weight: 600; }
+.dir-a .a-bar-stale .a-mark { background: transparent; color: var(--m); border: 2px solid var(--m); }
+/* no room, or before one: the state is the bar's whole message */
+.dir-a .a-bar-state { font-size: 17px; line-height: 23px; font-weight: 700; color: var(--ink); }
+.dir-a .a-bar-next { font-size: 14px; line-height: 19px; color: var(--ink-2); }
+.dir-a .a-bar-pre { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.dir-a .a-bar-g { width: 28px; height: 23px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.dir-a .a-bar-g .a-g { width: 20px; height: 20px; }
+
+/* ---- standing ------------------------------------------------------------ */
+.dir-a .a-stand { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.dir-a .a-stand-row { display: flex; flex-direction: row; gap: 12px; align-items: flex-start; }
+.dir-a .a-stand-row > .a-g { margin-top: 1px; }
+.dir-a .a-stand-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.dir-a .a-stand-main { font-size: 14px; line-height: 19px; font-weight: 600; }
+.dir-a .a-stand-sub { font-size: 13px; line-height: 18px; }
+.dir-a .a-stand-quiet { background: var(--quiet-bg); color: var(--ink-2); }
+.dir-a .a-stand-quiet .a-stand-main { color: var(--ink); }
+.dir-a .a-stand-warn { background: var(--warn-bg); color: var(--warn-ink); }
+.dir-a .a-stand-danger { background: var(--danger-bg); color: var(--danger-ink); }
+
+/* ---- buttons ------------------------------------------------------------- */
+.dir-a .a-btn { min-height: 48px; min-width: 48px; padding: 0 20px; border-radius: 24px; display: flex; flex-direction: row; gap: 8px; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; }
+.dir-a .a-btn-solid { background: var(--accent); color: var(--on-accent); }
+.dir-a .a-btn-line { border: 1.5px solid var(--accent); color: var(--accent-ink); background: transparent; }
+.dir-a .a-btn-ghost { color: var(--accent-ink); padding: 0 12px; }
+.dir-a .a-btn-off { border-style: dashed; border-color: var(--ink-3); color: var(--off-ink); }
+.dir-a .a-wide { align-self: stretch; }
+
+/* ---- the stream ---------------------------------------------------------- */
+.dir-a .a-stream { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.dir-a .a-stream-list { display: flex; flex-direction: column; padding: 8px 0 10px; }
+.dir-a .a-stream-list-older { padding-bottom: 72px; }
+
+.dir-a .a-group { position: relative; display: flex; flex-direction: row; padding: 6px 16px 6px 12px; gap: 10px; }
+.dir-a .a-group-dense { padding-top: 3px; padding-bottom: 3px; gap: 8px; }
+.dir-a .a-gutter { width: 32px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; padding-top: 2px; }
+.dir-a .a-group-dense .a-gutter { width: 28px; padding-top: 0; }
+.dir-a .a-gutter-glyph { padding-top: 1px; }
+.dir-a .a-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dir-a .a-body-dense { gap: 1px; }
+.dir-a .a-head { display: flex; flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.dir-a .a-name { font-size: 14px; line-height: 19px; font-weight: 700; color: var(--m); overflow-wrap: anywhere; }
+.dir-a .a-you { font-size: 13px; line-height: 19px; font-weight: 700; color: var(--accent-ink); }
+.dir-a .a-time { font-size: 12px; line-height: 19px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.dir-a .a-text { font-size: 15px; line-height: 21px; color: var(--ink); overflow-wrap: anywhere; }
+.dir-a .a-body-dense .a-text { line-height: 20px; }
+.dir-a .a-text-clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.dir-a .a-line { display: flex; flex-direction: column; gap: 3px; }
+
+/* the person's own lines: tint, a 6 px accent rail, "(you)" in the accent */
+.dir-a .a-group-own { background: var(--own); }
+.dir-a .a-rail { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--accent); }
+.dir-a .a-rail-failed { background: var(--danger-mark); }
+.dir-a .a-line-refused .a-text, .dir-a .a-line-notDelivered .a-text { color: var(--ink-2); }
+.dir-a .a-line-refused, .dir-a .a-line-notDelivered { padding-bottom: 6px; }
+
+.dir-a .a-status { display: flex; flex-direction: row; align-items: flex-start; gap: 6px; font-size: 13px; line-height: 18px; color: var(--ink-2); padding-top: 1px; }
+.dir-a .a-status > .a-g { width: 14px; height: 14px; margin-top: 2px; }
+.dir-a .a-status > .a-g-pending, .dir-a .a-status > .a-g-sent { width: 10px; height: 10px; margin: 4px 2px 0; }
+.dir-a .a-status-notDelivered { color: var(--warn-ink); }
+.dir-a .a-status-refused { color: var(--danger-ink); }
+.dir-a .a-status-notDelivered .a-g-warn, .dir-a .a-status-refused .a-g-danger { font-size: 10px; line-height: 10px; }
+.dir-a .a-retry-row { display: flex; flex-direction: row; padding-top: 4px; }
+.dir-a .a-retry { min-height: 48px; padding: 0 18px; font-size: 14px; background: var(--surface); }
+.dir-a .a-retry.a-btn-off { background: transparent; }
+
+/* changes: a rule across the column with the sentence */
+.dir-a .a-change { display: flex; flex-direction: column; padding: 10px 0 8px; }
+.dir-a .a-change-rule { height: 1px; background: var(--line-strong); margin: 0 16px; }
+.dir-a .a-change-strong .a-change-rule { height: 2px; background: var(--accent); margin: 0; }
+.dir-a .a-change-row { display: flex; flex-direction: row; gap: 10px; padding: 10px 16px 2px 12px; }
+.dir-a .a-change-body { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.dir-a .a-change-main { font-size: 15px; line-height: 21px; font-weight: 700; color: var(--ink); }
+.dir-a .a-change-sub { font-size: 14px; line-height: 20px; color: var(--ink-2); }
+.dir-a .a-mark-row { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; padding-top: 2px; }
+.dir-a .a-quiet { display: flex; flex-direction: column; gap: 6px; padding: 8px 16px 0 54px; }
+.dir-a .a-quiet-row { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.dir-a .a-quiet-row .a-mark-row { padding-top: 0; gap: 3px; flex-shrink: 0; }
+
+.dir-a .a-rename { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 6px; }
+.dir-a .a-rename-old, .dir-a .a-rename-new { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+.dir-a .a-rename-oldname { font-size: 14px; color: var(--ink-2); text-decoration-line: line-through; }
+.dir-a .a-card { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding: 12px; border-radius: 14px; background: var(--own); align-self: stretch; }
+.dir-a .a-card-down { padding-left: 7px; font-size: 14px; line-height: 16px; color: var(--ink-2); }
+.dir-a .a-card-text { flex: 1; font-size: 15px; line-height: 21px; font-weight: 700; color: var(--ink); }
+.dir-a .a-card .a-rename-new { gap: 10px; margin-left: -4px; }
+
+/* nothing said yet: an empty mark slot and one sentence */
+.dir-a .a-empty { display: flex; flex-direction: row; gap: 10px; padding: 12px 16px 12px 12px; }
+.dir-a .a-empty-body { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+.dir-a .a-empty-text { font-size: 15px; line-height: 21px; color: var(--ink-2); padding-top: 5px; }
+
+/* the middle of an empty column: a figure, and under it the sentence or the action */
+.dir-a .a-void { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 16px 24px; }
+.dir-a .a-mid { display: flex; flex-direction: column; align-items: center; gap: 24px; max-width: 320px; max-height: 100%; min-height: 0; }
+/* the figure gives way first when the column is short (large text): its box shrinks and clips, the sentence keeps its room */
+.dir-a .a-place-box { flex-shrink: 1; min-height: 0; height: 200px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.dir-a .a-mid-text { flex-shrink: 0; font-size: 17px; line-height: 24px; color: var(--ink); text-align: center; }
+.dir-a .a-mid-btn { min-width: 200px; }
+.dir-a .a-place { position: relative; width: 200px; height: 200px; flex-shrink: 0; }
+.dir-a .a-place-ring { position: absolute; border-radius: 999px; border: 1.5px dashed var(--line-strong); }
+.dir-a .a-place-3 { left: 0; top: 0; width: 200px; height: 200px; }
+.dir-a .a-place-2 { left: 36px; top: 36px; width: 128px; height: 128px; }
+.dir-a .a-place-1 { left: 70px; top: 70px; width: 60px; height: 60px; border-color: var(--ink-3); }
+.dir-a .a-place-you { position: absolute; left: 92px; top: 92px; width: 16px; height: 16px; border-radius: 8px; background: var(--accent); }
+.dir-a .a-fig { position: relative; width: 96px; height: 96px; flex-shrink: 0; }
+.dir-a .a-fig-arc { position: absolute; left: 0; top: 0; width: 96px; height: 96px; border-radius: 48px; border: 4px solid var(--accent); border-top-color: transparent; transform: rotate(45deg); }
+.dir-a .a-fig-dot { position: absolute; left: 38px; top: 38px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); }
+.dir-a .a-fig-offring { position: absolute; left: 0; top: 0; width: 96px; height: 96px; border-radius: 48px; border: 4px solid var(--warn-mark); }
+.dir-a .a-fig-offbar { position: absolute; left: 10px; top: 46px; width: 76px; height: 4px; border-radius: 2px; background: var(--warn-mark); transform: rotate(-45deg); }
+.dir-a .a-fig-lostring { position: absolute; left: 0; top: 0; width: 96px; height: 96px; border-radius: 48px; border: 3px dashed var(--ink-3); }
+.dir-a .a-fig-lostdot { position: absolute; left: 38px; top: 38px; width: 20px; height: 20px; border-radius: 10px; border: 3px solid var(--ink-3); }
+
+/* new messages below, while reading older ones */
+.dir-a .a-newbelow-wrap { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; flex-direction: row; justify-content: center; }
+.dir-a .a-newbelow {
+  min-height: 48px; padding: 0 20px; border-radius: 24px; display: flex; flex-direction: row; align-items: center; gap: 8px;
+  background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 700;
+}
+.dir-a .a-newbelow-arrow { font-size: 17px; }
+
+/* ---- the composer --------------------------------------------------------- */
+.dir-a .a-bottom { flex-shrink: 0; background: var(--surface); border-top: 1px solid var(--line); }
+.dir-a .a-composer { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 10px; }
+.dir-a .a-note { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; padding: 4px 4px 0; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+/* a change that alters who reads the next message, told where the person types */
+.dir-a .a-notice { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--accent); background: var(--own); }
+.dir-a .a-notice-text { flex: 1; font-size: 15px; line-height: 20px; font-weight: 700; color: var(--ink); }
+.dir-a .a-me { display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 48px; padding: 4px; border-radius: 12px; }
+.dir-a .a-me-new { background: var(--own); }
+.dir-a .a-me-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dir-a .a-me-line { font-size: 14px; line-height: 19px; color: var(--ink-2); overflow-wrap: anywhere; }
+.dir-a .a-me-name { font-weight: 700; color: var(--ink); }
+.dir-a .a-me-result { display: flex; flex-direction: row; gap: 6px; align-items: flex-start; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.dir-a .a-me-result > .a-g { width: 12px; height: 12px; margin-top: 3px; }
+.dir-a .a-me-result > .a-g-refusal .a-g-bar { width: 6px; }
+.dir-a .a-me-result-warning { color: var(--warn-ink); }
+.dir-a .a-write { display: flex; flex-direction: row; align-items: flex-end; gap: 8px; }
+.dir-a .a-field { flex: 1; min-width: 0; min-height: 48px; border-radius: 24px; background: var(--field); border: 1.5px solid var(--ink-3); padding: 12px 16px; font-size: 15px; line-height: 21px; display: flex; align-items: center; }
+.dir-a .a-field-hint { color: var(--ink-3); }
+.dir-a .a-field-draft { color: var(--ink); }
+.dir-a .a-field-filled { border-color: var(--accent); background: var(--surface); }
+.dir-a .a-field-off { background: transparent; border-style: dashed; }
+.dir-a .a-field-off .a-field-hint { color: var(--ink-2); }
+.dir-a .a-send { flex-shrink: 0; min-width: 72px; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; padding: 0 16px; }
+.dir-a .a-send-on { background: var(--accent); color: var(--on-accent); }
+/* nothing typed yet: quiet and solid */
+.dir-a .a-send-idle { background: var(--idle); color: var(--off-ink); border: 1.5px solid var(--ink-3); }
+/* cannot send at all, or not while offline: dashed */
+.dir-a .a-send-off { background: transparent; color: var(--off-ink); border: 1.5px dashed var(--ink-3); }
+
+/* ---- sheets ---------------------------------------------------------------- */
+.dir-a .a-over { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 5; }
+.dir-a .a-scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: var(--scrim); }
+.dir-a .a-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--sheet-edge);
+  border-top-left-radius: 22px; border-top-right-radius: 22px; display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18);
+}
+.dir-a .a-sheet-tall { top: 132px; }
+.dir-a .a-sheet-head { flex-shrink: 0; display: flex; flex-direction: row; padding: 20px 20px 12px; border-bottom: 1px solid var(--line); }
+.dir-a .a-sheet-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.dir-a .a-sheet-h { font-size: 20px; line-height: 26px; font-weight: 700; color: var(--ink); }
+.dir-a .a-sheet-close { flex-shrink: 0; }
+.dir-a .a-sheet-foot { flex-shrink: 0; display: flex; flex-direction: column; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+.dir-a .a-sheet-body { display: flex; flex-direction: column; gap: 16px; padding: 4px 20px 0; }
+.dir-a .a-mlist { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.dir-a .a-mrow { flex-shrink: 0; display: flex; flex-direction: row; align-items: center; gap: 12px; min-height: 44px; padding: 0 20px; font-size: 15px; color: var(--ink); border-bottom: 1px solid var(--line); }
+.dir-a .a-mrow-me { background: var(--own); font-weight: 700; }
+.dir-a .a-mrow-away { color: var(--ink-2); }
+.dir-a .a-mrow-label { overflow-wrap: anywhere; }
+.dir-a .a-id { display: flex; flex-direction: row; align-items: center; gap: 16px; padding: 20px 8px 12px 20px; }
+.dir-a .a-id-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dir-a .a-id-name { font-size: 24px; line-height: 30px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.dir-a .a-id-you { font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.dir-a .a-id-note { font-size: 15px; line-height: 21px; color: var(--ink-2); }
+
+/* ---- the first screen: the text scrolls above a pinned button ------------ */
+.dir-a .a-intro { background: var(--surface); }
+.dir-a .a-intro-top { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 56px 28px 0; gap: 24px; }
+.dir-a .a-emblem { position: relative; width: 72px; height: 72px; flex-shrink: 0; }
+.dir-a .a-emb-r { position: absolute; border-radius: 999px; border: 2px solid var(--accent); }
+.dir-a .a-emb-r1 { left: 0; top: 0; width: 72px; height: 72px; border-color: var(--line-strong); }
+.dir-a .a-emb-r2 { left: 14px; top: 14px; width: 44px; height: 44px; }
+.dir-a .a-emb-r3 { left: 26px; top: 26px; width: 20px; height: 20px; border-width: 0; background: var(--accent); }
+.dir-a .a-emb-dot { position: absolute; left: 33px; top: 33px; width: 6px; height: 6px; border-radius: 3px; background: var(--surface); }
+.dir-a .a-intro-h { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -0.3px; color: var(--ink); }
+.dir-a .a-points { display: flex; flex-direction: column; gap: 18px; padding-top: 4px; }
+.dir-a .a-point { display: flex; flex-direction: row; gap: 14px; align-items: flex-start; }
+.dir-a .a-intro-g { width: 28px; height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.dir-a .a-intro-g .a-g-dashed { width: 22px; height: 22px; }
+.dir-a .a-point-text { flex: 1; font-size: 16px; line-height: 23px; color: var(--ink-2); padding-top: 2px; }
+.dir-a .a-intro-foot { flex-shrink: 0; padding: 16px 20px 20px; display: flex; flex-direction: column; }
+.dir-a .a-continue { min-height: 52px; border-radius: 26px; font-size: 16px; }

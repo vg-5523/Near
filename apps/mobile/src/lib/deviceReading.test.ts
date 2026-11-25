@@ -5,10 +5,14 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { REPORT_INTERVAL_MS } from "@proximity/shared/protocol";
 import {
   APP_ACCURACY,
+  WEB_READING_MAX_AGE_MS,
+  WEB_READING_TIMEOUT_MS,
   accuracyFor,
   askForFix,
+  browserFixRequest,
   describeError,
   fixRequest,
   logDeviceFailure,
@@ -99,15 +103,22 @@ describe("accuracyFor", () => {
     }
   });
 
-  it("changes nothing on iOS or the web, whatever the report says", () => {
-    for (const platform of ["ios", "web"]) {
-      expect(accuracyFor(platform, NETWORK_OFF_GPS_ON)).toEqual({
-        accuracy: APP_ACCURACY,
-        reason: "notAndroid",
-      });
-      expect(accuracyFor(platform, { kind: "notAsked" })).toEqual({
-        accuracy: APP_ACCURACY,
-        reason: "notAndroid",
+  it("changes nothing on iOS, whatever the report says", () => {
+    expect(accuracyFor("ios", NETWORK_OFF_GPS_ON)).toEqual({
+      accuracy: APP_ACCURACY,
+      reason: "notAndroid",
+    });
+    expect(accuracyFor("ios", { kind: "notAsked" })).toEqual({
+      accuracy: APP_ACCURACY,
+      reason: "notAndroid",
+    });
+  });
+
+  it("asks for High in a browser, whatever the report says", () => {
+    for (const report of [NETWORK_OFF_GPS_ON, { kind: "notAsked" }] as const) {
+      expect(accuracyFor("web", report)).toEqual({
+        accuracy: "high",
+        reason: "web",
       });
     }
   });
@@ -133,6 +144,50 @@ describe("fixRequest", () => {
     expect(fixRequest("high", VALUES, false)).toStrictEqual({
       accuracy: VALUES.high,
       mayShowUserSettingsDialog: false,
+    });
+  });
+});
+
+describe("browserFixRequest", () => {
+  it("keeps a cached position, and lets the browser work, five seconds less than the report interval", () => {
+    expect(WEB_READING_MAX_AGE_MS).toBe(REPORT_INTERVAL_MS - 5_000);
+    expect(WEB_READING_TIMEOUT_MS).toBe(WEB_READING_MAX_AGE_MS);
+  });
+
+  it("keeps a fix that came after the app's 10 s wait for the next report", () => {
+    // A fix made 10.5 s into one report's ask is this old when the next
+    // report asks, one interval after that ask.
+    const lateFixAgeAtNextReportMs = REPORT_INTERVAL_MS - 10_500;
+    expect(lateFixAgeAtNextReportMs).toBeLessThanOrEqual(
+      WEB_READING_MAX_AGE_MS,
+    );
+  });
+
+  it("with High, adds the browser's high accuracy, the age bound and its own wait", () => {
+    expect(browserFixRequest("high", VALUES, true)).toStrictEqual({
+      accuracy: VALUES.high,
+      mayShowUserSettingsDialog: true,
+      enableHighAccuracy: true,
+      maximumAge: WEB_READING_MAX_AGE_MS,
+      timeout: WEB_READING_TIMEOUT_MS,
+    });
+  });
+
+  it("asks the browser's high accuracy for every accuracy sharper than Balanced, and the bound and wait for each", () => {
+    for (const accuracy of ["high", "highest", "bestForNavigation"] as const) {
+      expect(browserFixRequest(accuracy, VALUES, false)).toMatchObject({
+        accuracy: VALUES[accuracy],
+        enableHighAccuracy: true,
+        maximumAge: WEB_READING_MAX_AGE_MS,
+        timeout: WEB_READING_TIMEOUT_MS,
+      });
+    }
+    // DIAG(android-position): only the debug screen's choice can ask Balanced in a browser.
+    expect(browserFixRequest("balanced", VALUES, false)).toMatchObject({
+      accuracy: VALUES.balanced,
+      enableHighAccuracy: false,
+      maximumAge: WEB_READING_MAX_AGE_MS,
+      timeout: WEB_READING_TIMEOUT_MS,
     });
   });
 });
@@ -322,7 +377,7 @@ describe("askForFix", () => {
     expect(run.asked[0]?.decision.ruled.reason).toBe("noReport");
   });
 
-  it("does not read the providers off Android, and asks for Balanced", async () => {
+  it("does not read the providers on iOS, and asks for Balanced and nothing more", async () => {
     const run = await ask({
       platform: "ios",
       providers: () => Promise.resolve({ networkAvailable: false }),
@@ -332,6 +387,56 @@ describe("askForFix", () => {
       accuracy: VALUES.balanced,
       mayShowUserSettingsDialog: false,
     });
+  });
+
+  it("asks Android for Balanced with the network on, and nothing more", async () => {
+    const run = await ask({
+      providers: () =>
+        Promise.resolve({ gpsAvailable: true, networkAvailable: true }),
+      mayShowUserSettingsDialog: true,
+    });
+    expect(run.asked[0]?.request).toStrictEqual({
+      accuracy: VALUES.balanced,
+      mayShowUserSettingsDialog: true,
+    });
+  });
+
+  it("asks a browser for its high accuracy, a cached position no older than the bound and its own wait, without reading the providers", async () => {
+    const run = await ask({
+      platform: "web",
+      providers: () => Promise.resolve({ locationServicesEnabled: true }),
+    });
+    expect(run.providerReads).toBe(0);
+    expect(run.asked[0]?.request).toStrictEqual({
+      accuracy: VALUES.high,
+      mayShowUserSettingsDialog: false,
+      enableHighAccuracy: true,
+      maximumAge: WEB_READING_MAX_AGE_MS,
+      timeout: WEB_READING_TIMEOUT_MS,
+    });
+    expect(run.asked[0]?.decision).toMatchObject({
+      accuracy: "high",
+      ruled: { accuracy: "high", reason: "web" },
+      // DIAG(android-position)
+      isOverridden: false,
+    });
+  });
+
+  it("puts the browser's options over the library's own, as its web code spreads them", async () => {
+    const run = await ask({
+      platform: "web",
+      providers: () => Promise.resolve({}),
+    });
+    const request = run.asked[0]?.request;
+    // The library's web call: its defaults, then the app's options spread over them.
+    const handedToBrowser = {
+      maximumAge: Infinity,
+      enableHighAccuracy: (request?.accuracy ?? 0) > VALUES.balanced,
+      ...request,
+    };
+    expect(handedToBrowser.enableHighAccuracy).toBe(true);
+    expect(handedToBrowser.maximumAge).toBe(WEB_READING_MAX_AGE_MS);
+    expect(handedToBrowser.timeout).toBe(WEB_READING_TIMEOUT_MS);
   });
 
   // DIAG(android-position)
