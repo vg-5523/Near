@@ -385,7 +385,12 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 ### Symptom: loaded afresh in the browser, the conversation stops short of its end, its last rows hidden under the composer
 - **Where:** `/gallery?scene=two-hundred` loaded afresh, 2026-11-15: the list stood 56 above its end. Opened from the gallery's own list of scenes it stood at its end.
 - **Cause:** confirmed by the fix. The fact face arrives after the list has gone to its end, and every row grows by about a pixel. The browser keeps the rows in view where they are (scroll anchoring) and sends a scroll event before the list hears of its content's new size; judged against the new size, the view stood 56 short of the end, so the list stopped following it.
-- **Fix:** `useFollowNewest` in `apps/mobile/src/components/Transcript.tsx` counts the view at the end when it reaches the end of the content as last laid out or as it is now. Seen at its end on a fresh load afterwards.
+- **Fix:** `useTranscriptFollow` in `apps/mobile/src/hooks/useTranscriptFollow.ts` counts the view at the end when it reaches the end of the content as last laid out or as it is now. Seen at its end on a fresh load afterwards.
+
+### Symptom: at the log's 300 lines, a conversation following its newest line stops following after one new line, and the new line lies just under the view
+- **Where:** the reading-older board's played `long-conversation` in the browser, 2026-11-15, with the list following only while it stands at its end (`apps/mobile/src/hooks/useTranscriptFollow.ts` while it was being built). The page then took the list for reading older.
+- **Cause:** confirmed by recording the list's scroll events and by the fix. At 300 lines a new line drops the oldest. The browser's scroll anchoring answers the row gone above by moving the scroll up by its height (42), and sends that scroll before the list hears of its content's new size; judged against the size last laid out, the view stood 42 short of its end, so the list stopped following. The list that followed every new last row whatever the reader was reading never met it.
+- **Fix:** a change of the rows is followed in the commit itself, from where the view stood as it came (a layout effect on the rows), not from the scroll that follows it. Seen afterwards: every scroll event after the opening reads 0 from the end through twenty drops.
 
 ### Symptom: in the web build, with the room page following the keyboard, a click on Send sends nothing and the draft stays in the field
 - **Where:** the room page in a 390 × 844 frame in the Chromaphore browser, 2026-11-15, with the keyboard simulated by overriding `visualViewport`'s height, while `keyboardInsetOf` counted the keyboard as up only while a text field had focus.

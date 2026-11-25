@@ -21,6 +21,7 @@ import { BeforeRoomPage } from "../../components/BeforeRoomPage";
 import type { BeforeRoomPart } from "../../lib/beforeRoomPage";
 import { UNREAD_CHOICE } from "../../lib/cussFilterChoice";
 import { NOT_YET_LISTENING } from "../../lib/listening";
+import { FIRST_HOLD } from "../../lib/listPlace";
 import { NO_NICKNAMES_SEEN } from "../../lib/memberList";
 import type { ReportStatus } from "../../lib/positionKeeper";
 import {
@@ -227,7 +228,7 @@ const NOTHING_ELSE: Omit<
   draft: "",
   nowMs: BOARD_NOW_MS,
   open: null,
-  lastKeyInView: null,
+  list: FIRST_HOLD,
   canOpenSettings: false,
   canAskLocationAgain: false,
   isAskingLocationAgain: false,
@@ -273,6 +274,7 @@ const ACTIONS: RoomPageActions = {
   askAnotherName: nothing,
   switchFilter: nothing,
   goToNewest: nothing,
+  noteView: nothing,
   closeCard: nothing,
   tryAgain: nothing,
   openSettings: nothing,

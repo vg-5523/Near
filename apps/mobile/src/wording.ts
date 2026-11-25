@@ -501,6 +501,10 @@ const SENTENCES = {
   "name.note": () =>
     "The app gives everyone a name for each room. It changes when your room does.",
   "line.time": (values: { atMs: number }) => formatShortTime(values.atMs),
+  "transcript.newBelow": (values: { count: number }) =>
+    values.count === 1
+      ? "1 new message"
+      : `${String(values.count)} new messages`,
   "composer.noRoom": () => "You can write when you're in a room.",
   "composer.stopped": () => "Nothing can be sent from here.",
   "strip.useHere": () => "Use it here",

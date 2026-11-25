@@ -195,6 +195,7 @@ function boardActions(openSheet: (sheet: OpenSheet) => void): RoomPageActions {
     askAnotherName: nothing,
     switchFilter: nothing,
     goToNewest: nothing,
+    noteView: nothing,
     closeCard: nothing,
     tryAgain: nothing,
     openSettings: nothing,

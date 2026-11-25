@@ -13,15 +13,15 @@
  * foot, with the line running on above it.
  *
  * The list draws only the rows near the view, each keyed by its row's key and
- * drawn again only when its row changes. It follows the newest: once laid
- * out, and whenever a new last row arrives or the stack's height changes, it
- * goes to the end, and while it stands at the end it stays there as the rows
- * near it are drawn and measured and as the row to the present changes. The
- * foot's clock, or a row that changes in place, moves it only while it stands
- * at the end. Scrolled away from the end, a row drawn above the view keeps
- * the rows in view still only where the browser anchors its scroll; a phone
- * keeps nothing in place, since the list sets no
- * `maintainVisibleContentPosition`.
+ * drawn again only when its row changes. It follows the newest only while the
+ * reader stands at the end (`useTranscriptFollow`): a new row, the row to the
+ * present and a taller stack are followed there; away from it, nothing moves
+ * the list but the reader, a line the reader writes, and the page sending it
+ * to the newest. It tells the page where it stands, at the end or with which
+ * row last in view, and the page counts what arrived below. Scrolled away
+ * from the end, a row drawn or dropped above the view keeps the rows in view
+ * still only where the browser anchors its scroll; a phone keeps nothing in
+ * place, since the list sets no `maintainVisibleContentPosition`.
  *
  * It first draws a few rows from the oldest and then goes to the end, never
  * starting from a row further down (`initialScrollIndex`): in the web build a
@@ -37,8 +37,9 @@
  * build, where a desktop browser's bar would take the text's width
  * (`transcriptScrollBar`).
  *
- * Owns: where the list stands, whether it follows the end, and whether it is
- * shown yet.
+ * Owns: whether the list is shown yet, and the row it starts at.
+ * Delegates: following the newest and telling where the list stands to
+ * `useTranscriptFollow`.
  */
 
 import {
@@ -51,7 +52,6 @@ import {
   useState,
   type ComponentRef,
   type ReactElement,
-  type RefObject,
 } from "react";
 import {
   FlatList,
@@ -59,9 +59,8 @@ import {
   View,
   type ListRenderItemInfo,
   type ListViewToken,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
 } from "react-native";
+import { useTranscriptFollow } from "../hooks/useTranscriptFollow";
 import type { RoomPageActions, TranscriptPart } from "../lib/roomPage";
 import type { TranscriptRow, TranscriptTail } from "../lib/transcriptRows";
 import {
@@ -162,75 +161,20 @@ const Foot = memo(function Foot({ tail, emptySentence, footInset }: FootProps) {
 });
 
 /**
- * How the list follows the newest: `follow`, for every change of the list's
- * size or of its content's, goes to the end when a new last row, keyed
- * `lastKey`, or a new stack height came since the last such change, or the
- * view stood at the end; `noteScroll` keeps whether it does.
- *
- * The view stands at the end when it reaches the end of the content as last
- * laid out, or as the scroll found it. A browser that keeps the rows in view
- * still while the content grows round them, as when the font arrives and
- * every row grows, scrolls before the list hears of the new size: judged
- * against the new size alone, the view would be found short of the end and
- * would stay there.
- */
-function useFollowNewest(
-  list: RefObject<ComponentRef<typeof FlatList<TranscriptRow>> | null>,
-  lastKey: string | null,
-  footInset: number,
-) {
-  const isAtEnd = useRef(true);
-  const hasChanged = useRef(true);
-  const laidOutLength = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    hasChanged.current = true;
-  }, [lastKey, footInset]);
-  const follow = useCallback(() => {
-    if (!isAtEnd.current && !hasChanged.current) {
-      return;
-    }
-    hasChanged.current = false;
-    isAtEnd.current = true;
-    list.current?.getNativeScrollRef()?.scrollToEnd({ animated: false });
-  }, [list]);
-  const noteContentSize = useCallback(
-    (_width: number, height: number) => {
-      laidOutLength.current = height;
-      follow();
-    },
-    [follow],
-  );
-  const noteScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { contentOffset, contentSize, layoutMeasurement } =
-        event.nativeEvent;
-      const end = Math.min(
-        laidOutLength.current ?? contentSize.height,
-        contentSize.height,
-      );
-      isAtEnd.current =
-        end - layoutMeasurement.height - contentOffset.y <=
-        TRANSCRIPT_LIST.atEndWithin;
-    },
-    [],
-  );
-  return { follow, noteContentSize, noteScroll };
-}
-
-/**
  * Whether the list is shown yet, and the callback that is told which rows
  * are in view. A list whose rows are all among the first it draws is shown at
- * once; a longer one once its last row, keyed `lastKey`, is in view, or when
- * `TRANSCRIPT_LIST.revealWithinMs` has passed. Once shown it stays shown.
+ * once; a longer one once the row it is going to, keyed `targetKey`, is in
+ * view, or when `TRANSCRIPT_LIST.revealWithinMs` has passed, by that alone
+ * for a `targetKey` of `null`. Once shown it stays shown.
  */
-function useShownAtEnd(rowCount: number, lastKey: string | null) {
+function useShownAtTarget(rowCount: number, targetKey: string | null) {
   const [isShown, setShown] = useState(
     () => rowCount <= TRANSCRIPT_LIST.firstRows,
   );
-  const lastKeyNow = useRef(lastKey);
+  const lastKeyNow = useRef(targetKey);
   useLayoutEffect(() => {
-    lastKeyNow.current = lastKey;
-  }, [lastKey]);
+    lastKeyNow.current = targetKey;
+  }, [targetKey]);
   useEffect(() => {
     if (isShown) {
       return;
@@ -261,23 +205,43 @@ function useShownAtEnd(rowCount: number, lastKey: string | null) {
 function TranscriptView({ transcript, actions, footInset }: TranscriptProps) {
   const styles = useStyles();
   const { openSheet } = actions;
+  // One function while the actions last, so a marker row is not drawn again.
+  const openPolls = useCallback(() => {
+    openSheet("polls");
+  }, [openSheet]);
   const renderItem = useCallback(
-    (info: ListRenderItemInfo<TranscriptRow>) =>
-      renderRow(info, () => {
-        openSheet("polls");
-      }),
-    [openSheet],
+    (info: ListRenderItemInfo<TranscriptRow>) => renderRow(info, openPolls),
+    [openPolls],
   );
   const list = useRef<ComponentRef<typeof FlatList<TranscriptRow>>>(null);
   const lastKey = transcript.rows.at(-1)?.key ?? null;
-  const { follow, noteContentSize, noteScroll } = useFollowNewest(
-    list,
-    lastKey,
-    footInset,
-  );
-  const { isShown, noteViewable } = useShownAtEnd(
+  const [startKey] = useState(() => transcript.pull.toKey);
+  // A list that starts at a row is shown when it has gone there, by the timer.
+  const { isShown, noteViewable: noteShown } = useShownAtTarget(
     transcript.rows.length,
-    lastKey,
+    startKey === null ? lastKey : null,
+  );
+  const {
+    follow,
+    noteContentSize,
+    noteScroll,
+    noteInView,
+    noteScrollToIndexFailed,
+  } = useTranscriptFollow({
+    list,
+    rows: transcript.rows,
+    pull: transcript.pull,
+    footInset,
+    startKey,
+    noteView: actions.noteView,
+  });
+  // One callback for the list's whole life, which refuses another.
+  const noteViewable = useCallback(
+    (info: { readonly viewableItems: readonly ListViewToken[] }) => {
+      noteShown(info);
+      noteInView(info);
+    },
+    [noteShown, noteInView],
   );
   const foot = useMemo(
     () => (
@@ -315,6 +279,7 @@ function TranscriptView({ transcript, actions, footInset }: TranscriptProps) {
         onLayout={follow}
         onScroll={noteScroll}
         onViewableItemsChanged={noteViewable}
+        onScrollToIndexFailed={noteScrollToIndexFailed}
         keyboardShouldPersistTaps="handled"
         testID="transcript"
       />
