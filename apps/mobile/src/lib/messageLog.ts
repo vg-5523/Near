@@ -14,7 +14,8 @@
  * shows. Leaving a room drops every carried line, whatever its state;
  * leaving the page with no room drops none. So a line lives at most from the
  * room it was sent in, through no room, to the end of the next room, and
- * nothing is sent again. A delivered message whose room id is not the current
+ * nothing is sent again by itself: only the reader's press of Try again sends
+ * a line again. A delivered message whose room id is not the current
  * one is dropped, a carried line's own copy included.
  *
  * A room action that keeps the room id marks every line refused as
@@ -210,29 +211,6 @@ export function mayTryAgain(entry: LogEntry): entry is FailedEntry {
   return (
     entry.kind === "notDelivered" ||
     (entry.kind === "refused" && IS_CURABLE[entry.code])
-  );
-}
-
-/**
- * The line `token` among `entries` that a press of Try again sends again: the
- * reader's own line `mayTryAgain` allows, unless `tried` holds its token.
- * Returns `null` for any other token. The caller adds the token to `tried`
- * once it sends the line, so a second press, even one that comes before the
- * render that takes the line away, sends nothing.
- */
-export function lineToTryAgain(
-  entries: readonly LogEntry[],
-  tried: ReadonlySet<string>,
-  token: string,
-): FailedEntry | null {
-  if (tried.has(token)) {
-    return null;
-  }
-  return (
-    entries.find(
-      (entry): entry is FailedEntry =>
-        mayTryAgain(entry) && entry.token === token,
-    ) ?? null
   );
 }
 

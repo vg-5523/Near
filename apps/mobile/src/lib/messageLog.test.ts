@@ -13,7 +13,6 @@ import {
 import {
   EMPTY_MESSAGE_LOG,
   MAX_LOG_ENTRIES,
-  lineToTryAgain,
   mayTryAgain,
   messageLogReducer,
   roomAction,
@@ -1585,24 +1584,5 @@ describe("trying a line of the reader's own again", () => {
       { kind: "pending", token: "again", text: "text of t" },
       { kind: "delivered", message: first, isOwn: true },
     ]);
-  });
-});
-
-describe("lineToTryAgain", () => {
-  const LINES: readonly LogEntry[] = [
-    { kind: "notDelivered", token: "lost", text: "lost text" },
-    { kind: "refused", token: "long", text: "long text", code: "TOO_LONG" },
-    { kind: "pending", token: "going", text: "going text" },
-  ];
-
-  it("gives the line a press sends again, and nothing for a line it may not", () => {
-    expect(lineToTryAgain(LINES, new Set(), "lost")).toEqual(LINES[0]);
-    expect(lineToTryAgain(LINES, new Set(), "long")).toBeNull();
-    expect(lineToTryAgain(LINES, new Set(), "going")).toBeNull();
-    expect(lineToTryAgain(LINES, new Set(), "nobody")).toBeNull();
-  });
-
-  it("gives nothing for a line already sent again, though a stale render still holds it", () => {
-    expect(lineToTryAgain(LINES, new Set(["lost"]), "lost")).toBeNull();
   });
 });

@@ -32,10 +32,10 @@
  * Trying a line again sends its text, as the reader wrote it, to the room the
  * screen holds now, as a new message with a new token, by the same path and
  * the same choice as Send. Only a press does it, and each line is sent again
- * at most once: the guard is a ref checked at the press, since a second press
- * can come before the render that takes the line away. It reads the log's
- * lines from a ref too, so the function keeps its identity while lines come
- * and go.
+ * at most once: whether a press sends is `claimTryAgain`'s, which records the
+ * token in a set this hook keeps in a ref, since a second press can come
+ * before the render that takes the line away. It reads the log's lines from
+ * a ref too, so the function keeps its identity while lines come and go.
  *
  * Lifecycle: both subscriptions end when the screen unmounts, and no answer to
  * a send changes the log after that.
@@ -49,7 +49,7 @@ import {
   restoringLogReducer,
   startRestoring,
 } from "../lib/keptConversation";
-import { lineToTryAgain, screenRoomAction, type LogEntry, type MessageLogAction } from "../lib/messageLog";
+import { screenRoomAction, type LogEntry, type MessageLogAction } from "../lib/messageLog";
 // DIAG(web-session): `keptCopyOf`
 import { keptCopyOf, type KeptCopy } from "../lib/sessionTrace";
 import { TAB_KEEPS, TAB_KEYS, readTabChecked, writeTab } from "../lib/tabStore";
@@ -58,6 +58,7 @@ import { makeToken } from "../lib/random";
 import { followRoomPushes } from "../lib/roomPushes";
 import type { SocketClient } from "../lib/socketClient";
 import { chooseSend } from "../lib/sendChoice";
+import { claimTryAgain } from "../lib/tryAgain";
 import { useAppServices } from "./appServices";
 // DIAG(web-session)
 import { useConversationTrace } from "./useConversationTrace";
@@ -210,29 +211,20 @@ export function useRoomMessages(
 
   const tryAgain = useCallback(
     (token: string) => {
-      const line = lineToTryAgain(
-        entriesNow.current,
-        triedTokens.current,
+      const claimed = claimTryAgain(triedTokens.current, {
+        entries: entriesNow.current,
         token,
-      );
-      if (client === null || roomId === null || line === null) {
-        return false;
-      }
-      const { text } = line;
-      const choice = chooseSend({
-        text,
         roomId,
-        connectionState: client.snapshot().state,
+        connectionState: client === null ? null : client.snapshot().state,
       });
-      if (choice !== "send") {
+      if (client === null || claimed === null) {
         return false;
       }
-      triedTokens.current.add(token);
       const newToken = makeToken();
-      dispatch({ type: "tryAgain", token, newToken, roomId });
+      dispatch({ type: "tryAgain", token, newToken, roomId: claimed.roomId });
       requestDelivery(
         { client, dispatch, isMounted },
-        { roomId, token: newToken, text },
+        { roomId: claimed.roomId, token: newToken, text: claimed.text },
       );
       return true;
     },
