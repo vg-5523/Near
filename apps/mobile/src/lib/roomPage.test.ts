@@ -22,6 +22,7 @@ import { SHOW_EVERYTHING, type WordHider } from "./cussFilter";
 import { UNREAD_CHOICE, type FilterChoice } from "./cussFilterChoice";
 import { AGE_IN_SECONDS_UNDER_MS, formatAge } from "./format";
 import { NOT_YET_LISTENING } from "./listening";
+import { FIRST_HOLD, type ListHold } from "./listPlace";
 import { memberCue } from "./memberCue";
 import { NO_NICKNAMES_SEEN, rememberNicknames } from "./memberList";
 import type { LogEntry } from "./messageLog";
@@ -134,8 +135,10 @@ function inputs(change: Partial<RoomPageInputs> = {}): RoomPageInputs {
     draft: "",
     nowMs: NOW_MS,
     open: null,
-    lastKeyInView: null,
+    list: FIRST_HOLD,
     canOpenSettings: false,
+    canAskLocationAgain: false,
+    isAskingLocationAgain: false,
     cues: null,
     roomName: null,
     change: NO_CHANGE,
@@ -335,6 +338,7 @@ describe("roomPageModel, in a room", () => {
       tail: null,
       emptySentence: "chat.noMessages",
       quiet: null,
+      pull: FIRST_HOLD.pull,
     });
     const markerOnly = roomPageModel(
       inputs({
@@ -470,15 +474,72 @@ describe("nextRoomPage, the same parts", () => {
     });
   });
 
-  it("keeps the whole model when only the scroll changed", () => {
+  it("keeps the whole model when only the scroll changed and the count below did not", () => {
     const { counted, base, first, made } = counting();
     const scrolled = nextRoomPage(first, {
       ...base,
-      lastKeyInView: "1-1",
+      list: {
+        place: { kind: "older", lastKeyInView: "1-1", lastSeenKey: "1-2" },
+        pull: base.list.pull,
+      },
     });
     expect(counted.calls() - made).toBe(0);
     expect(scrolled.model).toBe(first.model);
-    expect(scrolled.model.transcript?.rows).toBe(first.model.transcript?.rows);
+    const further = nextRoomPage(scrolled, {
+      ...base,
+      list: {
+        place: { kind: "older", lastKeyInView: "1-2", lastSeenKey: "1-2" },
+        pull: base.list.pull,
+      },
+    });
+    expect(further.model).toBe(first.model);
+  });
+
+  it("makes the conversation's part again, its rows kept, when the page sends the list", () => {
+    const { counted, base, first, made } = counting();
+    const pulled: ListHold = {
+      place: { kind: "newest" },
+      pull: { count: 1, toKey: null },
+    };
+    const sent = nextRoomPage(first, { ...base, list: pulled });
+    expect(counted.calls() - made).toBe(0);
+    expect(sent.model.transcript).not.toBe(first.model.transcript);
+    expect(sent.model.transcript?.rows).toBe(first.model.transcript?.rows);
+    expect(sent.model.transcript?.pull).toBe(pulled.pull);
+    expect(sent.model.bar).toBe(first.model.bar);
+  });
+
+  it("counts in the stack over the foot the messages that arrived below the newest row seen, and keeps the stack while the count is the same", () => {
+    const list: ListHold = {
+      place: { kind: "older", lastKeyInView: "1-1", lastSeenKey: "1-2" },
+      pull: { count: 0, toKey: null },
+    };
+    const reading = nextRoomPage(null, { ...withLines, list });
+    expect(reading.model.overlay).toEqual({ newBelow: null, card: null });
+    const arrived = nextRoomPage(reading, {
+      ...withLines,
+      list,
+      entries: [...lines, delivered("1-3", NOW_MS), delivered("1-4", NOW_MS)],
+    });
+    expect(arrived.model.overlay).toEqual({ newBelow: 2, card: null });
+    const readDown: ListHold = {
+      place: { kind: "older", lastKeyInView: "1-2", lastSeenKey: "1-2" },
+      pull: list.pull,
+    };
+    const scrolled = nextRoomPage(arrived, {
+      ...withLines,
+      list: readDown,
+      entries: [...lines, delivered("1-3", NOW_MS), delivered("1-4", NOW_MS)],
+    });
+    expect(scrolled.model.overlay).toBe(arrived.model.overlay);
+    const atNewest = nextRoomPage(scrolled, {
+      ...withLines,
+      entries: [...lines, delivered("1-3", NOW_MS), delivered("1-4", NOW_MS)],
+    });
+    expect(atNewest.model.overlay).toEqual({ newBelow: null, card: null });
+    expect(
+      roomPageModel(inputs({ roomState: stateOf(null), list })).overlay,
+    ).toBeNull();
   });
 
   it("makes the rows again when the log's lines change, keeping the rows that did not", () => {
@@ -604,6 +665,50 @@ describe("roomPageModel, with no room", () => {
     expect(
       before({ kind: "permissionRefused" }, { canOpenSettings: true })?.key,
     ).toBe("openSettings");
+  });
+
+  it("offers Try again on the refused pages in a browser, with the browser's words", () => {
+    const web = { canAskLocationAgain: true };
+    expect(before({ kind: "permissionRefused" }, web)).toEqual({
+      state: "refused",
+      headline: "report.permissionRefusedInBrowser",
+      sub: null,
+      connection: null,
+      key: "askLocationAgain",
+    });
+    expect(before({ kind: "needsPrecise" }, web)).toMatchObject({
+      headline: "report.needsPreciseInBrowser",
+      key: "askLocationAgain",
+    });
+    expect(say("report.permissionRefusedInBrowser")).toBe(
+      "The app can't put you in a room without your location. Allow location for this site in your browser, then press Try again.",
+    );
+  });
+
+  it("turns Try again off while its report is on its way", () => {
+    expect(
+      before(
+        { kind: "permissionRefused" },
+        { canAskLocationAgain: true, isAskingLocationAgain: true },
+      )?.key,
+    ).toBe("askingLocationAgain");
+  });
+
+  it("offers no Try again on a phone, nor off the refused pages", () => {
+    expect(before({ kind: "permissionRefused" })).toMatchObject({
+      headline: "report.permissionRefused",
+      key: null,
+    });
+    expect(
+      before({ kind: "permissionRefused" }, { canOpenSettings: true })?.key,
+    ).toBe("openSettings");
+    for (const status of [
+      { kind: "unavailable" },
+      { kind: "tooRough" },
+      { kind: "starting" },
+    ] as const) {
+      expect(before(status, { canAskLocationAgain: true })?.key).toBeNull();
+    }
   });
 
   it("stands with no position when the phone found none", () => {

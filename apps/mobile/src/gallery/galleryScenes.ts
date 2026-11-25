@@ -48,6 +48,7 @@ import {
   noteRoomState,
   type RoomChange,
 } from "../lib/roomChange";
+import { FIRST_HOLD, type ListHold } from "../lib/listPlace";
 import type { OpenSheet, PageInsets, RoomPageInputs } from "../lib/roomPage";
 import {
   OFFLINE_AFTER_MS,
@@ -90,6 +91,8 @@ export interface SceneHeld {
   readonly hide: WordHider;
   readonly listening: Listening;
   readonly change: RoomChange;
+  /** Where the conversation's list stands: the fixture's place, the list sent to its last row in view. */
+  readonly list: ListHold;
 }
 
 /** The cuss filter's choice in every scene: read, with nothing stored, so on. */
@@ -196,6 +199,7 @@ function droppedForMs(state: ConnectionState): number | null {
     case "reconnecting":
       return OFFLINE_AFTER_MS / 2;
     case "offline":
+    case "busy":
     case "replaced":
     case "stopped":
       return OFFLINE_AFTER_MS + REPLY_WAIT_MS;
@@ -294,9 +298,10 @@ export function sceneInputs(
     draft: held.draft,
     nowMs: fixture.nowMs,
     open: held.open,
-    lastKeyInView:
-      fixture.list.kind === "older" ? fixture.list.lastKeyInView : null,
+    list: held.list,
     canOpenSettings: false,
+    canAskLocationAgain: false,
+    isAskingLocationAgain: false,
     cues: isMock ? fixture.apart.figureNumbers : null,
     roomName: isMock ? fixture.apart.roomName : null,
     change: held.change,
@@ -316,6 +321,17 @@ export function sceneStart(fixture: SceneFixture, hide: WordHider): SceneHeld {
     hide,
     listening: sceneListening(fixture),
     change: sceneChange(fixture),
+    list:
+      fixture.list.kind === "older"
+        ? {
+            place: {
+              kind: "older",
+              lastKeyInView: fixture.list.lastKeyInView,
+              lastSeenKey: fixture.list.lastSeenKey,
+            },
+            pull: { count: 0, toKey: fixture.list.lastKeyInView },
+          }
+        : FIRST_HOLD,
   };
 }
 

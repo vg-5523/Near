@@ -1,0 +1,183 @@
+{
+  "notice": "Since you last looked: limits against a flood went live at 13:33, and the fix for people stuck on the location page at 12:42. The first item is one check from your phone off Wi-Fi; the second has what to try on an iPhone.",
+  "items": [
+    {
+      "id": "limits-second-network",
+      "rev": 1,
+      "group": "Setup and trials: when you have a moment",
+      "title": "The flood limits are live: one check from your phone off Wi-Fi settles whether they count people separately",
+      "ask": "Pick one after opening the link below with Wi-Fi off.",
+      "note": "The limits went live at 13:33. Some of them are per address: 80 connections and 400 users from one address. They only work if the server sees each person's own address. From this machine the lead saw that a faked address does not fool it. What this machine cannot show is whether two different networks look different to it: if they did not, everyone would share one set of per-address limits, and one script could keep everybody at \"busy\". This machine's tag is 2ef314f0.",
+      "list": [
+        "On your phone, turn Wi-Fi off so it uses mobile data, and open https://blip-production-c5c6d3cc.up.railway.app/whoami. It shows one line of text. Near its end is \"addressTag\" and eight letters and digits.",
+        "The tag is a scrambled stand-in for your phone's address that changes each time the server starts. It names nobody, and each caller is shown only their own.",
+        "If your phone's tag is not 2ef314f0, the server tells networks apart and the limits work as meant. If it is 2ef314f0, the lead turns the per-address limits off and keeps the whole-server ones, which restarts the server and empties the rooms once."
+      ],
+      "options": [
+        [
+          "A different tag",
+          "Put the tag in the note if you like. Nothing more to do."
+        ],
+        [
+          "The same tag, 2ef314f0",
+          "The lead switches the per-address limits off."
+        ],
+        [
+          "Could not open it",
+          "Say what you saw."
+        ]
+      ],
+      "recommended": "A different tag"
+    },
+    {
+      "id": "link-keyboard-retry",
+      "rev": 3,
+      "group": "Setup and trials: when you have a moment",
+      "title": "The link has three fixes now: try location, typing and a reload on an iPhone",
+      "ask": "Pick one after trying it.",
+      "note": "Deployed again at 12:42 (https://blip-production-c5c6d3cc.up.railway.app). Three things changed since this morning. People stuck on the \"can't put you in a room without your location\" page now get a \"Try again\" key there, and the app asks the browser itself. The change that collapsed the page when you typed is taken out. And a reload gives back the conversation you had already seen. The lead tried each on the link in a desktop browser. None has been seen on an iPhone.",
+      "list": [
+        "Reload the page on the phone first, so it has the new build. The rooms on the link were emptied by the deploy.",
+        "Location: on a phone that was stuck, allow location for the site, then press Try again. If it is still stuck, reload the page: Safari may keep refusing a page it refused once, and a reload always asks afresh.",
+        "Typing: tap the message field, type and send. Look at whether the conversation stays visible and where the writing box sits.",
+        "Reload: with a few messages on screen, reload the page. The messages should still be there.",
+        "Then press and hold the page's top-left corner for a second to open Debug, and take a screenshot of the three diagnostic cards: \"This page's session\", \"Browser keyboard\" and the record of device readings. On a phone that is stuck on location, the last one says what the browser answered. Reaching Debug by typing its address reloads the page and loses the keyboard record, so use the corner."
+      ],
+      "options": [
+        [
+          "All three work",
+          "Say in the note where the writing box sat while typing, and send the screenshots if you can."
+        ],
+        [
+          "Location is still stuck for someone",
+          "The record of device readings from that phone says why."
+        ],
+        [
+          "Something else is wrong",
+          "Say what you saw, with the screenshots."
+        ]
+      ],
+      "recommended": "All three work"
+    },
+    {
+      "id": "audio-readout",
+      "rev": 1,
+      "group": "Setup and trials: when you have a moment",
+      "title": "The recording trial worked on your iPhone: one screenshot of its readout is still needed",
+      "ask": "Pick one.",
+      "note": "Recorded: Expo Go on an iPhone can record a clip and play it back, which Vrishin's voice memos waited on. The lead has not seen the trial's readout, so the clip's format, its size and its bytes per second on an iPhone are unknown, and the build needs them to set how long a memo may be. On the trial screen, after Record, Stop and Play back, take a screenshot of the whole readout and drop it in the thread.",
+      "options": [
+        [
+          "Sent in the thread",
+          "The lead reads the numbers into the voice memo spec."
+        ],
+        [
+          "Later",
+          "Voice memos wait on Vrishin's three answers anyway."
+        ]
+      ],
+      "recommended": "Sent in the thread"
+    },
+    {
+      "id": "hold-landings",
+      "rev": 2,
+      "group": "The app's rules: these can wait a little",
+      "title": "During judging, may the new parts go onto the phones and into the published link?",
+      "ask": "Pick one.",
+      "note": "Four parts of the new look are built and reviewed and wait on branches: reading older messages, the room-change card, the first screen with Blip's name, and the settings key with retry. There are now two places they can go. Landing them on the main line reloads the team's phones on Expo Go into them at once. The published link changes only when the lead deploys again, and a deploy empties every room on it. The lead is holding both so nothing changes under a judge.",
+      "options": [
+        [
+          "Hold both until I say judging is over",
+          "The parts wait on their branches. Say so in the thread when judging ends."
+        ],
+        [
+          "Land on the phones now; leave the link as it is",
+          "The team's phones reload into each part as it lands. The link stays as judges first saw it until you say."
+        ],
+        [
+          "Land them and deploy the link again",
+          "The phones and the link both get the new parts, in about an hour; rooms on the link are emptied once."
+        ]
+      ],
+      "recommended": "Hold both until I say judging is over"
+    },
+    {
+      "id": "ethan-all",
+      "rev": 7,
+      "group": "Ethan's 20 specs",
+      "title": "Where each of Ethan's 20 specs stands now",
+      "note": "Nothing is asked here: it is the map for the items below. Ethan has replied to the first page: he took nearly every recommendation, dropped Question of the day and Reaction race, and sent his word list. The shared piece his room features need has landed.",
+      "list": [
+        "Landed on your word: the Cuss filter and Room polls. Ethan is asked to try both; the teammate desk has the message for him.",
+        "Next, already answered by him: Room collision (folded into the line that marks a merge), Regulars, Crowd pulse, Reporting a member with the block, and Two-player games without stakes.",
+        "Dropped by him: Question of the day and Reaction race.",
+        "Fourteen questions are left for him, on Two-player games, Shout, the radar, Betting on poll results and the Blackjack table. They are on the page you said to send him, with his two revised specs: C:\\Users\\leofo\\plans\\proximity-chat\\specs-intake\\ethan-01\\for-ethan.md and the two files under C:\\Users\\leofo\\plans\\proximity-chat\\specs-intake\\ethan-02\\revised\\. One line of the page was corrected after you answered: Badges and Room leaderboards no longer wait on you.",
+        "Decided by you and now his to redraw: typed tags in place of the fixed list; Accounts on the identity the phone already has; Points, which cannot be bought or cashed out and may pass between users through his games.",
+        "Answered by you: a person is recognisable from one room to the next only if they switch it on, so Badges and Room leaderboards go back to him to redraw as a choice. Also Shout with its two guards; squares of about 3 km for the radar; the blackjack table in, played for points; chess before checkers, on an open-source implementation; no whisper for the hackathon; and the six smaller calls as recommended."
+      ],
+      "link": [
+        "../../../specs-intake/ethan-01/SUMMARY.md",
+        "The lead's summary of the five reviews, written before today's decisions"
+      ]
+    },
+    {
+      "id": "width-notes",
+      "rev": 1,
+      "group": "For your information: nothing to decide",
+      "title": "Rooms no wider than 1 km: one correction to what you were told, and two rare costs",
+      "note": "The design is in its fifth version, checked four times against the code, and is being built now; it comes back here for your approval before it lands. Three things to know, none needing an answer.",
+      "list": [
+        "A correction. You were told that when nobody stands between two exactly equal halves, the even split's draw picks. Two halves come out exactly equally far only when everyone stands in one straight line, or the halves are mirror images to the metre; real phones almost never place people so, and anywhere else how each half stands decides. When people do tie, it is not the even split's draw: the tied people are compared by their own scores from the server's secret seed, and the higher score is put out. Nobody standing there can choose that either.",
+        "A rare cost: when the limit parts a room three or more ways along a gathering over 2 km long, and no side holds more than half the open apps, the room can go to a side with fewer open apps than a side put out. Your rule is silent there; the lead leaves it as it is unless you say otherwise.",
+        "Another: people put out stay put out for their minute even if the rest of the room walks away in that minute, so they start a new room rather than keep the old one."
+      ],
+      "links": [
+        [
+          "../../../room-width-design.md",
+          "The design, fifth version; section 9 is written for you"
+        ]
+      ]
+    },
+    {
+      "id": "lineage-so-far",
+      "rev": 1,
+      "group": "For your information: nothing to decide",
+      "title": "The new room page so far: four of its five parts are built, and three pictures you have not seen",
+      "note": "The new look is being built into the app part by part, in the development-only gallery, and is not yet what anyone sees: the plain page stays until the switch. Landed: the top bar, the conversation, the composer and its strip, and the page with no room, each measured against the mockup to within a pixel in the browser. The sheets (members, name) are in their last round; polls behind a key, and the switch, come next. These pictures are from this machine's own app, in the gallery, as the page holds a scene today; tell the lead if anything looks wrong.",
+      "list": [
+        "The polls key is still a dashed placeholder, and the members key drops its small figures when the bar is narrow, as here with the polls key beside it.",
+        "The dotted stretch: where the phone was not connected for 90 seconds or more, the room's line is drawn dotted between the messages, so a gap in what you heard shows. It is the designer's and was in no picture you chose.",
+        "Send in reconnecting and offline, beside the mockup: as you decided, Send still works for the first ten seconds of a dropped connection (the mockup drew it off) and is off after, with the room's line dashed."
+      ],
+      "pictures": [
+        [
+          "lineage-build/busy-twelve-held-view.png",
+          "A room of 12, as the app holds it today, light"
+        ],
+        [
+          "lineage-build/busy-twelve-held-dark-view.png",
+          "The same, dark"
+        ],
+        [
+          "lineage-build/not-heard-stretch-light.png",
+          "The dotted stretch where the phone was not connected (top), and the lines that mark a merge"
+        ],
+        [
+          "lineage-build/send-reconnecting-compare.png",
+          "Reconnecting: the mockup and the app side by side, light and dark; Send stays on"
+        ],
+        [
+          "lineage-build/send-offline-compare.png",
+          "Offline: the mockup and the app side by side; Send off and the line dashed"
+        ]
+      ]
+    }
+  ],
+  "coming": [
+    "Live on the main line now: the new room page (top bar, conversation, composer and its strip, members and name sheets, polls behind a key, the pages with no room), rooms no wider than 1 km, and the recording trial.",
+    "The new look, still to build: reading older messages with a key to the newest, the card that tells you your room changed, the growing pile beside the room's line, the first screen before the location question, a key to the phone's settings, trying a failed message again, the merge drawn on the line, figure numbers from the server (never reused, as you chose), the room's name in the bar, motion, large text, the keyboard in a phone's browser, a screen reader, and the dark appearance switch.",
+    "After that: room call signs and Pause, the board of the oldest rooms, and the private location share for the team's trial.",
+    "Vrishin's voice memos: wait on his three answers and on the recording trial seen to work on the iPhone.",
+    "Message tags: back with Ethan to redesign under your two rules."
+  ]
+}

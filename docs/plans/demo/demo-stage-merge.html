@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Demo stage</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14161a; color: #f4f4f4; font: 16px/1.3 system-ui, "Segoe UI", sans-serif; overflow: hidden; }
+  #caption { height: 84px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 0 40px; }
+  #caption b { font-size: 24px; font-weight: 650; letter-spacing: 0.01em; }
+  #caption span { font-size: 15.5px; color: #c3c8d1; margin-top: 5px; min-height: 21px; max-width: 1200px; }
+  #phones { display: flex; justify-content: center; gap: 34px; }
+  .phone { width: 346px; }
+  .who { height: 26px; text-align: center; font-size: 14px; color: #9aa1ad; }
+  .who b { color: #e7e9ee; font-weight: 600; }
+  .glass { width: 346px; height: 769px; border-radius: 22px; overflow: hidden; background: #fff; box-shadow: 0 0 0 3px #2b2f37, 0 10px 30px rgba(0, 0, 0, 0.45); position: relative; }
+  .glass iframe { border: 0; width: 412px; height: 915px; transform: scale(0.84); transform-origin: 0 0; background: #fff; }
+  .glass .wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #4b5563; background: #eef0f3; font-size: 16px; text-align: center; padding: 0 30px; }
+  .ripple { position: fixed; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(255, 196, 0, 0.55); box-shadow: 0 0 0 2px rgba(255, 196, 0, 0.9); pointer-events: none; z-index: 10; animation: tap 520ms ease-out forwards; }
+  @keyframes tap { from { transform: scale(0.35); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+</style>
+<body>
+<div id="caption"><b id="head"></b><span id="sub"></span></div>
+<div id="phones">
+  <div class="phone"><div class="who" id="who1"></div><div class="glass"><iframe id="p1" title="phone 1"></iframe><div class="wait" id="w1"></div></div></div>
+  <div class="phone"><div class="who" id="who2"></div><div class="glass"><iframe id="p2" title="phone 2"></iframe><div class="wait" id="w2"></div></div></div>
+  <div class="phone"><div class="who" id="who3"></div><div class="glass"><iframe id="p3" title="phone 3"></iframe><div class="wait" id="w3"></div></div></div>
+  <div class="phone"><div class="who" id="who4"></div><div class="glass"><iframe id="p4" title="phone 4"></iframe><div class="wait" id="w4"></div></div></div>
+</div>
+<script>
+  const SCALE = 0.84;
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const frame = (n) => document.getElementById("p" + n);
+  const doc = (n) => frame(n).contentDocument;
+  const text = (n) => (doc(n) && doc(n).body ? doc(n).body.innerText : "");
+
+  window.stage = {
+    state: "idle",
+    log: [],
+    say(head, sub) {
+      document.getElementById("head").textContent = head;
+      document.getElementById("sub").textContent = sub || "";
+    },
+    who(n, name, where) {
+      document.getElementById("who" + n).innerHTML = "<b>" + name + "</b> · " + where;
+    },
+    wait(n, words) {
+      const cover = document.getElementById("w" + n);
+      cover.textContent = words;
+      cover.style.display = words ? "flex" : "none";
+    },
+    open(n, path) {
+      frame(n).src = path;
+    },
+    async until(n, pattern, limitMs) {
+      const started = Date.now();
+      while (Date.now() - started < limitMs) {
+        if (pattern.test(text(n))) return true;
+        await pause(200);
+      }
+      this.log.push("timed out on phone " + n + ": " + pattern);
+      return false;
+    },
+    settle(n) {
+      const root = doc(n).scrollingElement;
+      if (root) root.scrollTop = 0;
+      doc(n).body.scrollTop = 0;
+    },
+    button(n, pattern) {
+      return [...doc(n).querySelectorAll("button, [role='button']")].find((b) => pattern.test(b.textContent.trim()));
+    },
+    field(n, label) {
+      return doc(n).querySelector("[aria-label='" + label + "']");
+    },
+    async tap(n, el, quiet) {
+      if (!el) { this.log.push("nothing to tap on phone " + n); return; }
+      el.scrollIntoView({ block: "nearest" });
+      await pause(120);
+      if (!quiet) {
+        const outer = frame(n).getBoundingClientRect();
+        const inner = el.getBoundingClientRect();
+        const dot = document.createElement("div");
+        dot.className = "ripple";
+        dot.style.left = outer.left + (inner.left + inner.width / 2) * SCALE + "px";
+        dot.style.top = outer.top + (inner.top + inner.height / 2) * SCALE + "px";
+        document.body.append(dot);
+        setTimeout(() => dot.remove(), 600);
+        await pause(260);
+      }
+      el.click();
+    },
+    async type(n, el, words, fast) {
+      if (!el) { this.log.push("nothing to type into on phone " + n); return; }
+      el.scrollIntoView({ block: "nearest" });
+      const view = frame(n).contentWindow;
+      const proto = el.tagName === "TEXTAREA" ? view.HTMLTextAreaElement.prototype : view.HTMLInputElement.prototype;
+      const setValue = Object.getOwnPropertyDescriptor(proto, "value").set;
+      el.focus();
+      let typed = "";
+      for (const ch of words) {
+        typed += ch;
+        setValue.call(el, typed);
+        el.dispatchEvent(new view.Event("input", { bubbles: true }));
+        await pause(fast ? 8 : 38 + Math.random() * 34);
+      }
+      await pause(fast ? 60 : 250);
+    },
+    async send(n, words) {
+      this.settle(n);
+      await this.type(n, this.field(n, "Message"), words);
+      await this.tap(n, this.button(n, /^Send$/));
+      await pause(700);
+    },
+    /** Sets the made-up position on a phone's debug screen, out of sight, and returns it to the chat. */
+    async walk(n, lat, lng) {
+      await this.tap(n, this.button(n, /^Debug$/), true);
+      await this.until(n, /Save made-up position/, 8000);
+      await this.type(n, this.field(n, "Latitude"), String(lat), true);
+      await this.type(n, this.field(n, "Longitude"), String(lng), true);
+      await this.tap(n, this.button(n, /^Save made-up position$/), true);
+      await pause(400);
+      await this.tap(n, this.button(n, /^Back$/), true);
+      await this.until(n, /Message/, 8000);
+      this.settle(n);
+    },
+    /** Makes a phone's app see itself leave the front and come back, as a pocketed phone does, so that it reports its position at once. */
+    nudge(n) {
+      const d = doc(n);
+      const view = frame(n).contentWindow;
+      let state = "hidden";
+      Object.defineProperty(d, "visibilityState", { configurable: true, get: () => state });
+      d.dispatchEvent(new view.Event("visibilitychange"));
+      state = "visible";
+      d.dispatchEvent(new view.Event("visibilitychange"));
+      delete d.visibilityState;
+    },
+    /** Before the take: saves the far spot once, through phone 3's debug screen, so that phones 3 and 4 start there. */
+    async prepare(lat, lng, tag) {
+      this.state = "preparing";
+      this.open(3, "/debug?user=cy-" + tag);
+      await this.until(3, /Save made-up position/, 20000);
+      await this.type(3, this.field(3, "Latitude"), (lat + 0.012).toFixed(6), true);
+      await this.type(3, this.field(3, "Longitude"), lng.toFixed(6), true);
+      await this.tap(3, this.button(3, /^Save made-up position$/), true);
+      await pause(800);
+      const saved = /saved on this device/.test(text(3));
+      this.open(3, "about:blank");
+      this.state = saved ? "prepared" : "prepare failed";
+      return this.state;
+    },
+    opening() {
+      this.who(1, "Ana", "at the fountain");
+      this.who(2, "Ben", "at the fountain");
+      this.who(3, "Cy", "at the gate, across campus");
+      this.who(4, "Dee", "at the gate, across campus");
+      this.wait(1, "Ana's phone");
+      this.wait(2, "Ben's phone");
+      this.wait(3, "Cy's phone");
+      this.wait(4, "Dee's phone");
+      this.say("Blip: a chat with the people physically around you", "Working name. Four phones and one real server. Every message goes through the app; only the positions are set by hand.");
+    },
+    async run(lat, lng, tag) {
+      const s = this;
+      s.state = "running";
+      const at = (dLat, dLng) => "&lat=" + (lat + dLat).toFixed(6) + "&lng=" + (lng + dLng).toFixed(6);
+      s.opening();
+      await pause(4200);
+
+      s.say("Open the app near other people", "Ana and Ben are at the fountain. Cy and Dee are at the gate, over a kilometre away. Nobody types a name or picks a room.");
+      s.open(1, "/?user=ana-" + tag + at(0, 0)); s.wait(1, "");
+      await pause(400);
+      s.open(2, "/?user=ben-" + tag + at(0.00005, 0)); s.wait(2, "");
+      await pause(400);
+      s.open(3, "/?user=cy-" + tag); s.wait(3, "");
+      await pause(400);
+      s.open(4, "/?user=dee-" + tag); s.wait(4, "");
+      await s.until(1, /In a room of 2/, 20000);
+      await s.until(2, /In a room of 2/, 20000);
+      await s.until(3, /In a room of 2/, 20000);
+      await s.until(4, /In a room of 2/, 20000);
+      await pause(3600);
+
+      s.say("Each group is a room of its own", "The server gives everyone a made-up name for their room and says roughly how far the room reaches. Nobody is shown where anyone is.");
+      await pause(4600);
+
+      s.say("Say something to the people near you", "Two rooms, two conversations. Each phone shows only its own room.");
+      await s.send(1, "anyone else here for the light show?");
+      await s.send(2, "yes! over by the fountain steps");
+      await pause(500);
+      await s.send(3, "is the gate side any good?");
+      await s.send(4, "not really, let's walk to the fountain");
+      await pause(2600);
+
+      s.say("Cy and Dee walk over to the fountain", "Their phones report where they are as they go.");
+      s.wait(3, "Cy is walking to the fountain…");
+      s.wait(4, "Dee is walking to the fountain…");
+      const near = [(lat + 0.00003).toFixed(6), (lng + 0.00004).toFixed(6)];
+      const near2 = [(lat + 0.00006).toFixed(6), (lng + 0.00003).toFixed(6)];
+      await Promise.all([s.walk(3, near[0], near[1]), s.walk(4, near2[0], near2[1])]);
+      await pause(600);
+      s.nudge(3);
+      s.nudge(4);
+      await pause(1200);
+      s.who(3, "Cy", "now at the fountain");
+      s.who(4, "Dee", "now at the fountain");
+      s.wait(3, "");
+      s.wait(4, "");
+      s.say("When rooms meet, they become one", "The older room carries on, and everyone keeps the conversation on their screen. (The app's one-minute wait before a room changes is shortened for this video.)");
+      await s.until(3, /joined an older room/, 45000);
+      await s.until(1, /joined yours/, 20000);
+      await pause(5200);
+
+      s.say("One room, everyone who is here", "Four people who never exchanged a name or a number.");
+      await s.send(4, "made it! where are you two");
+      await s.send(2, "by the steps, wave!");
+      await pause(3600);
+
+      s.say("Blip", "Built today: rooms that form and merge from where people are, names, chat, polls, a personal word filter. Next: a new look.");
+      await pause(5500);
+      s.state = "done";
+    },
+  };
+</script>
+</body>
+</html>

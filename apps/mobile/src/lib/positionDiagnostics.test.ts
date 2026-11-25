@@ -11,6 +11,7 @@ import { providerSnapshot as recordProviders } from "./deviceReading";
 import type { LogFields, Logger } from "./log";
 import {
   ATTEMPT_LIMIT,
+  browserCheckRecorder,
   createPositionDiagnostics,
   loggableAttempt,
   recordPermission,
@@ -418,3 +419,78 @@ describe("a reading set aside as too rough", () => {
     );
   });
 });
+
+describe("browserCheckRecorder", () => {
+  const choice: ChoiceHandle = { id: 1, endedAtMs: () => null };
+
+  it("records a browser's ask: what the Permissions API said, the call made, and its error", () => {
+    const { diagnostics, lines } = setUp("web");
+    const ended = browserCheckRecorder(diagnostics, choice, () => 1_000)("ask");
+    expect(only(diagnostics.attempts()).outcome).toEqual({ kind: "waiting" });
+    ended({
+      answer: "refused",
+      permissionsApi: { kind: "state", state: "prompt" },
+      isBrowserCallMade: true,
+      hadReadOnPage: false,
+      fix: null,
+      error: { code: "1", message: "User denied Geolocation" },
+    });
+    const attempt = only(diagnostics.attempts());
+    expect(attempt.outcome).toEqual({
+      kind: "error",
+      code: "1",
+      message: "User denied Geolocation",
+    });
+    const words = say("debug.diag.browser", {
+      check: attempt.browser ?? fail(),
+    });
+    expect(words).toContain('the Permissions API said "prompt"');
+    expect(words).toContain("the browser's own call made");
+    expect(words).toContain('code 1, "User denied Geolocation"');
+    expect(lines.length).toBeGreaterThan(0);
+  });
+
+  it("records a check without asking as no call, and an absent Permissions API", () => {
+    const { diagnostics } = setUp("web");
+    browserCheckRecorder(
+      diagnostics,
+      choice,
+      () => 1_000,
+    )("checkWithoutAsking")({
+      answer: "refused",
+      permissionsApi: { kind: "absent" },
+      isBrowserCallMade: false,
+      hadReadOnPage: false,
+      fix: null,
+      error: null,
+    });
+    const attempt = only(diagnostics.attempts());
+    expect(attempt.outcome).toEqual({ kind: "notCalled" });
+    const words = say("debug.diag.browser", {
+      check: attempt.browser ?? fail(),
+    });
+    expect(words).toContain("absent in this browser");
+    expect(words).toContain("call not made");
+  });
+
+  it("logs a browser's position without its coordinates", () => {
+    const { diagnostics } = setUp("web");
+    browserCheckRecorder(diagnostics, choice, () => 1_000)("ask")({
+      answer: "granted",
+      permissionsApi: { kind: "state", state: "denied" },
+      isBrowserCallMade: true,
+      hadReadOnPage: false,
+      fix: FIX,
+      error: null,
+    });
+    const logged = JSON.stringify(
+      loggableAttempt(only(diagnostics.attempts())),
+    );
+    expect(logged).not.toContain("10.123456789");
+    expect(logged).not.toContain("-20.5");
+  });
+});
+
+function fail(): never {
+  throw new Error("no browser check was recorded");
+}

@@ -4,10 +4,13 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { roomStateOf } from "@proximity/shared/protocol";
+import { SERVER_BUSY_CODE, roomStateOf } from "@proximity/shared/protocol";
 import {
+  BUSY_RETRY_FIRST_MS,
+  BUSY_RETRY_MAX_MS,
   OFFLINE_AFTER_MS,
   REPLY_WAIT_MS,
+  busyRetryDelayMs,
   createSocketClient,
   isConnectionStopped,
   type ClientSocket,
@@ -46,6 +49,12 @@ class StandInSocket implements ClientSocket {
 
   isActive(): boolean {
     return this.isSocketActive;
+  }
+
+  connectCalls = 0;
+
+  connect(): void {
+    this.connectCalls += 1;
   }
 
   disconnect(): void {
@@ -262,5 +271,107 @@ describe("isConnectionStopped", () => {
     expect(isConnectionStopped("connected")).toBe(false);
     expect(isConnectionStopped("reconnecting")).toBe(false);
     expect(isConnectionStopped("offline")).toBe(false);
+  });
+});
+
+describe("a server that is busy", () => {
+  /** Starts a client whose waits are moved by nothing, so each is the middle of its range. */
+  function startSteady(): StandInSocket {
+    const socket = new StandInSocket();
+    client = createSocketClient({
+      url: "http://127.0.0.1:1",
+      userId: "user-a",
+      now: () => 1_000,
+      makeSocket: () => socket,
+      drawJitter: () => 0.5,
+    });
+    return socket;
+  }
+
+  /** Fires a refusal for being busy, as socket.io does: the socket stops trying by itself. */
+  function refuseBusy(socket: StandInSocket): void {
+    socket.isSocketActive = false;
+    socket.fire("connect_error", new Error(SERVER_BUSY_CODE));
+  }
+
+  it("is busy, not stopped, and asks again after waits that double up to the most", async () => {
+    vi.useFakeTimers();
+    const socket = startSteady();
+    refuseBusy(socket);
+    expect(current().snapshot().state).toBe("busy");
+    expect(isConnectionStopped("busy")).toBe(false);
+    await vi.advanceTimersByTimeAsync(BUSY_RETRY_FIRST_MS - 1);
+    expect(socket.connectCalls).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(socket.connectCalls).toBe(1);
+    refuseBusy(socket);
+    await vi.advanceTimersByTimeAsync(2 * BUSY_RETRY_FIRST_MS);
+    expect(socket.connectCalls).toBe(2);
+    for (let i = 0; i < 5; i += 1) {
+      refuseBusy(socket);
+      await vi.advanceTimersByTimeAsync(BUSY_RETRY_MAX_MS);
+    }
+    expect(socket.connectCalls).toBe(7);
+    expect(current().snapshot().state).toBe("busy");
+  });
+
+  it("is connected once let in, and starts its waits again from the first", async () => {
+    vi.useFakeTimers();
+    const socket = startSteady();
+    refuseBusy(socket);
+    await vi.advanceTimersByTimeAsync(BUSY_RETRY_FIRST_MS);
+    refuseBusy(socket);
+    await vi.advanceTimersByTimeAsync(2 * BUSY_RETRY_FIRST_MS);
+    socket.isSocketActive = true;
+    socket.fire("connect");
+    expect(current().snapshot().state).toBe("connected");
+    socket.fire("disconnect", "transport close");
+    refuseBusy(socket);
+    const before = socket.connectCalls;
+    await vi.advanceTimersByTimeAsync(BUSY_RETRY_FIRST_MS);
+    expect(socket.connectCalls).toBe(before + 1);
+  });
+
+  it("asks nothing more once closed, and leaves no timer", async () => {
+    vi.useFakeTimers();
+    const socket = startSteady();
+    refuseBusy(socket);
+    current().close();
+    await vi.advanceTimersByTimeAsync(BUSY_RETRY_MAX_MS * 2);
+    expect(socket.connectCalls).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("falls to reconnecting, then offline, when a later try fails for another reason", async () => {
+    vi.useFakeTimers();
+    const socket = startSteady();
+    refuseBusy(socket);
+    await vi.advanceTimersByTimeAsync(BUSY_RETRY_FIRST_MS);
+    socket.isSocketActive = true;
+    socket.fire("connect_error", new Error("xhr poll error"));
+    expect(current().snapshot().state).toBe("reconnecting");
+    await vi.advanceTimersByTimeAsync(OFFLINE_AFTER_MS);
+    expect(current().snapshot().state).toBe("offline");
+  });
+
+  it("still stops for any other refusal", () => {
+    const socket = startSteady();
+    socket.isSocketActive = false;
+    socket.fire("connect_error", new Error("INVALID_USER_ID"));
+    expect(current().snapshot().state).toBe("stopped");
+  });
+});
+
+describe("busyRetryDelayMs", () => {
+  it("doubles from the first wait to the most, moved by up to half either way", () => {
+    expect(busyRetryDelayMs(0, 0.5)).toBe(1_000);
+    expect(busyRetryDelayMs(1, 0.5)).toBe(2_000);
+    expect(busyRetryDelayMs(2, 0.5)).toBe(4_000);
+    expect(busyRetryDelayMs(3, 0.5)).toBe(5_000);
+    expect(busyRetryDelayMs(50, 0.5)).toBe(5_000);
+    expect(busyRetryDelayMs(0, 0)).toBe(500);
+    expect(busyRetryDelayMs(0, 1)).toBe(1_500);
+    expect(busyRetryDelayMs(3, 0)).toBe(2_500);
+    expect(busyRetryDelayMs(3, 1)).toBe(5_000);
   });
 });

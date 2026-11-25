@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>round2</title><style>
+:root{--bg:#f4f4f2;--panel:#ffffff;--ink:#1b1b1a;--muted:#6a6a66;--line:#d9d9d4;--accent:#1f6f6b;--warn:#8a5a00;--warnbg:#fff3d6;--askbg:#e3f1ef}
+@media (prefers-color-scheme: dark){:root{--bg:#121212;--panel:#1b1b1b;--ink:#ecece8;--muted:#9a9a94;--line:#303030;--accent:#6fd0c8;--warn:#f0c46a;--warnbg:#3a2e12;--askbg:#16302d}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+nav{position:fixed;top:0;left:0;bottom:0;width:260px;overflow-y:auto;padding:20px 16px;border-right:1px solid var(--line);background:var(--panel)}
+nav h1{font-size:15px;margin:0 0 4px}
+nav p{margin:0 0 12px;color:var(--muted);font-size:12px}
+nav a{display:block;padding:4px 8px;border-radius:4px;color:var(--ink);text-decoration:none;font-size:13px}
+nav a:hover{background:var(--bg)}
+nav .sub{color:var(--muted);font-size:12px;margin:14px 8px 4px}
+main{margin-left:260px;padding:24px 32px 120px}
+section{margin:0 0 56px;scroll-margin-top:16px}
+.group{color:var(--muted);font-size:12px;letter-spacing:.04em;text-transform:uppercase;margin:0 0 2px}
+h2{font-size:22px;margin:0 0 6px;text-wrap:balance}
+.head{display:flex;align-items:flex-start;gap:16px;justify-content:space-between;max-width:1440px}
+.note{color:var(--muted);margin:0 0 10px;max-width:75ch}
+.flag{display:inline-block;margin:0 0 10px;padding:4px 10px;border-radius:4px;background:var(--warnbg);color:var(--warn);max-width:90ch}
+.ask{display:inline-block;margin:0 0 12px;padding:6px 10px;border-radius:4px;background:var(--askbg);font-weight:600;max-width:90ch}
+a{color:var(--accent)}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 12px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--accent)}
+figure{margin:0 0 32px}
+figcaption{margin:0 0 6px}
+figcaption b{font-weight:600}
+figcaption a{display:block;font:12px/1.4 Consolas,"Cascadia Mono",monospace;color:var(--muted);text-decoration:none;word-break:break-all}
+figcaption a:hover{color:var(--accent);text-decoration:underline}
+.shot{overflow-x:auto;border:1px solid var(--line);background:var(--panel);width:max-content;max-width:100%}
+.shot img{display:block;max-width:none}
+.missing{color:var(--warn)}
+ul.plain{margin:0 0 12px;padding-left:20px;max-width:90ch}
+ul.plain li{margin:0 0 6px}
+ul.folders{list-style:none;padding:0;margin:0;columns:2;column-gap:32px;max-width:1100px}
+ul.folders li{break-inside:avoid;padding:2px 0}
+ul.folders span{color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px}
+.hidden{display:none}
+body.showing section.hidden{display:block;opacity:.55}
+.empty{color:var(--muted);margin:24px 0}
+.answer{margin:8px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel);max-width:90ch}
+.answer h3{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600;letter-spacing:.02em}
+.answer label.choice{display:flex;gap:10px;align-items:flex-start;padding:6px 4px;border-radius:4px;cursor:pointer}
+.answer label.choice:hover{background:var(--bg)}
+.answer label.choice input{margin-top:4px}
+.answer label.choice b{font-weight:600}
+.answer label.choice span.leads{display:block;color:var(--muted);font-size:13px}
+.answer .rec{display:inline-block;margin-left:6px;padding:0 6px;border-radius:3px;background:var(--askbg);font-size:12px;font-weight:600}
+.answer textarea{display:block;width:100%;min-height:54px;margin:8px 0 0;padding:6px 8px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;resize:vertical}
+.answer.done{border-color:var(--accent)}
+#bar{position:fixed;right:16px;bottom:16px;display:flex;gap:10px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);box-shadow:0 2px 10px rgba(0,0,0,.15)}
+#bar span{color:var(--muted);font-size:13px}
+#out{display:block;width:100%;max-width:90ch;min-height:160px;padding:8px;font:13px/1.45 Consolas,"Cascadia Mono",monospace;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px}
+@media (max-width:900px){nav{position:static;width:auto;border-right:0;border-bottom:1px solid var(--line)}main{margin-left:0;padding:16px}ul.folders{columns:1}}
+</style></head><body><nav><h1>round2</h1><p>14 pictures, each at its real size.</p><a href="../index.html">Back to the queue</a><a href="../all.html">All folders</a></nav><main><section><h2>round2</h2><figure><figcaption><b>d-ages</b><a href="../round2/d-ages.png">pictures/round2/d-ages.png</a></figcaption><div class="shot"><img src="../round2/d-ages.png" alt="d-ages" loading="lazy"></div></figure><figure><figcaption><b>def-dark-busy-twelve</b><a href="../round2/def-dark-busy-twelve.png">pictures/round2/def-dark-busy-twelve.png</a></figcaption><div class="shot"><img src="../round2/def-dark-busy-twelve.png" alt="def-dark-busy-twelve" loading="lazy"></div></figure><figure><figcaption><b>def-light-busy-twelve</b><a href="../round2/def-light-busy-twelve.png">pictures/round2/def-light-busy-twelve.png</a></figcaption><div class="shot"><img src="../round2/def-light-busy-twelve.png" alt="def-light-busy-twelve" loading="lazy"></div></figure><figure><figcaption><b>def-light-members-open</b><a href="../round2/def-light-members-open.png">pictures/round2/def-light-members-open.png</a></figcaption><div class="shot"><img src="../round2/def-light-members-open.png" alt="def-light-members-open" loading="lazy"></div></figure><figure><figcaption><b>def-light-moved-typing</b><a href="../round2/def-light-moved-typing.png">pictures/round2/def-light-moved-typing.png</a></figcaption><div class="shot"><img src="../round2/def-light-moved-typing.png" alt="def-light-moved-typing" loading="lazy"></div></figure><figure><figcaption><b>def-light-no-room</b><a href="../round2/def-light-no-room.png">pictures/round2/def-light-no-room.png</a></figcaption><div class="shot"><img src="../round2/def-light-no-room.png" alt="def-light-no-room" loading="lazy"></div></figure><figure><figcaption><b>def-light-two-hundred</b><a href="../round2/def-light-two-hundred.png">pictures/round2/def-light-two-hundred.png</a></figcaption><div class="shot"><img src="../round2/def-light-two-hundred.png" alt="def-light-two-hundred" loading="lazy"></div></figure><figure><figcaption><b>df-dark-busy-twelve</b><a href="../round2/df-dark-busy-twelve.png">pictures/round2/df-dark-busy-twelve.png</a></figcaption><div class="shot"><img src="../round2/df-dark-busy-twelve.png" alt="df-dark-busy-twelve" loading="lazy"></div></figure><figure><figcaption><b>df-light-busy-twelve</b><a href="../round2/df-light-busy-twelve.png">pictures/round2/df-light-busy-twelve.png</a></figcaption><div class="shot"><img src="../round2/df-light-busy-twelve.png" alt="df-light-busy-twelve" loading="lazy"></div></figure><figure><figcaption><b>df-light-members-open</b><a href="../round2/df-light-members-open.png">pictures/round2/df-light-members-open.png</a></figcaption><div class="shot"><img src="../round2/df-light-members-open.png" alt="df-light-members-open" loading="lazy"></div></figure><figure><figcaption><b>df-light-moved-typing</b><a href="../round2/df-light-moved-typing.png">pictures/round2/df-light-moved-typing.png</a></figcaption><div class="shot"><img src="../round2/df-light-moved-typing.png" alt="df-light-moved-typing" loading="lazy"></div></figure><figure><figcaption><b>df-light-no-room</b><a href="../round2/df-light-no-room.png">pictures/round2/df-light-no-room.png</a></figcaption><div class="shot"><img src="../round2/df-light-no-room.png" alt="df-light-no-room" loading="lazy"></div></figure><figure><figcaption><b>df-light-two-hundred</b><a href="../round2/df-light-two-hundred.png">pictures/round2/df-light-two-hundred.png</a></figcaption><div class="shot"><img src="../round2/df-light-two-hundred.png" alt="df-light-two-hundred" loading="lazy"></div></figure><figure><figcaption><b>e-ages</b><a href="../round2/e-ages.png">pictures/round2/e-ages.png</a></figcaption><div class="shot"><img src="../round2/e-ages.png" alt="e-ages" loading="lazy"></div></figure></section></main></body></html>

@@ -99,8 +99,10 @@ export function ScenePage({ scene, data, frame }: ScenePageProps) {
       closeCard: () => {
         setChange(closeCard);
       },
+      noteView: nothing,
       tryAgain: nothing,
       openSettings: nothing,
+      askLocationAgain: nothing,
       connectHere: nothing,
       goOn: nothing,
       openDebug,

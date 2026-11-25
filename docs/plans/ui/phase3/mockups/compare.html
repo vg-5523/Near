@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Directions compared</title>
+<link rel="stylesheet" href="shared/frame.css">
+<style>
+  /* The page is as wide as its three frames, on a plain neutral ground. */
+  html { background: #d9d9d9; }
+  html[data-appearance="dark"] { background: #262626; }
+  body { width: max-content; max-width: none; background: transparent; }
+  html[data-appearance="dark"] body { background: transparent; }
+  /* The body is set to the frames' width by shared/compare.js. */
+  .sheet-head, .sheet-check, .compare-row-head { box-sizing: border-box; }
+  .address-error { max-width: 800px; }
+  .compare-row { margin: 0 0 40px; }
+  .compare-row:last-child { margin-bottom: 0; }
+  .compare-row-head { margin: 0 0 8px; }
+  .compare-row-head b { font-weight: 600; }
+  .compare-cells { display: flex; gap: 28px; align-items: flex-start; }
+  .compare-cell { width: 412px; flex: none; }
+</style>
+<script src="shared/words.js"></script>
+<script src="shared/scenes.js"></script>
+<script src="shared/check-scenes.js"></script>
+<script src="shared/model.js"></script>
+<script src="shared/frame.js"></script>
+<script src="shared/compare.js"></script>
+</head>
+<body>
+<p>Loading…</p>
+<script>window.startCompare();</script>
+</body>
+</html>

@@ -172,7 +172,14 @@ export const roomsFeature: FeatureFactory = (start) => {
     rooms: offer.rooms,
     requests: [
       handle(positionReport, (context, payload) => {
-        store.setReport(context.userId, payload.position, context.clock.now());
+        // A report the limits on clients refuse is answered as any other, and not stored.
+        if (context.admitReport()) {
+          store.setReport(
+            context.userId,
+            payload.position,
+            context.clock.now(),
+          );
+        }
         return {
           ok: true,
           data: view.plainRoomState(

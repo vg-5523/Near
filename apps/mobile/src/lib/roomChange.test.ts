@@ -19,6 +19,7 @@ import { beforeRoomOf } from "./beforeRoomPage";
 import { SHOW_EVERYTHING } from "./cussFilter";
 import { UNREAD_CHOICE } from "./cussFilterChoice";
 import { NOT_YET_LISTENING } from "./listening";
+import { FIRST_HOLD } from "./listPlace";
 import { memberCue } from "./memberCue";
 import { NO_NICKNAMES_SEEN, rememberNicknames } from "./memberList";
 import type { DeliveredMessage, LogEntry } from "./messageLog";
@@ -628,6 +629,8 @@ describe("roomEndedOf", () => {
       reportStatus: { kind: "unavailable" },
       connectionState: "reconnecting",
       canOpenSettings: false,
+      canAskLocationAgain: false,
+      isAskingLocationAgain: false,
     });
     expect(roomEndedOf(ended, nobodyNear)).toEqual({
       headline: "change.roomEnded",
@@ -643,6 +646,8 @@ describe("roomEndedOf", () => {
       reportStatus: { kind: "tooRough" },
       connectionState: "connected",
       canOpenSettings: false,
+      canAskLocationAgain: false,
+      isAskingLocationAgain: false,
     });
     expect(roomEndedOf(ended, looking)).toBeNull();
     const nobodyNear = beforeRoomOf({
@@ -650,6 +655,8 @@ describe("roomEndedOf", () => {
       reportStatus: { kind: "reported" },
       connectionState: "connected",
       canOpenSettings: false,
+      canAskLocationAgain: false,
+      isAskingLocationAgain: false,
     });
     expect(roomEndedOf(noted(stateOf("left", null)), nobodyNear)).toBeNull();
   });
@@ -795,8 +802,10 @@ describe("the change, as the room page's model carries it", () => {
       draft: "",
       nowMs: NOW_MS,
       open: null,
-      lastKeyInView: null,
+      list: FIRST_HOLD,
       canOpenSettings: false,
+      canAskLocationAgain: false,
+      isAskingLocationAgain: false,
       cues: null,
       roomName: null,
       change,

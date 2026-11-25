@@ -4,14 +4,21 @@
  * This is the only module on the server that reads `process.env`, so every
  * environment name the server knows is spelled here once.
  *
- * - `SERVER_PORT`: the port to listen on, as `parseConfig` checks it. It is
- *   required: a default could answer for another worktree's server
+ * - `SERVER_PORT`: the port to listen on, as `parseConfig` checks it. It, or
+ *   `PORT`, is required: a default could answer for another worktree's server
  *   (`docs/PARALLEL.md`). `0` means a port the system picks, which only tests use.
  *   8780 is refused: another of the owner's projects needs it.
+ * - `PORT`: the port a host gives its service, read only when `SERVER_PORT`
+ *   is absent and checked the same way. The dev tools always set
+ *   `SERVER_PORT`, so a slot never takes it.
  * - `SERVER_HOST`: the address to listen on: `127.0.0.1` for this machine
  *   only, which is what it is when unset, or `0.0.0.0` for every interface,
- *   which the dev tools set for phones. A server started by hand is therefore
- *   not on the network.
+ *   which the dev tools set for phones and the hosted start sets for its
+ *   host. A server started by hand is therefore not on the network.
+ * - `WEB_DIR`: a folder holding the app's web export, served to every GET
+ *   that is not the server's own (`webFiles.ts`). Optional: unset or empty,
+ *   the server serves no page. A relative path is taken from the folder the
+ *   server is started in, and the folder must hold `index.html`.
  * - `DEV_SLOT`: the worktree's slot number, reported by `/whoami`. Optional.
  * - `LOG_LEVEL`: one of `LOG_LEVELS`. Optional, `info` when unset.
  * - The room settings of `docs/specs/001-room-clustering.md` and
@@ -25,6 +32,15 @@
  *   optional with its starting value: `SEND_LIMIT` and `SEND_WINDOW_MS`.
  * - The nickname settings of spec 004, each optional with its
  *   starting value: `NICKNAME_CHANGES_PER_ROOM` and `NICKNAME_TRIES`.
+ * - The limits that keep one client from knocking the server over
+ *   (`docs/DEPLOY.md`, "Limits"), each optional with no limit when unset or
+ *   `off` (`LIMIT_OFF`), so a host can switch one off without a new build:
+ *   `MAX_SOCKETS`, `MAX_SOCKETS_PER_ADDRESS`,
+ *   `MAX_NEW_SOCKETS_PER_ADDRESS_PER_MINUTE`, `MAX_IDS`, `MAX_IDS_PER_ADDRESS`,
+ *   `MIN_REPORT_INTERVAL_MS` and `MAX_FILE_REQUESTS_PER_ADDRESS_PER_MINUTE`;
+ *   and `CLIENT_ADDRESS_HEADER`, the header a proxy in front of the server
+ *   names the client in, read only when set and not `off`
+ *   (`limits/clientAddress.ts`).
  * - The reach settings of `docs/specs/003-room-welcome.md`, each optional
  *   with its starting value: `REACH_STEP_M` and `PRIVACY_CELL_M`, checked
  *   with the others. The reach's cap is the protocol's `REACH_CAP_M`, which
@@ -33,6 +49,8 @@
  * Owns: the environment names and how each is validated.
  */
 
+import { statSync } from "node:fs";
+import { join, resolve } from "node:path";
 import {
   InvalidParameterError,
   STARTING_PRIVACY_CELL_M,
@@ -48,6 +66,10 @@ import {
   REACH_CAP_M,
   REPORT_INTERVAL_MS,
 } from "@proximity/shared/protocol";
+import {
+  CLIENT_ADDRESS_HEADERS,
+  type ClientAddressHeader,
+} from "./limits/clientAddress.ts";
 import { LOG_LEVELS, type LogLevel } from "./log.ts";
 import type { PollConfig } from "./polls/pollConfig.ts";
 
@@ -109,7 +131,52 @@ export interface ServerConfig {
   readonly rooms: RoomConfig;
   /** Room polls' settings (spec 005), their starting values when not given. */
   readonly polls?: PollConfig;
+  /** The limits on clients; absent, nothing is limited, as when every limit is unset. */
+  readonly limits?: LimitConfig;
+  /** `WEB_DIR`, as a full path to a folder holding `index.html`: the app's web export to serve. Absent: no page is served. */
+  readonly webDir?: string;
 }
+
+/**
+ * The limits on clients (`docs/DEPLOY.md`, "Limits"). Each is `null` when its
+ * setting is unset, and then nothing is limited by it.
+ */
+export interface LimitConfig {
+  /** `MAX_SOCKETS`: the most sockets open on the whole server. */
+  readonly maxSockets: number | null;
+  /** `MAX_SOCKETS_PER_ADDRESS`: the most sockets open from one address. */
+  readonly maxSocketsPerAddress: number | null;
+  /** `MAX_NEW_SOCKETS_PER_ADDRESS_PER_MINUTE`: the most sockets one address may open in a minute. */
+  readonly maxNewSocketsPerAddressPerMinute: number | null;
+  /** `MAX_IDS`: the most user ids present, reported within `ACTIVE_WINDOW`, on the whole server. */
+  readonly maxIds: number | null;
+  /** `MAX_IDS_PER_ADDRESS`: the most user ids present from one address. */
+  readonly maxIdsPerAddress: number | null;
+  /** `MIN_REPORT_INTERVAL_MS`: the shortest time between two reports one socket has stored. */
+  readonly minReportIntervalMs: number | null;
+  /** `MAX_FILE_REQUESTS_PER_ADDRESS_PER_MINUTE`: the most requests for the page's files from one address in a minute. */
+  readonly maxFileRequestsPerAddressPerMinute: number | null;
+  /** `CLIENT_ADDRESS_HEADER`: the header a proxy in front of the server names the client in; `null` reads the socket's own address. */
+  readonly clientAddressHeader: ClientAddressHeader | null;
+}
+
+/** No limit at all: what the server runs with when no limit is set. */
+export const NO_LIMITS: LimitConfig = Object.freeze({
+  maxSockets: null,
+  maxSocketsPerAddress: null,
+  maxNewSocketsPerAddressPerMinute: null,
+  maxIds: null,
+  maxIdsPerAddress: null,
+  minReportIntervalMs: null,
+  maxFileRequestsPerAddressPerMinute: null,
+  clientAddressHeader: null,
+});
+
+/**
+ * The highest value a limit takes: a count or a time in milliseconds. Each is
+ * a bound on what one client may do, so a larger one is a typing mistake.
+ */
+const MAX_LIMIT = 10_000_000;
 
 /** A setting in the environment is missing or malformed. */
 export class ConfigError extends Error {
@@ -150,21 +217,25 @@ function isLogLevel(value: string): value is LogLevel {
 export function parseConfig(
   env: Readonly<Record<string, string | undefined>>,
 ): ServerConfig {
-  const rawPort = env["SERVER_PORT"];
+  const portName =
+    env["SERVER_PORT"] === undefined && env["PORT"] !== undefined
+      ? "PORT"
+      : "SERVER_PORT";
+  const rawPort = env[portName];
   if (rawPort === undefined || !/^[0-9]+$/u.test(rawPort)) {
     throw new ConfigError(
-      `SERVER_PORT must be set to this worktree's server port, digits only (got ${JSON.stringify(rawPort ?? null)}). The server never picks a port of its own.`,
+      `SERVER_PORT, or PORT when SERVER_PORT is absent, must be set to this worktree's server port or the host's, digits only (got ${portName} ${JSON.stringify(rawPort ?? null)}). The server never picks a port of its own.`,
     );
   }
   const port = Number(rawPort);
   if (port > MAX_PORT) {
     throw new ConfigError(
-      `SERVER_PORT must be at most ${String(MAX_PORT)} (got ${rawPort}).`,
+      `${portName} must be at most ${String(MAX_PORT)} (got ${rawPort}).`,
     );
   }
   if (port === RESERVED_PORT) {
     throw new ConfigError(
-      `SERVER_PORT is ${String(RESERVED_PORT)}, which another of the owner's projects needs (docs/PARALLEL.md). Use this worktree's slot port.`,
+      `${portName} is ${String(RESERVED_PORT)}, which another of the owner's projects needs (docs/PARALLEL.md). Use this worktree's slot port.`,
     );
   }
 
@@ -197,13 +268,50 @@ export function parseConfig(
     );
   }
 
+  const webDir = parseWebDir(env["WEB_DIR"]);
+  const limits = parseLimitConfig(env);
   return {
     port,
     host,
     slot,
     logLevel: rawLevel,
     rooms: parseRoomConfig(env),
+    ...(Object.values(limits).every((value) => value === null)
+      ? {}
+      : { limits }),
+    ...(webDir === null ? {} : { webDir }),
   };
+}
+
+/** The page every path the folder has no file for is answered with. */
+export const WEB_INDEX_FILE = "index.html";
+
+/**
+ * The web export's folder as a full path, taken from the folder the server is
+ * started in when relative. Returns `null` when `WEB_DIR` is unset or empty.
+ *
+ * @throws ConfigError when the folder holds no `index.html`.
+ */
+function parseWebDir(raw: string | undefined): string | null {
+  if (raw === undefined || raw === "") {
+    return null;
+  }
+  const folder = resolve(raw);
+  let hasIndex: boolean;
+  try {
+    hasIndex = statSync(join(folder, WEB_INDEX_FILE)).isFile();
+  } catch (error: unknown) {
+    throw new ConfigError(
+      `WEB_DIR must name a folder holding the app's web export, with ${WEB_INDEX_FILE} in it (got ${JSON.stringify(raw)}, read as ${folder}).`,
+      { cause: error },
+    );
+  }
+  if (!hasIndex) {
+    throw new ConfigError(
+      `WEB_DIR's ${WEB_INDEX_FILE} is not a file (got ${JSON.stringify(raw)}, read as ${folder}).`,
+    );
+  }
+  return folder;
 }
 
 /** The longest interval a Node timer takes, in milliseconds. */
@@ -227,6 +335,75 @@ function numberOr(
     );
   }
   return Number(raw);
+}
+
+/**
+ * The value that switches a limit off, or `CLIENT_ADDRESS_HEADER` back to the
+ * socket's own address: a variable set on the host wins over a line of
+ * `hosted.env`, and an unset one cannot say so.
+ */
+export const LIMIT_OFF = "off";
+
+/**
+ * A limit's setting: `null` when unset, empty or `LIMIT_OFF`, else a whole
+ * number from 1 to `MAX_LIMIT`.
+ *
+ * @throws ConfigError when it is anything else.
+ */
+function limitOf(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+): number | null {
+  const raw = env[name];
+  if (raw === undefined || raw === "" || raw === LIMIT_OFF) {
+    return null;
+  }
+  if (!/^[0-9]+$/u.test(raw) || Number(raw) < 1 || Number(raw) > MAX_LIMIT) {
+    throw new ConfigError(
+      `${name} must be a whole number from 1 to ${String(MAX_LIMIT)}, or ${LIMIT_OFF} or unset for no limit (got ${JSON.stringify(raw)}).`,
+    );
+  }
+  return Number(raw);
+}
+
+function isClientAddressHeader(value: string): value is ClientAddressHeader {
+  return (CLIENT_ADDRESS_HEADERS as readonly string[]).includes(value);
+}
+
+/**
+ * Reads and checks the limits on clients.
+ *
+ * @throws ConfigError when one is malformed.
+ */
+function parseLimitConfig(
+  env: Readonly<Record<string, string | undefined>>,
+): LimitConfig {
+  const rawHeader = (env["CLIENT_ADDRESS_HEADER"] ?? "").toLowerCase();
+  let clientAddressHeader: ClientAddressHeader | null = null;
+  if (rawHeader !== "" && rawHeader !== LIMIT_OFF) {
+    if (!isClientAddressHeader(rawHeader)) {
+      throw new ConfigError(
+        `CLIENT_ADDRESS_HEADER must be one of ${CLIENT_ADDRESS_HEADERS.join(", ")}, or ${LIMIT_OFF} or unset to read the socket's own address (got ${JSON.stringify(env["CLIENT_ADDRESS_HEADER"])}). Set it only behind a proxy that writes the header itself: any client can send one.`,
+      );
+    }
+    clientAddressHeader = rawHeader;
+  }
+  return {
+    maxSockets: limitOf(env, "MAX_SOCKETS"),
+    maxSocketsPerAddress: limitOf(env, "MAX_SOCKETS_PER_ADDRESS"),
+    maxNewSocketsPerAddressPerMinute: limitOf(
+      env,
+      "MAX_NEW_SOCKETS_PER_ADDRESS_PER_MINUTE",
+    ),
+    maxIds: limitOf(env, "MAX_IDS"),
+    maxIdsPerAddress: limitOf(env, "MAX_IDS_PER_ADDRESS"),
+    minReportIntervalMs: limitOf(env, "MIN_REPORT_INTERVAL_MS"),
+    maxFileRequestsPerAddressPerMinute: limitOf(
+      env,
+      "MAX_FILE_REQUESTS_PER_ADDRESS_PER_MINUTE",
+    ),
+    clientAddressHeader,
+  };
 }
 
 /**

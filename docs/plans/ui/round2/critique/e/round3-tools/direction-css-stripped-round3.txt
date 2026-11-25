@@ -1,0 +1,360 @@
+/*
+ * Direction e, "Lineage". Every rule is scoped under .dir-e; the one @font-face
+ * cannot be, so its family has a name no other direction uses ("e-overpass").
+ * Overpass (variable, weights 100 to 900), SIL Open Font License 1.1, from
+ * github.com/google/fonts, ofl/overpass; the file and its licence are in font/.
+ */
+@font-face { font-family: "e-overpass"; src: url(data:font/ttf;base64,AAEAAAAUAQAABABARFNJRwAAAAEABNzkAAAACEd...[424957 characters of data URL cut]...) format("truetype"); font-weight: 100 900; font-style: normal; }
+
+/* ---- tokens: ink, paper, greys, and the one colour, the room's line ---- */
+.dir-e {
+  --e-paper: #F6F6F6;
+  --e-raised: #FFFFFF;
+  --e-ink: #151515;
+  --e-grey: #5C5C5C;
+  --e-faint: #8A8A8A;
+  --e-rule: #DCDCDC;
+  --e-line: #8A6514;
+  --e-p0: #2C7A72;
+  --e-p1: #B03A3A;
+  --e-p2: #33669A;
+  --e-dim: rgba(21, 21, 21, 0.42);
+  --e-face: "e-overpass", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --e-read: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  height: 100%;
+}
+.dir-e[data-appearance="dark"] {
+  --e-paper: #171717;
+  --e-raised: #222222;
+  --e-ink: #EBEBEB;
+  --e-grey: #A6A6A6;
+  --e-faint: #747474;
+  --e-rule: #2C2C2C;
+  --e-line: #D2A64E;
+  --e-p0: #3A8F86;
+  --e-p1: #C85A55;
+  --e-p2: #4F82B6;
+  --e-dim: rgba(0, 0, 0, 0.6);
+}
+.dir-e * { box-sizing: border-box; }
+.dir-e p, .dir-e h1, .dir-e h2 { margin: 0; }
+.dir-e .e-page {
+  position: relative; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--e-paper); color: var(--e-ink); font-family: var(--e-read);
+}
+
+/* ---- the line's pieces ---- */
+.dir-e .e-vline { position: absolute; }
+.dir-e .e-vline-room { background: var(--e-line); }
+.dir-e .e-vline-old { background: var(--e-faint); }
+.dir-e .e-vline-dashed { border-left-style: dashed; border-left-color: var(--e-line); }
+.dir-e .e-vline-dotted { border-left-style: dotted; border-left-color: var(--e-faint); }
+.dir-e .e-hbar { position: absolute; }
+.dir-e .e-hbar-room { background: var(--e-line); }
+.dir-e .e-hbar-old { background: var(--e-faint); }
+.dir-e .e-hbar-tick { background: var(--e-faint); }
+.dir-e .e-hbar-ink { background: var(--e-ink); }
+.dir-e .e-hbar-faint { background: var(--e-faint); }
+.dir-e .e-knot { position: absolute; left: 16px; width: 8px; height: 8px; background: var(--e-ink); }
+
+/* ---- marks: a 3 by 3 grid, cells filled from the cue ---- */
+.dir-e .e-mark { position: relative; flex: none; }
+.dir-e .e-cell { position: absolute; background: var(--e-ink); border: 0 solid var(--e-ink); }
+.dir-e .e-mark-away .e-cell { background: transparent; border-style: solid; border-color: var(--e-grey); }
+.dir-e .e-mark-faint .e-cell { background: var(--e-grey); border-color: var(--e-grey); }
+.dir-e .e-mark-faint.e-mark-away .e-cell { background: transparent; }
+/* A figure's colour: its footing blocks, in one of three dark colours. */
+.dir-e .e-cell.e-c0 { background: var(--e-p0); border-color: var(--e-p0); }
+.dir-e .e-cell.e-c1 { background: var(--e-p1); border-color: var(--e-p1); }
+.dir-e .e-cell.e-c2 { background: var(--e-p2); border-color: var(--e-p2); }
+.dir-e .e-mark-away .e-cell.e-cell-c { background: transparent; }
+.dir-e .e-mark-faint .e-cell.e-cell-c { background: var(--e-grey); border-color: var(--e-grey); }
+.dir-e .e-mark-faint.e-mark-away .e-cell.e-cell-c { background: transparent; }
+
+/* ---- top bar ---- */
+.dir-e .e-bar { flex: none; position: relative; background: var(--e-paper); }
+.dir-e .e-bar-inner { position: relative; }
+.dir-e .e-strata { position: absolute; left: 0; top: 0; width: 40px; }
+.dir-e .e-roomline {
+  position: absolute; left: 40px; right: 12px; top: 1px; height: 20px;
+  display: flex; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden;
+}
+/* A room's name: the room's brass, heavier and larger than any person's name, which is ink. */
+.dir-e .e-room-name { font: 800 16px/20px var(--e-face); color: var(--e-line); letter-spacing: 0.01em; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.dir-e .e-facts { position: absolute; left: 40px; right: 12px; top: 21px; height: 16px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 500 12.5px/16px var(--e-face); }
+.dir-e .e-stamp { position: absolute; background: var(--e-paper); }
+.dir-e .e-age { font: 600 13px/15px var(--e-face); color: var(--e-line); flex: none; }
+.dir-e .e-reach { color: var(--e-grey); }
+.dir-e .e-bar-row { position: absolute; left: 32px; right: 8px; top: 36px; height: 48px; display: flex; gap: 8px; }
+
+/* Controls: the L-turn. A press is drawn as the line's own turn, a left and a bottom edge meeting in a curve. */
+.dir-e .e-ctl {
+  display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 10px 0 8px;
+  background: var(--e-raised);
+  border: 1.5px solid var(--e-ink); border-left-width: 3px; border-bottom-width: 3px; border-bottom-left-radius: 10px;
+}
+.dir-e .e-ctl-open { background: var(--e-ink); color: var(--e-paper); }
+.dir-e .e-ctl-open .e-cell { background: var(--e-paper); border-color: var(--e-paper); }
+.dir-e .e-ctl-open .e-own-name, .dir-e .e-ctl-open .e-away, .dir-e .e-ctl-open .e-here, .dir-e .e-ctl-open .e-asking { color: var(--e-paper); }
+.dir-e .e-name-ctl { flex: 1; min-width: 0; }
+.dir-e .e-name-words { display: flex; flex-direction: column; min-width: 0; }
+.dir-e .e-you-are { font: 400 13.5px/17px var(--e-face); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.dir-e .e-own-name { font-weight: 700; }
+.dir-e .e-name-alone { font: 700 14px/17px var(--e-face); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dir-e .e-name-alone-one { -webkit-line-clamp: 1; white-space: nowrap; text-overflow: ellipsis; display: block; }
+.dir-e .e-asking { font: 500 12px/15px var(--e-face); color: var(--e-grey); }
+.dir-e .e-members-ctl { flex: none; }
+.dir-e .e-few { display: flex; gap: 4px; }
+.dir-e .e-counts { display: flex; flex-direction: column; font: 13px/15px var(--e-face); white-space: nowrap; }
+.dir-e .e-here { font-weight: 700; color: var(--e-ink); }
+.dir-e .e-away { font-weight: 500; color: var(--e-grey); }
+
+/* ---- the conversation ---- */
+.dir-e .e-main { flex: 1; position: relative; overflow: hidden; min-height: 0; }
+.dir-e .e-mainline { position: absolute; top: 0; bottom: 0; background: var(--e-line); }
+.dir-e .e-transcript { position: absolute; left: 0; right: 0; bottom: 0; top: 0; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 6px; }
+.dir-e .e-msg { position: relative; display: flex; flex: none; padding-right: 16px; }
+.dir-e .e-filler { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
+.dir-e .e-before-join .e-gutter-cover { left: 12px; width: 26px; }
+.dir-e .e-msg-head { padding-top: 10px; }
+.dir-e .e-gutter { position: relative; width: 40px; flex: none; }
+.dir-e .e-markcol { width: 32px; flex: none; padding-top: 0; }
+.dir-e .e-body { flex: 1; min-width: 0; }
+.dir-e .e-head { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.dir-e .e-sender { font: 700 14px/19px var(--e-face); color: var(--e-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dir-e .e-time { font: 500 12.5px/19px var(--e-face); color: var(--e-grey); flex: none; }
+.dir-e .e-text { font: 400 16px/22px var(--e-read); color: var(--e-ink); overflow-wrap: anywhere; padding: 1px 0; }
+.dir-e .e-text-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.dir-e .e-msg-dense { padding-top: 2px; padding-bottom: 1px; }
+.dir-e .e-msg-dense .e-markcol { width: 28px; padding-top: 0; }
+.dir-e .e-text-dense { font: 400 15px/20px var(--e-read); padding: 0; }
+.dir-e .e-inline-name { font: 700 14px/20px var(--e-face); }
+.dir-e .e-msg-own .e-inline-name, .dir-e .e-msg-own .e-sender { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+/* A message's state: a square, filled as far as it got, and the words. */
+.dir-e .e-status { display: flex; align-items: flex-start; gap: 8px; padding: 3px 0 2px; }
+.dir-e .e-status-text { font: 500 12.5px/17px var(--e-face); color: var(--e-grey); }
+.dir-e .e-status-notDelivered .e-status-text, .dir-e .e-status-refused .e-status-text { color: var(--e-ink); font-weight: 700; }
+.dir-e .e-sg { position: relative; flex: none; width: 11px; height: 11px; margin-top: 3px; border: 1.5px solid var(--e-grey); overflow: hidden; }
+.dir-e .e-sg-sent { background: var(--e-grey); }
+.dir-e .e-sg-notDelivered { border-color: var(--e-ink); }
+.dir-e .e-sg-half { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--e-ink); }
+.dir-e .e-sg-refused { border-color: var(--e-ink); }
+.dir-e .e-sg-slash { position: absolute; left: -3px; top: 3px; width: 16px; height: 1.5px; background: var(--e-ink); transform: rotate(-45deg); }
+.dir-e .e-retry { margin: 2px 0 4px; }
+
+/* Silence: the line runs dashed, ticks to scale. */
+.dir-e .e-silence { position: relative; flex: none; }
+.dir-e .e-gutter-cover { position: absolute; left: 12px; width: 16px; top: 0; bottom: 0; background: var(--e-paper); }
+
+/* Arrivals and departures, quietly. */
+.dir-e .e-change { display: flex; align-items: center; min-height: 26px; padding-right: 16px; }
+.dir-e .e-change .e-gutter { height: 26px; }
+.dir-e .e-change-body, .dir-e .e-life-body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; }
+.dir-e .e-change-marks { display: flex; gap: 4px; flex: none; }
+.dir-e .e-silence .e-gutter-cover { left: 14px; width: 12px; }
+
+.dir-e .e-change-text { font: 500 13px/17px var(--e-face); color: var(--e-grey); }
+.dir-e .e-none { display: flex; padding: 16px 16px 120px 0; }
+.dir-e .e-none .e-gutter { width: 72px; }
+.dir-e .e-none-text { font: 400 14px/20px var(--e-face); color: var(--e-grey); max-width: 300px; }
+
+/* Secondary press: the L-turn with a word. */
+.dir-e .e-btn2 {
+  display: inline-flex; align-items: center; height: 48px; min-width: 48px; padding: 0 14px 0 12px; flex: none;
+  border-left: 2px solid var(--e-ink); border-bottom: 2px solid var(--e-ink); border-bottom-left-radius: 10px;
+}
+.dir-e .e-btn2-label { font: 700 14px/18px var(--e-face); color: var(--e-ink); }
+/* Primary press: a solid block with the one turned corner. */
+.dir-e .e-btn1 {
+  display: inline-flex; align-items: center; justify-content: center; height: 48px; min-width: 48px; padding: 0 20px;
+  background: var(--e-ink); border-bottom-left-radius: 14px;
+}
+.dir-e .e-btn1-label { font: 700 15px/18px var(--e-face); color: var(--e-paper); }
+.dir-e .e-btn1-off { background: transparent; border: 2px dashed var(--e-faint); }
+.dir-e .e-btn1-off .e-btn1-label { color: var(--e-grey); }
+
+/* ---- the change card: a stop on the line, over the conversation ---- */
+.dir-e .e-card {
+  position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; align-items: flex-start;
+  background: var(--e-raised); border: 1.5px solid var(--e-ink); border-bottom-right-radius: 16px;
+  padding: 10px 6px 10px 0; min-height: 70px;
+}
+.dir-e .e-glyph { position: absolute; left: 0; top: 0; bottom: 0; width: 44px; }
+.dir-e .e-hop { position: absolute; height: 0; border-top-style: dashed; border-top-color: var(--e-ink); }
+.dir-e .e-hop-v { position: absolute; width: 0; border-left-style: dashed; border-left-color: var(--e-ink); }
+.dir-e .e-branch { position: absolute; border-style: solid; border-color: var(--e-line); border-top: 0; border-left: 0; border-bottom-right-radius: 14px; }
+.dir-e .e-thread { position: absolute; background: var(--e-ink); }
+
+.dir-e .e-card-body { flex: 1; min-width: 0; padding-left: 32px; margin-right: 12px; display: flex; flex-direction: column; gap: 6px; }
+.dir-e .e-card-name .e-card-body, .dir-e .e-card-alone .e-card-body { padding-top: 2px; }
+.dir-e .e-card-text { font: 500 14px/19px var(--e-face); color: var(--e-ink); }
+.dir-e .e-card-who { position: absolute; left: 32px; top: 11px; }
+.dir-e .e-card-name .e-card-text { padding-left: 26px; }
+.dir-e .e-rename { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.dir-e .e-rename-old, .dir-e .e-rename-new { display: flex; align-items: center; gap: 6px; }
+.dir-e .e-struck { font: 500 14px/18px var(--e-face); color: var(--e-grey); text-decoration-thickness: 2px; }
+.dir-e .e-struck-room { font-weight: 700; }
+.dir-e .e-rename-new .e-own-name { font: 700 15px/18px var(--e-face); }
+.dir-e .e-card-marks { display: flex; gap: 6px; }
+.dir-e .e-card .e-close { align-self: flex-start; margin-top: -4px; }
+
+/* ---- standing ---- */
+.dir-e .e-strip-band { position: absolute; left: 32px; right: 0; top: 0; padding: 6px 8px 8px 8px; background: var(--e-paper); }
+.dir-e .e-strip {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; background: var(--e-raised); border: 1.5px solid var(--e-ink);
+}
+.dir-e .e-strip-text { flex: 1; font: 500 13px/18px var(--e-face); color: var(--e-ink); }
+.dir-e .e-strip-quiet { border-style: dashed; border-color: var(--e-grey); }
+.dir-e .e-strip-quiet .e-strip-text { color: var(--e-grey); }
+.dir-e .e-strip-warning .e-strip-text { font-weight: 700; }
+.dir-e .e-strip-danger { background: var(--e-ink); }
+.dir-e .e-strip-danger .e-strip-text { color: var(--e-paper); font-weight: 700; }
+.dir-e .e-strip-danger .e-sg { border-color: var(--e-paper); }
+.dir-e .e-strip-danger .e-sg-slash { background: var(--e-paper); }
+.dir-e .e-strip-danger .e-btn1 { background: var(--e-paper); }
+.dir-e .e-strip-danger .e-btn1-label { color: var(--e-ink); }
+.dir-e .e-strip .e-sg { margin-top: 0; }
+
+/* ---- new messages below ---- */
+.dir-e .e-below {
+  position: absolute; left: 48px; bottom: 10px; height: 48px; display: flex; align-items: center; gap: 10px;
+  padding: 0 16px; background: var(--e-ink); border-bottom-left-radius: 14px;
+}
+.dir-e .e-below-label { font: 700 14px/18px var(--e-face); color: var(--e-paper); }
+.dir-e .e-below-arrow { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 7px solid var(--e-paper); }
+
+/* ---- composer: the room's line turns and becomes the writing line ---- */
+.dir-e .e-composer { flex: none; position: relative; background: var(--e-paper); }
+.dir-e .e-composer-inner { position: relative; height: 56px; }
+.dir-e .e-turn { position: absolute; border-style: solid; border-top: 0; border-right: 0; border-bottom-left-radius: 14px; border-color: var(--e-line); }
+.dir-e .e-turn-dashed { border-style: dashed; }
+.dir-e .e-baseline { position: absolute; height: 0; border-bottom-style: solid; border-bottom-color: var(--e-line); }
+.dir-e .e-baseline-dashed { border-bottom-style: dashed; }
+.dir-e .e-baseline-dotted { border-bottom-style: dotted; border-bottom-color: var(--e-faint); }
+.dir-e .e-field { position: absolute; left: 44px; right: 76px; top: 6px; bottom: 0; padding: 0 0 15px 6px; display: flex; align-items: flex-end; overflow: hidden; }
+.dir-e .e-draft { font: 400 16px/22px var(--e-read); color: var(--e-ink); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.dir-e .e-draft-wrap { white-space: normal; overflow-wrap: anywhere; }
+.dir-e .e-caret { display: inline-block; vertical-align: -3px; width: 2px; height: 20px; margin-left: 1px; background: var(--e-ink); }
+.dir-e .e-hint { font: 400 16px/22px var(--e-read); color: var(--e-grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dir-e .e-hint-why { font: 500 13px/18px var(--e-face); white-space: normal; }
+.dir-e .e-send {
+  position: absolute; right: 12px; bottom: 4px; width: 56px; height: 48px; display: flex; align-items: center; justify-content: center;
+  border-bottom-left-radius: 14px;
+}
+.dir-e .e-send-label { font: 700 15px/18px var(--e-face); }
+.dir-e .e-send-ready { background: var(--e-ink); }
+.dir-e .e-send-ready .e-send-label { color: var(--e-paper); }
+.dir-e .e-send-quiet { background: var(--e-grey); }
+.dir-e .e-send-quiet .e-send-label { color: var(--e-paper); }
+.dir-e .e-send-off { border: 2px dashed var(--e-faint); }
+.dir-e .e-send-off .e-send-label { color: var(--e-grey); }
+
+/* ---- no room ---- */
+.dir-e .e-main-empty { display: flex; }
+.dir-e .e-empty-gutter { position: relative; width: 40px; flex: none; }
+.dir-e .e-empty { flex: 1; padding: 168px 24px 0 8px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.dir-e .e-empty-head { font: 700 24px/30px var(--e-face); color: var(--e-ink); }
+.dir-e .e-empty-head-ended { font-size: 20px; line-height: 26px; }
+.dir-e .e-empty-sub { font: 500 15px/21px var(--e-face); color: var(--e-grey); }
+.dir-e .e-empty-conn { display: flex; gap: 8px; align-items: flex-start; }
+.dir-e .e-seek { position: absolute; left: 10px; width: 20px; height: 20px; border: 2px solid var(--e-ink); background: var(--e-paper); }
+.dir-e .e-empty-head-fig { position: absolute; left: 0; top: 12px; width: 40px; height: 22px; }
+.dir-e .e-ghost-brick { position: absolute; width: 5px; height: 4px; border: 1px solid var(--e-faint); }
+.dir-e .e-knot-empty { left: 14px; width: 12px; height: 12px; background: var(--e-paper); border: 2px solid var(--e-ink); }
+.dir-e .e-gutter-gap { position: absolute; left: 8px; width: 24px; background: var(--e-paper); border-top: 2px solid var(--e-ink); border-bottom: 2px solid var(--e-ink); }
+.dir-e .e-settings { align-self: flex-start; }
+.dir-e .e-stub { position: absolute; left: 0; top: 0; bottom: 0; width: 40px; }
+.dir-e .e-stub-who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dir-e .e-stub-name { font: 600 14px/18px var(--e-face); color: var(--e-grey); }
+
+/* The nearest room: which of eight ways, how far, how many. */
+.dir-e .e-nearest { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--e-rule); display: flex; align-items: center; gap: 18px; }
+.dir-e .e-areas { position: relative; flex: none; width: 64px; height: 64px; }
+.dir-e .e-area { position: absolute; width: 20px; height: 20px; }
+.dir-e .e-area-next { border: 2px solid var(--e-line); }
+.dir-e .e-area-you { border: 2px solid var(--e-ink); background: var(--e-ink); }
+.dir-e .e-nearest-row { display: flex; align-items: center; gap: 18px; }
+.dir-e .e-bearing { position: relative; width: 41px; height: 41px; flex: none; }
+.dir-e .e-bc { position: absolute; width: 11px; height: 11px; }
+.dir-e .e-bc-empty { border: 1px solid var(--e-faint); }
+.dir-e .e-bc-you { border: 2px solid var(--e-ink); }
+.dir-e .e-bc-there { background: var(--e-line); }
+.dir-e .e-nearest-facts { display: flex; flex-direction: column; gap: 4px; }
+.dir-e .e-nearest-dist { font: 700 30px/32px var(--e-face); color: var(--e-ink); }
+.dir-e .e-nearest-people { display: flex; align-items: center; gap: 4px; }
+.dir-e .e-person { width: 8px; height: 8px; background: var(--e-ink); }
+.dir-e .e-nearest-count { margin-left: 6px; font: 700 14px/16px var(--e-face); color: var(--e-ink); }
+.dir-e .e-nearest-text { flex: 1; font: 500 15px/21px var(--e-face); color: var(--e-grey); }
+
+/* ---- before the location question ---- */
+.dir-e .e-intro { justify-content: space-between; }
+.dir-e .e-intro-gutter { position: absolute; left: 0; width: 40px; }
+
+.dir-e .e-intro-body { position: relative; padding: 132px 28px 0 0; display: flex; flex-direction: column; gap: 28px; }
+.dir-e .e-intro-what { margin: 0 0 0 48px; font: 700 32px/38px var(--e-face); color: var(--e-ink); }
+.dir-e .e-intro-list { display: flex; flex-direction: column; gap: 14px; }
+.dir-e .e-intro-item { position: relative; display: flex; align-items: flex-start; }
+.dir-e .e-intro-knot { flex: none; width: 8px; height: 8px; margin: 8px 24px 0 16px; background: var(--e-ink); }
+.dir-e .e-intro-where { font: 400 17px/25px var(--e-read); color: var(--e-ink); }
+.dir-e .e-intro-item-key .e-intro-where { font-weight: 700; }
+.dir-e .e-intro-foot { position: relative; padding: 0 24px 24px 48px; }
+.dir-e .e-intro-turn { position: absolute; left: 19px; top: 0; width: 29px; height: 28px; border-left: 2px dotted var(--e-faint); border-bottom: 2px dotted var(--e-faint); border-bottom-left-radius: 14px; }
+.dir-e .e-continue { width: 100%; height: 56px; }
+
+/* ---- sheets ---- */
+.dir-e .e-layer { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 3; }
+.dir-e .e-dim { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background: var(--e-dim); }
+.dir-e .e-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; background: var(--e-raised);
+  border-top: 2px solid var(--e-ink); border-top-left-radius: 22px; display: flex; flex-direction: column;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18);
+}
+.dir-e .e-sheet-members { top: 150px; }
+.dir-e .e-sheet-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 12px 12px 24px; border-bottom: 1px solid var(--e-rule); }
+.dir-e .e-sheet-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.dir-e .e-sheet-title { font: 700 20px/26px var(--e-face); color: var(--e-ink); }
+.dir-e .e-sheet-sub { font: 500 13px/18px var(--e-face); color: var(--e-grey); }
+.dir-e .e-list { flex: 1; overflow: hidden; padding: 4px 0; }
+.dir-e .e-row { display: flex; align-items: center; gap: 14px; height: 40px; padding: 0 24px; }
+.dir-e .e-row-name { font: 600 15px/20px var(--e-face); color: var(--e-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dir-e .e-row-away .e-row-name { color: var(--e-grey); font-weight: 500; }
+.dir-e .e-row-you .e-row-name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.dir-e .e-name-big { display: flex; align-items: center; gap: 20px; padding: 24px 24px 8px; }
+.dir-e .e-name-big-text { font: 400 22px/28px var(--e-face); color: var(--e-ink); }
+.dir-e .e-name-act { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px 40px 24px; }
+.dir-e .e-slots { display: flex; gap: 6px; }
+.dir-e .e-slot { width: 14px; height: 14px; border: 2px solid var(--e-faint); }
+.dir-e .e-slot-left { border-color: var(--e-ink); background: var(--e-ink); }
+.dir-e .e-slots { align-items: center; }
+.dir-e .e-slots-count { margin-left: 6px; font: 700 16px/18px var(--e-face); color: var(--e-ink); }
+
+/* ---- the room's life, kept in the line ---- */
+.dir-e .e-life { display: flex; flex: none; align-items: center; padding: 6px 16px 4px 0; }
+.dir-e .e-life .e-gutter { align-self: stretch; min-height: 30px; }
+.dir-e .e-life-merged .e-gutter { min-height: 24px; }
+.dir-e .e-life .e-markcol { padding-top: 0; }
+.dir-e .e-life-text { font: 600 14px/19px var(--e-face); color: var(--e-ink); }
+.dir-e .e-life-marks { display: flex; flex-wrap: wrap; gap: 6px; }
+.dir-e .e-life-names { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 24px; }
+.dir-e .e-life-new { font: 700 14px/18px var(--e-face); }
+.dir-e .e-life-merged .e-branch { border-bottom-right-radius: 12px; }
+/* An invisible copy of the card ends the list, so the newest line clears the card. */
+.dir-e .e-card.e-card-spacer { position: relative; left: auto; right: auto; bottom: auto; flex: none; margin: 8px 8px 2px; visibility: hidden; }
+
+/* ---- the pile: the conversation as bricks on the line ---- */
+.dir-e .e-pile { position: absolute; left: 8px; width: 24px; background: var(--e-paper); z-index: 1; }
+.dir-e .e-pile-head { top: 0; }
+.dir-e .e-pile-foot { bottom: 4px; }
+.dir-e .e-brick { position: absolute; }
+.dir-e .e-brick.e-c0 { background: var(--e-p0); }
+.dir-e .e-brick.e-c1 { background: var(--e-p1); }
+.dir-e .e-brick.e-c2 { background: var(--e-p2); }
+.dir-e .e-brick-own { background: var(--e-ink); }
+.dir-e .e-course { position: absolute; background: var(--e-grey); }
+/* Old and new beside each other: a room's name or a person's. */
+.dir-e .e-swap { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dir-e .e-swap-old, .dir-e .e-swap-new { display: flex; align-items: center; gap: 6px; }
+.dir-e .e-swap-name { font: 700 15px/18px var(--e-face); }
+.dir-e .e-card .e-room-name { font-size: 15px; line-height: 18px; }

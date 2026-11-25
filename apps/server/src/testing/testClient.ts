@@ -103,6 +103,13 @@ export interface TestClient {
   abandon(): void;
 }
 
+/** Where a test connection comes from: headers it sends, and the local address it connects from. */
+export interface ConnectFrom {
+  readonly headers?: Readonly<Record<string, string>>;
+  /** A loopback address such as `127.0.0.2`, so a test can be two clients on one machine. */
+  readonly localAddress?: string;
+}
+
 /** A connection the server refused at the handshake. */
 export class HandshakeRefusedError extends Error {
   override name = "HandshakeRefusedError";
@@ -227,6 +234,7 @@ export function connectTestClient(
   userId: string,
   serverSawDisconnect: () => Promise<void>,
   queueBeforeConnect?: (client: TestClient) => void,
+  from: ConnectFrom = {},
 ): Promise<TestClient> {
   const socket: Socket = io(url, {
     auth: { userId },
@@ -234,6 +242,10 @@ export function connectTestClient(
     reconnection: false,
     forceNew: true,
     autoConnect: false,
+    ...(from.headers === undefined ? {} : { extraHeaders: from.headers }),
+    ...(from.localAddress === undefined
+      ? {}
+      : { localAddress: from.localAddress }),
   });
 
   const queues = new Map<string, unknown[]>();

@@ -30,18 +30,34 @@ function AttemptRow({ attempt }: { attempt: DeviceAttempt }) {
         {say("debug.diag.heading", { attempt })}
       </AppText>
       <AppText isSelectable>{say("debug.diag.asked", { attempt })}</AppText>
-      <AppText isSelectable>
-        {say("debug.diag.providerReport", { attempt })}
-      </AppText>
+      {attempt.browser === null ? (
+        <AppText isSelectable>
+          {say("debug.diag.providerReport", { attempt })}
+        </AppText>
+      ) : null}
       <AppText isSelectable>{say("debug.diag.ended", { attempt })}</AppText>
       {stopped === "" ? null : <AppText variant="warning">{stopped}</AppText>}
       {setAside === "" ? null : <AppText variant="warning">{setAside}</AppText>}
-      <AppText isSelectable>
-        {say("debug.diag.permission", { attempt })}
-      </AppText>
-      <AppText isSelectable>{say("debug.diag.providers", { attempt })}</AppText>
-      <AppText isSelectable>{say("debug.diag.services", { attempt })}</AppText>
-      <AppText isSelectable>{say("debug.diag.lastKnown", { attempt })}</AppText>
+      {attempt.browser === null ? (
+        <>
+          <AppText isSelectable>
+            {say("debug.diag.permission", { attempt })}
+          </AppText>
+          <AppText isSelectable>
+            {say("debug.diag.providers", { attempt })}
+          </AppText>
+          <AppText isSelectable>
+            {say("debug.diag.services", { attempt })}
+          </AppText>
+          <AppText isSelectable>
+            {say("debug.diag.lastKnown", { attempt })}
+          </AppText>
+        </>
+      ) : (
+        <AppText isSelectable>
+          {say("debug.diag.browser", { check: attempt.browser })}
+        </AppText>
+      )}
     </View>
   );
 }

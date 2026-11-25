@@ -22,6 +22,16 @@ export const whoamiSchema = z
     isDirty: z.boolean().nullable(),
     pid: z.number().int(),
     startedAtMs: z.number(),
+    /**
+     * DIAG(client-address): the caller's own tag, as the limits on clients
+     * key it (`docs/DEPLOY.md`, "The client's address"), present only when
+     * the server reads the client's address from a proxy's header. It tells
+     * whether that header can be trusted; it names no address.
+     */
+    addressTag: z
+      .string()
+      .regex(/^[0-9a-f]{8}$/u)
+      .optional(),
   })
   .readonly();
 

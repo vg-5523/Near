@@ -222,6 +222,8 @@ function endedOf(
       reportStatus: report,
       connectionState: connection,
       canOpenSettings: false,
+      canAskLocationAgain: false,
+      isAskingLocationAgain: false,
     }),
   );
   return part === null ? null : { label, part, isSmall };
@@ -262,9 +264,11 @@ const ACTIONS: RoomPageActions = {
   askAnotherName: nothing,
   switchFilter: nothing,
   goToNewest: nothing,
+  noteView: nothing,
   closeCard: nothing,
   tryAgain: nothing,
   openSettings: nothing,
+  askLocationAgain: nothing,
   connectHere: nothing,
   goOn: nothing,
   openDebug: nothing,

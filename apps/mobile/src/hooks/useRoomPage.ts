@@ -22,20 +22,23 @@
  * What is open over the page is held with the room it was opened in, and is
  * closed whenever the room id changes, to none or to another: a sheet left
  * open never shows again in the next room. The draft stays through a change
- * of room. The list always follows the newest line, and nothing stands behind
- * reading older, Try again, Open settings, Use it here or the first screen
- * yet, so their keys are absent from the model and their actions do nothing.
+ * of room. Where the conversation's list stands is held from the list's word,
+ * and the list is sent to the newest at a change of room that is not a merge
+ * (`useListHold`). Nothing stands behind the card, Try again, Open settings,
+ * Use it here or the first screen yet, so their keys are absent from the
+ * model and their actions do nothing.
  *
  * Owns: the draft, which sheet is open, and the order of the hooks.
  * Delegates: every decision about the page to `roomPage.ts`, sending to
  * `useRoomMessages`, the record of what was not heard to `useListening`, the
  * clock to `usePageClock`, the record of what changed and its card's Close to
- * `useRoomChange`.
+ * `useRoomChange`, where the list stands to `useListHold`.
  * Lifecycle: every subscription is its hook's, and ends with the page.
  */
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { WordHider } from "../lib/cussFilter";
+import { canAskLocationAgain } from "../lib/devicePermission";
 import type { SeenNicknames } from "../lib/memberList";
 import {
   nextRoomPage,
@@ -56,6 +59,7 @@ import { useRoomMessages } from "./useRoomMessages";
 import { useRoomPolls, type RoomPolls } from "./useRoomPolls";
 import { useRoomState } from "./useRoomState";
 import { useSeenNicknames } from "./useSeenNicknames";
+import { useListHold } from "./useTranscriptFollow";
 
 /** What the polls panel's body is drawn from, whole, in the room the page holds. */
 export interface PollsPanelInputs {
@@ -84,7 +88,7 @@ interface OpenedSheet {
 
 /** An action with nothing behind it yet; no part offers its key. */
 function nothing() {
-  // Reading older, Try again, Open settings, Use it here and the first screen are not built.
+  // Try again, Open settings, Use it here and the first screen are not built.
 }
 
 /** The room page's model, actions, draft and polls, from the app's services. */
@@ -92,7 +96,11 @@ export function useRoomPage(): RoomPageWiring {
   const connection = useConnection();
   const { roomState, replies } = useRoomState();
   const polls = useRoomPolls(roomState);
-  const reportStatus = usePositionKeeper(replies);
+  const {
+    status: reportStatus,
+    askAgain,
+    isAskingAgain,
+  } = usePositionKeeper(replies);
   const roomId = roomState?.room?.id ?? null;
   const { entries, send } = useRoomMessages(roomState, polls.state);
   const another = useAnotherNickname(roomId);
@@ -114,6 +122,15 @@ export function useRoomPage(): RoomPageWiring {
     connection?.lastWelcome ?? null,
   );
   const previous = useRef<RoomPageResult | null>(null);
+  const rowsNow = useCallback(
+    () => previous.current?.model.transcript?.rows ?? [],
+    [],
+  );
+  const { hold, noteView, goToNewest } = useListHold(
+    roomId,
+    roomState?.mergedFrom ?? [],
+    rowsNow,
+  );
   const connectionState = connection?.state ?? null;
   const { canAsk, isAsking, result, ask } = another;
   const { hide, choice, toggle } = cussFilter;
@@ -133,8 +150,10 @@ export function useRoomPage(): RoomPageWiring {
       draft,
       nowMs,
       open,
-      lastKeyInView: null,
+      list: hold,
       canOpenSettings: false,
+      canAskLocationAgain,
+      isAskingLocationAgain: isAskingAgain,
       cues: null,
       roomName: null,
       change,
@@ -158,6 +177,8 @@ export function useRoomPage(): RoomPageWiring {
     nowMs,
     open,
     change,
+    hold,
+    isAskingAgain,
   ]);
 
   const actions = useMemo<RoomPageActions>(
@@ -180,15 +201,27 @@ export function useRoomPage(): RoomPageWiring {
       },
       askAnotherName: ask,
       switchFilter: toggle,
-      goToNewest: nothing,
+      goToNewest,
+      noteView,
       closeCard,
       tryAgain: nothing,
       openSettings: nothing,
+      askLocationAgain: askAgain,
       connectHere: nothing,
       goOn: nothing,
       openDebug,
     }),
-    [send, roomId, ask, toggle, openDebug, closeCard],
+    [
+      send,
+      roomId,
+      ask,
+      toggle,
+      openDebug,
+      goToNewest,
+      noteView,
+      closeCard,
+      askAgain,
+    ],
   );
 
   return {

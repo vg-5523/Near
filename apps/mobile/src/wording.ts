@@ -34,6 +34,12 @@ import {
 import type { PollNotice } from "./lib/polls";
 import type { MadeUpPosition, SavedPosition } from "./lib/positionSource";
 // DIAG(android-position)
+import type {
+  BrowserCheck,
+  BrowserCheckAnswer,
+  PermissionsApiAnswer,
+} from "./lib/browserLocation";
+// DIAG(android-position)
 import type { DeviceAccuracy, ProviderReport } from "./lib/deviceReading";
 // DIAG(android-position)
 import type {
@@ -42,6 +48,21 @@ import type {
   Probe,
   RecordedFix,
 } from "./lib/positionDiagnostics";
+// DIAG(web-keyboard)
+import {
+  KEYBOARD_SAMPLE_LIMIT,
+  type KeyboardSample,
+} from "./lib/keyboardTrace";
+// DIAG(web-session)
+import {
+  CONVERSATION_PAGES,
+  EVENT_LIMIT,
+  LOAD_LIMIT,
+  type ConversationEvent,
+  type ConversationPage,
+  type KeptFate,
+  type SessionSnapshot,
+} from "./lib/sessionTrace";
 
 /**
  * How far the room reaches from the reader, framed as the room's size and not
@@ -161,13 +182,43 @@ function diagEnded(attempt: DeviceAttempt): string {
       return `Ended${after} with an error: ${outcome.code === null ? "no code" : `code ${outcome.code}`}, "${outcome.message}"`;
     case "reading":
       return `Ended${after} with a reading: ${diagFix(outcome.fix, attempt.platform)}`;
+    case "notCalled":
+      return `Ended${after} with no call to the browser`;
   }
+}
+
+function diagPermissionsApi(answer: PermissionsApiAnswer): string {
+  switch (answer.kind) {
+    case "state":
+      return `said "${answer.state}"`;
+    case "absent":
+      return "absent in this browser";
+    case "failed":
+      return diagFailed(answer);
+  }
+}
+
+const BROWSER_ANSWERS: Readonly<Record<BrowserCheckAnswer, string>> = {
+  granted: "allowed",
+  refused: "refused",
+  notRefused:
+    "not refused: the call failed another way, so the reading is tried",
+};
+
+function diagBrowser(check: BrowserCheck): string {
+  const call = check.isBrowserCallMade ? "made" : "not made";
+  const error =
+    check.error === null
+      ? ""
+      : `; its error: ${check.error.code === null ? "no code" : `code ${check.error.code}`}, "${check.error.message}"`;
+  return `Browser: the Permissions API ${diagPermissionsApi(check.permissionsApi)}; the browser's own call ${call}${error}; this page had a position before: ${check.hadReadOnPage ? "yes" : "no"}. The app's answer: ${BROWSER_ANSWERS[check.answer]}.`;
 }
 
 const CHOSEN_BY: Readonly<Record<AccuracyChosenBy, string>> = {
   networkOff: "the app's rule: network location off and gps on",
   usual: "the app's rule: the usual setting",
   noReport: "the app's rule: no provider report, so the usual setting",
+  web: "the app's rule: a browser, so High",
   notAndroid: "the app's rule: not Android, so the usual setting",
   control: "the choice on this screen",
 };
@@ -186,6 +237,93 @@ function diagProviderReport(report: ProviderReport): string {
 }
 
 // DIAG(android-position) ends.
+
+// DIAG(web-keyboard), DIAG(web-session) begin: the time of a diagnostic entry.
+
+function twoDigits(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/** The local time of `atMs` to the millisecond, as 14:03:07.042. */
+export function diagClock(atMs: number): string {
+  const at = new Date(atMs);
+  return `${twoDigits(at.getHours())}:${twoDigits(at.getMinutes())}:${twoDigits(at.getSeconds())}.${String(at.getMilliseconds()).padStart(3, "0")}`;
+}
+
+// DIAG(web-keyboard), DIAG(web-session) end.
+
+// DIAG(web-keyboard) begins: how the record of keyboard measures reads.
+
+/** A measure with at most one decimal. */
+function diagPx(value: number): string {
+  return String(Math.round(value * 10) / 10);
+}
+
+function diagFocused(sample: KeyboardSample): string {
+  return sample.focused === null
+    ? "nothing focused but the page"
+    : `focused element top ${diagPx(sample.focused.top)}, bottom ${diagPx(sample.focused.bottom)}`;
+}
+
+// DIAG(web-keyboard) ends.
+
+// DIAG(web-session) begins: how the session record reads.
+
+/** How many characters of a room id are shown. */
+const ROOM_ID_SHOWN = 6;
+
+function diagRoom(roomId: string): string {
+  return `…${roomId.slice(-ROOM_ID_SHOWN)}`;
+}
+
+function diagLines(lines: number): string {
+  return lines === 1 ? "1 line" : `${String(lines)} lines`;
+}
+
+const PAGE_NAMES: Record<ConversationPage, string> = {
+  room: "room page (/)",
+  plain: "plain page (/plain)",
+};
+
+function diagEvent(event: ConversationEvent): string {
+  const at = `${diagClock(event.atMs)}, ${PAGE_NAMES[event.page]}`;
+  switch (event.kind) {
+    case "pageLoaded":
+      return `${at}: opened for the first time since the page loaded, its conversation empty${diagKept(event.kept)}`;
+    case "reopened":
+      return `${at}: opened again in this load, its conversation started empty${diagKept(event.kept)}`;
+    case "changed":
+      return `${at}: the room changed from ${diagRoom(event.fromRoomId)} to ${diagRoom(event.toRoomId)}; it held ${diagLines(event.linesBefore)}`;
+    case "none":
+      return `${at}: the room became none, from ${diagRoom(event.fromRoomId)}; it held ${diagLines(event.linesBefore)}`;
+    case "fell":
+      return `${at}: lines fell from ${String(event.from)} to ${String(event.to)} with no change of room seen`;
+    case "restored":
+      return `${at}: the conversation was restored, ${diagLines(event.lines)}`;
+  }
+}
+
+function diagKept(kept: KeptFate): string {
+  switch (kept) {
+    case "none":
+      return "";
+    case "discarded":
+      return "; the tab's kept conversation was not for this room and reader, and was discarded";
+    case "blocked":
+      return "; the tab's storage could not be read, so no kept conversation could be restored";
+    case "unparsed":
+      return "; the tab held a kept conversation that could not be read, and it was discarded";
+  }
+}
+
+function diagPageLines(session: SessionSnapshot): string {
+  return CONVERSATION_PAGES.map((page) => {
+    const lines = session.lines[page];
+    return `${PAGE_NAMES[page]} ${lines === null ? "not open" : `holds ${diagLines(lines)}`}`;
+  }).join("; ");
+}
+
+// DIAG(web-session) ends.
 
 /** " <clause>" when a value is known, nothing when it is not. */
 function whenKnown<T>(value: T | null, clause: (known: T) => string): string {
@@ -276,6 +414,7 @@ const SENTENCES = {
   "connection.reconnecting": () => "Connecting to the server…",
   "connection.offline": () =>
     "No connection to the server. The app keeps trying.",
+  "connection.busy": () => "Near is busy right now. It will keep trying.",
   "connection.replaced": () =>
     "This user is open somewhere else, in another tab or on another device. Reload the app to use it here.",
   "connection.stopped": () =>
@@ -294,7 +433,7 @@ const SENTENCES = {
   "override.on": (values: MadeUpPosition) =>
     `Made-up position in use (${values.source === "address" ? "from the page address" : "saved on this device"}): ${formatPosition(values.position)}${madeUpFigure(values.accuracyM)}`,
 
-  "chat.title": () => "Blip",
+  "chat.title": () => "Near",
   "chat.debug": () => "Debug",
   "chat.waiting": () => "Finding out which room you are in…",
   "chat.unknownRoom": () =>
@@ -396,6 +535,10 @@ const SENTENCES = {
   "name.note": () =>
     "The app gives everyone a name for each room. It changes when your room does.",
   "line.time": (values: { atMs: number }) => formatShortTime(values.atMs),
+  "transcript.newBelow": (values: { count: number }) =>
+    values.count === 1
+      ? "1 new message"
+      : `${String(values.count)} new messages`,
   "composer.noRoom": () => "You can write when you're in a room.",
   "composer.stopped": () => "Nothing can be sent from here.",
   "strip.useHere": () => "Use it here",
@@ -431,6 +574,10 @@ const SENTENCES = {
     "The server did not answer the last position report in time. The app keeps trying.",
   "report.permissionRefused": () =>
     "The app can't put you in a room without your location. You can allow it in your phone's settings.",
+  "report.permissionRefusedInBrowser": () =>
+    "The app can't put you in a room without your location. Allow location for this site in your browser, then press Try again.",
+  "report.needsPreciseInBrowser": () =>
+    "The app needs precise location to put you in a room. Allow precise location for this site in your browser, then press Try again.",
   "report.unavailable": () =>
     "Your phone couldn't find where it is. The app keeps trying.",
   "report.tooRough": () =>
@@ -563,9 +710,58 @@ const SENTENCES = {
     `Location services enabled: ${diagProbe(values.attempt.servicesEnabled, (isEnabled) => (isEnabled ? "yes" : "no"))}`,
   "debug.diag.setAside": (values: { attempt: DeviceAttempt }) =>
     diagSetAside(values.attempt),
+  "debug.diag.browser": (values: { check: BrowserCheck }) =>
+    diagBrowser(values.check),
   "debug.diag.lastKnown": (values: { attempt: DeviceAttempt }) =>
     `Last known position: ${diagProbe(values.attempt.lastKnown, (fix) => (fix === null ? "none" : diagFix(fix, values.attempt.platform)))}`,
   // DIAG(android-position) ends.
+
+  // DIAG(web-keyboard) begins: the debug screen's record of keyboard measures.
+  "debug.section.keyboard": () => "Browser keyboard (diagnostic)",
+  "debug.keyboard.intro": () =>
+    `What this browser reported for the chat page while the keyboard opened and closed, newest first, the last ${String(KEYBOARD_SAMPLE_LIMIT)} that differ. Nothing is applied to the page. Kept in this page only, until it reloads.`,
+  "debug.keyboard.browser": (values: { userAgent: string }) =>
+    `Browser: ${values.userAgent}`,
+  "debug.keyboard.none": () =>
+    "Nothing measured yet. Open the chat page and tap the message field.",
+  "debug.keyboard.heading": (values: {
+    sample: KeyboardSample;
+    previousAtMs: number | null;
+  }) =>
+    `${diagClock(values.sample.atMs)}${values.previousAtMs === null ? "" : ` (+${String(values.sample.atMs - values.previousAtMs)} ms)`} · text field focused: ${values.sample.hasTextFocus ? "yes" : "no"}`,
+  "debug.keyboard.shown": (values: { sample: KeyboardSample }) =>
+    `visualViewport: height ${diagPx(values.sample.shownHeight)}, offsetTop ${diagPx(values.sample.shownOffsetTop)}, pageTop ${diagPx(values.sample.shownPageTop)}, scale ${String(values.sample.shownScale)}`,
+  "debug.keyboard.window": (values: { sample: KeyboardSample }) =>
+    `innerHeight ${diagPx(values.sample.innerHeight)}, clientHeight ${diagPx(values.sample.clientHeight)}, scrollY ${diagPx(values.sample.scrollY)}`,
+  "debug.keyboard.frame": (values: { sample: KeyboardSample }) =>
+    `frame top ${diagPx(values.sample.frameTop)}, bottom ${diagPx(values.sample.frameBottom)}; would inset top ${String(values.sample.wouldInset.top)}, bottom ${String(values.sample.wouldInset.bottom)}`,
+  "debug.keyboard.focused": (values: { sample: KeyboardSample }) =>
+    diagFocused(values.sample),
+  // DIAG(web-keyboard) ends.
+
+  // DIAG(web-session) begins: the debug screen's record of this page's session.
+  "debug.section.session": () => "This page's session (diagnostic)",
+  "debug.session.intro": () =>
+    `Why a conversation might have gone empty: this page's loads, its connection, and the last ${String(EVENT_LIMIT)} times a page's conversation was emptied, fell or was restored. Kept in this page only.`,
+  "debug.session.loaded": (values: { session: SessionSnapshot }) =>
+    `This page loaded at ${diagClock(values.session.loadedAtMs)}; the browser's navigation type: ${values.session.navigationType ?? "unknown"}.`,
+  "debug.session.loads": (values: { session: SessionSnapshot }) =>
+    values.session.loadsSource === "kept"
+      ? `Loads in this tab, newest first (last ${String(LOAD_LIMIT)}): ${values.session.loads.map((atMs) => diagClock(atMs)).join(", ")}`
+      : "Loads in this tab: this browser's session storage could not be used, so only this load is known.",
+  "debug.session.socket": (values: { session: SessionSnapshot }) =>
+    `Socket: connected ${values.session.connects === 1 ? "once" : `${String(values.session.connects)} times`} since this load; last connect ${values.session.lastConnectAtMs === null ? "none" : diagClock(values.session.lastConnectAtMs)}; last disconnect ${values.session.lastDisconnect === null ? "none" : `${diagClock(values.session.lastDisconnect.atMs)}, reason "${values.session.lastDisconnect.reason}"`}.`,
+  "debug.session.lines": (values: { session: SessionSnapshot }) =>
+    `Conversation now: ${diagPageLines(values.session)}.`,
+  "debug.session.eventsHeading": () =>
+    "The conversations since this load, newest first:",
+  "debug.session.keptWaiting": (values: { session: SessionSnapshot }) =>
+    `A kept conversation is waiting for the room on the ${values.session.keptWaiting.map((page) => PAGE_NAMES[page]).join(" and the ")}: it comes back if the first room state names the same room and reader.`,
+  "debug.session.eventsNone": () =>
+    "No conversation emptied, fallen or restored since this load.",
+  "debug.session.event": (values: { event: ConversationEvent }) =>
+    diagEvent(values.event),
+  // DIAG(web-session) ends.
 
   "source.address": () => "the page address",
   "source.stored": () => "stored on this device",

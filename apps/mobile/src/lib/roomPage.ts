@@ -23,9 +23,11 @@
  *   and places it in a sheet while the polls are open; the model carries only
  *   what the polls key shows.
  * - Nothing a component measures: the name key's form by its width, the
- *   composer's height, the last line in view, the height of the stack over
- *   the conversation's foot. The text scale is the theme's, and the top bar
- *   hands it to `barShedding`, with whether its part has a room name.
+ *   composer's height, the height of the stack over the conversation's foot.
+ *   Where the list stands is the list's to tell (`noteView`), and comes back
+ *   decided, as `list`, from the page's hold (`listPlace.ts`). The text scale
+ *   is the theme's, and the top bar hands it to `barShedding`, with whether
+ *   its part has a room name.
  * - The present, `nowMs`, is an input in the server's clock. How often it
  *   steps is `clockStepMs`'s rule.
  * - A part that comes later has its place from the start, as a field that is
@@ -40,7 +42,8 @@
  *
  * Owns: the page's model, which part stands, and when the page's clock
  * steps.
- * Delegates: the rows to `transcriptRows.ts`, the strip to `standing.ts`, the
+ * Delegates: the rows to `transcriptRows.ts`, the count below the view to
+ * `listPlace.ts`, the strip to `standing.ts`, the
  * composer to `composerLook.ts`, the room or its absence to `roomSummary`
  * (`chatSummary.ts`), the page with no room to `beforeRoomPage.ts`, keeping
  * a part to `keep.ts`, what changed for the reader (the card, the quiet
@@ -63,6 +66,12 @@ import type { FilterChoice } from "./cussFilterChoice";
 import { AGE_IN_SECONDS_UNDER_MS } from "./format";
 import { isSameFields, keep, type Kept } from "./keep";
 import type { Listening } from "./listening";
+import {
+  newBelowOf,
+  type ListHold,
+  type ListPull,
+  type ListView,
+} from "./listPlace";
 import { memberChips, readerNickname, type SeenNicknames } from "./memberList";
 import type { LogEntry } from "./messageLog";
 import { resultTone, type AnotherResult } from "./nicknameChoice";
@@ -145,12 +154,14 @@ export interface TranscriptPart {
   readonly emptySentence: "chat.noMessages" | null;
   /** The quiet rows at the foot, under the row to the present, that tell the newest change of who is here (`roomChange.ts`); `null` with none. */
   readonly quiet: readonly QuietRow[] | null;
+  /** Where the page has last sent the list (`listPlace.ts`): the list goes there whenever its count grows, and a list drawn afresh starts there. Never the place, which changes as the reader scrolls. */
+  readonly pull: ListPull;
 }
 
 /** The stack over the conversation's foot: its places, each `null` while empty. */
 export interface OverlayPart {
   /** The count of messages below the view, to go to the newest: the list always follows the newest, so it has no form yet. */
-  readonly newBelow: null;
+  readonly newBelow: number | null;
   /** The card that tells a change of room (`roomChange.ts`); `null` with none. */
   readonly card: ChangeCardPart | null;
 }
@@ -248,11 +259,15 @@ export interface RoomPageActions {
   readonly switchFilter: () => void;
   /** Goes to the newest message, from reading older ones. */
   readonly goToNewest: () => void;
+  /** Tells the page where the conversation's list stands, each time that changes. */
+  readonly noteView: (view: ListView) => void;
   readonly closeCard: () => void;
   /** Sends again the line whose row has this key. */
   readonly tryAgain: (key: string) => void;
   /** Opens the phone's settings for the app. */
   readonly openSettings: () => void;
+  /** Runs one report that may ask for the location permission, from the refused page. */
+  readonly askLocationAgain: () => void;
   /** Takes the connection back to this page, from where it is open. */
   readonly connectHere: () => void;
   /** Goes on from the first screen to the location question. */
@@ -285,10 +300,14 @@ export interface RoomPageInputs {
   readonly nowMs: number;
   /** The sheet the reader opened; `null` with none. */
   readonly open: OpenSheet | null;
-  /** The key of the last row in view; `null` at the newest. Read by the stack over the foot and the piles, never by the rows. */
-  readonly lastKeyInView: string | null;
+  /** Where the conversation's list stands, the last row in view among it. Read by the conversation's part, the stack over the foot and the piles, never by the rows. */
+  readonly list: ListHold;
   /** Whether this platform can open the phone's settings for the app. */
   readonly canOpenSettings: boolean;
+  /** Whether this platform asks again by a press on the refused page: the web build. */
+  readonly canAskLocationAgain: boolean;
+  /** Whether a report that press started is on its way. */
+  readonly isAskingLocationAgain: boolean;
   /** Each member's figure number as the server gives it, by member key; `null` while it gives none, when every figure is the stand-in `memberCue`. */
   readonly cues: MemberCues | null;
   /** The room's name as the server gives it; `null` while it gives none. */
@@ -427,10 +446,11 @@ interface KeptParts {
   readonly rows: Kept<readonly TranscriptRow[] | null>;
   readonly tail: Kept<TranscriptTail | null>;
   readonly transcript: Kept<TranscriptPart | null>;
+  readonly listOverlay: Kept<OverlayPart | null>;
+  readonly overlay: Kept<OverlayPart | null>;
   readonly composer: Kept<ComposerLook>;
   readonly beforeRoom: Kept<BeforeRoomPart | null>;
   readonly quiet: Kept<readonly QuietRow[] | null>;
-  readonly overlay: Kept<OverlayPart | null>;
   readonly roomEnded: Kept<RoomEndedPart | null>;
   readonly members: Kept<MembersSheetPart | null>;
   readonly name: Kept<NameSheetPart | null>;
@@ -503,11 +523,11 @@ function keepRoomParts(
   };
 }
 
-/** The conversation: its rows, kept while the log's lines, the names, the room and its reader, `hide`, the room's size class, the not-heard record and the figure numbers are the same; its foot, kept while it reads the same. */
+/** The conversation: its rows, kept while the log's lines, the names, the room and its reader, `hide`, the room's size class, the not-heard record and the figure numbers are the same; its foot, kept while it reads the same; and the stack over its foot, kept while the count below is the same. */
 function keepTranscript(
   was: KeptParts | undefined,
   { inputs, room, you, name }: PageContext,
-): Pick<KeptParts, "rows" | "tail" | "quiet" | "transcript"> {
+): Pick<KeptParts, "rows" | "tail" | "quiet" | "transcript" | "listOverlay"> {
   const { entries, seen, hide, listening, nowMs, cues, change } = inputs;
   const isDense = room !== null && isDenseRoom(room.members.length);
   const rows = keep(
@@ -547,7 +567,7 @@ function keepTranscript(
   );
   const transcript = keep<TranscriptPart | null>(
     was?.transcript,
-    [rows.value, tail.value, quiet.value],
+    [rows.value, tail.value, quiet.value, inputs.list.pull],
     () =>
       rows.value === null
         ? null
@@ -558,9 +578,17 @@ function keepTranscript(
               ? null
               : "chat.noMessages",
             quiet: quiet.value,
+            pull: inputs.list.pull,
           },
   );
-  return { rows, tail, quiet, transcript };
+  const newBelow =
+    rows.value === null ? null : newBelowOf(rows.value, inputs.list.place);
+  const listOverlay = keep<OverlayPart | null>(
+    was?.listOverlay,
+    [rows.value === null, newBelow],
+    () => (rows.value === null ? null : { newBelow, card: null }),
+  );
+  return { rows, tail, quiet, transcript, listOverlay };
 }
 
 /**
@@ -607,6 +635,8 @@ export function nextRoomPage(
       reportStatus,
       connectionState,
       inputs.canOpenSettings,
+      inputs.canAskLocationAgain,
+      inputs.isAskingLocationAgain,
     ],
     () =>
       summary.kind === "room"
@@ -616,13 +646,21 @@ export function nextRoomPage(
             reportStatus,
             connectionState,
             canOpenSettings: inputs.canOpenSettings,
+            canAskLocationAgain: inputs.canAskLocationAgain,
+            isAskingLocationAgain: inputs.isAskingLocationAgain,
           }),
   );
   const { change, cues } = inputs;
-  const overlay = keep(was?.overlay, [change, room, you, cues], () =>
-    room === null
-      ? null
-      : { newBelow: null, card: changeCardOf({ change, room, you, cues }) },
+  const overlay = keep(
+    was?.overlay,
+    [change, room, you, cues, conversation.listOverlay.value],
+    () =>
+      room === null
+        ? null
+        : {
+            newBelow: conversation.listOverlay.value?.newBelow ?? null,
+            card: changeCardOf({ change, room, you, cues }),
+          },
   );
   const roomEnded = keep(was?.roomEnded, [change, beforeRoom.value], () =>
     beforeRoom.value === null ? null : roomEndedOf(change, beforeRoom.value),
