@@ -18,6 +18,7 @@ const STATE = {
     ],
   },
   reachM: 150,
+  renames: { left: 3, allowed: 3 },
   arrived: [],
   left: [],
   joined: [],
