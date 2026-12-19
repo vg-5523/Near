@@ -422,7 +422,7 @@ export function changeCardOf(input: ChangeInput): ChangeCardPart | null {
 /**
  * A line's key in the log, as the change is anchored by: a delivered
  * message's id, the token of the reader's own line not yet delivered, a
- * marker's key.
+ * marker's key, a voice memo's id.
  */
 export function lineKey(entry: LogEntry): string {
   switch (entry.kind) {
@@ -430,6 +430,8 @@ export function lineKey(entry: LogEntry): string {
       return entry.message.id;
     case "marker":
       return entry.key;
+    case "voice":
+      return entry.memo.memoId;
     case "pending":
     case "sent":
     case "notDelivered":

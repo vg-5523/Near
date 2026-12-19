@@ -88,6 +88,12 @@
  * delivery, so a copy the server did deliver after all still shows as the
  * reader's own.
  *
+ * A voice memo (`docs/specs/009-voice-memos.md`) is a line from the moment
+ * the room is told of it, the reader's own included: a recording on its way
+ * is not in the log. Its line is gone, and can never be played again, once
+ * the page says so (its time is over, or the server has it no more) and at a
+ * merge, since its room ended. It goes with the rest at a change of room.
+ *
  * A delivered message is the user's own exactly when its member key is the
  * reader's, which the server says; while no room state has named the reader,
  * nothing is. A token only matches the user's own delivered message to the
@@ -111,6 +117,7 @@ import type {
   PollsState,
   RequestReply,
   RoomState,
+  VoiceMemo,
 } from "@proximity/shared/protocol";
 
 /** How many lines the log keeps; older ones are dropped. */
@@ -178,13 +185,27 @@ export type LogEntry =
     } & OwnLine)
   | ({ readonly kind: "notDelivered" } & OwnLine)
   | {
+      /** A voice memo the room was told of. */
+      readonly kind: "voice";
+      readonly memo: VoiceMemo;
+      readonly isOwn: boolean;
+      /** Whether it can no longer be played. */
+      readonly isGone: boolean;
+    }
+  | {
       /** A line that marks a merge, `merged:<room id entered>` or `joined:<room id that joined>`, or a poll that opened, `poll:<poll id>`. */
       readonly kind: "marker";
       readonly key: string;
       readonly marker: LogMarker;
     };
 
-type OwnEntry = Exclude<LogEntry, { kind: "delivered" | "marker" }>;
+/** A line of the reader's own not yet delivered, in any state. */
+export type OwnEntry = Extract<LogEntry, OwnLine>;
+
+/** Whether `entry` is a line of the reader's own not yet delivered. */
+export function isOwnLine(entry: LogEntry): entry is OwnEntry {
+  return "token" in entry;
+}
 
 /** A line of the reader's own that may be sent again: not delivered, or refused for a reason a second try could cure. */
 export type FailedEntry = Extract<
@@ -274,7 +295,9 @@ export type MessageLogAction =
       readonly newToken: string;
       readonly roomId: string;
     }
-  | { readonly type: "polls"; readonly state: PollsState };
+  | { readonly type: "polls"; readonly state: PollsState }
+  | { readonly type: "voice"; readonly memo: VoiceMemo }
+  | { readonly type: "voiceGone"; readonly memoId: string };
 
 /** The action that tells the log its room and its reader. */
 export type RoomAction = Extract<MessageLogAction, { type: "room" }>;
@@ -374,7 +397,7 @@ function isRoomRefusal(entry: LogEntry): boolean {
  * already, when the change leaves the page with no room.
  */
 function isCarried(log: MessageLog, entry: LogEntry): entry is OwnEntry {
-  if (entry.kind === "delivered" || entry.kind === "marker") {
+  if (!isOwnLine(entry)) {
     return false;
   }
   if (log.carriedTokens.has(entry.token)) {
@@ -407,8 +430,7 @@ function sameRoom(log: MessageLog, you: string | null): MessageLog {
   const stale = log.entries.filter(
     (entry): entry is OwnEntry =>
       isRoomRefusal(entry) &&
-      entry.kind !== "delivered" &&
-      entry.kind !== "marker" &&
+      isOwnLine(entry) &&
       !log.carriedTokens.has(entry.token),
   );
   if (stale.length === 0) {
@@ -455,12 +477,29 @@ function delivered(log: MessageLog, message: DeliveredMessage): MessageLog {
   const ownTokens = new Set(log.ownTokens);
   ownTokens.delete(message.token);
   const entries = log.entries.filter(
-    (line) =>
-      line.kind === "delivered" ||
-      line.kind === "marker" ||
-      line.token !== message.token,
+    (line) => !isOwnLine(line) || line.token !== message.token,
   );
   return { ...log, ownTokens, ...newest(log, [...entries, entry]) };
+}
+
+/** `entry`, gone when it is a voice memo. */
+function goneVoice(entry: LogEntry): LogEntry {
+  return entry.kind === "voice" && !entry.isGone
+    ? { ...entry, isGone: true }
+    : entry;
+}
+
+/** `log` with the voice memo `memo` at its foot, when it was sent to the log's room and is not there already. */
+function withVoice(log: MessageLog, memo: VoiceMemo): MessageLog {
+  const isKnown = log.entries.some(
+    (entry) => entry.kind === "voice" && entry.memo.memoId === memo.memoId,
+  );
+  if (memo.roomId !== log.roomId || isKnown) {
+    return log;
+  }
+  const isOwn = memo.memberKey === log.you;
+  const line: LogEntry = { kind: "voice", memo, isOwn, isGone: false };
+  return { ...log, ...newest(log, [...log.entries, line]) };
 }
 
 /** The log of the merged room `action` names, continuing `log`'s conversation with one marker after it. */
@@ -482,7 +521,7 @@ function mergedRoom(
   return {
     ...marked,
     roomId,
-    ...newest(marked, [...marked.entries, marker]),
+    ...newest(marked, [...marked.entries.map(goneVoice), marker]),
   };
 }
 
@@ -646,5 +685,16 @@ export function messageLogReducer(
       }));
     case "polls":
       return withPolls(log, action.state);
+    case "voice":
+      return withVoice(log, action.memo);
+    case "voiceGone":
+      return {
+        ...log,
+        entries: log.entries.map((entry) =>
+          entry.kind === "voice" && entry.memo.memoId === action.memoId
+            ? goneVoice(entry)
+            : entry,
+        ),
+      };
   }
 }

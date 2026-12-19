@@ -129,6 +129,8 @@ export function useRoomMessages(
    * sent again already, with no room or no usable connection.
    */
   readonly tryAgain: (token: string) => boolean;
+  /** Marks a voice memo's line as gone. */
+  readonly markVoiceGone: (memoId: string) => void;
 } {
   const { client } = useAppServices();
   const [start] = useState(() => {
@@ -244,5 +246,9 @@ export function useRoomMessages(
     [client, roomId],
   );
 
-  return { entries: messageLog.entries, send, tryAgain };
+  const markVoiceGone = useCallback((memoId: string) => {
+    dispatch({ type: "voiceGone", memoId });
+  }, []);
+
+  return { entries: messageLog.entries, send, tryAgain, markVoiceGone };
 }

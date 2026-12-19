@@ -24,6 +24,7 @@ import {
   type SendRefusalCode,
   isCountedMessage,
 } from "./messageLog";
+import { VOICE_ROOM, voiceMemo } from "./voice.testing";
 
 /** The reader's member key in these tests; the default sender's differs. */
 const ME = "m1";
@@ -1626,5 +1627,61 @@ describe("trying a line of the reader's own again", () => {
       { kind: "pending", token: "again", text: "text of t", roomId: "1-7" },
       { kind: "delivered", message: first, isOwn: true },
     ]);
+  });
+});
+
+describe("spec 009: voice memos in the log", () => {
+  const inRoom = (roomId: string | null, mergedFrom: readonly string[] = []) =>
+    ({
+      type: "room",
+      roomId,
+      you: "m1",
+      nickname: null,
+      mergedFrom,
+      joined: [],
+    }) as const;
+  const memo = voiceMemo();
+  const withMemo = [
+    inRoom(VOICE_ROOM),
+    { type: "voice", memo } as const,
+  ].reduce(messageLogReducer, EMPTY_MESSAGE_LOG);
+
+  it("adds a memo of the room once, the reader's own marked so, and none of another room", () => {
+    expect(withMemo.entries).toEqual([
+      { kind: "voice", memo, isOwn: false, isGone: false },
+    ]);
+    expect(messageLogReducer(withMemo, { type: "voice", memo })).toBe(withMemo);
+    const own = voiceMemo({ memoId: "b".repeat(32), memberKey: "m1" });
+    expect(
+      messageLogReducer(withMemo, { type: "voice", memo: own }).entries.at(-1),
+    ).toMatchObject({ kind: "voice", isOwn: true });
+    expect(
+      messageLogReducer(withMemo, {
+        type: "voice",
+        memo: voiceMemo({ memoId: "c".repeat(32), roomId: "1-9" }),
+      }),
+    ).toBe(withMemo);
+  });
+
+  it("spec 009 case 12: keeps the line of a memo whose time is over, as gone", () => {
+    const gone = messageLogReducer(withMemo, {
+      type: "voiceGone",
+      memoId: memo.memoId,
+    });
+    expect(gone.entries).toMatchObject([{ kind: "voice", isGone: true }]);
+  });
+
+  it("spec 009 case 13: a merge leaves the line, as gone", () => {
+    const merged = messageLogReducer(withMemo, inRoom("1-3", [VOICE_ROOM]));
+    expect(merged.entries).toMatchObject([
+      { kind: "voice", isGone: true },
+      { kind: "marker" },
+    ]);
+  });
+
+  it("spec 009 case 9: a change of room takes the line, back in the room or not", () => {
+    const left = messageLogReducer(withMemo, inRoom(null));
+    expect(left.entries).toEqual([]);
+    expect(messageLogReducer(left, inRoom(VOICE_ROOM)).entries).toEqual([]);
   });
 });

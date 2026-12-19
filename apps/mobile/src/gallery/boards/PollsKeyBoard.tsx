@@ -54,6 +54,7 @@ import { WIDEST_COUNT } from "../../theme/parts/topBar";
 import { themedStyles } from "../../theme/themedStyles";
 import { useTheme } from "../../theme/ThemeProvider";
 import {
+  STILL_VOICE,
   sceneHide,
   sceneInputs,
   sceneInsets,
@@ -150,6 +151,7 @@ function boardActions(
     },
     askAnotherName: nothing,
     switchFilter: nothing,
+    ...STILL_VOICE,
     goToNewest: nothing,
     noteView: nothing,
     closeCard: nothing,

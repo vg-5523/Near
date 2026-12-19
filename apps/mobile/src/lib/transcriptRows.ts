@@ -55,9 +55,11 @@ import {
   mayTryAgain,
   type LogEntry,
   type LogMarker,
+  type OwnEntry,
   type SendRefusalCode,
 } from "./messageLog";
 import { silenceGapMs, silenceTicks } from "./silence";
+import type { PlayingMemo } from "./voicePlayer";
 import { SILENCE } from "../theme/tokens";
 
 /** The kind of state square: on its way, sent, may not have arrived, refused. */
@@ -73,7 +75,10 @@ export type LineStateSentence =
   | "chat.notDelivered"
   | `chat.refused.${SendRefusalCode}`;
 
-/** A message, delivered or the reader's own on its way. */
+/** What a voice memo's row can do: play; nothing while its audio is fetched, but to stop that; stop; or nothing for good. */
+export type VoicePhase = "ready" | "loading" | "playing" | "gone";
+
+/** A message, delivered or the reader's own on its way, or a voice memo. */
 export interface MessageRow {
   readonly kind: "message";
   /** The message's id, or the token of the reader's own line not yet delivered. */
@@ -91,8 +96,12 @@ export interface MessageRow {
   readonly sentAtMs: number | null;
   /** Whether its time shows. */
   readonly isTimeShown: boolean;
-  /** The text as the reader is shown it. */
+  /** The text as the reader is shown it; empty for a voice memo. */
   readonly text: string;
+  /** How long the voice memo is; `null` for a text. */
+  readonly voiceMs: number | null;
+  /** What the voice memo's row can do; `null` for a text. */
+  readonly voicePhase: VoicePhase | null;
   /** The state square of the reader's own line not yet delivered; `null` for a delivered message. */
   readonly state: StateSquareKind | null;
   /** The sentence beside the state square; `null` when there is none. */
@@ -193,6 +202,8 @@ export interface TranscriptInput {
   readonly cues: MemberCues | null;
   /** Whether a message can go now (`canSendOver`): a line's Try again key stands only then. */
   readonly canSend: boolean;
+  /** The voice memo that plays; `null` when none does. */
+  readonly playing: PlayingMemo | null;
 }
 
 /** A log line as the rows read it: a marker's row, or a message with what its row needs. */
@@ -208,6 +219,8 @@ type ReadLine =
       readonly figure: number;
       readonly sentAtMs: number | null;
       readonly text: string;
+      readonly voiceMs: number | null;
+      readonly voicePhase: VoicePhase | null;
       readonly state: StateSquareKind | null;
       readonly stateSentence: LineStateSentence | null;
       readonly tryAgainWord: TryAgainWord | null;
@@ -259,7 +272,7 @@ function markerRow(
  * allow, or while no message can go.
  */
 function tryAgainWordOf(
-  line: Exclude<LogEntry, { kind: "delivered" | "marker" }>,
+  line: OwnEntry,
   input: TranscriptInput,
 ): TryAgainWord | null {
   if (!input.canSend || !mayTryAgain(line)) {
@@ -271,7 +284,7 @@ function tryAgainWordOf(
 /** The reader's own line not yet delivered, with its state. */
 function ownLine(
   input: TranscriptInput,
-  line: Exclude<LogEntry, { kind: "delivered" | "marker" }>,
+  line: OwnEntry,
   state: StateSquareKind,
   stateSentence: LineStateSentence,
 ): ReadLine {
@@ -284,6 +297,8 @@ function ownLine(
     figure: memberFigure(input.cues, input.roomId, input.you),
     sentAtMs: null,
     text: input.hide(line.text),
+    voiceMs: null,
+    voicePhase: null,
     state,
     stateSentence,
     tryAgainWord: tryAgainWordOf(line, input),
@@ -309,6 +324,32 @@ function readLine(entry: LogEntry, input: TranscriptInput): ReadLine {
         figure: memberFigure(input.cues, input.roomId, sender),
         sentAtMs: message.sentAtMs,
         text: input.hide(message.text),
+        voiceMs: null,
+        voicePhase: null,
+        state: null,
+        stateSentence: null,
+        tryAgainWord: null,
+      };
+    }
+    case "voice": {
+      const { memo, isOwn, isGone } = entry;
+      const sender = isOwn ? input.you : memo.memberKey;
+      const { playing } = input;
+      return {
+        kind: "message",
+        key: memo.memoId,
+        sender,
+        isOwn,
+        name: isOwn ? input.readerName : senderNickname(memo, input.seen),
+        figure: memberFigure(input.cues, input.roomId, sender),
+        sentAtMs: memo.sentAtMs,
+        text: "",
+        voiceMs: memo.durationMs,
+        voicePhase: isGone
+          ? "gone"
+          : playing?.memoId === memo.memoId
+            ? playing.phase
+            : "ready",
         state: null,
         stateSentence: null,
         tryAgainWord: null,
@@ -401,6 +442,8 @@ export function transcriptRows(
       isTimeShown:
         !input.isDense && line.sentAtMs !== null && (isFirst || isAfterBreak),
       text: line.text,
+      voiceMs: line.voiceMs,
+      voicePhase: line.voicePhase,
       state: line.state,
       stateSentence: line.stateSentence,
       tryAgainWord: line.tryAgainWord,

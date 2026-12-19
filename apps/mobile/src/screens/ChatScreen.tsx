@@ -166,7 +166,12 @@ function Entry({
   /** The last nickname seen for each member of the reader's conversation. */
   readonly seen: SeenNicknames;
 }) {
-  const text = entry.kind === "delivered" ? entry.message.text : entry.text;
+  const text =
+    entry.kind === "delivered"
+      ? entry.message.text
+      : entry.kind === "voice"
+        ? ""
+        : entry.text;
   const shown = useMemo(() => hide(text), [hide, text]);
   if (entry.kind === "delivered") {
     const { message, isOwn } = entry;
@@ -180,6 +185,21 @@ function Entry({
           })}
         </AppText>
         <AppText isSelectable>{shown}</AppText>
+      </View>
+    );
+  }
+  if (entry.kind === "voice") {
+    const { memo, isOwn } = entry;
+    return (
+      <View style={[styles.message, isOwn && styles.ownMessage]}>
+        <AppText variant="caption">
+          {say("chat.from", {
+            nickname: senderNickname(memo, seen),
+            sentAtMs: memo.sentAtMs,
+            isOwn,
+          })}
+        </AppText>
+        <AppText>{say("voice.onRoomPage")}</AppText>
       </View>
     );
   }
@@ -206,6 +226,8 @@ function entryKey(entry: LogEntry): string {
   switch (entry.kind) {
     case "delivered":
       return entry.message.id;
+    case "voice":
+      return entry.memo.memoId;
     case "marker":
       return entry.key;
     default:

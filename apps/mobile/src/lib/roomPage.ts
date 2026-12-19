@@ -100,6 +100,8 @@ import {
   type TranscriptRow,
   type TranscriptTail,
 } from "./transcriptRows";
+import type { PlayingMemo } from "./voicePlayer";
+import type { RecorderPhase, VoiceNotice } from "./voiceRecorder";
 
 /** A sheet over the page. */
 export type OpenSheet = "members" | "name" | "polls";
@@ -218,6 +220,32 @@ export interface NameSheetPart {
   readonly filter: FilterRow | null;
 }
 
+/** Voice memos over the conversation's foot: the recorder bar in the composer's place, and what the member is told. */
+export interface VoicePart {
+  /** Where a recording stands; `null` with none, when the composer stands. */
+  readonly bar: Exclude<RecorderPhase, { phase: "idle" }> | null;
+  /** The last thing to be told, with a room or with none; `null` with nothing. */
+  readonly notice: VoiceNotice | null;
+}
+
+/** What the page holds of voice memos (`useVoice`). */
+export interface VoiceInputs {
+  /** Whether this platform records, and the server takes memos in this room. */
+  readonly canRecord: boolean;
+  readonly recording: RecorderPhase;
+  readonly notice: VoiceNotice | null;
+  /** The memo that plays; `null` when none does. */
+  readonly playing: PlayingMemo | null;
+}
+
+/** No voice memos: what a page without them is made from. */
+export const NO_VOICE: VoiceInputs = {
+  canRecord: false,
+  recording: { phase: "idle" },
+  notice: null,
+  playing: null,
+};
+
 /** The room page, decided: every part, `null` where it does not stand. */
 export interface RoomPageModel {
   /** The top bar; `null` with no room. */
@@ -233,6 +261,7 @@ export interface RoomPageModel {
   /** The two piles beside the line, the head's and the foot's; `null` while they are not drawn, which is always yet. */
   readonly piles: Piles | null;
   readonly composer: ComposerLook;
+  readonly voice: VoicePart;
   /** The page with no room; `null` in a room. */
   readonly beforeRoom: BeforeRoomPart | null;
   /** The page of a room that ended, in place of the page with no room while it says nobody is near; `null` otherwise. */
@@ -267,6 +296,14 @@ export interface RoomPageActions {
   readonly closeCard: () => void;
   /** Sends again the line whose row has this key. */
   readonly tryAgain: (key: string) => void;
+  /** Starts recording a voice memo. */
+  readonly recordVoice: () => void;
+  /** Sends the recording, stopping it first. */
+  readonly sendVoice: () => void;
+  readonly discardVoice: () => void;
+  readonly closeVoiceNotice: () => void;
+  /** Plays the voice memo whose row has this key, or stops it. */
+  readonly playVoice: (key: string) => void;
   /** Opens the phone's settings for the app. */
   readonly openSettings: () => void;
   /** Runs one report that may ask for the location permission, from the refused page. */
@@ -319,6 +356,7 @@ export interface RoomPageInputs {
   readonly isBeforeQuestion: boolean;
   /** What the page has noted of the reader's room states, to tell what changed. */
   readonly change: RoomChange;
+  readonly voice: VoiceInputs;
 }
 
 /** How many figures the members key draws, at most. */
@@ -454,6 +492,7 @@ interface KeptParts {
   readonly listOverlay: Kept<OverlayPart | null>;
   readonly overlay: Kept<OverlayPart | null>;
   readonly composer: Kept<ComposerLook>;
+  readonly voice: Kept<VoicePart>;
   readonly beforeRoom: Kept<BeforeRoomPart | null>;
   readonly quiet: Kept<readonly QuietRow[] | null>;
   readonly roomEnded: Kept<RoomEndedPart | null>;
@@ -549,6 +588,7 @@ function keepTranscript(
       listening,
       cues,
       canSend,
+      inputs.voice.playing,
     ],
     () =>
       room === null
@@ -565,6 +605,7 @@ function keepTranscript(
               listening,
               cues,
               canSend,
+              playing: inputs.voice.playing,
             },
             was?.rows.value ?? [],
           ),
@@ -638,14 +679,20 @@ export function nextRoomPage(
   const conversation = keepTranscript(was, context);
   const composer = keep(
     was?.composer,
-    [inputs.draft, room?.id ?? null, connectionState],
+    [inputs.draft, room?.id ?? null, connectionState, inputs.voice.canRecord],
     () =>
       composerLook({
         draft: inputs.draft,
         roomId: room?.id ?? null,
         connectionState,
+        canRecord: inputs.voice.canRecord,
       }),
   );
+  const { recording, notice } = inputs.voice;
+  const voice = keep(was?.voice, [recording, notice], () => ({
+    bar: recording.phase === "idle" ? null : recording,
+    notice,
+  }));
   const beforeRoom = keep(
     was?.beforeRoom,
     [
@@ -687,6 +734,7 @@ export function nextRoomPage(
     ...roomParts,
     ...conversation,
     composer,
+    voice,
     beforeRoom,
     overlay,
     roomEnded,
@@ -699,6 +747,7 @@ export function nextRoomPage(
     overlay: overlay.value,
     piles: null,
     composer: composer.value,
+    voice: voice.value,
     beforeRoom: roomEnded.value === null ? beforeRoom.value : null,
     roomEnded: roomEnded.value,
     intro: inputs.isBeforeQuestion ? INTRO_PART : null,

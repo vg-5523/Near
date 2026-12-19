@@ -25,6 +25,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import type { SendLook } from "../lib/composerLook";
 import { SHOW_EVERYTHING } from "../lib/cussFilter";
 import { memberCue } from "../lib/memberCue";
 import { memberChips } from "../lib/memberList";
@@ -49,7 +50,8 @@ import {
 type DrawnRow = SceneRowVector | { readonly kind: "notHeard" };
 
 /** What the model draws for a scene, in the vectors' shape. */
-interface Drawn extends Omit<SceneVector, "rows"> {
+interface Drawn extends Omit<SceneVector, "rows" | "send"> {
+  readonly send: SendLook | null;
   readonly rows: readonly DrawnRow[] | null;
 }
 
@@ -485,6 +487,8 @@ describe("the gallery's scenes", () => {
             ] as const;
           case "marker":
             return [entry.key, ""] as const;
+          case "voice":
+            return [entry.memo.memoId, entry.memo.memberKey] as const;
           case "pending":
           case "sent":
           case "notDelivered":

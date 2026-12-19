@@ -28,6 +28,7 @@ import { NO_NICKNAMES_SEEN } from "../../lib/memberList";
 import type { ReportStatus } from "../../lib/positionKeeper";
 import { NO_CHANGE } from "../../lib/roomChange";
 import {
+  NO_VOICE,
   roomPageModel,
   type RoomPageActions,
   type RoomPageInputs,
@@ -37,6 +38,7 @@ import { BEFORE_ROOM_BOARD } from "../../theme/parts/beforeRoom";
 import { GALLERY_FRAMES, GALLERY_SPACE } from "../../theme/parts/gallery";
 import { themedStyles } from "../../theme/themedStyles";
 import { STROKE } from "../../theme/tokens";
+import { STILL_VOICE } from "../galleryScenes";
 
 /** Whether the reader has had a room state yet, and with no room. */
 type RoomStateSeen = "none" | "noRoom";
@@ -252,6 +254,7 @@ const NOTHING_ELSE: Omit<
   list: FIRST_HOLD,
   canAskLocationAgain: false,
   isAskingLocationAgain: false,
+  voice: NO_VOICE,
   cues: null,
   roomName: null,
   isBeforeQuestion: false,
@@ -296,6 +299,7 @@ const ACTIONS: RoomPageActions = {
   closeSheet: nothing,
   askAnotherName: nothing,
   switchFilter: nothing,
+  ...STILL_VOICE,
   goToNewest: nothing,
   noteView: nothing,
   closeCard: nothing,

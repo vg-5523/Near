@@ -4,8 +4,8 @@
  * the controls for the made-up position, and the record of device readings
  * (DIAG(android-position)). In a browser it also shows this page's session
  * (DIAG(web-session)) and what the browser reported for the keyboard
- * (DIAG(web-keyboard)). In a development bundle it also opens the gallery
- * and the recording trial (DIAG(audio-trial)).
+ * (DIAG(web-keyboard)). In a development bundle it also opens the
+ * gallery.
  *
  * It is what proves a result on a device came from the right app and server
  * (`docs/PARALLEL.md`).
@@ -25,8 +25,6 @@ import { SessionTraceCard } from "../components/SessionTraceCard";
 import { useAppServices } from "../hooks/appServices";
 import { connectionWords, useConnection } from "../hooks/useConnection";
 import { useMadeUpPosition } from "../hooks/useMadeUpPosition";
-// DIAG(audio-trial)
-import { useOpenAudioTrial } from "../hooks/useOpenAudioTrial";
 import { useSavedPositionEditor } from "../hooks/useSavedPositionEditor";
 import { useGoBack } from "../hooks/useGoBack";
 import { useOpenGallery } from "../hooks/useOpenGallery";
@@ -59,18 +57,6 @@ function whoamiWords(state: WhoamiState): string {
 
 function Section({ title }: { title: string }) {
   return <AppText variant="title">{title}</AppText>;
-}
-
-/** The way to the recording trial, whose route draws only in a development bundle (DIAG(audio-trial)). */
-function RecordingTrialRow() {
-  const openAudioTrial = useOpenAudioTrial();
-  return (
-    <AppButton
-      label={say("debug.recordingTrial")}
-      onPress={openAudioTrial}
-      testID="debug-recording-trial"
-    />
-  );
 }
 
 /** The way to the gallery, in a development bundle only, as the gallery's route draws it only there. */
@@ -130,8 +116,6 @@ export function DebugScreen() {
   return (
     <ScreenFrame title={say("debug.title")}>
       <AppButton label={say("debug.back")} onPress={goBack} />
-      {/* DIAG(audio-trial) */}
-      {__DEV__ ? <RecordingTrialRow /> : null}
       <GalleryRow />
       <PlainPageRow />
 

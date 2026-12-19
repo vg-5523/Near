@@ -13,7 +13,7 @@
 import { roomAction, type MessageLogAction } from "./messageLog";
 import type { SocketClient } from "./socketClient";
 
-/** Dispatches every pushed room state and delivered message from `client` to the log, as each arrives. Returns the way to stop. */
+/** Dispatches every pushed room state delivered message and voice memo from `client` to the log, as each arrives. Returns the way to stop. */
 export function followRoomPushes(
   client: Pick<SocketClient, "on">,
   dispatch: (action: MessageLogAction) => void,
@@ -24,8 +24,12 @@ export function followRoomPushes(
   const stopMessages = client.on("message:delivered", (message) => {
     dispatch({ type: "delivered", message });
   });
+  const stopVoice = client.on("voice:delivered", (memo) => {
+    dispatch({ type: "voice", memo });
+  });
   return () => {
     stopRooms();
     stopMessages();
+    stopVoice();
   };
 }

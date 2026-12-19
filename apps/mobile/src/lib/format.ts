@@ -63,6 +63,13 @@ export function formatWait(ms: number): string {
   return count(Math.max(1, Math.ceil(ms / SECOND_MS)), ...SECONDS);
 }
 
+/** A recording's length as minutes and seconds, to the nearest second: `0:07`. */
+export function formatLength(ms: number): string {
+  const seconds = Math.round(ms / SECOND_MS);
+  const rest = String(seconds % SECONDS_PER_MINUTE).padStart(2, "0");
+  return `${String(Math.floor(seconds / SECONDS_PER_MINUTE))}:${rest}`;
+}
+
 /** The locale and time zone a time is written in, when not the phone's own. */
 export interface TimeForm {
   readonly locale: string;
