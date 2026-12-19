@@ -25,6 +25,7 @@ import { SheetsBoard } from "./boards/SheetsBoard";
 import { TopBarBoard } from "./boards/TopBarBoard";
 import { TranscriptBoard } from "./boards/TranscriptBoard";
 import { TypeBoard } from "./boards/TypeBoard";
+import { VoiceBoard } from "./boards/VoiceBoard";
 
 /** One board of the gallery. */
 export interface GalleryBoard {
@@ -42,6 +43,7 @@ export const GALLERY_BOARDS: readonly GalleryBoard[] = [
   { id: "top-bar", title: "Top bar", Board: TopBarBoard },
   { id: "transcript", title: "Conversation", Board: TranscriptBoard },
   { id: "composer", title: "Composer and strip", Board: ComposerBoard },
+  { id: "voice", title: "Voice notes", Board: VoiceBoard },
   { id: "sheets", title: "Sheets", Board: SheetsBoard },
   { id: "polls-key", title: "Polls key", Board: PollsKeyBoard },
   { id: "before-room", title: "Pages with no room", Board: BeforeRoomBoard },

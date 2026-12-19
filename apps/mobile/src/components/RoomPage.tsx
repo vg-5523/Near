@@ -16,7 +16,8 @@
  * room, or the page of a room that ended, with the head's pile at its top
  * left, the standing strip over its top from where the top bar's keys begin,
  * and the stack over its foot; the
- * composer. The first screen, while it stands, lies over all of it. An open
+ * composer, or the recorder bar in its place while there is a recording, with
+ * what there is to tell about voice memos over either. The first screen, while it stands, lies over all of it. An open
  * sheet is the layer over the page: the members sheet, the name sheet, or a
  * sheet round the polls panel's body, which the screen hands in as
  * `pollsPanel` and is placed only while the polls are open.
@@ -47,11 +48,13 @@ import { Overlay } from "./Overlay";
 import { PageFrame } from "./PageFrame";
 import { Pile } from "./Pile";
 import { PollsKey } from "./PollsKey";
+import { RecorderBar } from "./RecorderBar";
 import { RoomEndedPage } from "./RoomEndedPage";
 import { Sheet } from "./Sheet";
 import { StandingStrip } from "./StandingStrip";
 import { TopBar } from "./TopBar";
 import { Transcript } from "./Transcript";
+import { VoiceNotice } from "./VoiceNotice";
 
 /** Props of `RoomPage`. */
 export interface RoomPageProps {
@@ -197,7 +200,14 @@ export function RoomPage({
           </View>
         ))}
       </View>
-      <Composer composer={model.composer} actions={actions} draft={draft} />
+      {placed(model.voice.notice, (notice) => (
+        <VoiceNotice notice={notice} actions={actions} />
+      ))}
+      {model.voice.bar === null ? (
+        <Composer composer={model.composer} actions={actions} draft={draft} />
+      ) : (
+        <RecorderBar bar={model.voice.bar} actions={actions} />
+      )}
       {placed(model.intro, (intro) => (
         <View style={styles.intro}>
           <IntroPage

@@ -26,6 +26,7 @@ import { COMPOSER_BOARD } from "../../theme/parts/composer";
 import { GALLERY_SPACE } from "../../theme/parts/gallery";
 import { themedStyles } from "../../theme/themedStyles";
 import { PAGE, STROKE, TURN } from "../../theme/tokens";
+import { STILL_VOICE } from "../galleryScenes";
 
 /** A press that does nothing on the board. */
 function nothing() {
@@ -40,6 +41,7 @@ const ACTIONS: RoomPageActions = {
   closeSheet: nothing,
   askAnotherName: nothing,
   switchFilter: nothing,
+  ...STILL_VOICE,
   goToNewest: nothing,
   noteView: nothing,
   closeCard: nothing,
@@ -268,7 +270,7 @@ function ComposerSample({
 }) {
   const [draft, setDraft] = useState(startDraft);
   const look = useMemo(
-    () => composerLook({ draft, roomId, connectionState }),
+    () => composerLook({ draft, roomId, connectionState, canRecord: false }),
     [draft, roomId, connectionState],
   );
   const actions = useMemo(() => ({ ...ACTIONS, changeDraft: setDraft }), []);

@@ -20,7 +20,8 @@
  * `EXPO_PACKAGER_PROXY_URL`, then from that variable, then from the host the
  * request came in on. Both variables are always set, empty when unused, so a
  * value in the shell cannot change what the manifest announces. The server
- * is given `SERVER_HOST` the same way.
+ * is given `SERVER_HOST` the same way. It is given `VOICE_NOTES` on: a
+ * checkout's own server takes voice notes, and a published one does not.
  *
  * Expo runs online in phone mode only, and offline (`EXPO_OFFLINE`) in every
  * other start. Offline, Expo does not read the account signed in on this
@@ -116,6 +117,7 @@ export function devServices(root: string): readonly DevService[] {
         SERVER_PORT: String(slot.SERVER_PORT),
         SERVER_HOST: reach.kind === "machine" ? "127.0.0.1" : "0.0.0.0",
         DEV_SLOT: String(slot.SLOT),
+        VOICE_NOTES: "on",
       }),
       portKey: "SERVER_PORT",
       proof: { kind: "whoami" },

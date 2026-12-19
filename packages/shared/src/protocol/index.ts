@@ -23,3 +23,4 @@ export * from "./messages.ts";
 export * from "./nicknames.ts";
 export * from "./reach.ts";
 export * from "./polls.ts";
+export * from "./voice.ts";

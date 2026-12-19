@@ -159,11 +159,6 @@ describe("the composer and the keys", () => {
   it("names the debug screen's row for the gallery", () => {
     expect(say("debug.gallery")).toBe("Gallery");
   });
-
-  // DIAG(audio-trial)
-  it("names the debug screen's row for the recording trial", () => {
-    expect(say("debug.recordingTrial")).toBe("Recording trial");
-  });
 });
 
 describe("line.time", () => {
@@ -239,6 +234,31 @@ describe("the diagnostic records' times", () => {
       }),
     ).toBe(
       "09:04:07.042, plain page (/plain): lines fell from 9 to 0 with no change of room seen",
+    );
+  });
+});
+
+describe("voice notes", () => {
+  it("counts a recording in minutes and seconds", () => {
+    expect(say("voice.recording", { elapsedMs: 7_200, maxMs: 30_000 })).toBe(
+      "Recording 0:07 of 0:30",
+    );
+    expect(say("voice.play", { durationMs: 61_000 })).toBe(
+      "Play voice note, 1:01",
+    );
+    expect(say("voice.length", { ms: 12_400 })).toBe("0:12");
+  });
+
+  it("gives the shortest recording a second", () => {
+    expect(say("voice.play", { durationMs: 1 })).toBe("Play voice note, 0:01");
+  });
+
+  it("says when another may be sent, or soon when that is not known", () => {
+    expect(
+      say("voice.notice.limit", { sendLimit: 4, nextAtMs: 1_000 }),
+    ).toMatch(/^You've sent 4 .* another at \d{1,2}\D\d{2}/u);
+    expect(say("voice.notice.limit", { sendLimit: 4, nextAtMs: null })).toMatch(
+      /in a few minutes\.$/u,
     );
   });
 });

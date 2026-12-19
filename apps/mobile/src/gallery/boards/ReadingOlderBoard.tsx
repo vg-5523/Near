@@ -53,6 +53,7 @@ import { GALLERY_FRAMES, GALLERY_SPACE } from "../../theme/parts/gallery";
 import { PLAYED_SCENE } from "../../theme/parts/readingOlder";
 import { themedStyles } from "../../theme/themedStyles";
 import {
+  STILL_VOICE,
   sceneHide,
   sceneInputs,
   sceneInsets,
@@ -105,6 +106,7 @@ const STILL_ACTIONS: RoomPageActions = {
   closeSheet: nothing,
   askAnotherName: nothing,
   switchFilter: nothing,
+  ...STILL_VOICE,
   goToNewest: nothing,
   noteView: nothing,
   closeCard: nothing,
@@ -312,6 +314,7 @@ function PlayedScene({ fixture }: { readonly fixture: SceneFixture }) {
       closeSheet: () => {
         setOpen(null);
       },
+      ...STILL_VOICE,
       goToNewest,
       noteView,
       openDebug,

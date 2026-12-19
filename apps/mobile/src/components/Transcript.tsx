@@ -121,15 +121,26 @@ function rowKey(row: TranscriptRow): string {
   return row.key;
 }
 
-/** The component that draws `row`; a poll's marker line runs `openPolls` when pressed, and a failed line's key `tryAgain`. */
+/** The component that draws `row`; a poll's marker line runs `openPolls` when pressed, a failed line's key `tryAgain`, and a voice memo's `playVoice`, or `seekVoice` on its waveform. */
 function renderRow(
   { item }: ListRenderItemInfo<TranscriptRow>,
   openPolls: () => void,
-  tryAgain: RoomPageActions["tryAgain"],
+  keys: Pick<
+    RoomPageActions,
+    "tryAgain" | "playVoice" | "seekVoice" | "voicePositionMs"
+  >,
 ): ReactElement {
   switch (item.kind) {
     case "message":
-      return <MessageRow row={item} tryAgain={tryAgain} />;
+      return (
+        <MessageRow
+          row={item}
+          tryAgain={keys.tryAgain}
+          playVoice={keys.playVoice}
+          seekVoice={keys.seekVoice}
+          voicePositionMs={keys.voicePositionMs}
+        />
+      );
     case "silence":
     case "notHeard":
       return <SilenceRow quiet={item} />;
@@ -221,10 +232,16 @@ function TranscriptView({ transcript, actions, footInset }: TranscriptProps) {
   const openPolls = useCallback(() => {
     openSheet("polls");
   }, [openSheet]);
+  const { tryAgain, playVoice, seekVoice, voicePositionMs } = actions;
   const renderItem = useCallback(
     (info: ListRenderItemInfo<TranscriptRow>) =>
-      renderRow(info, openPolls, actions.tryAgain),
-    [openPolls, actions.tryAgain],
+      renderRow(info, openPolls, {
+        tryAgain,
+        playVoice,
+        seekVoice,
+        voicePositionMs,
+      }),
+    [openPolls, tryAgain, playVoice, seekVoice, voicePositionMs],
   );
   const list = useRef<ComponentRef<typeof FlatList<TranscriptRow>>>(null);
   const lastKey = transcript.rows.at(-1)?.key ?? null;

@@ -111,6 +111,39 @@ export const STARTING_ROOM_CONFIG: RoomConfig = Object.freeze({
   reachCapM: REACH_CAP_M,
 });
 
+/** The settings of voice memos (spec 009), checked by `voice/voiceConfig.ts`. */
+export interface VoiceConfig {
+  /** Maximum memo length. */
+  readonly maxDurationMs: number;
+  /** Memos per member, within `sendWindowMs`. */
+  readonly sendLimit: number;
+  /** Memo send window. */
+  readonly sendWindowMs: number;
+  /** Memo playback period: how long after it is sent a memo's audio is kept. */
+  readonly playableMs: number;
+  /** The most bytes of audio one memo may have. */
+  readonly maxBytes: number;
+  /** The most bytes of audio the whole server holds, uploads included. */
+  readonly maxTotalBytes: number;
+  /** How long an upload may stay open. */
+  readonly uploadMs: number;
+}
+
+/**
+ * The spec's starting values, with the server's own three after them.
+ * `maxBytes` holds 30 seconds at 128 kbit/s, the highest rate the app records
+ * at, with room for the file around it.
+ */
+export const STARTING_VOICE_CONFIG: VoiceConfig = Object.freeze({
+  maxDurationMs: 30_000,
+  sendLimit: 4,
+  sendWindowMs: 5 * 60_000,
+  playableMs: 15 * 60_000,
+  maxBytes: 600_000,
+  maxTotalBytes: 100_000_000,
+  uploadMs: 60_000,
+});
+
 /** The addresses `SERVER_HOST` may name. */
 const LISTEN_HOSTS = ["127.0.0.1", "0.0.0.0"] as const;
 
@@ -131,6 +164,8 @@ export interface ServerConfig {
   readonly rooms: RoomConfig;
   /** Room polls' settings (spec 005), their starting values when not given. */
   readonly polls?: PollConfig;
+  /** Voice memos' settings (spec 009), the starting values when `VOICE_NOTES` is `on`. Absent: the server takes no memos, which is how a published server runs while nobody can silence or report a person. */
+  readonly voice?: VoiceConfig;
   /** The limits on clients; absent, nothing is limited, as when every limit is unset. */
   readonly limits?: LimitConfig;
   /** `WEB_DIR`, as a full path to a folder holding `index.html`: the app's web export to serve. Absent: no page is served. */
@@ -268,6 +303,13 @@ export function parseConfig(
     );
   }
 
+  const rawVoice = env["VOICE_NOTES"] ?? "";
+  if (!["", "on", "off"].includes(rawVoice)) {
+    throw new ConfigError(
+      `VOICE_NOTES must be on, or off or unset to take no voice notes (got ${JSON.stringify(rawVoice)}).`,
+    );
+  }
+
   const webDir = parseWebDir(env["WEB_DIR"]);
   const limits = parseLimitConfig(env);
   return {
@@ -279,6 +321,7 @@ export function parseConfig(
     ...(Object.values(limits).every((value) => value === null)
       ? {}
       : { limits }),
+    ...(rawVoice === "on" ? { voice: STARTING_VOICE_CONFIG } : {}),
     ...(webDir === null ? {} : { webDir }),
   };
 }

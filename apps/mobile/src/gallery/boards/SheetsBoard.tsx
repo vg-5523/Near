@@ -41,6 +41,7 @@ import { GALLERY_FRAMES, GALLERY_SPACE } from "../../theme/parts/gallery";
 import { themedStyles } from "../../theme/themedStyles";
 import { readControls, type GalleryFrameName } from "../galleryControls";
 import {
+  STILL_VOICE,
   loadScenes,
   sceneHide,
   sceneInputs,
@@ -359,6 +360,7 @@ function BoardScene({
       },
       askAnotherName: nothing,
       switchFilter: nothing,
+      ...STILL_VOICE,
       goToNewest: nothing,
       noteView: nothing,
       closeCard: nothing,

@@ -63,6 +63,7 @@ import { useRoomPolls, type RoomPolls } from "./useRoomPolls";
 import { useRoomState } from "./useRoomState";
 import { useSeenNicknames } from "./useSeenNicknames";
 import { useListHold } from "./useTranscriptFollow";
+import { useVoice } from "./useVoice";
 
 /** What the polls panel's body is drawn from, whole, in the room the page holds. */
 export interface PollsPanelInputs {
@@ -89,6 +90,24 @@ interface OpenedSheet {
   readonly sheet: OpenSheet | null;
 }
 
+/** The sheet open in the room held, and what opens or closes one; another room has none open. */
+function useOpenedSheet(roomId: string | null): {
+  readonly open: OpenSheet | null;
+  readonly setOpen: (sheet: OpenSheet | null) => void;
+} {
+  const [opened, setOpened] = useState<OpenedSheet>({ roomId, sheet: null });
+  if (opened.roomId !== roomId) {
+    setOpened({ roomId, sheet: null });
+  }
+  const setOpen = useCallback(
+    (sheet: OpenSheet | null) => {
+      setOpened({ roomId, sheet });
+    },
+    [roomId],
+  );
+  return { open: opened.roomId === roomId ? opened.sheet : null, setOpen };
+}
+
 /** An action with nothing behind it yet; no part offers its key. */
 function nothing() {
   // Use it here is not built.
@@ -106,7 +125,11 @@ export function useRoomPage(): RoomPageWiring {
     isAskingAgain,
   } = usePositionKeeper(replies, firstScreen.stands);
   const roomId = roomState?.room?.id ?? null;
-  const { entries, send, tryAgain } = useRoomMessages(roomState, polls.state);
+  const { entries, send, tryAgain, markVoiceGone } = useRoomMessages(
+    roomState,
+    polls.state,
+  );
+  const voice = useVoice(roomState, entries, markVoiceGone);
   const another = useAnotherNickname(roomId);
   const seen = useSeenNicknames(roomState);
   const cussFilter = useCussFilter();
@@ -114,11 +137,7 @@ export function useRoomPage(): RoomPageWiring {
   const [draft, setDraft] = useState("");
   // The draft as last changed, read and cleared at the press of Send.
   const draftNow = useRef("");
-  const [opened, setOpened] = useState<OpenedSheet>({ roomId, sheet: null });
-  if (opened.roomId !== roomId) {
-    setOpened({ roomId, sheet: null });
-  }
-  const open = opened.roomId === roomId ? opened.sheet : null;
+  const { open, setOpen } = useOpenedSheet(roomId);
   const { change, closeCard } = useRoomChange(roomState, entries);
   const listening = useListening(entries);
   const nowMs = usePageClock(
@@ -162,6 +181,7 @@ export function useRoomPage(): RoomPageWiring {
       roomName: null,
       isBeforeQuestion: firstScreen.stands,
       change,
+      voice: voice.inputs,
     });
     previous.current = next;
     return next.model;
@@ -185,6 +205,7 @@ export function useRoomPage(): RoomPageWiring {
     hold,
     isAskingAgain,
     firstScreen.stands,
+    voice.inputs,
   ]);
 
   const actions = useMemo<RoomPageActions>(
@@ -199,11 +220,9 @@ export function useRoomPage(): RoomPageWiring {
         draftNow.current = text;
         setDraft(text);
       },
-      openSheet: (sheet) => {
-        setOpened({ roomId, sheet });
-      },
+      openSheet: setOpen,
       closeSheet: () => {
-        setOpened({ roomId, sheet: null });
+        setOpen(null);
       },
       askAnotherName: ask,
       switchFilter: toggle,
@@ -211,6 +230,7 @@ export function useRoomPage(): RoomPageWiring {
       noteView,
       closeCard,
       tryAgain,
+      ...voice.actions,
       openSettings,
       askLocationAgain: askAgain,
       connectHere: nothing,
@@ -220,7 +240,7 @@ export function useRoomPage(): RoomPageWiring {
     [
       send,
       tryAgain,
-      roomId,
+      setOpen,
       ask,
       toggle,
       openDebug,
@@ -229,6 +249,7 @@ export function useRoomPage(): RoomPageWiring {
       closeCard,
       askAgain,
       firstScreen.goOn,
+      voice.actions,
     ],
   );
 

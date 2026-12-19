@@ -48,7 +48,12 @@ import { WIDEST_COUNT } from "../../theme/parts/topBar";
 import { themedStyles } from "../../theme/themedStyles";
 import { ThemeProvider, useTheme } from "../../theme/ThemeProvider";
 import type { GalleryScale, SceneData } from "../galleryControls";
-import { sceneHide, sceneInputs, sceneStart } from "../galleryScenes";
+import {
+  STILL_VOICE,
+  sceneHide,
+  sceneInputs,
+  sceneStart,
+} from "../galleryScenes";
 import { PhoneFrame } from "../PhoneFrame";
 import { installPartReader } from "../readParts";
 import { SCENE_FIXTURES, type SceneFixture } from "../scenes";
@@ -194,6 +199,7 @@ function boardActions(openSheet: (sheet: OpenSheet) => void): RoomPageActions {
     closeSheet: nothing,
     askAnotherName: nothing,
     switchFilter: nothing,
+    ...STILL_VOICE,
     goToNewest: nothing,
     noteView: nothing,
     closeCard: nothing,

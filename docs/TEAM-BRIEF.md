@@ -51,6 +51,7 @@ Built:
 - **A limit on how fast you can send:** 10 messages in any 30 seconds; one more is refused as too fast.
 - **A position the phone says is very rough is not used:** rougher than 500 m counts as no position, and a phone that allows only approximate location is told to allow precise.
 - **A line in the chat when a poll opens,** naming who asked and the question; pressing it opens the polls.
+- **Voice notes.** A member records up to 30 seconds, then sends or discards it. It shows as a line in the chat that each person plays with a tap; it never plays by itself. 4 in any 5 minutes, and each can be played for 15 minutes. Only people who had the app open in the room when it was sent have it. A browser plays them and cannot record. On for a team member's own server, off on the public link (Vrishin's, `docs/specs/009-voice-memos.md`).
 - **The new look, Lineage,** on the room page: the room's age, your name, the members and the polls in a bar at the top, the conversation drawn along one line, and pages of their own for when you have no room.
 - **A web version on a public link,** open in a phone's browser: it asks the browser for your position, offers "Try again" when the browser refuses, and gives back the conversation you had seen after a reload.
 - **Built, reviewed and not yet landed** (`docs/HANDOFF.md`): reading older messages without being pulled down; a card and quiet lines that tell you your room changed and who arrived or left; a first screen before the location question; a key to the phone's settings; and trying a failed message again.

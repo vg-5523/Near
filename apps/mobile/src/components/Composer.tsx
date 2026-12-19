@@ -74,6 +74,7 @@ import {
 import { say } from "../wording";
 import { AppText } from "./AppText";
 import { LineSegment, LineTurn } from "./LineSegment";
+import { VoiceGlyph } from "./VoiceGlyph";
 
 /** Props of `Composer`. */
 export interface ComposerProps {
@@ -134,6 +135,7 @@ const useStyles = themedStyles((theme) => ({
     borderBottomLeftRadius: TURN.block,
   },
   ready: { backgroundColor: theme.palette.ink },
+  record: { backgroundColor: theme.palette.ink },
   quiet: { backgroundColor: theme.palette.grey },
   off: {},
   pressed: { opacity: pressedOpacity },
@@ -212,36 +214,47 @@ function OffOutline() {
   );
 }
 
-/** Send, in its look: it can be pressed only when ready. */
+/** Send, in its look, or a microphone in its place that starts a recording: it can be pressed only when ready or to record. */
 function SendKey({
   look,
   send,
+  record,
   onLayout,
 }: {
   readonly look: SendLook;
   readonly send: () => void;
+  readonly record: () => void;
   readonly onLayout: (event: LayoutChangeEvent) => void;
 }) {
   const styles = useStyles();
-  const isReady = look === "ready";
+  const isRecord = look === "record";
+  const isReady = look === "ready" || isRecord;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: !isReady }}
+      accessibilityLabel={say(isRecord ? "voice.record" : "chat.send")}
       disabled={!isReady}
-      onPress={send}
+      onPress={isRecord ? record : send}
       onLayout={onLayout}
       style={({ pressed }) => [
         styles.send,
         styles[look],
         pressed && styles.pressed,
       ]}
-      testID="send-button"
+      testID={isRecord ? "record-button" : "send-button"}
     >
       {look === "off" ? <OffOutline /> : null}
-      <AppText role="keyPrimary" variant={look === "off" ? "caption" : "onInk"}>
-        {say("chat.send")}
-      </AppText>
+      {isRecord ? (
+        <VoiceGlyph kind="mic" color="paper" />
+      ) : (
+        <AppText
+          role="keyPrimary"
+          variant={look === "off" ? "caption" : "onInk"}
+        >
+          {say("chat.send")}
+        </AppText>
+      )}
     </Pressable>
   );
 }
@@ -330,6 +343,7 @@ export function Composer({ composer, actions, draft }: ComposerProps) {
       <SendKey
         look={composer.send}
         send={actions.send}
+        record={actions.recordVoice}
         onLayout={onSendLayout}
       />
     </View>

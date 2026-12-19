@@ -133,6 +133,8 @@ export function lineSentAtMs(entry: LogEntry): number | null {
   switch (entry.kind) {
     case "delivered":
       return entry.message.sentAtMs;
+    case "voice":
+      return entry.memo.sentAtMs;
     case "pending":
     case "sent":
     case "notDelivered":

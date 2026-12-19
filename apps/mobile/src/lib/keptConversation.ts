@@ -21,9 +21,11 @@
  *
  * What is kept carries `KEPT_VERSION` and is read through a schema: anything
  * that does not parse, or is of another version, is discarded. The schema
- * spells every kind of line and of marker the log has; a kind the log gains
- * and the schema lacks would discard every kept log holding one, so
- * `KeptEntry` must equal `LogEntry`, which the test's type check holds.
+ * spells every kind of line and of marker the log has but a voice memo, which
+ * is left out of what is kept: a reload loses it (spec 009, rule 9). A kind
+ * the log gains and the schema lacks would discard every kept log holding
+ * one, so `KeptEntry` must equal `LogEntry` less that kind, which the test's
+ * type check holds.
  *
  * Nothing is written to the tab before the first room state has decided the
  * kept copy, since a write then would wipe a copy not yet read
@@ -101,7 +103,7 @@ const keptLogSchema = z.object({
   toldPolls: z.array(z.string()),
 });
 
-/** A line of the log as the schema reads it back; the test's type check holds it equal to `LogEntry`. */
+/** A line of the log as the schema reads it back; the test's type check holds it equal to `LogEntry` less a voice memo. */
 export type KeptEntry = z.infer<typeof entrySchema>;
 
 const keptSeenSchema = z.object({
@@ -130,7 +132,7 @@ export function keptLogText(log: MessageLog): string | null {
     v: KEPT_VERSION,
     roomId: log.roomId,
     you: log.you,
-    entries: log.entries,
+    entries: log.entries.filter((entry) => entry.kind !== "voice"),
     droppedBefore: log.droppedBefore,
     ownTokens: [...log.ownTokens],
     carriedTokens: [...log.carriedTokens],

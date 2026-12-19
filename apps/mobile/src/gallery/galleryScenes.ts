@@ -54,6 +54,7 @@ import {
   type RoomChange,
 } from "../lib/roomChange";
 import { FIRST_HOLD, type ListHold } from "../lib/listPlace";
+import { NO_VOICE, type RoomPageActions } from "../lib/roomPage";
 import type { OpenSheet, PageInsets, RoomPageInputs } from "../lib/roomPage";
 import {
   OFFLINE_AFTER_MS,
@@ -313,6 +314,7 @@ export function sceneInputs(
     roomName: isMock ? fixture.apart.roomName : null,
     isBeforeQuestion: fixture.apart.isBeforeLocation,
     change: held.change,
+    voice: NO_VOICE,
   };
 }
 
@@ -347,4 +349,30 @@ export function sceneStart(fixture: SceneFixture, hide: WordHider): SceneHeld {
 /** The page's insets in `fixture`'s frame. */
 export function sceneInsets(fixture: SceneFixture): PageInsets {
   return { top: fixture.frame.topInset, bottom: fixture.frame.bottomInset };
+}
+
+/** The voice memo keys of a scene, which do nothing: no scene records or plays. */
+export const STILL_VOICE: Pick<
+  RoomPageActions,
+  | "recordVoice"
+  | "sendVoice"
+  | "discardVoice"
+  | "closeVoiceNotice"
+  | "playVoice"
+  | "seekVoice"
+  | "voicePositionMs"
+  | "voiceLevels"
+> = {
+  recordVoice: doNothing,
+  sendVoice: doNothing,
+  discardVoice: doNothing,
+  closeVoiceNotice: doNothing,
+  playVoice: doNothing,
+  seekVoice: doNothing,
+  voicePositionMs: () => 0,
+  voiceLevels: () => [],
+};
+
+function doNothing() {
+  // A scene is still.
 }
