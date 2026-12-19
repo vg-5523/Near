@@ -12,6 +12,7 @@ import { BRICK_PAGE, TILE, EVENT_ROW } from "../../theme/parts/brick";
 import { BRICK_PEOPLE } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BrickText } from "./BrickText";
+import { Move } from "./Move";
 import { PersonTile } from "./PersonTile";
 import { useGround } from "./useGround";
 
@@ -42,33 +43,38 @@ function Line({
   sign,
   words,
   isSoft = false,
+  isNew = false,
   testID,
   textID,
 }: {
   readonly sign: ReactNode;
   readonly words: string;
   readonly isSoft?: boolean;
+  readonly isNew?: boolean;
   readonly testID: string;
   readonly textID: string;
 }) {
   const { text, soft } = useGround();
   return (
-    <View style={styles.row} testID={testID}>
+    <Move way="fall" isNew={isNew} style={styles.row} testID={testID}>
       {sign}
       <View style={styles.words}>
         <BrickText role="note" color={isSoft ? soft : text} testID={textID}>
           {words}
         </BrickText>
       </View>
-    </View>
+    </Move>
   );
 }
 
 /** What changed in the reader's room, at the foot of the conversation. */
 export const ChangeRow = memo(function ChangeRow({
   row,
+  isNew,
 }: {
   readonly row: QuietRow;
+  /** Whether it happened while the conversation was looked at. */
+  readonly isNew: boolean;
 }) {
   if ("count" in row) {
     const isLeft = row.kind === "left";
@@ -91,6 +97,7 @@ export const ChangeRow = memo(function ChangeRow({
           names: row.names,
           count: row.count,
         })}
+        isNew={isNew}
         testID="quiet-row"
         textID="quiet-text"
       />
@@ -101,6 +108,7 @@ export const ChangeRow = memo(function ChangeRow({
     <Line
       sign={<PersonTile figure={row.figure} isReader size={TILE.small} />}
       words={say("change.newName", { nickname: name })}
+      isNew={isNew}
       testID="quiet-row"
       textID="quiet-text"
     />
@@ -110,8 +118,10 @@ export const ChangeRow = memo(function ChangeRow({
 /** Rooms that joined, as four people's bricks in one wall. */
 export const JoinRow = memo(function JoinRow({
   row,
+  isNew,
 }: {
   readonly row: Exclude<MarkerRow, { readonly sentence: "chat.pollOpened" }>;
+  readonly isNew: boolean;
 }) {
   return (
     <Line
@@ -130,6 +140,7 @@ export const JoinRow = memo(function JoinRow({
           ? say(row.sentence, { count: row.count })
           : say(row.sentence)
       }
+      isNew={isNew}
       testID="marker-row"
       textID="marker-text"
     />

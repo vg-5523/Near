@@ -3,18 +3,22 @@
  * and the filter that hides listed words in what they read.
  */
 
+import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import type {
   FilterRow,
   NameSheetPart,
   RoomPageActions,
 } from "../../lib/roomPage";
 import { BRICK_PAGE, NAME_PAGE } from "../../theme/parts/brick";
+import { MOTION_MS } from "../../theme/parts/motion";
 import { BRICK_FIXED, BRICK_YOU } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BrickKey } from "./BrickKey";
 import { BrickText } from "./BrickText";
 import { FullPage } from "./FullPage";
+import { Move, useGliding } from "./Move";
 import { PersonTile } from "./PersonTile";
 
 /** Props of `NamePage`. */
@@ -63,13 +67,21 @@ const styles = StyleSheet.create({
     padding: NAME_PAGE.trackPad,
     backgroundColor: BRICK_FIXED.onInkLine,
   },
-  trackOn: { backgroundColor: BRICK_YOU.face, alignItems: "flex-end" },
+  trackOn: { backgroundColor: BRICK_YOU.face },
   block: {
     width: NAME_PAGE.blockWidth,
     height: NAME_PAGE.blockHeight,
     backgroundColor: BRICK_FIXED.white,
   },
-  blockOn: { backgroundColor: BRICK_FIXED.ink },
+  blockOn: {
+    backgroundColor: BRICK_FIXED.ink,
+    transform: [
+      {
+        translateX: NAME_PAGE.blockTravel,
+      },
+    ],
+  },
+  blockOff: { transform: [{ translateX: 0 }] },
 });
 
 /** The word filter and its switch. */
@@ -80,6 +92,12 @@ function Filter({
   readonly filter: FilterRow;
   readonly switchFilter: () => void;
 }) {
+  const slides = useGliding(
+    ["transform", "backgroundColor"],
+    MOTION_MS.slide,
+    true,
+  );
+  const colours = useGliding(["backgroundColor"], MOTION_MS.slide);
   return (
     <Pressable
       accessibilityRole="switch"
@@ -106,9 +124,17 @@ function Filter({
           </BrickText>
         ) : null}
       </View>
-      <View style={[styles.track, isOn ? styles.trackOn : null]}>
-        <View style={[styles.block, isOn ? styles.blockOn : null]} />
-      </View>
+      <Animated.View
+        style={[styles.track, isOn ? styles.trackOn : null, colours]}
+      >
+        <Animated.View
+          style={[
+            styles.block,
+            isOn ? styles.blockOn : styles.blockOff,
+            slides,
+          ]}
+        />
+      </Animated.View>
     </Pressable>
   );
 }
@@ -119,6 +145,7 @@ export function NamePage({
   actions,
   bottomInset,
 }: NamePageProps) {
+  const [atFirst] = useState(name);
   return (
     <FullPage
       title={say("name.title")}
@@ -128,19 +155,27 @@ export function NamePage({
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.reader}>
           <PersonTile
+            key={name}
             figure={figure}
             isReader
             size={196}
             figureSize={118}
             isWide
+            buildAfterMs={name === atFirst ? MOTION_MS.pageIn / 2 : 0}
           />
           <View style={styles.words}>
             <BrickText role="strong" color={BRICK_FIXED.ink}>
               {say("name.youAre")}
             </BrickText>
-            <BrickText role="ownName" color={BRICK_FIXED.ink} testID="own-name">
-              {name}
-            </BrickText>
+            <Move key={name} way="rise" isNew={name !== atFirst}>
+              <BrickText
+                role="ownName"
+                color={BRICK_FIXED.ink}
+                testID="own-name"
+              >
+                {name}
+              </BrickText>
+            </Move>
           </View>
         </View>
         <View style={styles.note}>

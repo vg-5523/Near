@@ -6,18 +6,20 @@
  */
 
 import { memo, useEffect, useState, type ReactNode } from "react";
-import { Animated, StyleSheet, View } from "react-native";
-import { useDropIn } from "../../hooks/useDropIn";
+import { StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { pairOf } from "../../lib/personLook";
 import type { RoomPageActions } from "../../lib/roomPage";
 import type { MessageRow } from "../../lib/transcriptRows";
-import { BRICK, DROP, TILE, MESSAGE_BRICK } from "../../theme/parts/brick";
+import { BRICK, TILE, MESSAGE_BRICK } from "../../theme/parts/brick";
+import { MOTION_MS } from "../../theme/parts/motion";
 import { MESSAGE_ROW } from "../../theme/parts/transcript";
 import { BRICK_FIXED } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BrickKey } from "./BrickKey";
 import { BrickText } from "./BrickText";
 import { MessageRun } from "./MessageRun";
+import { Move, useGliding } from "./Move";
 import { useGround } from "./useGround";
 import { VoiceBrick } from "./VoiceBrick";
 
@@ -46,6 +48,7 @@ const styles = StyleSheet.create({
   },
   ownHead: { minHeight: TILE.message },
   onItsWay: { opacity: MESSAGE_BRICK.onItsWayOpacity },
+  here: { opacity: 1 },
   failed: { borderWidth: MESSAGE_BRICK.failedBorder },
   why: {
     alignItems: "flex-end",
@@ -125,13 +128,21 @@ function MessageBrickView({
   const { text: onGround } = useGround();
   const { isOwn, name, figure, state } = row;
   // The reader's line falls when they send it, and not again when the server has it.
-  const drop = useDropIn(isNew && (!isOwn || state !== null), DROP);
+  const isComing = isNew && (!isOwn || state !== null);
+  const way = isOwn ? "rise" : "fall";
+  const arrives = useGliding(["opacity"], MOTION_MS.fade);
   const pair = pairOf(figure, isOwn);
   const speaker = { name, figure, isReader: isOwn };
   if (row.voicePhase !== null) {
     return (
-      <MessageRun speaker={speaker} isHead={isHead} isWide testID="message-row">
-        <Animated.View style={drop}>
+      <MessageRun
+        speaker={speaker}
+        isHead={isHead}
+        isWide
+        isNew={isNew}
+        testID="message-row"
+      >
+        <Move way={way} isNew={isNew}>
           <VoiceBrick
             row={row}
             pair={pair}
@@ -139,24 +150,32 @@ function MessageBrickView({
             seekVoice={seekVoice}
             voicePositionMs={voicePositionMs}
           />
-        </Animated.View>
+        </Move>
       </MessageRun>
     );
   }
   const isFailed = state === "notDelivered" || state === "refused";
   return (
-    <MessageRun speaker={speaker} isHead={isHead} testID="message-row">
-      <Animated.View
+    <MessageRun
+      speaker={speaker}
+      isHead={isHead}
+      isNew={isComing}
+      testID="message-row"
+    >
+      <Move
+        way={way}
+        isNew={isComing}
         style={[
           styles.brick,
           isOwn && isHead ? styles.ownHead : null,
           isFailed
             ? [styles.failed, { borderColor: onGround }]
             : { backgroundColor: pair.face },
-          drop,
         ]}
       >
-        <View style={state === "pending" ? styles.onItsWay : null}>
+        <Animated.View
+          style={[state === "pending" ? styles.onItsWay : styles.here, arrives]}
+        >
           {isHead && !isOwn ? (
             <BrickText role="sender" color={pair.deep} testID="sender">
               {name}
@@ -171,8 +190,8 @@ function MessageBrickView({
           >
             {row.text}
           </BrickText>
-        </View>
-      </Animated.View>
+        </Animated.View>
+      </Move>
       <Standing row={row} tryAgain={tryAgain} />
     </MessageRun>
   );

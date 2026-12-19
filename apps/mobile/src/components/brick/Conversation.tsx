@@ -6,6 +6,7 @@
 
 import {
   memo,
+  use,
   useCallback,
   useEffect,
   useMemo,
@@ -21,12 +22,15 @@ import {
   type ListRenderItemInfo,
   type ListViewToken,
 } from "react-native";
+import { MotionContext } from "../../hooks/useReducedMotion";
 import { useShownAtTarget } from "../../hooks/useShownAtTarget";
 import { useTranscriptFollow } from "../../hooks/useTranscriptFollow";
 import { brickPlace } from "../../lib/brickRows";
 import type { RoomPageActions, TranscriptPart } from "../../lib/roomPage";
+import type { QuietRow } from "../../lib/roomChange";
 import type { TranscriptRow } from "../../lib/transcriptRows";
 import { BRICK_PAGE, CONVERSATION } from "../../theme/parts/brick";
+import { NEW_FOR_MS } from "../../theme/parts/motion";
 import { TRANSCRIPT_LIST } from "../../theme/parts/transcript";
 import { say } from "../../wording";
 import { isScrollBarShown } from "../transcriptScrollBar";
@@ -59,9 +63,9 @@ const styles = StyleSheet.create({
   },
 });
 
-/** A row's key. */
+/** What the list knows a row by. */
 function rowKey(row: TranscriptRow): string {
-  return row.key;
+  return row.kind === "message" ? row.listKey : row.key;
 }
 
 /** One row: `index` of `rows`, dropping into place if it `isNew`. */
@@ -104,9 +108,16 @@ function Row({
       return row.sentence === "chat.pollOpened" ? (
         <PollBrick row={row} isNew={isNew} />
       ) : (
-        <JoinRow row={row} />
+        <JoinRow row={row} isNew={isNew} />
       );
   }
+}
+
+/** A quiet row's key, another one when what it tells is another thing. */
+function changeKey(row: QuietRow): string {
+  return "count" in row
+    ? `${row.kind}:${String(row.count)}:${row.figures.join()}`
+    : `${row.kind}:${String(row.figure)}`;
 }
 
 /** What stands under the last row: what changed last in the room, and the sentence of a conversation with no message. */
@@ -115,10 +126,11 @@ const Foot = memo(function Foot({
   emptySentence,
 }: Pick<TranscriptPart, "quiet" | "emptySentence">) {
   const { soft } = useGround();
+  const [atFirst] = useState(quiet);
   return (
     <View style={styles.foot}>
       {quiet?.map((row) => (
-        <ChangeRow key={row.kind} row={row} />
+        <ChangeRow key={changeKey(row)} row={row} isNew={quiet !== atFirst} />
       ))}
       {emptySentence === null ? null : (
         <View style={styles.empty}>
@@ -133,24 +145,28 @@ const Foot = memo(function Foot({
 
 function ConversationView({ transcript, actions }: ConversationProps) {
   const { rows, pull, quiet, emptySentence } = transcript;
-  // The rows that have been drawn: what was there when the page opened does not drop in.
-  const [drawn] = useState(() => new Set(rows.map(rowKey)));
+  // The rows that are old: what was there when the page opened, and what came
+  // a moment ago. The list draws a new row a little after it is handed it.
+  const [old] = useState(() => new Set(rows.map(rowKey)));
   useEffect(() => {
-    for (const row of rows) {
-      drawn.add(row.key);
-    }
-  }, [rows, drawn]);
+    setTimeout(() => {
+      for (const row of rows) {
+        old.add(rowKey(row));
+      }
+    }, NEW_FOR_MS);
+  }, [rows, old]);
   const renderItem = useCallback(
     ({ item, index }: ListRenderItemInfo<TranscriptRow>) => (
       <Row
         rows={rows}
         index={index}
-        isNew={!drawn.has(item.key)}
+        isNew={!old.has(rowKey(item))}
         actions={actions}
       />
     ),
-    [rows, drawn, actions],
+    [rows, old, actions],
   );
+  const isStill = use(MotionContext);
   const list = useRef<ComponentRef<typeof FlatList<TranscriptRow>>>(null);
   const [startKey] = useState(() => pull.toKey);
   // A list that starts at a row is shown when it has gone there, by the timer.
@@ -162,6 +178,7 @@ function ConversationView({ transcript, actions }: ConversationProps) {
     follow,
     noteContentSize,
     noteScroll,
+    noteDrag,
     noteInView,
     noteScrollToIndexFailed,
   } = useTranscriptFollow({
@@ -170,13 +187,23 @@ function ConversationView({ transcript, actions }: ConversationProps) {
     pull,
     footInset: 0,
     startKey,
+    isGliding: isShown && isStill === false,
     noteView: actions.noteView,
   });
   // One callback for the list's whole life, which refuses another.
   const noteViewable = useCallback(
-    (info: { readonly viewableItems: readonly ListViewToken[] }) => {
-      noteShown(info);
-      noteInView(info);
+    ({
+      viewableItems: tokens,
+    }: {
+      readonly viewableItems: readonly ListViewToken[];
+    }) => {
+      // The page goes by the rows' own keys, and the list by what it knows them by.
+      const viewableItems = tokens.map((token) => ({
+        ...token,
+        key: (token.item as TranscriptRow).key,
+      }));
+      noteShown({ viewableItems });
+      noteInView({ viewableItems });
     },
     [noteShown, noteInView],
   );
@@ -203,6 +230,7 @@ function ConversationView({ transcript, actions }: ConversationProps) {
         onContentSizeChange={noteContentSize}
         onLayout={follow}
         onScroll={noteScroll}
+        onScrollBeginDrag={noteDrag}
         onViewableItemsChanged={noteViewable}
         onScrollToIndexFailed={noteScrollToIndexFailed}
         keyboardShouldPersistTaps="handled"

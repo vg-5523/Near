@@ -4,8 +4,16 @@
  * draws the model and passes on what is pressed; it decides nothing.
  */
 
-import { useMemo, useRef, type ReactElement } from "react";
-import { Pressable, StyleSheet, View, type HostInstance } from "react-native";
+import { useEffect, useMemo, useRef, type ReactElement } from "react";
+import {
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  View,
+  type HostInstance,
+} from "react-native";
+import Animated from "react-native-reanimated";
+import { useForming, type Standpoint } from "../../hooks/useForming";
 import { useKeyboardInset } from "../../hooks/useKeyboardInset";
 import { usePollBook } from "../../hooks/usePollBook";
 import { MotionContext, useReducedMotion } from "../../hooks/useReducedMotion";
@@ -18,8 +26,9 @@ import { Conversation } from "./Conversation";
 import { LandingPage } from "./LandingPage";
 import { MembersPage } from "./MembersPage";
 import { MessageBox } from "./MessageBox";
+import { FORMED, usePageMove } from "./Move";
 import { NamePage } from "./NamePage";
-import { NoRoomPage } from "./NoRoomPage";
+import { FormingPage, NoRoomPage } from "./NoRoomPage";
 import { ChangeCard, NewBelow, StandingStrip, VoiceCard } from "./Notices";
 import { PollContext, type PollsHere } from "./pollContext";
 import { PollsPage } from "./PollsPage";
@@ -45,6 +54,7 @@ const styles = StyleSheet.create({
     width: ROOM_PAGE.cornerWidth,
     height: DEBUG_CORNER.height,
   },
+  room: { flex: 1 },
   over: { position: "absolute", left: 0, right: 0 },
 });
 
@@ -90,6 +100,41 @@ function OpenPage({
         />
       );
   }
+}
+
+/** The box of the page open over the room, which comes up from the foot and goes back down. */
+function Over({
+  top,
+  bottom,
+  children,
+}: {
+  readonly top: number;
+  readonly bottom: number;
+  readonly children: ReactElement;
+}) {
+  // The message box under the page lets go of the keyboard, or what is typed on the page would go into it.
+  useEffect(() => {
+    Keyboard.dismiss();
+  }, []);
+  return (
+    <Animated.View style={[styles.over, { top, bottom }]} {...usePageMove()}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Where the reader stands, for the moment a room forms. */
+function standpointOf({
+  transcript,
+  beforeRoom,
+  roomEnded,
+}: RoomPageWiring["model"]): Standpoint {
+  if (transcript !== null) {
+    return "inRoom";
+  }
+  return roomEnded !== null || beforeRoom?.state === "nobodyNear"
+    ? "alone"
+    : "unknown";
 }
 
 /** What stands between the top of the page and the message box. */
@@ -176,8 +221,10 @@ export function BrickRoomPage({ wiring, bottomInset }: BrickRoomPageProps) {
   const people = model.members?.members;
   const wall = useMemo(() => readerFirst(people ?? []), [people]);
   const foot = Math.max(bottomInset, keyboard.bottom);
+  const stillness = useReducedMotion();
+  const isForming = useForming(standpointOf(model), stillness !== false);
   return (
-    <MotionContext value={useReducedMotion()}>
+    <MotionContext value={stillness}>
       <PollContext value={here}>
         <View
           ref={frame}
@@ -197,15 +244,25 @@ export function BrickRoomPage({ wiring, bottomInset }: BrickRoomPageProps) {
             >
               {model.intro === null ? (
                 <>
-                  {model.bar === null ? null : (
-                    <RoomBar
-                      bar={model.bar}
-                      members={wall}
-                      call={book.call}
-                      actions={actions}
-                    />
-                  )}
-                  <Main wiring={wiring} />
+                  <View style={styles.room}>
+                    {model.bar === null ? null : (
+                      <RoomBar
+                        bar={model.bar}
+                        members={wall}
+                        call={book.call}
+                        actions={actions}
+                      />
+                    )}
+                    <Main wiring={wiring} />
+                    {isForming ? (
+                      <Animated.View
+                        style={StyleSheet.absoluteFill}
+                        exiting={FORMED}
+                      >
+                        <FormingPage members={wall} figure={readerFigure} />
+                      </Animated.View>
+                    ) : null}
+                  </View>
                   <Foot wiring={wiring} />
                 </>
               ) : (
@@ -229,18 +286,13 @@ export function BrickRoomPage({ wiring, bottomInset }: BrickRoomPageProps) {
               />
             ) : null}
             {model.open === null ? null : (
-              <View
-                style={[
-                  styles.over,
-                  { top: keyboard.top, bottom: keyboard.bottom },
-                ]}
-              >
+              <Over top={keyboard.top} bottom={keyboard.bottom}>
                 <OpenPage
                   wiring={wiring}
                   here={here}
                   bottomInset={bottomInset}
                 />
-              </View>
+              </Over>
             )}
           </View>
         </View>

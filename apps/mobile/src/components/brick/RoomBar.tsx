@@ -7,8 +7,9 @@
  * debug screen.
  */
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { pairOf } from "../../lib/personLook";
 import type { PollCall } from "../../lib/pollBook";
 import type {
@@ -17,10 +18,12 @@ import type {
   TopBarPart,
 } from "../../lib/roomPage";
 import { WALLS, ROOM_BAR } from "../../theme/parts/brick";
+import { MOTION_MS, WALL_MOVING } from "../../theme/parts/motion";
 import { BRICK_FIXED } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BrickKey } from "./BrickKey";
 import { BrickText } from "./BrickText";
+import { Move, useGliding } from "./Move";
 import { useGround } from "./useGround";
 
 /** The most people the wall has a brick for. */
@@ -60,6 +63,10 @@ export const Wall = memo(function Wall({
   const form = WALLS.find(({ most }) => people.length <= most) ?? WALLS[2];
   const { high, brick, gap } = form;
   const pitch = brick + gap;
+  const [atFirst] = useState(
+    () => new Set(members.map(({ memberKey }) => memberKey)),
+  );
+  const makesWay = useGliding(["left", "top"], MOTION_MS.slide);
   const columns = Math.ceil(people.length / high);
   return (
     <View
@@ -67,23 +74,28 @@ export const Wall = memo(function Wall({
       aria-hidden
       testID="wall"
     >
-      {people.map(({ memberKey, figure, isReader, isAway }, i) => (
-        <View
-          key={memberKey}
-          style={[
-            styles.brick,
-            {
-              left: Math.floor(i / high) * pitch,
-              top: (i % high) * pitch,
-              width: brick,
-              height: brick,
-            },
-            isAway
-              ? styles.away
-              : { backgroundColor: pairOf(figure, isReader).face },
-          ]}
-        />
-      ))}
+      {people.map(({ memberKey, figure, isReader, isAway }, i) => {
+        const place = {
+          left: Math.floor(i / high) * pitch,
+          top: (i % high) * pitch,
+        };
+        const look = [
+          { width: brick, height: brick },
+          isAway
+            ? styles.away
+            : { backgroundColor: pairOf(figure, isReader).face },
+        ];
+        return people.length > WALL_MOVING ? (
+          <View key={memberKey} style={[styles.brick, place, look]} />
+        ) : (
+          <Animated.View
+            key={memberKey}
+            style={[styles.brick, place, makesWay]}
+          >
+            <Move way="fall" isNew={!atFirst.has(memberKey)} style={look} />
+          </Animated.View>
+        );
+      })}
     </View>
   );
 });
@@ -133,18 +145,20 @@ export function RoomBar({ bar, members, call, actions }: RoomBarProps) {
         </View>
       </Pressable>
       {call === null ? null : (
-        <BrickKey
-          look="go"
-          word={say(call.kind === "vote" ? "polls.key" : "polls.results")}
-          count={call.kind === "vote" ? call.count : null}
-          label={
-            call.kind === "vote"
-              ? say("polls.call", { count: call.count })
-              : undefined
-          }
-          onPress={openPolls}
-          testID="polls-call"
-        />
+        <Move key={call.kind === "vote" ? call.count : call.kind} way="drop">
+          <BrickKey
+            look="go"
+            word={say(call.kind === "vote" ? "polls.key" : "polls.results")}
+            count={call.kind === "vote" ? call.count : null}
+            label={
+              call.kind === "vote"
+                ? say("polls.call", { count: call.count })
+                : undefined
+            }
+            onPress={openPolls}
+            testID="polls-call"
+          />
+        </Move>
       )}
     </View>
   );

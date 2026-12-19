@@ -5,7 +5,9 @@
  * reader's vote there, while the poll is open.
  */
 
+import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { mostVotes, outcomeOf, type PollCard } from "../../lib/pollBook";
 import {
   BAND,
@@ -15,6 +17,7 @@ import {
   VOTERS,
   POLL_VIEW,
 } from "../../theme/parts/brick";
+import { MOTION_MS } from "../../theme/parts/motion";
 import {
   BRICK_FIXED,
   BRICK_PEOPLE,
@@ -23,6 +26,7 @@ import {
 } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BrickText } from "./BrickText";
+import { Move, useGliding } from "./Move";
 import { PersonTile } from "./PersonTile";
 import { Voters } from "./Voters";
 
@@ -45,7 +49,9 @@ const styles = StyleSheet.create({
   },
   byWords: { flexShrink: 1, paddingTop: POLL_VIEW.byWordsPadTop },
   bands: { flexGrow: 1, gap: JOINT },
+  grows: { flexBasis: "auto" },
   band: {
+    flexGrow: 1,
     minHeight: BAND.minHeight,
     paddingHorizontal: BAND.padX,
     paddingTop: BAND.padTop,
@@ -104,46 +110,52 @@ function Band({
 }) {
   const { face, deep } = bandPair(index);
   const isOff = vote === undefined || isYours;
+  const [atFirst] = useState(count);
+  const grows = useGliding(["flexGrow"], MOTION_MS.grow, true);
   return (
-    <Pressable
-      accessibilityRole={isClosed ? undefined : "button"}
-      accessibilityLabel={say("polls.band", { text, count, isYours })}
-      accessibilityState={{ disabled: isOff, selected: isYours }}
-      disabled={isOff}
-      onPress={vote}
-      style={({ pressed }) => [
-        styles.band,
-        { flexGrow: count + 0.6, backgroundColor: face },
-        pressed ? styles.pressed : null,
-      ]}
-      testID="poll-answer"
-    >
-      <View style={styles.answer}>
-        <View style={styles.text}>
-          <BrickText
-            role={isMost ? "answerMost" : "answer"}
-            color={BRICK_FIXED.ink}
-          >
-            {text}
-          </BrickText>
+    <Animated.View style={[styles.grows, { flexGrow: count + 0.6 }, grows]}>
+      <Pressable
+        accessibilityRole={isClosed ? undefined : "button"}
+        accessibilityLabel={say("polls.band", { text, count, isYours })}
+        accessibilityState={{ disabled: isOff, selected: isYours }}
+        disabled={isOff}
+        onPress={vote}
+        style={({ pressed }) => [
+          styles.band,
+          { backgroundColor: face },
+          pressed ? styles.pressed : null,
+        ]}
+        testID="poll-answer"
+      >
+        <View style={styles.answer}>
+          <View style={styles.text}>
+            <BrickText
+              role={isMost ? "answerMost" : "answer"}
+              color={BRICK_FIXED.ink}
+            >
+              {text}
+            </BrickText>
+          </View>
+          <Move key={count} way="bump" isNew={count !== atFirst}>
+            <BrickText
+              role={isMost ? "votesMost" : "votes"}
+              color={BRICK_FIXED.ink}
+            >
+              {String(count)}
+            </BrickText>
+          </Move>
         </View>
-        <BrickText
-          role={isMost ? "votesMost" : "votes"}
-          color={BRICK_FIXED.ink}
-        >
-          {String(count)}
-        </BrickText>
-      </View>
-      <View style={styles.voters}>
-        <Voters
-          count={count}
-          readerFigure={isYours ? readerFigure : null}
-          most={VOTERS.most}
-          color={deep}
-          isNamed
-        />
-      </View>
-    </Pressable>
+        <View style={styles.voters}>
+          <Voters
+            count={count}
+            readerFigure={isYours ? readerFigure : null}
+            most={VOTERS.most}
+            color={deep}
+            isNamed
+          />
+        </View>
+      </Pressable>
+    </Animated.View>
   );
 }
 

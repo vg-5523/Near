@@ -15,6 +15,7 @@ import { BRICK_FIXED, BRICK_PEOPLE, PRESS_MIN } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BrickKey } from "./BrickKey";
 import { BrickText } from "./BrickText";
+import { Move } from "./Move";
 import { PersonTile } from "./PersonTile";
 import { PixelIcon } from "./PixelIcon";
 import { useGround } from "./useGround";
@@ -44,6 +45,8 @@ const styles = StyleSheet.create({
   },
   cardWords: {
     flex: 1,
+    minHeight: TILE.message,
+    justifyContent: "center",
     gap: NOTICES.cardWordsGap,
     paddingRight: NOTICES.cardWordsPadRight,
   },
@@ -69,30 +72,32 @@ export function StandingStrip({
   const isQuiet = tone === "quiet";
   const colour = isQuiet ? BRICK_FIXED.white : BRICK_FIXED.ink;
   return (
-    <View
-      style={[styles.strip, isQuiet ? styles.quiet : styles.loud]}
-      accessibilityLiveRegion="polite"
-      testID="standing-strip"
-    >
-      <View style={styles.words}>
-        <BrickText role="strong" color={colour}>
-          {say(sentence)}
-        </BrickText>
-        {report === null ? null : (
-          <BrickText role="body" color={colour}>
-            {say(report)}
+    <View accessibilityLiveRegion="polite">
+      <Move
+        way="fall"
+        style={[styles.strip, isQuiet ? styles.quiet : styles.loud]}
+        testID="standing-strip"
+      >
+        <View style={styles.words}>
+          <BrickText role="strong" color={colour}>
+            {say(sentence)}
           </BrickText>
+          {report === null ? null : (
+            <BrickText role="body" color={colour}>
+              {say(report)}
+            </BrickText>
+          )}
+        </View>
+        {action === null ? null : (
+          <BrickKey
+            look="white"
+            size="small"
+            word={say("strip.useHere")}
+            onPress={actions.connectHere}
+            testID="strip-key"
+          />
         )}
-      </View>
-      {action === null ? null : (
-        <BrickKey
-          look="white"
-          size="small"
-          word={say("strip.useHere")}
-          onPress={actions.connectHere}
-          testID="strip-key"
-        />
-      )}
+      </Move>
     </View>
   );
 }
@@ -118,7 +123,10 @@ function Card({
       accessibilityLiveRegion="polite"
       testID={testID}
     >
-      <View style={[styles.card, { backgroundColor: useGround().bar }]}>
+      <Move
+        way="rise"
+        style={[styles.card, { backgroundColor: useGround().bar }]}
+      >
         {sign}
         <View style={styles.cardWords}>{children}</View>
         {close === null ? null : (
@@ -133,7 +141,7 @@ function Card({
             <PixelIcon name="close" height={16} color={BRICK_FIXED.white} />
           </Pressable>
         )}
-      </View>
+      </Move>
     </View>
   );
 }
@@ -213,14 +221,16 @@ export function NewBelow({
   readonly actions: RoomPageActions;
 }) {
   return (
-    <BrickKey
-      look="go"
-      size="small"
-      isFlat
-      word={say("transcript.newBelow", { count })}
-      sign="down"
-      onPress={actions.goToNewest}
-      testID="new-messages"
-    />
+    <Move way="rise">
+      <BrickKey
+        look="go"
+        size="small"
+        isFlat
+        word={say("transcript.newBelow", { count })}
+        sign="down"
+        onPress={actions.goToNewest}
+        testID="new-messages"
+      />
+    </Move>
   );
 }

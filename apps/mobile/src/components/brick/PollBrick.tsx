@@ -5,18 +5,18 @@
  */
 
 import { memo, use } from "react";
-import { Animated, StyleSheet, View } from "react-native";
-import { useDropIn } from "../../hooks/useDropIn";
+import { StyleSheet, View } from "react-native";
 import { usePanelClock } from "../../hooks/useRoomPolls";
 import { pairOf } from "../../lib/personLook";
 import { outcomeOf, pollIn, type PollCard } from "../../lib/pollBook";
 import type { MarkerRow } from "../../lib/transcriptRows";
-import { DROP, VOTERS, POLL_BRICK } from "../../theme/parts/brick";
+import { VOTERS, POLL_BRICK } from "../../theme/parts/brick";
 import { BRICK_FIXED, type BrickPair } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BrickKey } from "./BrickKey";
 import { BrickText } from "./BrickText";
 import { MessageRun } from "./MessageRun";
+import { Move } from "./Move";
 import { PollContext } from "./pollContext";
 import { Voters } from "./Voters";
 
@@ -131,7 +131,6 @@ function PollKey({ poll }: { readonly poll: PollCard }) {
 function PollBrickView({ row, isNew }: PollBrickProps) {
   const { book, readerFigure } = use(PollContext);
   const poll = pollIn(book, row.pollId);
-  const drop = useDropIn(isNew, DROP);
   const { nickname, figure, isOwn } = row;
   const pair = pairOf(figure, isOwn);
   return (
@@ -139,9 +138,14 @@ function PollBrickView({ row, isNew }: PollBrickProps) {
       speaker={{ name: nickname, figure, isReader: isOwn }}
       isHead
       isWide
+      isNew={isNew}
       testID="marker-row"
     >
-      <Animated.View style={[{ backgroundColor: pair.face }, drop]}>
+      <Move
+        way={isOwn ? "rise" : "fall"}
+        isNew={isNew}
+        style={{ backgroundColor: pair.face }}
+      >
         <View style={styles.words}>
           <BrickText role="sender" color={pair.deep}>
             {say("polls.askedBy", { nickname, isReader: isOwn })}
@@ -172,7 +176,7 @@ function PollBrickView({ row, isNew }: PollBrickProps) {
             {poll === undefined ? null : <PollKey poll={poll} />}
           </View>
         )}
-      </Animated.View>
+      </Move>
     </MessageRun>
   );
 }

@@ -4,18 +4,18 @@
  * draws them.
  */
 
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BrickRoomPage } from "../components/brick/BrickRoomPage";
+import { useFootInset } from "../hooks/useFootInset";
 import { useRoomPage } from "../hooks/useRoomPage";
 import { ThemeProvider } from "../theme/ThemeProvider";
 
 /** The room screen. */
 export function RoomScreen() {
   const wiring = useRoomPage();
-  const { bottom } = useSafeAreaInsets();
+  const foot = useFootInset();
   return (
     <ThemeProvider>
-      <BrickRoomPage wiring={wiring} bottomInset={bottom} />
+      <BrickRoomPage wiring={wiring} bottomInset={foot} />
     </ThemeProvider>
   );
 }

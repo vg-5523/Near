@@ -16,10 +16,7 @@
 import { Stack, type ErrorBoundaryProps } from "expo-router";
 import type { ReactNode } from "react";
 import { KeyboardAvoidingView, StatusBar, View } from "react-native";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { AppButton } from "../src/components/AppButton";
 import { AppText } from "../src/components/AppText";
 import { BrickText } from "../src/components/brick/BrickText";
@@ -28,6 +25,7 @@ import { ScreenFrame } from "../src/components/ScreenFrame";
 import { AppServicesContext } from "../src/hooks/appServices";
 import { useAppFonts } from "../src/hooks/useAppFonts";
 import { useAppWiring } from "../src/hooks/useAppWiring";
+import { useFootInset } from "../src/hooks/useFootInset";
 import { useLogFailure } from "../src/hooks/useLogFailure";
 import { themedStyles } from "../src/theme/themedStyles";
 import { ThemeProvider } from "../src/theme/ThemeProvider";
@@ -53,12 +51,12 @@ function AppTheme({ children }: { readonly children: ReactNode }) {
  * through `keyboardVerticalOffset`; otherwise the two would add up.
  */
 function RootFrame({ children }: { readonly children: ReactNode }) {
-  const insets = useSafeAreaInsets();
+  const foot = useFootInset();
   const styles = useStyles();
   return (
     <KeyboardAvoidingView
       behavior="padding"
-      keyboardVerticalOffset={-insets.bottom}
+      keyboardVerticalOffset={-foot}
       style={styles.root}
     >
       <StatusBar barStyle="light-content" />

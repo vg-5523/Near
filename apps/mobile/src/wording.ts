@@ -468,6 +468,8 @@ const SENTENCES = {
   "chat.noRoom": () =>
     "You are not in a room. A room forms when someone else with the app is near you.",
   "chat.noRoom.head": () => "You are not in a room.",
+  "chat.forming.head": () => "Someone is near.",
+  "chat.forming.why": () => "Your room is forming.",
   "chat.noRoom.why": () =>
     "A room forms when someone else with the app is near you.",
   "chat.room": (values: {

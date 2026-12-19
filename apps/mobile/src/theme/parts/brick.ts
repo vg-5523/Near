@@ -92,10 +92,6 @@ export const LONG_HEADLINE = 60;
 /** The most lines a message being written shows before it scrolls. */
 export const DRAFT_LINES = 5;
 
-/** How far and how long a brick drops into place and a voter hops, in density-independent pixels and milliseconds. */
-export const DROP = { from: -26, ms: 220 } as const;
-export const HOP = { from: -64, ms: 420, isBouncing: true } as const;
-
 /** The measures of `AskFields`, each named for what it is on. */
 export const ASK_FIELDS = {
   questionPadTop: 22,
@@ -240,6 +236,7 @@ export const NAME_PAGE = {
   trackPad: 4,
   blockWidth: 26,
   blockHeight: 26,
+  blockTravel: 26,
 } as const;
 
 /** The measures of `NoRoomPage`, each named for what it is on. */

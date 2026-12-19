@@ -64,6 +64,7 @@ import {
   type ListView,
 } from "../lib/listPlace";
 import type { TranscriptRow } from "../lib/transcriptRows";
+import { GLIDE_MOST, MOTION_MS } from "../theme/parts/motion";
 import { TRANSCRIPT_FOOT, TRANSCRIPT_LIST } from "../theme/parts/transcript";
 
 /** The conversation's list, as its ref holds it. */
@@ -79,6 +80,8 @@ export interface TranscriptFollowInput {
   readonly footInset: number;
   /** The key of the row the list starts at, last in view; `null` to start at the newest. */
   readonly startKey: string | null;
+  /** Whether the list glides to a new row at its end instead of jumping. */
+  readonly isGliding?: boolean;
   readonly noteView: (view: ListView) => void;
 }
 
@@ -116,6 +119,7 @@ function lastKeyAmong(tokens: readonly ListViewToken[]): string | null {
 interface DrawnNow {
   readonly rows: readonly TranscriptRow[];
   readonly footInset: number;
+  readonly isGliding: boolean;
   readonly noteView: (view: ListView) => void;
 }
 
@@ -184,16 +188,19 @@ function useStartRow(
  */
 export function useTranscriptFollow(input: TranscriptFollowInput) {
   const { list, rows, pull, footInset, startKey, noteView } = input;
+  const isGliding = input.isGliding ?? false;
+  // When the list gets where it is gliding; a scroll told before then is the glide's own.
+  const glidesUntil = useRef(0);
   const isAtEnd = useRef(startKey === null);
   const laidOutLength = useRef<number | null>(null);
   const lastInView = useRef<string | null>(null);
   const told = useRef<ListView | null>(null);
   const lastKeyBefore = useRef(rows.at(-1)?.key ?? null);
   const pullsSeen = useRef(pull.count);
-  const now = useRef<DrawnNow>({ rows, footInset, noteView });
+  const now = useRef<DrawnNow>({ rows, footInset, isGliding, noteView });
   useLayoutEffect(() => {
-    now.current = { rows, footInset, noteView };
-  }, [rows, footInset, noteView]);
+    now.current = { rows, footInset, isGliding, noteView };
+  }, [rows, footInset, isGliding, noteView]);
   const { aimKey, aim, noteScrollToIndexFailed } = useStartRow(
     list,
     now,
@@ -212,11 +219,15 @@ export function useTranscriptFollow(input: TranscriptFollowInput) {
     now.current.noteView(view);
   }, []);
 
-  const goToEnd = useCallback(() => {
-    aimKey.current = null;
-    isAtEnd.current = true;
-    list.current?.getNativeScrollRef()?.scrollToEnd({ animated: false });
-  }, [list, aimKey]);
+  const goToEnd = useCallback(
+    (animated = false) => {
+      aimKey.current = null;
+      isAtEnd.current = true;
+      glidesUntil.current = animated ? Date.now() + MOTION_MS.glide : 0;
+      list.current?.getNativeScrollRef()?.scrollToEnd({ animated });
+    },
+    [list, aimKey],
+  );
 
   const follow = useCallback(() => {
     if (aimKey.current !== null) {
@@ -234,7 +245,7 @@ export function useTranscriptFollow(input: TranscriptFollowInput) {
     const isSend = isNewSend(lastKeyBefore.current, rows);
     lastKeyBefore.current = rows.at(-1)?.key ?? null;
     if (isSend || (isAtEnd.current && aimKey.current === null)) {
-      goToEnd();
+      goToEnd(isAtEnd.current && now.current.isGliding);
     }
   }, [rows, aimKey, goToEnd]);
 
@@ -256,15 +267,26 @@ export function useTranscriptFollow(input: TranscriptFollowInput) {
 
   const noteContentSize = useCallback(
     (_width: number, height: number) => {
+      const grownBy = height - (laidOutLength.current ?? height);
       laidOutLength.current = height;
-      follow();
+      const isNewRow = grownBy > 0 && grownBy <= GLIDE_MOST;
+      if (
+        isNewRow &&
+        now.current.isGliding &&
+        isAtEnd.current &&
+        aimKey.current === null
+      ) {
+        goToEnd(true);
+      } else {
+        follow();
+      }
     },
-    [follow],
+    [follow, goToEnd, aimKey],
   );
 
   const noteScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      if (aimKey.current !== null) {
+      if (aimKey.current !== null || Date.now() < glidesUntil.current) {
         return;
       }
       const { contentOffset, contentSize, layoutMeasurement } =
@@ -280,6 +302,11 @@ export function useTranscriptFollow(input: TranscriptFollowInput) {
     },
     [aimKey, tell],
   );
+
+  /** The reader's finger is on the list: where it stands is theirs to say again. */
+  const noteDrag = useCallback(() => {
+    glidesUntil.current = 0;
+  }, []);
 
   const noteInView = useCallback(
     ({
@@ -297,6 +324,7 @@ export function useTranscriptFollow(input: TranscriptFollowInput) {
     follow,
     noteContentSize,
     noteScroll,
+    noteDrag,
     noteInView,
     noteScrollToIndexFailed,
   };

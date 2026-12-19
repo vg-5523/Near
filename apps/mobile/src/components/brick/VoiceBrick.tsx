@@ -4,7 +4,7 @@
  * to the place pressed once it is playing.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -12,19 +12,17 @@ import {
   View,
   type GestureResponderEvent,
 } from "react-native";
+import Animated from "react-native-reanimated";
 import { useSampled } from "../../hooks/useSampled";
 import type { RoomPageActions } from "../../lib/roomPage";
 import type { MessageRow, VoicePhase } from "../../lib/transcriptRows";
 import { playedBars, pressedMs } from "../../lib/voiceLevels";
 import { VOICE, VOICE_BRICK } from "../../theme/parts/brick";
-import {
-  BRICK_FIXED,
-  pressedOpacity,
-  type BrickPair,
-} from "../../theme/tokens";
+import { BRICK_FIXED, type BrickPair } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BlockWave } from "./BlockWave";
 import { BrickText } from "./BrickText";
+import { Move, useGive } from "./Move";
 import { PixelIcon } from "./PixelIcon";
 
 /** How often the place reached is read while it plays. */
@@ -57,7 +55,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  pressed: { opacity: pressedOpacity },
   sound: { flex: 1 },
   time: {
     minWidth: VOICE_BRICK.timeMinWidth,
@@ -151,9 +148,30 @@ function labelOf(phase: VoicePhase | null, durationMs: number): string {
   }
 }
 
+/** The play key's face, which gives under a finger. */
+function PlayFace({
+  isPressed,
+  color,
+  children,
+}: {
+  readonly isPressed: boolean;
+  readonly color: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Animated.View
+      style={[styles.play, { backgroundColor: color }, useGive(isPressed)]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 /** The play key: a spinner while the sound is fetched, and two bars while it plays. */
 function PlayKey({ row, pair, playVoice }: VoiceBrickProps) {
   const { key, voicePhase } = row;
+  const sign = voicePhase === "playing" ? "pause" : "play";
+  const [atFirst] = useState(sign);
   const press = () => {
     playVoice(key);
   };
@@ -163,21 +181,18 @@ function PlayKey({ row, pair, playVoice }: VoiceBrickProps) {
       accessibilityLabel={labelOf(voicePhase, row.voiceMs ?? 0)}
       onPress={press}
       onAccessibilityTap={press}
-      style={({ pressed }) => [
-        styles.play,
-        { backgroundColor: pair.deep },
-        pressed ? styles.pressed : null,
-      ]}
       testID="voice-play"
     >
-      {voicePhase === "loading" ? (
-        <ActivityIndicator size="small" color={pair.face} />
-      ) : (
-        <PixelIcon
-          name={voicePhase === "playing" ? "pause" : "play"}
-          height={28}
-          color={pair.face}
-        />
+      {({ pressed }) => (
+        <PlayFace isPressed={pressed} color={pair.deep}>
+          {voicePhase === "loading" ? (
+            <ActivityIndicator size="small" color={pair.face} />
+          ) : (
+            <Move key={sign} way="pop" isNew={sign !== atFirst}>
+              <PixelIcon name={sign} height={28} color={pair.face} />
+            </Move>
+          )}
+        </PlayFace>
       )}
     </Pressable>
   );

@@ -3,22 +3,23 @@
  * three things to know, each on a band of colour, and the one key to go on.
  */
 
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import {
-  Animated,
   Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
 } from "react-native";
-import { useDropIn } from "../../hooks/useDropIn";
+import Animated from "react-native-reanimated";
 import type { IntroPart } from "../../lib/introPage";
 import type { RoomPageActions } from "../../lib/roomPage";
-import { DROP, JOINT, SMALL_PAGE, LANDING } from "../../theme/parts/brick";
+import { JOINT, SMALL_PAGE, LANDING } from "../../theme/parts/brick";
+import { LANDING_FALLS, MOTION_EVERY_MS } from "../../theme/parts/motion";
 import { BRICK_FIXED, BRICK_PEOPLE, BRICK_YOU } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BrickText } from "./BrickText";
+import { Move, useKeyTravel } from "./Move";
 import { PixelIcon } from "./PixelIcon";
 import { useGround } from "./useGround";
 
@@ -31,9 +32,6 @@ export interface LandingPageProps {
 
 /** The bands' colours, from the top. */
 const BAND_PEOPLE = [0, 2, 1] as const;
-
-/** When each band falls, and the key after them, from when the page opens. */
-const FALLS = { firstMs: 200, everyMs: 120, keyMs: 750 } as const;
 
 const EDGE = 8;
 
@@ -83,7 +81,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     backgroundColor: BRICK_YOU.face,
   },
-  keyPressed: { transform: [{ translateY: EDGE }] },
   keyWord: {
     flex: 1,
     paddingLeft: LANDING.keyWordPadLeft,
@@ -101,7 +98,7 @@ const styles = StyleSheet.create({
   next: { paddingHorizontal: LANDING.nextPadX, paddingTop: LANDING.nextPadTop },
 });
 
-/** The app's mark: five places taken, one of them by someone green and one by someone pink. */
+/** The app's mark: five places taken, one of them by someone green and one by someone pink. It is built from the foot up. */
 const MARK = [
   { left: 0, top: 0, color: BRICK_FIXED.white },
   { left: 15, top: 0, color: BRICK_FIXED.white },
@@ -123,12 +120,30 @@ function Band({
   readonly delayMs: number;
   readonly testID: string;
 }) {
-  const fall = useDropIn(true, { ...DROP, delayMs });
   return (
-    <Animated.View style={[styles.band, { backgroundColor: color }, fall]}>
+    <Move
+      way="drop"
+      delayMs={delayMs}
+      style={[styles.band, { backgroundColor: color }]}
+    >
       <BrickText role="band" color={BRICK_FIXED.ink} testID={testID}>
         {words}
       </BrickText>
+    </Move>
+  );
+}
+
+/** The face of the key to go on, down on the page while it `isPressed`. */
+function GoOnFace({
+  isPressed,
+  children,
+}: {
+  readonly isPressed: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Animated.View style={[styles.keyFace, useKeyTravel(isPressed, EDGE)]}>
+      {children}
     </Animated.View>
   );
 }
@@ -141,9 +156,8 @@ function GoOn({
   readonly word: string;
   readonly goOn: () => void;
 }) {
-  const fall = useDropIn(true, { ...DROP, delayMs: FALLS.keyMs });
   return (
-    <Animated.View style={fall}>
+    <Move way="rise" delayMs={LANDING_FALLS.keyMs}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={word}
@@ -154,20 +168,24 @@ function GoOn({
         {({ pressed }) => (
           <>
             <View style={styles.keyEdge} />
-            <View style={[styles.keyFace, pressed ? styles.keyPressed : null]}>
+            <GoOnFace isPressed={pressed}>
               <View style={styles.keyWord}>
                 <BrickText role="goOn" color={BRICK_FIXED.ink}>
                   {word}
                 </BrickText>
               </View>
-              <View style={styles.keySign}>
+              <Move
+                way="pop"
+                delayMs={LANDING_FALLS.signMs}
+                style={styles.keySign}
+              >
                 <PixelIcon name="arrow" height={32} color={BRICK_YOU.face} />
-              </View>
-            </View>
+              </Move>
+            </GoOnFace>
           </>
         )}
       </Pressable>
-    </Animated.View>
+    </Move>
   );
 }
 
@@ -187,8 +205,10 @@ function LandingPageView({ intro, actions, bottomInset }: LandingPageProps) {
       {isSmall ? null : (
         <View style={styles.mark} aria-hidden>
           {MARK.map(({ color, left, top }, i) => (
-            <View
+            <Move
               key={i}
+              way="square"
+              delayMs={(MARK.length - 1 - i) * MOTION_EVERY_MS.mark}
               style={[styles.markBrick, { left, top, backgroundColor: color }]}
             />
           ))}
@@ -211,7 +231,10 @@ function LandingPageView({ intro, actions, bottomInset }: LandingPageProps) {
             key={sentence}
             words={say(sentence)}
             color={BRICK_PEOPLE[BAND_PEOPLE[i] ?? 0].face}
-            delayMs={FALLS.firstMs + i * FALLS.everyMs}
+            delayMs={
+              LANDING_FALLS.firstMs +
+              (sentences.length - 1 - i) * LANDING_FALLS.everyMs
+            }
             testID={
               sentence === intro.promise ? "intro-promise" : "intro-sentence"
             }

@@ -21,6 +21,7 @@ import { BRICK_FIXED, BRICK_TYPE, BRICK_YOU } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BrickKey } from "./BrickKey";
 import { BrickText } from "./BrickText";
+import { Move } from "./Move";
 import { PersonTile } from "./PersonTile";
 import { useGround } from "./useGround";
 
@@ -167,6 +168,7 @@ export function MessageBox({
   const { bar } = useGround();
   const isOff = composer.hint !== "chat.composer" || reader === null;
   const isEmpty = draft === "";
+  const [figureAtFirst] = useState(reader?.figure);
   return (
     <View style={[styles.bar, { backgroundColor: bar }]} testID="composer-bar">
       <View style={[styles.box, isOff ? null : styles.on]}>
@@ -180,7 +182,13 @@ export function MessageBox({
             style={styles.reader}
             testID="name-key"
           >
-            <PersonTile figure={reader.figure} isReader size={TILE.box} />
+            <PersonTile
+              key={reader.figure}
+              figure={reader.figure}
+              isReader
+              size={TILE.box}
+              buildAfterMs={reader.figure === figureAtFirst ? null : 0}
+            />
           </Pressable>
         )}
         <Words
@@ -202,33 +210,39 @@ export function MessageBox({
         ) : null}
       </View>
       {isEmpty || composer.send === "off" ? null : (
-        <BrickKey
-          look="go"
-          word={say("chat.send")}
-          isDisabled={composer.send !== "ready"}
-          onPress={actions.send}
-          testID="send-button"
-        />
+        <Move way="pop">
+          <BrickKey
+            look="go"
+            word={say("chat.send")}
+            isDisabled={composer.send !== "ready"}
+            onPress={actions.send}
+            testID="send-button"
+          />
+        </Move>
       )}
       {isEmpty && reader !== null ? (
-        <BrickKey
-          look="quiet"
-          sign="polls"
-          label={say("polls.key")}
-          onPress={() => {
-            actions.openSheet("polls");
-          }}
-          testID="polls-key"
-        />
+        <Move way="pop">
+          <BrickKey
+            look="quiet"
+            sign="polls"
+            label={say("polls.key")}
+            onPress={() => {
+              actions.openSheet("polls");
+            }}
+            testID="polls-key"
+          />
+        </Move>
       ) : null}
       {composer.send === "record" ? (
-        <BrickKey
-          look="quiet"
-          sign="mic"
-          label={say("voice.record")}
-          onPress={actions.recordVoice}
-          testID="record-button"
-        />
+        <Move way="pop">
+          <BrickKey
+            look="quiet"
+            sign="mic"
+            label={say("voice.record")}
+            onPress={actions.recordVoice}
+            testID="record-button"
+          />
+        </Move>
       ) : null}
     </View>
   );

@@ -1,16 +1,17 @@
 /**
  * Who voted for something: one small figure for each vote, all alike because
- * nobody is told who, and the reader's own tile first among them, which hops
- * into its place when they vote.
+ * nobody is told who, and the reader's own tile first among them. Whoever
+ * votes while it is looked at hops into their place.
  */
 
 import { memo, useState } from "react";
-import { Animated, StyleSheet, View } from "react-native";
-import { useDropIn } from "../../hooks/useDropIn";
-import { HOP, TILE, VOTERS, VOTERS_ROW } from "../../theme/parts/brick";
+import { StyleSheet, View } from "react-native";
+import { TILE, VOTERS, VOTERS_ROW } from "../../theme/parts/brick";
+import { MOTION_EVERY_MS } from "../../theme/parts/motion";
 import { BRICK_FIXED } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BrickText } from "./BrickText";
+import { Move } from "./Move";
 import { PersonTile, Voter } from "./PersonTile";
 
 /** Props of `Voters`. */
@@ -31,7 +32,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-end",
     gap: VOTERS.gap,
-    overflow: "hidden",
   },
   reader: {
     flexDirection: "row",
@@ -40,7 +40,7 @@ const styles = StyleSheet.create({
   },
 });
 
-/** The reader's tile, hopping in when the vote is made while it is looked at. */
+/** The reader's tile. */
 function Reader({
   figure,
   isHopping,
@@ -50,16 +50,15 @@ function Reader({
   readonly isHopping: boolean;
   readonly isNamed: boolean;
 }) {
-  const hop = useDropIn(isHopping, HOP);
   return (
-    <Animated.View style={[styles.reader, hop]}>
+    <Move way="hop" isNew={isHopping} style={styles.reader}>
       <PersonTile figure={figure} isReader size={TILE.voter} />
       {isNamed ? (
         <BrickText role="keySmall" color={BRICK_FIXED.ink}>
           {say("polls.you")}
         </BrickText>
       ) : null}
-    </Animated.View>
+    </Move>
   );
 }
 
@@ -72,6 +71,10 @@ export const Voters = memo(function Voters({
   isNamed = false,
 }: VotersProps) {
   const [wasIn] = useState(readerFigure !== null);
+  const [seen, setSeen] = useState({ before: count, now: count });
+  if (seen.now !== count) {
+    setSeen({ before: seen.now, now: count });
+  }
   const others = Math.min(count, most) - (readerFigure === null ? 0 : 1);
   return (
     <View
@@ -84,7 +87,14 @@ export const Voters = memo(function Voters({
         <Reader figure={readerFigure} isHopping={!wasIn} isNamed={isNamed} />
       )}
       {Array.from({ length: Math.max(0, others) }, (_, i) => (
-        <Voter key={i} size={VOTERS.size} color={color} />
+        <Move
+          key={i}
+          way="hop"
+          isNew={i >= seen.before}
+          delayMs={(i - seen.before) * MOTION_EVERY_MS.square}
+        >
+          <Voter size={VOTERS.size} color={color} />
+        </Move>
       ))}
     </View>
   );

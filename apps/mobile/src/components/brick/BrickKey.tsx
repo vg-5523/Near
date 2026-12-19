@@ -3,10 +3,13 @@
  * when pressed. Yellow is the one to press next.
  */
 
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { RAISED, RAISED_KEY } from "../../theme/parts/brick";
 import { BRICK_FIXED, BRICK_YOU, PRESS_MIN } from "../../theme/tokens";
 import { BrickText } from "./BrickText";
+import { useKeyTravel } from "./Move";
 import { PixelIcon, type SignName } from "./PixelIcon";
 import { useGround } from "./useGround";
 
@@ -93,6 +96,36 @@ function useKeyColours(look: KeyLook, isDisabled: boolean) {
   }
 }
 
+/** A key's face, on its edge, `edge` lower while it `isPressed`. */
+function Face({
+  isPressed,
+  edge,
+  hasWord,
+  minHeight,
+  color,
+  children,
+}: {
+  readonly isPressed: boolean;
+  readonly edge: number;
+  readonly hasWord: boolean;
+  readonly minHeight: number;
+  readonly color: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Animated.View
+      style={[
+        styles.face,
+        hasWord ? styles.words : null,
+        { minHeight, backgroundColor: color },
+        useKeyTravel(isPressed, edge),
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 /** A key. */
 export function BrickKey({
   look,
@@ -125,16 +158,12 @@ export function BrickKey({
           <View
             style={[styles.edge, { top: edge, backgroundColor: edgeColour }]}
           />
-          <View
-            style={[
-              styles.face,
-              word === undefined ? null : styles.words,
-              {
-                minHeight: height,
-                backgroundColor: face,
-                transform: [{ translateY: pressed ? edge : 0 }],
-              },
-            ]}
+          <Face
+            isPressed={pressed}
+            edge={edge}
+            hasWord={word !== undefined}
+            minHeight={height}
+            color={face}
           >
             {word === undefined ? null : (
               <View style={styles.word}>
@@ -153,7 +182,7 @@ export function BrickKey({
             {sign === undefined ? null : (
               <PixelIcon name={sign} height={SIGN_HEIGHT[size]} color={ink} />
             )}
-          </View>
+          </Face>
         </>
       )}
     </Pressable>

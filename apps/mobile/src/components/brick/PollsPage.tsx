@@ -11,6 +11,7 @@ import {
 } from "@proximity/shared/protocol";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { usePanelClock } from "../../hooks/useRoomPolls";
 import type { PollsPanelInputs } from "../../hooks/useRoomPage";
 import { readyToAsk } from "../../lib/pollBook";
@@ -22,6 +23,7 @@ import { AnswerField, MoreAnswers, QuestionField } from "./AskFields";
 import { BrickKey } from "./BrickKey";
 import { BrickText } from "./BrickText";
 import { FullPage } from "./FullPage";
+import { usePageMove } from "./Move";
 import type { PollsHere } from "./pollContext";
 import { PastPoll, PollView } from "./PollView";
 
@@ -34,6 +36,8 @@ export interface PollsPageProps {
 }
 
 const styles = StyleSheet.create({
+  under: { flex: 1 },
+  over: StyleSheet.absoluteFill,
   roll: { flex: 1 },
   content: {
     flexGrow: 1,
@@ -268,22 +272,37 @@ function AskPage({
 export function PollsPage(props: PollsPageProps) {
   const [isAsking, setIsAsking] = useState(false);
   const [draft, setDraft] = useState(NOTHING_ASKED);
-  return isAsking ? (
-    <AskPage
-      panel={props.panel}
-      draft={draft}
-      setDraft={setDraft}
-      goBack={() => {
-        setIsAsking(false);
-      }}
-      bottomInset={props.bottomInset}
-    />
-  ) : (
-    <PollList
-      {...props}
-      goAsk={() => {
-        setIsAsking(true);
-      }}
-    />
+  const pushed = usePageMove(true);
+  const goBack = () => {
+    setIsAsking(false);
+  };
+  return (
+    <>
+      <View
+        style={styles.under}
+        aria-hidden={isAsking}
+        accessibilityElementsHidden={isAsking}
+        importantForAccessibility={isAsking ? "no-hide-descendants" : "auto"}
+      >
+        <PollList
+          {...props}
+          close={isAsking ? goBack : props.close}
+          goAsk={() => {
+            setIsAsking(true);
+          }}
+        />
+      </View>
+      {isAsking ? (
+        <Animated.View style={styles.over} {...pushed}>
+          <AskPage
+            panel={props.panel}
+            draft={draft}
+            setDraft={setDraft}
+            goBack={goBack}
+            bottomInset={props.bottomInset}
+          />
+        </Animated.View>
+      ) : null}
+    </>
   );
 }

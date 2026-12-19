@@ -23,11 +23,17 @@ import {
   MEMBERS_WALL,
   MEMBERS_PAGE,
 } from "../../theme/parts/brick";
+import {
+  MEMBERS_FALLING,
+  MOTION_EVERY_MS,
+  MOTION_MS,
+} from "../../theme/parts/motion";
 import { useTheme } from "../../theme/ThemeProvider";
 import { BRICK_FIXED } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BrickText } from "./BrickText";
 import { FullPage } from "./FullPage";
+import { Move } from "./Move";
 import { PersonTile } from "./PersonTile";
 
 /** Props of `MembersPage`. */
@@ -73,16 +79,22 @@ const styles = StyleSheet.create({
 const Member = memo(function Member({
   member,
   isLow,
+  index,
 }: {
   readonly member: MemberEntry | null;
   readonly isLow: boolean;
+  /** Where they are in the list. */
+  readonly index: number;
 }) {
   if (member === null) {
     return <View style={styles.member} />;
   }
   const { nickname, figure, isReader, isAway } = member;
   return (
-    <View
+    <Move
+      way="rise"
+      isNew={index < MEMBERS_FALLING}
+      delayMs={MOTION_MS.pageIn / 2 + index * MOTION_EVERY_MS.member}
       style={[
         styles.member,
         isLow ? styles.low : null,
@@ -109,7 +121,7 @@ const Member = memo(function Member({
           {say("chat.member", { nickname, isReader, isAway })}
         </BrickText>
       </View>
-    </View>
+    </Move>
   );
 });
 
@@ -142,8 +154,11 @@ export function MembersPage({
         columnWrapperStyle={across > 1 ? styles.row : undefined}
         numColumns={across}
         data={places}
-        renderItem={({ item }: ListRenderItemInfo<MemberEntry | null>) => (
-          <Member member={item} isLow={isLow} />
+        renderItem={({
+          item,
+          index,
+        }: ListRenderItemInfo<MemberEntry | null>) => (
+          <Member member={item} isLow={isLow} index={index} />
         )}
         keyExtractor={(member, i) => member?.memberKey ?? `empty:${String(i)}`}
         ListHeaderComponent={

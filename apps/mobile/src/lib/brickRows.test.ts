@@ -8,6 +8,7 @@ function message(key: string, more: Partial<MessageRow> = {}): MessageRow {
   return {
     kind: "message",
     key,
+    listKey: key,
     isOwn: false,
     isHead: false,
     isDense: false,

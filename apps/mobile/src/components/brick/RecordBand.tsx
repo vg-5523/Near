@@ -14,6 +14,7 @@ import { say } from "../../wording";
 import { BlockWave } from "./BlockWave";
 import { BrickKey } from "./BrickKey";
 import { BrickText } from "./BrickText";
+import { Move } from "./Move";
 
 type Bar = NonNullable<VoicePart["bar"]>;
 
@@ -141,7 +142,7 @@ function Telling({ bar, actions }: RecordBandProps) {
 export function RecordBand({ bar, actions }: RecordBandProps) {
   const isSending = bar.phase === "sending";
   return (
-    <View style={styles.band} testID="recorder-bar">
+    <Move way="rise" style={styles.band} testID="recorder-bar">
       {bar.phase === "waiting" && bar.isAtMax ? (
         <View accessibilityLiveRegion="polite">
           <BrickText role="body" color={BRICK_FIXED.ink}>
@@ -172,6 +173,6 @@ export function RecordBand({ bar, actions }: RecordBandProps) {
           <ActivityIndicator size="small" color={BRICK_FIXED.ink} />
         ) : null}
       </View>
-    </View>
+    </Move>
   );
 }

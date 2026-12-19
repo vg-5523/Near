@@ -83,6 +83,7 @@ const NOTICES: readonly Notice[] = [
 const ROW: MessageLine = {
   kind: "message",
   key: "memo",
+  listKey: "memo",
   isOwn: false,
   isHead: true,
   isDense: false,

@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { BRICK, BRICK_PAGE, JOINT, TILE } from "../../theme/parts/brick";
 import { say } from "../../wording";
+import { Move } from "./Move";
 import { PersonTile } from "./PersonTile";
 
 /** Who said something. */
@@ -25,6 +26,8 @@ export interface MessageRunProps {
   readonly isHead: boolean;
   /** Whether the brick runs to the edge of the phone. */
   readonly isWide?: boolean;
+  /** Whether it has just come, so that the tile comes in with it. */
+  readonly isNew?: boolean;
   readonly children: ReactNode;
   readonly testID: string;
 }
@@ -49,6 +52,7 @@ export function MessageRun({
   speaker: { name, figure, isReader },
   isHead,
   isWide = false,
+  isNew = false,
   children,
   testID,
 }: MessageRunProps) {
@@ -68,11 +72,13 @@ export function MessageRun({
       <View style={styles.tile}>
         {isHead ? (
           <View accessible={label !== undefined} accessibilityLabel={label}>
-            <PersonTile
-              figure={figure}
-              isReader={isReader}
-              size={TILE.message}
-            />
+            <Move way="pop" isNew={isNew}>
+              <PersonTile
+                figure={figure}
+                isReader={isReader}
+                size={TILE.message}
+              />
+            </Move>
           </View>
         ) : null}
       </View>

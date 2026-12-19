@@ -83,6 +83,8 @@ export interface MessageRow {
   readonly kind: "message";
   /** The message's id, or the token of the reader's own line not yet delivered. */
   readonly key: string;
+  /** What the list knows the row by: its key, or on the reader's own line its token, which it keeps as it is delivered, so that the row that was drawn stays. */
+  readonly listKey: string;
   readonly isOwn: boolean;
   /** Whether it heads a run: its sender's name and figure, and the space above. */
   readonly isHead: boolean;
@@ -219,6 +221,7 @@ type ReadLine =
   | {
       readonly kind: "message";
       readonly key: string;
+      readonly listKey: string;
       /** The sender's member key: the reader's own for the reader's lines. */
       readonly sender: string;
       readonly isOwn: boolean;
@@ -302,6 +305,7 @@ function ownLine(
   return {
     kind: "message",
     key: line.token,
+    listKey: line.token,
     sender: input.you,
     isOwn: true,
     name: input.readerName,
@@ -330,6 +334,7 @@ function readLine(entry: LogEntry, input: TranscriptInput): ReadLine {
       return {
         kind: "message",
         key: message.id,
+        listKey: isOwn ? message.token : message.id,
         sender,
         isOwn,
         name: isOwn ? input.readerName : senderNickname(message, input.seen),
@@ -351,6 +356,7 @@ function readLine(entry: LogEntry, input: TranscriptInput): ReadLine {
       return {
         kind: "message",
         key: memo.memoId,
+        listKey: memo.memoId,
         sender,
         isOwn,
         name: isOwn ? input.readerName : senderNickname(memo, input.seen),
@@ -447,6 +453,7 @@ export function transcriptRows(
     rows.push({
       kind: "message",
       key: line.key,
+      listKey: line.listKey,
       isOwn: line.isOwn,
       isHead: isFirst || isAfterBreak || line.sender !== lastSender,
       isDense: input.isDense,
