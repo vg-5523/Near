@@ -411,3 +411,12 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** the owner's report from iPhones on the published web build, 2026-11-15. Reproduced in this repository's web build in the Chromaphore browser, with `navigator.permissions.query` and `navigator.geolocation` replaced from the console and the page's own script run again over them.
 - **Cause:** the app's side confirmed by reading and by the reproduction; what Safari's Permissions API really answers on those iPhones is not confirmed. The installed `expo-location`'s web code (`node_modules/expo-location/build/ExpoLocation.web.js`, `getPermissionsAsync`) trusts `navigator.permissions.query`: when it says `denied` the app was refused without `navigator.geolocation.getCurrentPosition` ever being called, at open, at every report and after a reload; when it says `prompt`, the open's report worked but every later report, which does not ask, answered "refused" within 30 s; when the Permissions API is absent, it threw and the page said the phone couldn't find where it is, for good. Nothing on the page asked again.
 - **Fix:** in the web build the browser's own call decides (`apps/mobile/src/lib/browserLocation.ts`, `devicePermission.web.ts`): asking always calls `getCurrentPosition`, only `PERMISSION_DENIED` is refused, and once a call on the page gave a position, later reports read without asking. The refused page in a browser has a Try again key that asks again. Each check is in the debug screen's record of device readings: what the Permissions API said, whether the call was made, and its error. Seen recovering in all three stand-ins; not run on an iPhone.
+
+### `error TS2339: Property 'base64' does not exist on type 'File'.`
+- **Where:** `npm run check:types`, the web type program (`apps/mobile/tsconfig.web.json`), for a `.native.ts` file that uses `expo-file-system` 58 (2026-12-19). The native program accepts the same file.
+- **Cause:** confirmed by reading the package and by the fix: its web declarations are of a file that can do nothing, and the web program compiles `.native.ts` files too.
+- **Fix:** `apps/mobile/src/lib/voiceFile.ts` is the one file that imports the package, and spells the part of a phone's file it uses.
+
+### Symptom: ffmpeg writes no file: `The encoder 'aac' is experimental but experimental codecs are not enabled, add '-strict -2' if you want to use it.`
+- **Where:** making a test recording with the old ffmpeg that comes with a Python package (2026-12-19).
+- **Fix:** add `-strict -2` before the output's name.

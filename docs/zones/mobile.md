@@ -170,6 +170,11 @@ Not here: the wire types, which are in `packages/shared/src/protocol/`. The gate
 - **"No room" is not `beforeRoom !== null`:** `model.beforeRoom` is `null` while the page of a room that ended stands in its place (`roomEnded`). A part that asks whether the reader has a room reads `model.bar`, `model.transcript`, or both pages.
 - **The lead's defaults (2026-11-15), open to the owner:** the joined and moved rows end at the next line in the log, where the mockup keeps them in the line where it happened (that needs a marker in the log, a later task); the page of a room that ended stands until a room comes or the page reloads, and says only "You're no longer in a room.", since the phone cannot tell why (the lead's wording, 2026-11-15).
 - **A figure of the room before (the moved card, the page of a room that ended) is the stand-in `memberCue` of that room,** never `memberFigure` with `cues`: the server's numbers are the room now's. When X2 brings the server's numbers, the old room's has to be kept when it is noted.
+- **Voice memos: the rules are in two plain modules, and the phone is behind two small interfaces.** `src/lib/voiceRecorder.ts` decides what a recording does and is given a `VoiceDevice`; `voicePlayer.ts` decides what plays and is given `VoiceSound`s. Only `useVoiceDevice.native.ts`, `voiceSound.native.ts` and `voiceFile.ts` touch the phone's libraries, and no test runs them: a change there is seen only on a phone.
+- **The phone has one recorder, so what is asked of it is done in turn** (`#inTurn` in `voiceRecorder.ts`). Without it a press of Record, Discard, Record has the first recording's discard stop the second. Proof: `voiceRecorder.test.ts`.
+- **The audio mode allows recording only while a recording goes.** On iOS sound goes to the earpiece while it does. Every way out of a recording sets `PLAYING_MODE` again.
+- **Nothing plays a memo but a press,** and the player lets go of a memo the conversation no longer holds as playable: gone by its time, its room, or a merge. `useVoice` tells it through `hold`.
+- **A browser may refuse the first play of a memo,** because fetching it comes between the press and the sound. The audio is kept, so the next press plays.
 
 ## What has gone wrong
 
