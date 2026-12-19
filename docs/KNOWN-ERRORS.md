@@ -431,3 +431,28 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** an Android 15 emulator on Vrishin's Windows machine, emulator 37.3.10, 2026-12-19. The recording was sent and arrived, and ffmpeg measured it at -91 dB. It was started with `-allow-host-audio`.
 - **Cause:** confirmed by the fix: the emulator's virtual microphone does not take the machine's own until it is told to, and `-allow-host-audio` only permits it.
 - **Fix:** once it has booted, `adb -s emulator-5554 emu avd hostmicon`, after each start. The next recording held the room's sound.
+
+### Symptom: on Android, with the keyboard open, the message box stands a whole keyboard too high, with an empty stretch between it and the keyboard
+- **Where:** the room page on an Android 15 emulator, Expo Go 58.0.7, `react-native-safe-area-context` 5.11.1 (2026-12-19). The page drawn before it read the same value, so it would have done the same there; that was not tried.
+- **Cause:** confirmed by logging both values as the keyboard opened: `useSafeAreaInsets().bottom` went from 24 to 336, the keyboard's height, after the root layout's `KeyboardAvoidingView` had already made the page that much shorter. The page gave the inset up as if it were the phone's own bar. What puts the keyboard into the inset is not known; the library asks Android for the bars only.
+- **Fix:** `useFootInset` (`apps/mobile/src/hooks/useFootInset.ts`) takes an inset taller than any phone's bar, 100, for the keyboard's and keeps the last one that was a bar's. The root layout and the room page both use it.
+
+### Symptom: on a phone, a key on a scrolling page is many times its height, with its word off the screen
+- **Where:** "Close this poll" on the polls page, on Vrishin's iPhone and then on an Android 15 emulator (934 pixels high there), Expo Go 58.0.7, 2026-12-19. The same page in a browser was right.
+- **Cause:** confirmed by taking the one line out: the key's face had `flexGrow: 1`. React Native's layout stretches a growing child to the free height of the page around it even when its own parent is only as high as its content; a browser does not.
+- **Fix:** the face in `BrickKey.tsx` does not grow. Look at a page with a growing child inside a scroll view on a phone, not only in a browser.
+
+### Symptom: on an iPhone, the tops of large numbers and letters are cut off flat
+- **Where:** the vote counts on the polls page, on Vrishin's iPhone in Expo Go, 2026-12-19. Not on Android or in a browser.
+- **Cause:** read in React Native 0.88 (`RCTApplyBaselineOffsetForRange` in `RCTAttributedTextUtils.mm`) and matched by measure: a line height under the font's own (1.27 of the size, for Overpass) is not centred on iOS. The text stands on the line's lower edge, and the view cuts what reaches above it. A line of 30 for a size of 30 loses 3, as in the picture.
+- **Fix:** `tightLineSpace` (`src/theme/theme.ts`), which `BrickText` adds on iOS. Not yet seen on an iPhone.
+
+### Symptom: on Android, a text field takes one letter, then loses the focus, and what is typed next goes nowhere (in Expo Go the letter `i` opens the inspector)
+- **Where:** the poll's question, on an Android 15 emulator in Expo Go 58.0.7, 2026-12-19, with `lineHeight: undefined` in the field's style.
+- **Cause:** confirmed by putting the line height back and changing nothing else. Why a field without one does this was not looked for.
+- **Fix:** a field keeps its role's line height.
+
+### `[runtime not ready]: TypeError: Cannot read property 'EventEmitter' of undefined`
+- **Where:** the first time the app is opened in Expo Go after an Android 15 emulator starts, on both starts of 2026-12-19. Never at a later open, and not on Vrishin's iPhone.
+- **Cause:** not confirmed. It comes before any of the app's own code runs.
+- **Workaround:** open the app again.

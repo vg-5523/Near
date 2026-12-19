@@ -121,3 +121,47 @@ export function typeStyle(role: TypeRole, theme: Theme): TypeStyle {
       role.trackingEm === undefined ? undefined : role.trackingEm * fontSize,
   };
 }
+
+/** Overpass, as fractions of its size: how far its line stands above the baseline and hangs below it, and how high its tallest letter is, an accented capital. */
+const FACT_LINE = { above: 0.883, below: 0.383, tallest: 0.93 } as const;
+
+/** The space of a text whose line is shorter than its font's own. */
+export interface TightLineSpace {
+  readonly paddingTop: number;
+  readonly marginTop: number;
+  readonly marginBottom: number;
+}
+
+/**
+ * The space that shows the whole of a text in `role` on an iPhone, and sets
+ * it where the other platforms do; `null` when its line is no shorter than
+ * its font's own.
+ *
+ * iOS stands a line shorter than the font's own on its lower edge, and cuts
+ * what reaches above a text's first line; the other platforms centre it and
+ * cut nothing. The margins take back what the padding adds, so the text
+ * takes the same room on the page. Both are drawn sizes: unlike a text's size
+ * and line height, the phone does not scale them.
+ */
+export function tightLineSpace(
+  role: TypeRole,
+  theme: Theme,
+): TightLineSpace | null {
+  if (role.face !== "fact") {
+    return null;
+  }
+  const { fontSize, lineHeight } = typeStyle(role, theme);
+  const phoneScale = theme.fontScale / theme.textFactor;
+  const size = fontSize * phoneScale;
+  const missing =
+    (FACT_LINE.above + FACT_LINE.below) * size - lineHeight * phoneScale;
+  if (missing <= 0) {
+    return null;
+  }
+  const accent = (FACT_LINE.tallest - FACT_LINE.above) * size;
+  return {
+    paddingTop: missing + accent,
+    marginTop: -(missing / 2 + accent),
+    marginBottom: -missing / 2,
+  };
+}

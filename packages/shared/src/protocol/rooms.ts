@@ -93,6 +93,20 @@ export const joinedRoomSchema = z
 export type JoinedRoom = z.output<typeof joinedRoomSchema>;
 
 /**
+ * How often a member may ask for another nickname in their room: `allowed`
+ * times in all, and `left` of those still to come.
+ */
+export const renamesSchema = z
+  .object({
+    left: z.number().int().min(0),
+    allowed: z.number().int().min(0),
+  })
+  .readonly();
+
+/** The nickname changes a member has in their room. */
+export type Renames = z.output<typeof renamesSchema>;
+
+/**
  * What a user is told about where they are.
  *
  * `you` is the member key of the user the state is sent to, in every room
@@ -102,6 +116,8 @@ export type JoinedRoom = z.output<typeof joinedRoomSchema>;
  * members crossed into this one by a merge at this calculation (rule 9); all
  * three are empty unless the reason is `members`. `reachM` is how far the room
  * reaches from the reader, by `reach.ts`; like `you` it is the reader's own.
+ * So is `renames`, the nickname changes they have left in this room, `null`
+ * with no room.
  *
  * `mergedFrom` is the reader's own too, in every state: the rooms they were
  * merged out of, oldest first, since they last entered a room any other way,
@@ -115,6 +131,7 @@ export const roomStateSchema = z
     you: memberKeySchema,
     room: roomSchema.nullable(),
     reachM: reachMSchema,
+    renames: renamesSchema.nullable(),
     arrived: z.array(memberKeySchema).readonly(),
     left: z.array(memberKeySchema).readonly(),
     joined: z.array(joinedRoomSchema).readonly(),
@@ -127,14 +144,15 @@ export type RoomState = z.output<typeof roomStateSchema>;
 
 /**
  * A room state that tells no change of members: `arrived`, `left` and
- * `joined` empty, and `mergedFrom` empty unless given. Every room state is
- * built through it, so a field added to a room state is added here once.
+ * `joined` empty, `mergedFrom` empty and `renames` null unless given. Every
+ * room state is built through it, so a field added to a room state is added here once.
  */
 export function roomStateOf(parts: {
   readonly reason: RoomStateReason;
   readonly you: string;
   readonly room: Room | null;
   readonly reachM: number | null;
+  readonly renames?: Renames | null;
   readonly mergedFrom?: readonly string[];
 }): RoomState {
   return {
@@ -142,6 +160,7 @@ export function roomStateOf(parts: {
     you: parts.you,
     room: parts.room,
     reachM: parts.reachM,
+    renames: parts.renames ?? null,
     arrived: [],
     left: [],
     joined: [],

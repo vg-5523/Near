@@ -24,6 +24,7 @@ import {
   withoutReader,
   type RoomScene,
   type SceneOptions,
+  renamesAfter,
 } from "../testing/roomScene.ts";
 import { createRepeatingRandom } from "../testing/testRandom.ts";
 import { ADJECTIVES, ANIMALS } from "../rooms/nicknameWords.ts";
@@ -185,6 +186,7 @@ describe("spec 004", () => {
           you: scene.keyOf(name),
           room,
           reachM: reachBefore.get(name),
+          renames: renamesAfter(name === "Ben" ? asked : 0, scene.rooms),
           arrived: [],
           left: [],
           joined: [],
@@ -340,7 +342,9 @@ describe("spec 004", () => {
       expect.soft((await scene.report("Cy")).room).toBeNull();
       await scene.move({ Cy: spot(20, 0) });
       await scene.tick();
-      expect.soft((await scene.report("Cy")).room?.id).toBe(roomId);
+      const returned = await scene.report("Cy");
+      expect.soft(returned.room?.id).toBe(roomId);
+      expect.soft(returned.renames).toEqual(renamesAfter(allowed, scene.rooms));
       expect
         .soft(await scene.askAnother("Cy", roomId))
         .toEqual({ ok: false, code: "NO_MORE" });

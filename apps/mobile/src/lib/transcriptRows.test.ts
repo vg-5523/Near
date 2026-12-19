@@ -17,6 +17,7 @@ import {
   listeningReducer,
   type Listening,
 } from "./listening";
+import { memberCue } from "./memberCue";
 import type { SeenNicknames } from "./memberList";
 import type { LogEntry } from "./messageLog";
 import {
@@ -137,6 +138,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
       {
         kind: "message",
         key: "1-1",
+        listKey: "1-1",
         isOwn: false,
         isHead: true,
         isDense: false,
@@ -156,6 +158,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
       {
         kind: "message",
         key: "1-2",
+        listKey: "1-2",
         isOwn: false,
         isHead: false,
         isDense: false,
@@ -175,6 +178,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
       {
         kind: "message",
         key: "1-3",
+        listKey: "token1-3",
         isOwn: true,
         isHead: true,
         isDense: false,
@@ -194,6 +198,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
       {
         kind: "message",
         key: "p1",
+        listKey: "p1",
         isOwn: true,
         isHead: false,
         isDense: false,
@@ -659,8 +664,16 @@ describe("transcriptRows, poll lines", () => {
         count: null,
         nickname: OTHER_NAME,
         question: "Where should we eat, **** it?",
+        pollId: `${ROOM}.1`,
+        figure: memberCue(ROOM, OTHER),
+        isOwn: false,
       },
     ]);
+  });
+
+  it("knows the reader's own poll", () => {
+    const rows = transcriptRows(input([pollLine], { you: OTHER }));
+    expect(rows[0]).toMatchObject({ isOwn: true });
   });
 
   it("names an asker never seen in this room as no one known", () => {
@@ -840,5 +853,25 @@ describe("a voice memo's row", () => {
     expect(rowOf(line(true), { memoId, phase: "playing" })?.voicePhase).toBe(
       "gone",
     );
+  });
+});
+
+describe("transcriptRows, what the list knows a line by", () => {
+  it("keeps the reader's own line the same one as it is delivered", () => {
+    const token = "token1-4";
+    const [before] = messages(transcriptRows(input([pending(token)])));
+    const [after] = messages(
+      transcriptRows(input([delivered("1-4", T0, READER)])),
+    );
+    expect(before?.listKey).toBe(token);
+    expect(after?.listKey).toBe(token);
+    expect(after?.key).toBe("1-4");
+  });
+
+  it("knows somebody else's line by its id, never by the token they made", () => {
+    const [row] = messages(
+      transcriptRows(input([delivered("1-4", T0, OTHER)])),
+    );
+    expect(row?.listKey).toBe("1-4");
   });
 });

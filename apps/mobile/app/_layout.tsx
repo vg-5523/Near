@@ -7,27 +7,30 @@
  * Wiring only. The services are built by `useAppWiring`; a start that fails is
  * thrown here so the error boundary shows it. Expo Router's root already
  * provides the safe-area context, so this layout adds none. The theme is held
- * to the light appearance whatever the phone's setting, and nothing waits on
- * the font: text is set in the system face until it has loaded.
+ * to the light appearance whatever the phone's setting, for every screen but
+ * the room page, which takes the phone's own; behind the phone's status bar
+ * is the room page's ink. Nothing waits on the font: text is set in the
+ * system face until it has loaded.
  */
 
 import { Stack, type ErrorBoundaryProps } from "expo-router";
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, View } from "react-native";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { KeyboardAvoidingView, StatusBar, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { AppButton } from "../src/components/AppButton";
 import { AppText } from "../src/components/AppText";
+import { BrickText } from "../src/components/brick/BrickText";
 import { OverrideBar } from "../src/components/OverrideBar";
 import { ScreenFrame } from "../src/components/ScreenFrame";
 import { AppServicesContext } from "../src/hooks/appServices";
 import { useAppFonts } from "../src/hooks/useAppFonts";
 import { useAppWiring } from "../src/hooks/useAppWiring";
+import { useFootInset } from "../src/hooks/useFootInset";
 import { useLogFailure } from "../src/hooks/useLogFailure";
 import { themedStyles } from "../src/theme/themedStyles";
 import { ThemeProvider } from "../src/theme/ThemeProvider";
+import { STARTING } from "../src/theme/parts/brick";
+import { BRICK_FIXED } from "../src/theme/tokens";
 import { say } from "../src/wording";
 
 /** The app's theme, held light, with the font's status as it loads. */
@@ -48,14 +51,15 @@ function AppTheme({ children }: { readonly children: ReactNode }) {
  * through `keyboardVerticalOffset`; otherwise the two would add up.
  */
 function RootFrame({ children }: { readonly children: ReactNode }) {
-  const insets = useSafeAreaInsets();
+  const foot = useFootInset();
   const styles = useStyles();
   return (
     <KeyboardAvoidingView
       behavior="padding"
-      keyboardVerticalOffset={-insets.bottom}
+      keyboardVerticalOffset={-foot}
       style={styles.root}
     >
+      <StatusBar barStyle="light-content" />
       <SafeAreaView style={styles.root} edges={["top"]}>
         {children}
       </SafeAreaView>
@@ -82,9 +86,11 @@ function RootScreens() {
   if (wiring.kind === "building") {
     return (
       <RootFrame>
-        <ScreenFrame>
-          <AppText>{say("app.loading")}</AppText>
-        </ScreenFrame>
+        <View style={styles.starting}>
+          <BrickText role="body" color={BRICK_FIXED.onInkSoft}>
+            {say("app.loading")}
+          </BrickText>
+        </View>
       </RootFrame>
     );
   }
@@ -122,7 +128,8 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   );
 }
 
-const useStyles = themedStyles((theme) => ({
-  root: { flex: 1, backgroundColor: theme.palette.paper },
+const useStyles = themedStyles(() => ({
+  root: { flex: 1, backgroundColor: BRICK_FIXED.ink },
   screens: { flex: 1 },
+  starting: { padding: STARTING.pad },
 }));

@@ -483,6 +483,8 @@ function roomStateOf(scene: Scene, scenes: readonly Scene[]): Value | null {
     you: state.you,
     room: state.room,
     reachM: state.reachM,
+    // The mockup has no count of name changes; one of three is used here.
+    renames: state.room === null ? null : { left: 2, allowed: 3 },
     arrived: state.arrived,
     left: state.left,
     joined: joinedOf(scene, state, scenes),

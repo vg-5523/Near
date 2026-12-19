@@ -164,7 +164,7 @@ export type TypeFace = "fact" | "read";
 export const FACT_FONT_FAMILY = "Overpass";
 
 /** A weight Lineage sets text in. Overpass is variable; these are the weights it is drawn at. */
-export type TypeWeight = 400 | 500 | 600 | 700 | 800;
+export type TypeWeight = 400 | 500 | 600 | 700 | 800 | 900;
 
 /** How one kind of text is set, in density-independent pixels. */
 export interface TypeRole {
@@ -576,3 +576,180 @@ export const MOTION_EASING = { brickTravel: "easeOut" } as const;
 
 /** Whether the top bar has a row for the room's reach (the mockup's `options.reach`). */
 export const TOP_BAR_SHOWS_REACH = false;
+
+/**
+ * The room page's look, Brickwork (`docs/plans/ui/round3/final/`): every person
+ * is one pair of colours, a bright face with ink on it and the same hue almost
+ * black behind their figure, and yellow is the reader and whatever they can do
+ * next. `brick.test.ts` holds the contrast of every pair of text and ground.
+ */
+export interface BrickPair {
+  /** The brick itself, and the main squares of a figure. */
+  readonly face: string;
+  /** Behind a figure, and the name on the face. */
+  readonly deep: string;
+  /** The lower edge of a figure's square, and of a raised key. */
+  readonly shade: string;
+}
+
+/** The pairs other members wear, by `PersonLook.colour`. */
+export const BRICK_PEOPLE = [
+  { face: "#22C78C", deep: "#063B2B", shade: "#12805A" },
+  { face: "#FF6F9C", deep: "#560C2A", shade: "#BF3A66" },
+  { face: "#4F9FFF", deep: "#0B2E63", shade: "#2566BD" },
+  { face: "#FF8138", deep: "#521E05", shade: "#BD4E12" },
+] as const satisfies readonly BrickPair[];
+
+/** The reader's pair, which no other member wears, and the keys to press next. */
+export const BRICK_YOU: BrickPair = {
+  face: "#FFC21F",
+  deep: "#3B2900",
+  shade: "#A87800",
+};
+
+/** The colours that are the same in both appearances. */
+export const BRICK_FIXED = {
+  ink: "#151515",
+  white: "#FFFFFF",
+  /** Grey words on ink. */
+  onInkSoft: "#CFCFCF",
+  /** Outlines on ink: an empty place, a hollow brick, a field that cannot be written in. */
+  onInkLine: "#5A5A5A",
+  /** A quiet key on ink, and a key that cannot be pressed. */
+  quietKey: "#3A3A3A",
+  offKey: "#4A4A4A",
+  offKeyEdge: "#2B2B2B",
+  onOffKey: "#BDBDBD",
+  whiteKeyEdge: "#8D8D8D",
+  /** A closed poll's answers, the one with most votes and the others. */
+  closedMost: "#3D3D3D",
+  closed: "#2C2C2C",
+} as const;
+
+/** What differs between the room page's light and dark appearance. */
+export interface BrickGround {
+  /** The bars above and below the conversation, and the pages over it. */
+  readonly bar: string;
+  /** The lower edge of a quiet key on the bar. */
+  readonly quietKeyEdge: string;
+  /** Behind the conversation. */
+  readonly ground: string;
+  /** Words on the ground. */
+  readonly text: string;
+  readonly soft: string;
+  /** A field words are written in: its fill, the words, the hint, and the outline that marks it out where its fill does not; `null` where it does. */
+  readonly field: {
+    readonly fill: string;
+    readonly words: string;
+    readonly hint: string;
+    readonly edge: string | null;
+  };
+  /** The reason a message failed. */
+  readonly failed: string;
+}
+
+/** The room page's two appearances. */
+export const BRICK_GROUNDS: {
+  readonly light: BrickGround;
+  readonly dark: BrickGround;
+} = {
+  light: {
+    bar: "#151515",
+    quietKeyEdge: "#000000",
+    ground: "#E4E4E4",
+    text: "#151515",
+    soft: "#555555",
+    field: { fill: "#FFFFFF", words: "#151515", hint: "#5C5C5C", edge: null },
+    failed: "#B0124A",
+  },
+  dark: {
+    bar: "#000000",
+    quietKeyEdge: "#242424",
+    ground: "#1D1D1D",
+    text: "#F2F2F2",
+    soft: "#B0B0B0",
+    field: {
+      fill: "#151515",
+      words: "#FFFFFF",
+      hint: "#CFCFCF",
+      edge: BRICK_YOU.face,
+    },
+    failed: "#FF8FB2",
+  },
+};
+
+/** Every kind of text the room page sets, by its job. */
+export const BRICK_TYPE = {
+  message: { face: "read", size: 15, line: 20, weight: 400 },
+  /** Words being written: under 16, a phone's browser zooms the page in on the field. */
+  draft: { face: "read", size: 16, line: 21, weight: 400 },
+  sender: { face: "fact", size: 13, line: 17, weight: 800 },
+  note: { face: "fact", size: 13, line: 17, weight: 600 },
+  count: { face: "fact", size: 19, line: 21, weight: 900 },
+  facts: { face: "fact", size: 12.5, line: 15, weight: 500 },
+  key: { face: "fact", size: 15, line: 17, weight: 800 },
+  keySmall: { face: "fact", size: 13, line: 15, weight: 800 },
+  keyLarge: { face: "fact", size: 17.5, line: 20, weight: 800 },
+  body: { face: "fact", size: 14, line: 19, weight: 500 },
+  strong: { face: "fact", size: 15, line: 19, weight: 800 },
+  pageTitle: { face: "fact", size: 23, line: 25, weight: 900 },
+  voiceTime: { face: "fact", size: 18.5, line: 20, weight: 900 },
+  recordTime: { face: "fact", size: 34, line: 36, weight: 900 },
+  pollInChat: { face: "fact", size: 23, line: 26, weight: 800 },
+  pollQuestion: {
+    face: "fact",
+    size: 30,
+    line: 32,
+    weight: 900,
+    trackingEm: -0.01,
+  },
+  answer: { face: "fact", size: 20, line: 23, weight: 800 },
+  answerMost: { face: "fact", size: 25, line: 27, weight: 800 },
+  votes: { face: "fact", size: 30, line: 30, weight: 900 },
+  votesMost: {
+    face: "fact",
+    size: 62,
+    line: 58,
+    weight: 900,
+    largest: { size: 80, line: 76 },
+  },
+  askQuestion: { face: "fact", size: 27, line: 31, weight: 900 },
+  member: { face: "fact", size: 14, line: 16, weight: 800 },
+  ownName: {
+    face: "fact",
+    size: 37,
+    line: 38,
+    weight: 900,
+    trackingEm: -0.01,
+    largest: { size: 48, line: 50 },
+  },
+  headline: {
+    face: "fact",
+    size: 41,
+    line: 42,
+    weight: 900,
+    trackingEm: -0.015,
+    largest: { size: 45, line: 46 },
+  },
+  headlineNarrow: {
+    face: "fact",
+    size: 34,
+    line: 35,
+    weight: 900,
+    trackingEm: -0.015,
+    largest: { size: 36, line: 37 },
+  },
+  /** A headline that is a whole explanation, such as a refused location. */
+  headlineLong: {
+    face: "fact",
+    size: 25,
+    line: 29,
+    weight: 800,
+    largest: { size: 32, line: 37 },
+  },
+  band: { face: "fact", size: 16.5, line: 21, weight: 700 },
+  goOn: { face: "fact", size: 28.5, line: 30, weight: 900 },
+} as const satisfies Readonly<Record<string, TypeRole>>;
+
+/** The name of one of the room page's type roles. */
+export type BrickTypeRole = keyof typeof BRICK_TYPE;

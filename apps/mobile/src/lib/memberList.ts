@@ -47,6 +47,16 @@ export function memberChips(room: Room, you: string): readonly MemberChip[] {
   });
 }
 
+/** `members` with the reader before everyone else, and the others in their own order. */
+export function readerFirst<M extends { readonly isReader: boolean }>(
+  members: readonly M[],
+): readonly M[] {
+  return [
+    ...members.filter((member) => member.isReader),
+    ...members.filter((member) => !member.isReader),
+  ];
+}
+
 /** The reader's own nickname in `room`. Returns `null` when no member has the key `you`. */
 export function readerNickname(room: Room, you: string): string | null {
   return (

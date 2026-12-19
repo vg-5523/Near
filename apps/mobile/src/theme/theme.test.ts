@@ -9,8 +9,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { makeTheme, typeStyle, type ThemeInput } from "./theme";
-import { FACT_FONT_FAMILY, PALETTES, TYPE } from "./tokens";
+import { makeTheme, tightLineSpace, typeStyle, type ThemeInput } from "./theme";
+import { BRICK_TYPE, FACT_FONT_FAMILY, PALETTES, TYPE } from "./tokens";
 
 const PLAIN: ThemeInput = {
   systemAppearance: "light",
@@ -170,5 +170,39 @@ describe("a role's text style", () => {
       makeTheme({ ...PLAIN, overrides: { fontScale: 1.2 } }),
     );
     expect(style.fontSize).toBeCloseTo(38.4, 10);
+  });
+});
+
+describe("the space of a text whose line is shorter than its font's", () => {
+  /** How far above the baseline iOS shows a text in `role`, as a fraction of its drawn size. */
+  function shownAbove(role: keyof typeof BRICK_TYPE, fontScale: number) {
+    const theme = makeTheme({ ...PLAIN, systemFontScale: fontScale });
+    const { fontSize, lineHeight } = typeStyle(BRICK_TYPE[role], theme);
+    const space = tightLineSpace(BRICK_TYPE[role], theme)?.paddingTop ?? 0;
+    const below = 0.383 * fontSize * fontScale;
+    return (lineHeight * fontScale - below + space) / (fontSize * fontScale);
+  }
+
+  it("shows a number, a capital and its accent whole, at every text size", () => {
+    for (const role of ["votes", "votesMost", "headline", "ownName"] as const) {
+      for (const fontScale of [1, 1.6, 3]) {
+        expect(shownAbove(role, fontScale)).toBeCloseTo(0.93);
+      }
+    }
+  });
+
+  it("takes no room on the page", () => {
+    const space = tightLineSpace(BRICK_TYPE.votes, makeTheme(PLAIN));
+    expect(space).not.toBeNull();
+    if (space !== null) {
+      const { paddingTop, marginTop, marginBottom } = space;
+      expect(paddingTop + marginTop + marginBottom).toBeCloseTo(0);
+    }
+  });
+
+  it("is none for a line as tall as its font's, and for the phone's own face", () => {
+    const theme = makeTheme(PLAIN);
+    expect(tightLineSpace(BRICK_TYPE.body, theme)).toBeNull();
+    expect(tightLineSpace(BRICK_TYPE.message, theme)).toBeNull();
   });
 });

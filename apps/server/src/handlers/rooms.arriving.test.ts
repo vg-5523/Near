@@ -18,6 +18,7 @@ import {
   withoutReader,
   type RoomScene,
   type SceneOptions,
+  renamesAfter,
 } from "../testing/roomScene.ts";
 import { TEST_START_MS } from "../testing/testServer.ts";
 
@@ -125,6 +126,7 @@ describe("spec 002: arriving", () => {
               name,
               ["Ada", "Ben", "Dee"].filter((other) => other !== name),
             ),
+            renames: renamesAfter(0, scene.rooms),
           }),
           arrived: [scene.keyIn(dee, "Dee")],
         });

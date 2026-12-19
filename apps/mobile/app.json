@@ -5,6 +5,7 @@
     "slug": "proximity-chat",
     "scheme": "proximitychat",
     "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
     "icon": "./assets/brand/icon.png",
     "android": {
       "adaptiveIcon": {

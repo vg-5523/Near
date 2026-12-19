@@ -18,6 +18,7 @@ import {
   startScene,
   type RoomScene,
   type SceneOptions,
+  renamesAfter,
 } from "../testing/roomScene.ts";
 
 const { activeWindowMs } = STARTING_ROOM_CONFIG;
@@ -107,6 +108,7 @@ describe("spec 002: rooms that hold", () => {
             name,
             name === "Ada" ? ["Ben"] : ["Ada"],
           ),
+          renames: renamesAfter(0, scene.rooms),
           arrived: [],
           left: [scene.keyIn(formed, "Dee")],
           joined: [],
@@ -194,6 +196,7 @@ describe("spec 002: rooms that hold", () => {
           you: scene.keyIn(formed, "Ada"),
           room: ben.room,
           reachM: scene.expectedReachM("Ada", ["Ben"]),
+          renames: renamesAfter(0, scene.rooms),
         }),
         arrived: [scene.keyIn(formed, "Ben")],
       });

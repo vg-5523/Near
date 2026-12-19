@@ -40,6 +40,7 @@ import {
   type RequestReply,
   type Room,
   type RoomMember,
+  type Renames,
   type RoomState,
 } from "@proximity/shared/protocol";
 import {
@@ -1089,19 +1090,30 @@ export function single<T>(items: readonly T[], what: string): T {
   return item;
 }
 
+/** What a member is told of their nickname changes in a room where they have made `made`. */
+export function renamesAfter(
+  made: number,
+  { nicknameChangesPerRoom }: { readonly nicknameChangesPerRoom: number },
+): Renames {
+  return {
+    left: nicknameChangesPerRoom - made,
+    allowed: nicknameChangesPerRoom,
+  };
+}
+
 /** The reply to a report from the user whose member key is `you`, who has no room. */
 export function noRoomReply(you: string): RoomState {
   return roomStateOf({ reason: "reply", you, room: null, reachM: null });
 }
 
 /** The fields of a room state that are the reader's own: their member key, how far the room reaches from them, and the rooms they were merged out of. */
-type ReaderFields = "you" | "reachM" | "mergedFrom";
+type ReaderFields = "you" | "reachM" | "mergedFrom" | "renames";
 
 /**
- * A room state without `you`, `reachM` and `mergedFrom`, to compare two users'
- * states, which differ only there when both are told the same. The scene's
- * reader check and reach check read the first two; a case asserts
- * `mergedFrom` itself.
+ * A room state without `you`, `reachM`, `renames` and `mergedFrom`, to compare
+ * two users' states, which differ only there when both are told the same. The
+ * scene's reader check and reach check read the first two; a case asserts
+ * `renames` and `mergedFrom` itself.
  */
 export function withoutReader(state: RoomState): Omit<RoomState, ReaderFields> {
   const rest: Omit<RoomState, ReaderFields> & {
@@ -1109,6 +1121,7 @@ export function withoutReader(state: RoomState): Omit<RoomState, ReaderFields> {
   } = { ...state };
   delete rest.you;
   delete rest.reachM;
+  delete rest.renames;
   delete rest.mergedFrom;
   return rest;
 }

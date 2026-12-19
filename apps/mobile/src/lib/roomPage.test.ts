@@ -269,11 +269,28 @@ describe("roomPageModel, in a room", () => {
     ).toBeNull();
   });
 
+  it("gives the name sheet the changes left, and holds its key off with none", () => {
+    const withLeft = (left: number) =>
+      inputs({
+        roomState: { ...stateOf(THREE), renames: { left, allowed: 3 } },
+      });
+    const first = roomPageModel(withLeft(1));
+    expect(first.name).toMatchObject({
+      canAsk: true,
+      renames: { left: 1, allowed: 3 },
+    });
+    expect(roomPageModel(withLeft(0)).name).toMatchObject({
+      canAsk: false,
+      renames: { left: 0, allowed: 3 },
+    });
+  });
+
   it("gives the name sheet the reader, the request's state and the filter's row", () => {
     expect(roomPageModel(inputs()).name).toEqual({
       name: "Calm Heron",
       figure: 660,
       canAsk: true,
+      renames: null,
       request: null,
       filter: { isOn: true, isSaveFailed: false },
     });

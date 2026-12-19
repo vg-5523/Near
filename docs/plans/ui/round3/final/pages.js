@@ -1,0 +1,22 @@
+// Every page as a still: id, its name, what to notice, its state, and a class for an unusual phone.
+const STILLS = [
+  ["landing", "Landing", "Billboard's page. Continue is the only raised thing on it, in the only yellow.", () => ({ page: "landing" })],
+  ["nobody", "Nobody near", "Your brick is down. The empty places are for whoever turns up.", () => ({ page: "nobody" })],
+  ["chat", "Main chat", "Your own icon sits in the message box. With nothing to vote on, there is no Polls key.", () => ({ list: [...EVENING.slice(1), line("lemur", "projectors are on!!")] })],
+  ["busy", "Voice note and poll in the chat", "A poll you have not voted in, so the Polls key has popped up.", () => ({ polls: POLLS(), list: [line("capybara", "got you, left side"), line("you", "omw, bringing hot chocolate"), { w: "lemur", v: 12, at: 0.42 }, { w: "wombat", q: "p1" }, line("kestrel", "steps, obviously")] })],
+  ["polls", "Polls, after you vote", "Each answer is as tall as its votes. Your icon hops in and stands with the others.", () => ({ page: "polls", polls: VOTED() })],
+  ["closed", "Voting has closed", "You voted, so the key comes back as Results.", () => ({ age: "42 minutes", polls: RESULT(), list: [line("you", "omw, bringing hot chocolate"), { w: "wombat", q: "p1" }, line("kestrel", "steps, obviously"), line("falcon", "told you"), line("lemur", "projectors are on!!")] })],
+  ["results", "The results", "Once you have looked, the key goes away again.", () => ({ page: "polls", polls: RESULT() })],
+  ["ask", "Asking a poll", "From the small polls key beside the microphone, which is always there.", () => ({ page: "ask", ask: { q: "Stay for the second show?", a: ["Yes", "I have class at 9"] } })],
+  ["voice", "Recording a voice note", "The message box becomes one yellow brick.", () => ({ mode: "rec", list: [...EVENING.slice(4), { w: "you", v: 8 }] })],
+  ["members", "Members", "Everyone as a two-tone brick, you first, anyone away left hollow.", () => ({ page: "members" })],
+  ["name", "Your name", "Open it by pressing your icon in the message box.", () => ({ page: "name" })],
+  ["typing", "Typing", "The microphone turns into a yellow Send.", () => ({ draft: "save me one, 2 mins", board: true, list: [...EVENING, line("lemur", "projectors are on!!")] })],
+  ["long", "Long messages", "Long ones stay readable: black on the bright colour.", () => ({ list: LONG })],
+  ["states", "Arrivals, joins and a message that failed", "A failed message is hollow until it goes.", () => ({ age: "53 minutes", below: "3 new messages", list: [line("falcon", "anyone got a charger"), { ev: "Jolly Badger arrived.", by: "badger" }, { gap: "7:55 PM", dots: 4 }, line("kestrel", "so, steps?"), { merge: "A room of 4 joined yours." }, line("you", "steps. I'm by the lamp post", { bad: "Not sent: you are sending too fast. Wait a little and send it again." }), line("you", "third row", { wait: "Sending…" }), line("wombat", "see you there"), line("wombat", "bring a jacket")] })],
+  ["moved", "Moved rooms, then offline", "The new room, and your new name in it.", () => ({ page: "chat", me: NAMES[0], mode: "off", say: "You can write when you're connected.", card: true, strip: "No connection to the server. The app keeps trying.", people: ["you", "swan", "elk"], age: "2 hours", polls: [], list: [line("swan", "is this the bus queue"), line("elk", "yep, 20 min wait"), line("swan", "brutal")] })],
+  ["crowd", "A room of 196", "The wall at the top shrinks its bricks to fit everyone.", () => ({ people: CROWD, away: CROWD.filter((_, i) => i % 15 === 9), age: "2 hours" })],
+  ["crowdlist", "Members, 196 of them", "Past 30 people the bricks lie on their side.", () => ({ page: "members", people: CROWD, reach: 400, away: CROWD.filter((_, i) => i % 15 === 9) })],
+  ["large", "Very large text", "The phone's own text size, turned well up.", () => ({ list: EVENING.slice(3, 7) }), "big"],
+  ["small", "A small phone", "320 wide, about as narrow as phones get.", () => ({ page: "landing" }), "slim"],
+];
