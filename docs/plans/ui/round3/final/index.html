@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Near final design</title>
+<meta name="claude:search" content="The final design for Near, a chat app for people who are physically close. A working phone prototype to press through (landing, chat, voice notes, polls, members, name) and every page as a still, on iPhone or Android, light or dark, with how the feedback was applied. Also known as a UI prototype, mockup or design spec.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Overpass:wght@400;500;600;700;800;900&family=Roboto:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="phone.css">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<header class="band hero">
+  <div>
+    <h1>Near, the final design</h1>
+    <p>Brickwork, with the landing page, voice notes and polls you liked from Billboard, and your own icon in the message box from Street.</p>
+    <p class="try">This phone works. Press Continue, then write something, play the voice note, vote, ask your own poll, or press your icon to change your name.</p>
+    <button type="button" class="re" id="again">Start over</button>
+  </div>
+  <div class="ph live" id="live"></div>
+</header>
+<nav class="bar" aria-label="How the phones are drawn"><span>Switch every phone on this page</span>
+  <div data-set="android"><button type="button" aria-pressed="true">iPhone</button><button type="button" aria-pressed="false" data-on="1">Android</button></div>
+  <div data-set="night"><button type="button" aria-pressed="true">Light</button><button type="button" aria-pressed="false" data-on="1">Dark</button></div>
+</nav>
+<main id="root">
+<section class="band"><h2>Every page</h2><div id="stills"></div></section>
+
+<section class="band asks"><h2>What you asked for, and where it went</h2>
+<dl>
+  <div><dt>More contrast in the bricks, like the yellow and black</dt><dd>Every colour now works the way yellow did: a brighter brick with black writing on it. The old white writing on dull blue and green is gone.</dd></div>
+  <div><dt>Better mixing and shading on the icons</dt><dd>Each icon is drawn in its message's own colour on a very dark shade of that same colour, with white as the second colour and a darker edge along the bottom of each square. The username sits on the brick itself, with no dark strip behind it.</dd></div>
+  <div><dt>Billboard's landing page, with a clearer Continue</dt><dd>Same big words and colour bands. Continue is pulled away from the bands, raised, given an arrow, and is the only yellow thing there. It drops in last. <a href="#p-landing">See it</a></dd></div>
+  <div><dt>Your own icon in the message box</dt><dd>It is built into the box, and the box says who you are writing as. Press the icon to change your name. <a href="#p-chat">See it</a></dd></div>
+  <div><dt>Voice notes like Billboard's</dt><dd>A big brick that runs to the edge of the phone, with a large play key and a wave made of blocks that fills as it plays. Recording turns the whole message box into one. <a href="#p-busy">In the chat</a>, <a href="#p-voice">recording</a></dd></div>
+  <div><dt>Polls like Billboard's, with people popping up</dt><dd>Answers are tall bands with big numbers. A small person stands on an answer for each vote, and your own icon hops in when you vote. <a href="#p-polls">See it</a></dd></div>
+</dl></section>
+
+<section class="band"><h2>The rules that hold it together</h2>
+<div class="pairs ph-c">
+  <div><div class="sw1"><span data-who="you"></span><i style="background:#FFC21F"></i></div>You<br>#FFC21F on #3B2900</div>
+  <div><div class="sw1"><span data-who="falcon"></span><i style="background:#4F9FFF"></i></div>Blue<br>#4F9FFF on #0B2E63</div>
+  <div><div class="sw1"><span data-who="wombat"></span><i style="background:#22C78C"></i></div>Green<br>#22C78C on #063B2B</div>
+  <div><div class="sw1"><span data-who="kestrel"></span><i style="background:#FF6F9C"></i></div>Pink<br>#FF6F9C on #560C2A</div>
+  <div><div class="sw1"><span data-who="lemur"></span><i style="background:#FF8138"></i></div>Orange<br>#FF8138 on #521E05</div>
+</div>
+<div class="two">
+  <div><h3>Yellow is you</h3><p>Your messages, your icon, your vote, and the one key to press next. Nobody else on your screen is yellow, so you always find yourself.</p></div>
+  <div><h3>Keys stand up, messages lie flat</h3><p>Anything you press sits on a slab and goes down under your thumb. Messages never do, so the two are not confused.</p></div>
+  <div><h3>The room is the logo</h3><p>The wall at the top left has one brick for each person, in their colour. People who are away are hollow.</p></div>
+  <div><h3>Nothing moves unless something happened</h3><p>A brick drops when a message lands, a person hops when a vote does. With reduced motion on, they just appear.</p></div>
+</div></section>
+
+<section class="band next"><h2>My calls, for you to overrule</h2>
+<ul>
+  <li>The word on the key is still "Continue", because the phone's own location question comes straight after it. The line underneath says so.</li>
+  <li>On a poll, the other people are all drawn the same. Votes are private in Near: phones are only told how many, never who. Only you see your own icon there.</li>
+  <li>A row of voters is full at 11. Past that the number does the counting.</li>
+  <li>Tile and Billboard are dropped as designs.</li>
+</ul>
+<p style="margin-top:18px">These are drawings in a browser. Nothing here has run on a real phone, and none of it is in the app yet.</p>
+<p class="last">If this is the one, say so and I'll build it into the app.</p></section>
+</main>
+<script src="phone.js"></script>
+<script src="pages.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
