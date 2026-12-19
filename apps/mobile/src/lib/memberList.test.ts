@@ -9,6 +9,7 @@ import type { Room } from "@proximity/shared/protocol";
 import {
   NO_NICKNAMES_SEEN,
   memberChips,
+  readerFirst,
   readerNickname,
   rememberNicknames,
   type SeenNicknames,
@@ -185,5 +186,20 @@ describe("senderNickname", () => {
     expect(senderNickname(message, after(ROOM, { ...ROOM, id: "1-8" }))).toBe(
       "Old Name",
     );
+  });
+});
+
+describe("readerFirst", () => {
+  it("puts the reader before everyone, and keeps the others' order", () => {
+    const people = ["a", "b", "you", "c"].map((name) => ({
+      name,
+      isReader: name === "you",
+    }));
+    expect(readerFirst(people).map(({ name }) => name)).toEqual([
+      "you",
+      "a",
+      "b",
+      "c",
+    ]);
   });
 });

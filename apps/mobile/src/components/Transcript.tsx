@@ -46,8 +46,6 @@
 import {
   memo,
   useCallback,
-  useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -61,6 +59,7 @@ import {
   type ListRenderItemInfo,
   type ListViewToken,
 } from "react-native";
+import { useShownAtTarget } from "../hooks/useShownAtTarget";
 import { useTranscriptFollow } from "../hooks/useTranscriptFollow";
 import type { RoomPageActions, TranscriptPart } from "../lib/roomPage";
 import type { TranscriptRow, TranscriptTail } from "../lib/transcriptRows";
@@ -182,48 +181,6 @@ const Foot = memo(function Foot({
     </View>
   );
 });
-
-/**
- * Whether the list is shown yet, and the callback that is told which rows
- * are in view. A list whose rows are all among the first it draws is shown at
- * once; a longer one once the row it is going to, keyed `targetKey`, is in
- * view, or when `TRANSCRIPT_LIST.revealWithinMs` has passed, by that alone
- * for a `targetKey` of `null`. Once shown it stays shown.
- */
-function useShownAtTarget(rowCount: number, targetKey: string | null) {
-  const [isShown, setShown] = useState(
-    () => rowCount <= TRANSCRIPT_LIST.firstRows,
-  );
-  const lastKeyNow = useRef(targetKey);
-  useLayoutEffect(() => {
-    lastKeyNow.current = targetKey;
-  }, [targetKey]);
-  useEffect(() => {
-    if (isShown) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      setShown(true);
-    }, TRANSCRIPT_LIST.revealWithinMs);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [isShown]);
-  // The list refuses a new callback once it is drawn, so this one never changes.
-  const noteViewable = useCallback(
-    ({
-      viewableItems,
-    }: {
-      readonly viewableItems: readonly ListViewToken[];
-    }) => {
-      if (viewableItems.some((token) => token.key === lastKeyNow.current)) {
-        setShown(true);
-      }
-    },
-    [],
-  );
-  return { isShown, noteViewable };
-}
 
 function TranscriptView({ transcript, actions, footInset }: TranscriptProps) {
   const styles = useStyles();

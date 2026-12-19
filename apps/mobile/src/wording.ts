@@ -32,6 +32,7 @@ import {
   formatTime,
   formatWait,
 } from "./lib/format";
+import type { PollOutcome } from "./lib/pollBook";
 import type { PollNotice } from "./lib/polls";
 import type { MadeUpPosition, SavedPosition } from "./lib/positionSource";
 // DIAG(android-position)
@@ -403,6 +404,23 @@ function pollNotice(notice: PollNotice, nowMs: number): string {
   }
 }
 
+/** How many votes, in words. */
+function votesCast(count: number): string {
+  return count === 1 ? "1 vote" : `${String(count)} votes`;
+}
+
+/** How a closed poll came out, of `votes` in all. */
+function pollOutcome(outcome: PollOutcome, votes: number): string {
+  switch (outcome.kind) {
+    case "won":
+      return `${outcome.text} won, ${String(outcome.count)} of ${String(votes)}.`;
+    case "tie":
+      return "It's a tie.";
+    case "none":
+      return "Nobody voted.";
+  }
+}
+
 /** What follows the reader's own name, on their messages and in the member list. */
 const READER_MARK = " (you)";
 
@@ -417,6 +435,7 @@ const SENTENCES = {
     "People in your room see a made-up name for you and roughly how big the room is.",
   "intro.promise": () => "Nobody is shown where you are.",
   "intro.continue": () => "Continue",
+  "intro.next": () => "Next, your phone asks for your location.",
 
   "connection.connected": () => "Connected to the server.",
   "connection.reconnecting": () => "Connecting to the server…",
@@ -448,6 +467,9 @@ const SENTENCES = {
     "Which room you are in is not known: the app has not been able to report your position.",
   "chat.noRoom": () =>
     "You are not in a room. A room forms when someone else with the app is near you.",
+  "chat.noRoom.head": () => "You are not in a room.",
+  "chat.noRoom.why": () =>
+    "A room forms when someone else with the app is near you.",
   "chat.room": (values: {
     beganAtMs: number;
     memberCount: number;
@@ -532,6 +554,10 @@ const SENTENCES = {
 
   "voice.record": () => "Record a voice note",
   "voice.discard": () => "Discard",
+  "voice.delete": () => "Delete",
+  "voice.recordingOf": (values: { maxMs: number }) =>
+    `of ${formatLength(values.maxMs)}, recording`,
+  "voice.recorded": () => "recorded",
   "voice.starting": () => "Starting…",
   "voice.recording": (values: { elapsedMs: number; maxMs: number }) =>
     `Recording ${formatLength(values.elapsedMs)} of ${formatLength(values.maxMs)}`,
@@ -575,6 +601,18 @@ const SENTENCES = {
     values.count === 1
       ? "1 person in this room"
       : `${String(values.count)} people in this room`,
+  "room.facts": (values: { ageMs: number; awayCount: number | null }) =>
+    `${formatAge(values.ageMs)} old${values.awayCount === null ? "" : `, ${String(values.awayCount)} away`}`,
+  "room.who": (values: { hereCount: number; awayCount: number | null }) =>
+    `Who is in this room: ${String(values.hereCount)} here${values.awayCount === null ? "" : `, ${String(values.awayCount)} away`}`,
+  "room.reach": (values: { reachM: number }) =>
+    values.reachM >= REACH_CAP_M
+      ? `It reaches ${formatDistance(REACH_CAP_M)} or more from you.`
+      : `It reaches about ${formatDistance(values.reachM)} from you.`,
+  "name.title": () => "Your name",
+  "name.youAre": () => "You are",
+  "name.open": (values: { nickname: string }) =>
+    `Your name here: ${values.nickname}`,
   "room.age": (values: { ageMs: number }) => `${formatAge(values.ageMs)} old`,
   "name.asking": () => "Getting another name…",
   "name.note": () =>
@@ -586,12 +624,42 @@ const SENTENCES = {
       : `${String(values.count)} new messages`,
   "line.tryAgain": () => "Try again",
   "line.sendToThisRoom": () => "Send to this room",
+  "composer.as": (values: { nickname: string }) =>
+    `Message as ${values.nickname}`,
   "composer.noRoom": () => "You can write when you're in a room.",
   "composer.stopped": () => "Nothing can be sent from here.",
   "strip.useHere": () => "Use it here",
   "sheet.close": () => "Close",
   "settings.open": () => "Open settings",
   "polls.key": () => "Polls",
+  "polls.call": (values: { count: number }) =>
+    values.count === 1
+      ? "Polls: 1 to vote in"
+      : `Polls: ${String(values.count)} to vote in`,
+  "polls.results": () => "Results",
+  "polls.vote": () => "Vote",
+  "polls.seeVotes": () => "See votes",
+  "polls.askedBy": (values: { nickname: string | null; isReader: boolean }) =>
+    values.isReader
+      ? "You asked."
+      : `${values.nickname ?? "Someone no longer in the room"} asked.`,
+  "polls.standing": (values: { votes: number; closesInMs: number }) =>
+    `${votesCast(values.votes)}, ${values.closesInMs > 0 ? `${formatWait(values.closesInMs)} left` : "closing now"}.`,
+  "polls.votingClosed": () => "Voting closed.",
+  "polls.outcome": (values: { outcome: PollOutcome; votes: number }) =>
+    pollOutcome(values.outcome, values.votes),
+  "polls.youVoted": () => "You voted",
+  "polls.you": () => "you",
+  "polls.band": (values: { text: string; count: number; isYours: boolean }) =>
+    `${values.text}, ${votesCast(values.count)}${values.isYours ? ", your vote" : ""}`,
+  "polls.noneOpen": () => "No poll is open right now.",
+  "polls.askSomething": () => "Ask the room something",
+  "polls.askTitle": () => "Ask the room",
+  "polls.yourQuestion": () => "Your question",
+  "polls.askNote": (values: { openForMs: number }) =>
+    `It stays open for ${formatWait(values.openForMs)}. The room sees how many voted for each answer, never who.`,
+  "polls.removeThis": (values: { number: number }) =>
+    `Remove answer ${String(values.number)}`,
 
   "polls.toggle": (values: { count: number | null; isShown: boolean }) =>
     `${values.isShown ? "Hide" : "Show"} polls${values.count === null ? "" : ` (${String(values.count)} open)`}`,
@@ -641,6 +709,8 @@ const SENTENCES = {
       : "Listed swear words are shown in what you read.",
   "cussFilter.toggle": (values: { isOn: boolean }) =>
     values.isOn ? "Show them" : "Hide them",
+  "cussFilter.title": () => "Hide listed swear words",
+  "cussFilter.note": () => "Only what you see changes.",
   "cussFilter.saveFailed": () =>
     "This choice could not be saved, so it will be forgotten when the app closes.",
 

@@ -17,6 +17,7 @@ import {
   listeningReducer,
   type Listening,
 } from "./listening";
+import { memberCue } from "./memberCue";
 import type { SeenNicknames } from "./memberList";
 import type { LogEntry } from "./messageLog";
 import {
@@ -659,8 +660,16 @@ describe("transcriptRows, poll lines", () => {
         count: null,
         nickname: OTHER_NAME,
         question: "Where should we eat, **** it?",
+        pollId: `${ROOM}.1`,
+        figure: memberCue(ROOM, OTHER),
+        isOwn: false,
       },
     ]);
+  });
+
+  it("knows the reader's own poll", () => {
+    const rows = transcriptRows(input([pollLine], { you: OTHER }));
+    expect(rows[0]).toMatchObject({ isOwn: true });
   });
 
   it("names an asker never seen in this room as no one known", () => {

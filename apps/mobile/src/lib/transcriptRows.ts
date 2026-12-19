@@ -157,6 +157,11 @@ export type MarkerRow =
       readonly nickname: string | null;
       /** The question, drawn through the reader's cuss filter. */
       readonly question: string;
+      readonly pollId: string;
+      /** The asker's figure in the reader's room now. */
+      readonly figure: number;
+      /** Whether the reader asked it. */
+      readonly isOwn: boolean;
     };
 
 /** One row of the conversation. */
@@ -246,6 +251,9 @@ function markerRow(
             ? (input.seen.byKey.get(marker.creator) ?? null)
             : null,
         question: input.hide(marker.question),
+        pollId: marker.pollId,
+        figure: memberFigure(input.cues, input.roomId, marker.creator),
+        isOwn: marker.creator === input.you,
       };
     case "roomJoined":
       return {

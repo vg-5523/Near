@@ -19,7 +19,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { RoomPage } from "../components/RoomPage";
+import { BrickRoomPage } from "../components/brick/BrickRoomPage";
 import { useOpenDebug } from "../hooks/useOpenDebug";
 import { createWordHider } from "../lib/cussFilter";
 import { CUSS_LIST } from "../lib/cussList";
@@ -114,21 +114,16 @@ export function ScenePage({ scene, data, frame }: ScenePageProps) {
     [openDebug],
   );
   const page = (insets: PageInsets) => (
-    <RoomPage
-      model={model}
-      actions={actions}
-      draft={draft}
-      pollsPanel={null}
-      insets={insets}
-    />
+    <View style={[styles.device, { paddingTop: insets.top }]}>
+      <BrickRoomPage
+        wiring={{ model, actions, draft, pollsPanel: null }}
+        bottomInset={insets.bottom}
+      />
+    </View>
   );
   if (frame === DEVICE_FRAME) {
     // The root layout already keeps the screen under the status bar.
-    return (
-      <View style={styles.device}>
-        {page({ top: 0, bottom: deviceBottom })}
-      </View>
-    );
+    return page({ top: 0, bottom: deviceBottom });
   }
   return (
     <PhoneFrame frame={GALLERY_FRAMES[frame ?? scene.frameName]}>
