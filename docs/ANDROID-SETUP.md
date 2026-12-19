@@ -30,6 +30,13 @@ Made and first run by the builder of the phone and emulator tools, reported to t
 - **Expo Go does not reach this machine at `10.0.2.2`,** though `adb shell` does. The tool uses `adb reverse` on the slot's two ports and opens `exp://127.0.0.1:<port>`.
 - **`adb emu geo fix <longitude> <latitude>` sets a position that Android reports** (`dumpsys location`), once an app has asked for location. **The app did not receive it** on either emulator and said the device could not find its position. The cause is not confirmed. Suspected: the app asks for a rough position, which Android serves from Google's Location Accuracy service, and that service's consent dialog was answered "No thanks".
 
+## Vrishin's machine (2026-12-19)
+
+Set up by the lead with Vrishin's word, without Android Studio, administrator rights or a restart: Google's command-line tools in `%LOCALAPPDATA%\Android\Sdk`, then `android.exe --no-metrics sdk install platform-tools emulator system-images/android-35/google_apis/x86_64`, and one emulator, `near-a`, with 2 GB of memory. `C:\Users\Vrishin\tools\start-android-phone.cmd` starts it and switches its microphone on (`docs/KNOWN-ERRORS.md`, "silent").
+
+- **An emulator reaches a dev server in phone mode.** `npm run dev:start -- --phone --emulator emulator-5554` opened the app on it beside an iPhone on the same server.
+- **The emulator's own position did not reach the app,** with Google's location accuracy on. A made-up position on the Debug screen did.
+
 ## Before you start
 
 **The restart ends every agent session on this machine:** this project's builders, and whatever your other projects have running. Do steps 1 to 5 whenever you like; nothing in them disturbs anyone. Before step 6, tell the lead, and wait for its answer.

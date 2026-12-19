@@ -426,3 +426,8 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** the room page on Vrishin's iPhone, in Expo Go, as the app opened (2026-12-19). The same page ran in a browser, and every test and type check passed.
 - **Cause:** confirmed by the source line in the phone's own error page: the JavaScript engine in Expo Go has no `Array.prototype.toSorted`. Node 24 and the browsers have it, and the app's type programs declare it.
 - **Fix:** the one use is gone, and the lint refuses `toSorted`, `toReversed`, `toSpliced` and an array's `with` in `apps/mobile` and `packages/shared`; only the first is known to be missing. The server may use them. `expo-router` calls `toSpliced` itself, when a screen is preloaded, which this app never does. **A check in Node or a browser does not show that a newer built-in exists on a phone.**
+
+### Symptom: a voice note recorded on an Android emulator is silent, its waveform a row of dots
+- **Where:** an Android 15 emulator on Vrishin's Windows machine, emulator 37.3.10, 2026-12-19. The recording was sent and arrived, and ffmpeg measured it at -91 dB. It was started with `-allow-host-audio`.
+- **Cause:** confirmed by the fix: the emulator's virtual microphone does not take the machine's own until it is told to, and `-allow-host-audio` only permits it.
+- **Fix:** once it has booted, `adb -s emulator-5554 emu avd hostmicon`, after each start. The next recording held the room's sound.
