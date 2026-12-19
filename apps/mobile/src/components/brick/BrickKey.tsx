@@ -56,7 +56,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: RAISED_KEY.faceGap,
     minWidth: PRESS_MIN,
-    flexGrow: 1,
   },
   words: { paddingHorizontal: RAISED.padX },
   word: { paddingTop: RAISED.wordTop, flexShrink: 1 },

@@ -34,10 +34,11 @@ const styles = StyleSheet.create({
   },
   time: {
     flexDirection: "row",
-    alignItems: "baseline",
+    alignItems: "flex-end",
     flexWrap: "wrap",
     columnGap: RECORD_BAND.timeGap,
   },
+  note: { paddingBottom: RECORD_BAND.notePadBottom },
   keys: {
     flexDirection: "row",
     alignItems: "center",
@@ -71,9 +72,11 @@ function Sound({
         >
           {say("voice.length", { ms })}
         </BrickText>
-        <BrickText role="strong" color={BRICK_FIXED.ink}>
-          {note}
-        </BrickText>
+        <View style={styles.note}>
+          <BrickText role="strong" color={BRICK_FIXED.ink}>
+            {note}
+          </BrickText>
+        </View>
       </View>
       <BlockWave
         levels={levels}

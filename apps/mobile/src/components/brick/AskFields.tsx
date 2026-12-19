@@ -1,4 +1,4 @@
-/** What a poll is written in: the question on a white block, and each answer on the band it will be. */
+/** What a poll is written in: the question on a block of its own, and each answer on the band it will be. */
 
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { BRICK_PAGE, ASK_FIELDS } from "../../theme/parts/brick";
@@ -14,14 +14,15 @@ import { say } from "../../wording";
 import { BrickText } from "./BrickText";
 import { PixelIcon } from "./PixelIcon";
 import { bandPair } from "./PollView";
+import { useGround } from "./useGround";
 
 const styles = StyleSheet.create({
   question: {
-    backgroundColor: BRICK_FIXED.white,
     paddingHorizontal: BRICK_PAGE.wideSide,
     paddingTop: ASK_FIELDS.questionPadTop,
     paddingBottom: ASK_FIELDS.questionPadBottom,
   },
+  outlined: { borderWidth: ASK_FIELDS.questionBorder },
   answer: {
     flexDirection: "row",
     alignItems: "center",
@@ -54,6 +55,7 @@ function Field({
   role,
   hint,
   hintColor,
+  color,
   value,
   maxLength,
   change,
@@ -63,6 +65,7 @@ function Field({
   readonly role: BrickTypeRole;
   readonly hint: string;
   readonly hintColor: string;
+  readonly color: string;
   readonly value: string;
   readonly maxLength: number;
   readonly change: (text: string) => void;
@@ -83,7 +86,7 @@ function Field({
         typeStyle(BRICK_TYPE[role], theme),
         styles.field,
         isQuestion ? null : styles.answerField,
-        { color: BRICK_FIXED.ink },
+        { color },
       ]}
       testID={testID}
     />
@@ -99,13 +102,21 @@ interface FieldProps {
 
 /** The question. */
 export function QuestionField(props: FieldProps) {
+  const { fill, words, hint, edge } = useGround().field;
   return (
-    <View style={styles.question}>
+    <View
+      style={[
+        styles.question,
+        { backgroundColor: fill },
+        edge === null ? null : [styles.outlined, { borderColor: edge }],
+      ]}
+    >
       <Field
         {...props}
         role="askQuestion"
         hint={say("polls.yourQuestion")}
-        hintColor={BRICK_FIXED.hint}
+        hintColor={hint}
+        color={words}
         isQuestion
         testID="poll-question"
       />
@@ -130,6 +141,7 @@ export function AnswerField({
         role="answer"
         hint={say("polls.answerField", { number: index + 1 })}
         hintColor={deep}
+        color={BRICK_FIXED.ink}
         isQuestion={false}
         testID="poll-answer-field"
       />

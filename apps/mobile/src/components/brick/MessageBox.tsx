@@ -4,7 +4,8 @@
  * their place to Send once there is something to send.
  *
  * The box is as high as a hidden copy of its words, up to `DRAFT_LINES`, and
- * the field lies over the copy; past that the field scrolls. With no room the
+ * the field lies over the copy; past that the field scrolls. In the dark the
+ * box is dark too, with the reader's yellow round it. With no room the
  * box is hollow and says why nothing can be sent; what was written stays.
  */
 
@@ -50,9 +51,7 @@ const styles = StyleSheet.create({
     paddingBottom: MESSAGE_BOX.barPadBottom,
   },
   box: { flex: 1, flexDirection: "row", minHeight: TILE.box },
-  on: { backgroundColor: BRICK_FIXED.white },
   edge: { ...StyleSheet.absoluteFill, borderWidth: MESSAGE_BOX.edgeBorder },
-  off: { borderColor: BRICK_FIXED.onInkLine },
   focused: {
     borderColor: BRICK_YOU.face,
     borderWidth: MESSAGE_BOX.focusedBorder,
@@ -102,6 +101,7 @@ function Words({
   readonly setIsFocused: (isFocused: boolean) => void;
 }) {
   const theme = useTheme();
+  const { words, hint: hintColour } = useGround().field;
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   useHiddenScrollbar(field);
   const setting = typeStyle(BRICK_TYPE.draft, theme);
@@ -123,7 +123,7 @@ function Words({
         <View style={styles.hint} pointerEvents="none" aria-hidden>
           <BrickText
             role={isOff ? "message" : "draft"}
-            color={isOff ? BRICK_FIXED.onInkSoft : BRICK_FIXED.hint}
+            color={isOff ? BRICK_FIXED.onInkSoft : hintColour}
             lines={isOff ? undefined : 1}
           >
             {hint}
@@ -149,7 +149,7 @@ function Words({
         style={[
           setting,
           styles.field,
-          { color: isOff ? BRICK_FIXED.white : BRICK_FIXED.ink },
+          { color: isOff ? BRICK_FIXED.white : words },
         ]}
         testID="composer"
       />
@@ -165,13 +165,15 @@ export function MessageBox({
   reader,
 }: MessageBoxProps) {
   const [isFocused, setIsFocused] = useState(false);
-  const { bar } = useGround();
+  const { bar, field } = useGround();
   const isOff = composer.hint !== "chat.composer" || reader === null;
   const isEmpty = draft === "";
   const [figureAtFirst] = useState(reader?.figure);
   return (
     <View style={[styles.bar, { backgroundColor: bar }]} testID="composer-bar">
-      <View style={[styles.box, isOff ? null : styles.on]}>
+      <View
+        style={[styles.box, isOff ? null : { backgroundColor: field.fill }]}
+      >
         {reader === null ? null : (
           <Pressable
             accessibilityRole="button"
@@ -202,9 +204,19 @@ export function MessageBox({
           changeDraft={actions.changeDraft}
           setIsFocused={setIsFocused}
         />
-        {isOff || isFocused ? (
+        {isOff || isFocused || field.edge !== null ? (
           <View
-            style={[styles.edge, isFocused ? styles.focused : styles.off]}
+            style={[
+              styles.edge,
+              isFocused
+                ? styles.focused
+                : {
+                    borderColor:
+                      isOff || field.edge === null
+                        ? BRICK_FIXED.onInkLine
+                        : field.edge,
+                  },
+            ]}
             pointerEvents="none"
           />
         ) : null}

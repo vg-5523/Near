@@ -56,7 +56,12 @@
  * It imports nothing from React Native or Expo, so it is tested on its own.
  */
 
-import type { PollsState, Room, RoomState } from "@proximity/shared/protocol";
+import type {
+  PollsState,
+  Renames,
+  Room,
+  RoomState,
+} from "@proximity/shared/protocol";
 import { PAGE } from "../theme/tokens";
 import { gaugeOf, type Gauge } from "./ageGauge";
 import { beforeRoomOf, type BeforeRoomPart } from "./beforeRoomPage";
@@ -214,6 +219,8 @@ export interface NameSheetPart {
   readonly name: string;
   readonly figure: number;
   readonly canAsk: boolean;
+  /** The changes the reader has in this room. */
+  readonly renames: Renames | null;
   /** Where a request stands; `null` when none is on its way and the last said nothing. */
   readonly request: NameRequest | null;
   /** The filter's row; `null` until the stored choice has been read, when no row is drawn. */
@@ -471,6 +478,7 @@ function nameRequestOf(another: RoomPageInputs["another"]): NameRequest | null {
 function nameSheetOf(
   room: Room,
   you: string,
+  renames: Renames | null,
   another: RoomPageInputs["another"],
   filter: FilterChoice,
   cues: MemberCues | null,
@@ -478,7 +486,8 @@ function nameSheetOf(
   return {
     name: readerName(room, you),
     figure: memberFigure(cues, room.id, you),
-    canAsk: another.canAsk,
+    canAsk: another.canAsk && renames?.left !== 0,
+    renames,
     request: nameRequestOf(another),
     filter:
       filter.isOn === null
@@ -532,6 +541,7 @@ function keepRoomParts(
   const { another, connectionState, reportStatus, nowMs, filter, cues } =
     inputs;
   const reachM = inputs.roomState?.reachM ?? null;
+  const renames = inputs.roomState?.renames ?? null;
   const pollsCount = inputs.polls?.polls.length ?? null;
   return {
     bar: keep(
@@ -561,6 +571,8 @@ function keepRoomParts(
       [
         room,
         you,
+        renames?.left,
+        renames?.allowed,
         another.canAsk,
         another.isAsking,
         another.result,
@@ -568,7 +580,9 @@ function keepRoomParts(
         cues,
       ],
       () =>
-        room === null ? null : nameSheetOf(room, you, another, filter, cues),
+        room === null
+          ? null
+          : nameSheetOf(room, you, renames, another, filter, cues),
     ),
   };
 }

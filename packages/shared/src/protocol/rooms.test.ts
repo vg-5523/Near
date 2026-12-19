@@ -100,6 +100,7 @@ describe("room:state", () => {
       members: [{ memberKey: "m1", nickname: "Quiet Otter", isLive: true }],
     },
     reachM: null,
+    renames: { left: 2, allowed: 3 },
     arrived: ["m1"],
     left: [],
     joined: [{ fromRoomId: "1767225600000-2", count: 3 }],
@@ -113,6 +114,20 @@ describe("room:state", () => {
       roomStateSchema.safeParse({ ...state, arrived: ["user-alpha-secret"] })
         .success,
     ).toBe(false);
+  });
+
+  it("tells the reader's own name changes, never fewer than none left", () => {
+    expect(
+      roomStateSchema.safeParse({ ...state, renames: { left: 0, allowed: 0 } })
+        .success,
+    ).toBe(true);
+    expect(
+      roomStateSchema.safeParse({ ...state, renames: { left: -1, allowed: 3 } })
+        .success,
+    ).toBe(false);
+    const { renames, ...untold } = state;
+    expect(renames.left).toBe(2);
+    expect(roomStateSchema.safeParse(untold).success).toBe(false);
   });
 
   it("takes a state with no room that names its reader", () => {

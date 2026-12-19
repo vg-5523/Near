@@ -221,7 +221,13 @@ export function useGive(isPressed: boolean) {
 
 /** The properties that go smoothly to a new value. */
 type GlidingProperty =
-  "flexGrow" | "opacity" | "left" | "top" | "backgroundColor" | "transform";
+  | "flexGrow"
+  | "opacity"
+  | "left"
+  | "top"
+  | "backgroundColor"
+  | "borderColor"
+  | "transform";
 
 /** The style under which `properties` go to a new value over `ms`, with a hair of spring if `isSprung`. */
 export function useGliding(

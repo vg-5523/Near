@@ -29,17 +29,19 @@ describe("the room page's colours", () => {
   });
 
   it("can be read: words on the grounds and the bars, light and dark", () => {
-    for (const { bar, ground, text, soft, failed } of Object.values(
+    for (const { bar, ground, text, soft, failed, field } of Object.values(
       BRICK_GROUNDS,
     )) {
+      for (const words of [field.words, field.hint]) {
+        expect(contrast(words, field.fill)).toBeGreaterThan(READABLE);
+      }
+      // A field is marked out from the bar it is on by its fill or its outline.
+      expect(contrast(field.edge ?? field.fill, bar)).toBeGreaterThan(READABLE);
       for (const words of [text, soft, failed]) {
         expect(contrast(words, ground)).toBeGreaterThan(READABLE);
       }
       expect(contrast(BRICK_FIXED.onInkSoft, bar)).toBeGreaterThan(READABLE);
     }
-    expect(contrast(BRICK_FIXED.hint, BRICK_FIXED.white)).toBeGreaterThan(
-      READABLE,
-    );
     expect(contrast(BRICK_FIXED.onOffKey, BRICK_FIXED.offKey)).toBeGreaterThan(
       READABLE,
     );

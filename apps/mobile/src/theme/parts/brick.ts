@@ -96,6 +96,7 @@ export const DRAFT_LINES = 5;
 export const ASK_FIELDS = {
   questionPadTop: 22,
   questionPadBottom: 16,
+  questionBorder: 2,
   answerPadRight: 6,
   answerMinHeight: 66,
   answerFieldPadTop: 6,
@@ -219,6 +220,14 @@ export const MESSAGE_BRICK = {
 
 /** The measures of `NamePage`, each named for what it is on. */
 export const NAME_PAGE = {
+  /** The squares of the name changes left, and the most drawn: past it the words stand alone. */
+  change: 14,
+  changeBorder: 2,
+  changesMost: 8,
+  changesGap: 5,
+  changesPadBottom: 18,
+  changesWordsPadLeft: 6,
+  changesWordsPadTop: 3,
   contentPadTop: 8,
   wordsPadX: 16,
   wordsPadTop: 14,
@@ -317,6 +326,8 @@ export const RECORD_BAND = {
   bandPadTop: 16,
   bandPadBottom: 12,
   timeGap: 10,
+  /** Puts the words' baseline on the time's. */
+  notePadBottom: 4,
   keysGap: 10,
 } as const;
 

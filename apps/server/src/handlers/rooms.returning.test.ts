@@ -13,6 +13,7 @@ import {
   withoutReader,
   type RoomScene,
   type SceneOptions,
+  renamesAfter,
 } from "../testing/roomScene.ts";
 import { TEST_START_MS } from "../testing/testServer.ts";
 
@@ -65,6 +66,7 @@ describe("spec 002: leaving and coming back", () => {
             name,
             ["Ada", "Ben", "Cy"].filter((other) => other !== name),
           ),
+          renames: renamesAfter(0, scene.rooms),
           arrived: [],
           left: [],
           joined: [],

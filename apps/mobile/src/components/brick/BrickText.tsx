@@ -1,8 +1,8 @@
 /** Text on the room page: one of its type roles in one colour. Long text wraps unless `lines` says how many it may take. */
 
 import type { ReactNode } from "react";
-import { Text } from "react-native";
-import { typeStyle } from "../../theme/theme";
+import { Platform, Text } from "react-native";
+import { tightLineSpace, typeStyle } from "../../theme/theme";
 import { useTheme } from "../../theme/ThemeProvider";
 import { BRICK_TYPE, type BrickTypeRole } from "../../theme/tokens";
 
@@ -35,7 +35,11 @@ export function BrickText({
   const theme = useTheme();
   return (
     <Text
-      style={[typeStyle(BRICK_TYPE[role], theme), { color, textAlign: align }]}
+      style={[
+        typeStyle(BRICK_TYPE[role], theme),
+        Platform.OS === "ios" ? tightLineSpace(BRICK_TYPE[role], theme) : null,
+        { color, textAlign: align },
+      ]}
       numberOfLines={lines}
       selectable={isSelectable}
       role={isHeading ? "heading" : undefined}

@@ -227,6 +227,7 @@ const NO_ROOM: RoomState = {
   you: "m1",
   room: null,
   reachM: null,
+  renames: null,
   arrived: [],
   left: [],
   joined: [],

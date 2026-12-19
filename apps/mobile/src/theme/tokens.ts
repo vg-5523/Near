@@ -615,8 +615,6 @@ export const BRICK_FIXED = {
   onInkSoft: "#CFCFCF",
   /** Outlines on ink: an empty place, a hollow brick, a field that cannot be written in. */
   onInkLine: "#5A5A5A",
-  /** A hint in a white field. */
-  hint: "#5C5C5C",
   /** A quiet key on ink, and a key that cannot be pressed. */
   quietKey: "#3A3A3A",
   offKey: "#4A4A4A",
@@ -639,6 +637,13 @@ export interface BrickGround {
   /** Words on the ground. */
   readonly text: string;
   readonly soft: string;
+  /** A field words are written in: its fill, the words, the hint, and the outline that marks it out where its fill does not; `null` where it does. */
+  readonly field: {
+    readonly fill: string;
+    readonly words: string;
+    readonly hint: string;
+    readonly edge: string | null;
+  };
   /** The reason a message failed. */
   readonly failed: string;
 }
@@ -654,6 +659,7 @@ export const BRICK_GROUNDS: {
     ground: "#E4E4E4",
     text: "#151515",
     soft: "#555555",
+    field: { fill: "#FFFFFF", words: "#151515", hint: "#5C5C5C", edge: null },
     failed: "#B0124A",
   },
   dark: {
@@ -662,6 +668,12 @@ export const BRICK_GROUNDS: {
     ground: "#1D1D1D",
     text: "#F2F2F2",
     soft: "#B0B0B0",
+    field: {
+      fill: "#151515",
+      words: "#FFFFFF",
+      hint: "#CFCFCF",
+      edge: BRICK_YOU.face,
+    },
     failed: "#FF8FB2",
   },
 };

@@ -617,6 +617,10 @@ const SENTENCES = {
     `Your name here: ${values.nickname}`,
   "room.age": (values: { ageMs: number }) => `${formatAge(values.ageMs)} old`,
   "name.asking": () => "Getting another name…",
+  "name.changesLeft": ({ left }: { left: number }) =>
+    left === 0
+      ? "No changes left in this room. You get more in your next one."
+      : `${String(left)} ${left === 1 ? "change" : "changes"} left in this room`,
   "name.note": () =>
     "The app gives everyone a name for each room. It changes when your room does.",
   "line.time": (values: { atMs: number }) => formatShortTime(values.atMs),

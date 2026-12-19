@@ -31,6 +31,7 @@ import {
 } from "@proximity/shared";
 import {
   roomStateOf,
+  type Renames,
   type Room,
   type RoomState,
   type RoomStateReason,
@@ -139,11 +140,31 @@ function reachOf(
   return roomReachM(requireCalculatedPosition(store, readerId), others, reach);
 }
 
-/** The view of `state`, the result of the last calculation, with `store`'s keys and positions, its nicknames as they are when each room is first asked for, and `reach`'s settings. */
+/** The nickname changes the user has in `room`, of `allowed` in each; `null` with no room. */
+function renamesOf(
+  store: RoomStore,
+  allowed: number,
+  userId: string,
+  room: RoomRecord | null,
+): Renames | null {
+  return room === null
+    ? null
+    : {
+        left: Math.max(0, allowed - store.nicknameChangesOf(userId, room.id)),
+        allowed,
+      };
+}
+
+/** What a view is made with: the reach's settings, and how many times a member may change their nickname in one room. */
+export interface RoomViewSettings extends ReachSettings {
+  readonly nicknameChangesPerRoom: number;
+}
+
+/** The view of `state`, the result of the last calculation, with `store`'s keys and positions, its nicknames as they are when each room is first asked for, and `settings`. */
 export function createRoomView(
   store: RoomStore,
   state: RoomStepState,
-  reach: ReachSettings,
+  settings: RoomViewSettings,
 ): RoomView {
   const built = new Map<string, Room>();
   const records = new Map(state.rooms.map((room) => [room.id, room]));
@@ -179,7 +200,8 @@ export function createRoomView(
       reason,
       you: requireMemberKey(store, userId).key,
       room: room === null ? null : roomFor(room),
-      reachM: reachOf(store, reach, userId, room),
+      reachM: reachOf(store, settings, userId, room),
+      renames: renamesOf(store, settings.nicknameChangesPerRoom, userId, room),
       mergedFrom: room === null ? [] : store.mergedFromOf(userId),
     });
   }

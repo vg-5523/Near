@@ -1,8 +1,9 @@
 /**
- * The reader's own page: who they are in this room, the key to another name,
- * and the filter that hides listed words in what they read.
+ * The reader's own page: who they are in this room, the key to another name
+ * and how many changes are left, and the filter that hides listed words in what they read.
  */
 
+import type { Renames } from "@proximity/shared/protocol";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -49,6 +50,29 @@ const styles = StyleSheet.create({
   request: {
     paddingHorizontal: BRICK_PAGE.wideSide,
     paddingBottom: NAME_PAGE.requestPadBottom,
+  },
+  changes: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: NAME_PAGE.changesGap,
+    paddingHorizontal: BRICK_PAGE.wideSide,
+    paddingBottom: NAME_PAGE.changesPadBottom,
+  },
+  change: {
+    width: NAME_PAGE.change,
+    height: NAME_PAGE.change,
+    borderWidth: NAME_PAGE.changeBorder,
+    borderColor: BRICK_YOU.face,
+    backgroundColor: BRICK_YOU.face,
+  },
+  changeUsed: {
+    borderColor: BRICK_FIXED.onInkLine,
+    backgroundColor: "transparent",
+  },
+  changesWords: {
+    flexShrink: 1,
+    paddingLeft: NAME_PAGE.changesWordsPadLeft,
+    paddingTop: NAME_PAGE.changesWordsPadTop,
   },
   space: { flexGrow: 1 },
   filter: {
@@ -139,9 +163,53 @@ function Filter({
   );
 }
 
+/** One name change: a yellow square until it is used, then a hollow one. */
+function Change({ isLeft }: { readonly isLeft: boolean }) {
+  const colours = useGliding(
+    ["backgroundColor", "borderColor"],
+    MOTION_MS.slide,
+  );
+  return (
+    <Animated.View
+      style={[styles.change, isLeft ? null : styles.changeUsed, colours]}
+    />
+  );
+}
+
+/** How many name changes the reader has left in this room. */
+function ChangesLeft({
+  renames: { left, allowed },
+}: {
+  readonly renames: Renames;
+}) {
+  return (
+    <View
+      style={styles.changes}
+      accessible
+      accessibilityLabel={say("name.changesLeft", { left })}
+      accessibilityLiveRegion="polite"
+    >
+      {allowed > NAME_PAGE.changesMost
+        ? null
+        : Array.from({ length: allowed }, (_, i) => (
+            <Change key={i} isLeft={i < left} />
+          ))}
+      <View style={styles.changesWords}>
+        <BrickText
+          role="strong"
+          color={BRICK_FIXED.white}
+          testID="changes-left"
+        >
+          {say("name.changesLeft", { left })}
+        </BrickText>
+      </View>
+    </View>
+  );
+}
+
 /** The reader's own page. */
 export function NamePage({
-  name: { name, figure, canAsk, request, filter },
+  name: { name, figure, canAsk, renames, request, filter },
   actions,
   bottomInset,
 }: NamePageProps) {
@@ -193,6 +261,7 @@ export function NamePage({
             testID="another-nickname"
           />
         </View>
+        {renames === null ? null : <ChangesLeft renames={renames} />}
         {request === null ? null : (
           <View style={styles.request} accessibilityLiveRegion="polite">
             <BrickText
