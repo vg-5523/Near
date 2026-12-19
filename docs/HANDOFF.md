@@ -112,7 +112,7 @@ Agents built and checked nearly everything in a desktop browser and in tests. Ea
 - **The keyboard in a phone's browser.** The change that moved the page above the keyboard was taken out, its cause unconfirmed. What Safari does by itself now is not seen. The record on the debug screen is what a second attempt should start from.
 - **The limits per address.** They count clients by the address Railway's edge names in `X-Real-IP`. From one machine a forged header got the same tag, which fits the edge overwriting it but would also fit every client sharing one key. A request from a second network getting a different tag (`/whoami`, the `addressTag` field) is what tells the two apart, and nobody made one. If the tags are the same, set the four per-address limits to `off` (`docs/DEPLOY.md`, "Limits").
 - **The new look on Android.** It has not run on an emulator or an Android phone since the room page was switched. The first owner reported three or more phones in one room working on 2026-11-15, without saying which phones.
-- **Voice memos on an Android phone.** Recording, sending and playing have run on Vrishin's iPhone and on an Android 15 emulator (2026-12-19), and on no Android phone. The jump to a part of a note has run in a browser and on that emulator, and on no iPhone.
+- **Voice memos on an Android phone.** Recording, sending, playing and the jump to a part of a note have run on Vrishin's iPhone and on an Android 15 emulator (2026-12-19), and on no Android phone.
 - **`railway.json`.** Railway did not read it; the deploy ran on the root `build` and `start` scripts. Its health check and restart policy are not in force.
 
 ## What was outside the repository, and is now in `docs/plans/`
