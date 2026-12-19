@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   ConfigError,
   STARTING_ROOM_CONFIG,
+  STARTING_VOICE_CONFIG,
   checkRoomConfig,
   parseConfig,
 } from "./config.ts";
@@ -34,6 +35,15 @@ describe("parseConfig", () => {
       logLevel: "info",
       rooms: STARTING_ROOM_CONFIG,
     });
+  });
+
+  it("takes voice notes only when VOICE_NOTES is on, and refuses a value it does not know", () => {
+    const voiceFor = (value: string) =>
+      parseConfig({ SERVER_PORT: "0", VOICE_NOTES: value }).voice;
+    expect(voiceFor("on")).toEqual(STARTING_VOICE_CONFIG);
+    expect(voiceFor("off")).toBe(undefined);
+    expect(voiceFor("")).toBe(undefined);
+    expect(() => voiceFor("yes")).toThrow(ConfigError);
   });
 
   it("starts the room settings at the specs' starting values", () => {
