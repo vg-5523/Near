@@ -191,6 +191,8 @@ describe("spec 004", () => {
           left: [],
           joined: [],
           mergedFrom: [],
+          nearby: null,
+          silenced: [],
         });
         // A report's reply, before any calculation, shows the room as the push told it.
         expect

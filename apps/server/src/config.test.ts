@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   ConfigError,
   STARTING_ROOM_CONFIG,
+  STARTING_SHOUT_CONFIG,
   STARTING_VOICE_CONFIG,
   checkRoomConfig,
   parseConfig,
@@ -44,6 +45,15 @@ describe("parseConfig", () => {
     expect(voiceFor("off")).toBe(undefined);
     expect(voiceFor("")).toBe(undefined);
     expect(() => voiceFor("yes")).toThrow(ConfigError);
+  });
+
+  it("takes shouts only when SHOUTS is on, and refuses a value it does not know", () => {
+    const shoutFor = (value: string) =>
+      parseConfig({ SERVER_PORT: "0", SHOUTS: value }).shout;
+    expect(shoutFor("on")).toEqual(STARTING_SHOUT_CONFIG);
+    expect(shoutFor("off")).toBe(undefined);
+    expect(shoutFor("")).toBe(undefined);
+    expect(() => shoutFor("yes")).toThrow(ConfigError);
   });
 
   it("starts the room settings at the specs' starting values", () => {

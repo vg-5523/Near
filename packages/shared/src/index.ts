@@ -42,6 +42,8 @@ export {
   roomReachM,
   type ReachSettings,
 } from "./reach.ts";
+export { areaOf, nearbyBandOf } from "./area.ts";
+export { isInShoutReach } from "./shout-reach.ts";
 export { evenSplitKeeper } from "./even-split.ts";
 export {
   STARTING_ROOM_SETTINGS,

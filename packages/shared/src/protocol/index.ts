@@ -24,3 +24,7 @@ export * from "./nicknames.ts";
 export * from "./reach.ts";
 export * from "./polls.ts";
 export * from "./voice.ts";
+export * from "./nearby.ts";
+export * from "./pause.ts";
+export * from "./silenced.ts";
+export * from "./shout.ts";

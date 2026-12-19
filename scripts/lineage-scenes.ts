@@ -467,6 +467,12 @@ function lineageOf(
   return { reason: "merged", mergedFrom: [previous.roomId] };
 }
 
+/** The room with a call sign, which the mockup has none of, after its id. */
+function withCallSign(room: Value): Value {
+  const { id, ...rest } = room;
+  return { id, callSign: "Kilo 7", ...rest };
+}
+
 /**
  * The room state in the app's shape, parsed by the protocol's schema.
  *
@@ -481,7 +487,7 @@ function roomStateOf(scene: Scene, scenes: readonly Scene[]): Value | null {
   const translated = {
     reason,
     you: state.you,
-    room: state.room,
+    room: state.room === null ? null : withCallSign(state.room),
     reachM: state.reachM,
     // The mockup has no count of name changes; one of three is used here.
     renames: state.room === null ? null : { left: 2, allowed: 3 },
@@ -489,6 +495,9 @@ function roomStateOf(scene: Scene, scenes: readonly Scene[]): Value | null {
     left: state.left,
     joined: joinedOf(scene, state, scenes),
     mergedFrom,
+    // The mockup draws no room about and no silenced member; these are the plainest values.
+    nearby: state.room === null ? "few" : null,
+    silenced: [],
   };
   const parsed = roomStateSchema.safeParse(translated);
   if (!parsed.success) {

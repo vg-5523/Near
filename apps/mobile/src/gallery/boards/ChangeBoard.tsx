@@ -70,7 +70,12 @@ const CROWD = Array.from({ length: 10 }, (_, i) =>
 );
 
 function room(id: string, members: readonly RoomMember[]): Room {
-  return { id, beganAtMs: BOARD_NOW_MS - 600_000, members };
+  return {
+    id,
+    callSign: "Kilo 7",
+    beganAtMs: BOARD_NOW_MS - 600_000,
+    members,
+  };
 }
 
 function stateOf(reason: RoomStateReason, inRoom: Room | null): RoomState {

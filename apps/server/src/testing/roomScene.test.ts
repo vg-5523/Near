@@ -130,6 +130,7 @@ describe("readerProblems", () => {
     const member = { nickname: "Calm Heron", isLive: true };
     const room = {
       id: "1767225600000-1",
+      callSign: "Kilo 7",
       beganAtMs: 1_767_225_600_000,
       members: [
         { ...member, memberKey: "m1" },
@@ -287,8 +288,10 @@ describe("reachProblems", () => {
     return {
       ...noRoomReply("m1"),
       reason: "entered",
+      nearby: null,
       room: {
         id: "1767225600000-1",
+        callSign: "Kilo 7",
         beganAtMs: 1_767_225_605_000,
         members: Array.from({ length: size }, (_, i) => ({
           memberKey: `m${String(i + 1)}`,

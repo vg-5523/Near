@@ -54,6 +54,7 @@ function roomState(roomId: string | null): RoomState {
         ? null
         : {
             id: roomId,
+            callSign: "Kilo 7",
             beganAtMs: 1,
             members: [
               { memberKey: "m1", nickname: "Quiet Otter", isLive: true },

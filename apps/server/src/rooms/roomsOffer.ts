@@ -3,8 +3,8 @@
  * `featureRooms.ts`, and the two calls through which the rooms feature tells
  * the listeners of a calculation and of a delivered message.
  *
- * It never holds a step state. It is handed the store's two key lookups, a
- * getter for the view the rooms feature holds now (which it replaces at every
+ * It never holds a step state. It is handed the store's two key lookups
+ * and its silences, a getter for the view the rooms feature holds now (which it replaces at every
  * calculation and every change of nickname), and the moves of each
  * calculation, worked out by `roomMoves` in user ids. What leaves it is member
  * keys, room ids and rooms as phones are told them: no position, hold,
@@ -38,9 +38,12 @@ export const ROOM_CHANGE_NOT_TOLD = "room change could not be told";
 
 /** What the offer is made from. */
 export interface RoomsOfferParts {
-  readonly store: Pick<RoomStore, "memberKeyOf" | "userIdOf">;
+  readonly store: Pick<RoomStore, "memberKeyOf" | "userIdOf" | "silences">;
   /** The view the rooms feature holds now. */
-  readonly view: () => Pick<RoomView, "room" | "roomIdOf" | "memberIdsOf">;
+  readonly view: () => Pick<
+    RoomView,
+    "room" | "roomIdOf" | "memberIdsOf" | "roomsNear"
+  >;
   readonly context: Pick<FeatureContext, "sendToUser">;
   readonly log: Logger;
 }
@@ -126,6 +129,16 @@ export function createRoomsOffer(parts: RoomsOfferParts): RoomsOffer {
       return room === null ? null : { memberKey: memberKey.key, room };
     },
     memberKeyOf: (userId) => store.memberKeyOf(userId)?.key ?? null,
+    hasSilenced(byMemberKey, memberKey) {
+      const userId = store.userIdOf(byMemberKey);
+      return (
+        userId !== null && store.silences.silencedBy(userId).includes(memberKey)
+      );
+    },
+    roomsNear(memberKey, radiusM) {
+      const userId = store.userIdOf(memberKey);
+      return userId === null ? [] : view().roomsNear(userId, radiusM);
+    },
     roomOf(memberKey) {
       const userId = store.userIdOf(memberKey);
       const roomId = userId === null ? null : view().roomIdOf(userId);

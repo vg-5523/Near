@@ -254,7 +254,12 @@ function sceneBefore(fixture: SceneFixture): RoomState | null {
     return roomStateOf({
       reason: "reply",
       you,
-      room: { id: apart.previous.roomId, beganAtMs: nowMs, members: [reader] },
+      room: {
+        id: apart.previous.roomId,
+        callSign: "Kilo 7",
+        beganAtMs: nowMs,
+        members: [reader],
+      },
       reachM: null,
     });
   }

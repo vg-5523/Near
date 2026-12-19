@@ -377,6 +377,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: "few",
+      silenced: [],
     },
     log: {
       roomId: null,
@@ -430,6 +432,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-41",
+        callSign: "Kilo 7",
         beganAtMs: 1794674380000,
         members: [
           { memberKey: "m6", nickname: "Lucky Heron", isLive: true },
@@ -442,6 +445,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-41",
@@ -516,6 +521,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-3",
+        callSign: "Kilo 7",
         beganAtMs: 1794400800000,
         members: [
           { memberKey: "m1", nickname: "Patient Owl", isLive: true },
@@ -531,6 +537,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-3",
@@ -713,6 +721,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -735,6 +744,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -1175,6 +1186,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -1197,6 +1209,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -1619,6 +1633,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -1641,6 +1656,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -3032,6 +3049,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -3054,6 +3072,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -7064,6 +7084,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -7086,6 +7107,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -11102,6 +11125,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -11124,6 +11148,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -11565,6 +11591,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-12",
+        callSign: "Kilo 7",
         beganAtMs: 1794643800000,
         members: [
           { memberKey: "m1", nickname: "Cordial Bumblebee", isLive: true },
@@ -11779,6 +11806,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-12",
@@ -12811,6 +12840,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-12",
+        callSign: "Kilo 7",
         beganAtMs: 1794643800000,
         members: [
           { memberKey: "m1", nickname: "Cordial Bumblebee", isLive: true },
@@ -13025,6 +13055,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-12",
@@ -14043,6 +14075,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-12",
+        callSign: "Kilo 7",
         beganAtMs: 1794643800000,
         members: [
           { memberKey: "m1", nickname: "Cordial Bumblebee", isLive: true },
@@ -14257,6 +14290,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-12",
@@ -15277,6 +15312,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -15300,6 +15336,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: ["m22"],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -15726,6 +15764,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -15753,6 +15792,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [{ fromRoomId: "1794387600000-38", count: 5 }],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -16209,6 +16250,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m33",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -16236,6 +16278,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: ["1794387600000-38"],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -16535,6 +16579,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m36",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -16562,6 +16607,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: ["1794387600000-38"],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -16867,6 +16914,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-31",
+        callSign: "Kilo 7",
         beganAtMs: 1794671250000,
         members: [
           { memberKey: "m2", nickname: "Kind Starling", isLive: true },
@@ -16883,6 +16931,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-31",
@@ -16978,6 +17028,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-31",
+        callSign: "Kilo 7",
         beganAtMs: 1794671250000,
         members: [
           { memberKey: "m2", nickname: "Kind Starling", isLive: true },
@@ -16994,6 +17045,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-31",
@@ -17089,6 +17142,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-34",
+        callSign: "Kilo 7",
         beganAtMs: 1794671900000,
         members: [
           { memberKey: "m14", nickname: "Curious Otter", isLive: true },
@@ -17100,6 +17154,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: ["m6"],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-34",
@@ -17225,6 +17281,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: "few",
+      silenced: [],
     },
     log: {
       roomId: null,
@@ -17289,6 +17347,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -17311,6 +17370,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -17739,6 +17800,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -17761,6 +17823,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -18183,6 +18247,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -18205,6 +18270,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -18628,6 +18695,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -18650,6 +18718,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -19073,6 +19143,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m21",
       room: {
         id: "1794387600000-39",
+        callSign: "Kilo 7",
         beganAtMs: 1794673230000,
         members: [
           { memberKey: "m14", nickname: "Curious Otter", isLive: true },
@@ -19091,6 +19162,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-39",
@@ -19233,6 +19306,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -19255,6 +19329,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -19695,6 +19771,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -19717,6 +19794,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -20163,6 +20242,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -20185,6 +20265,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -20636,6 +20718,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -20658,6 +20741,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",
@@ -21104,6 +21189,7 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       you: "m14",
       room: {
         id: "1794387600000-37",
+        callSign: "Kilo 7",
         beganAtMs: 1794672130000,
         members: [
           { memberKey: "m3", nickname: "Breezy Falcon", isLive: true },
@@ -21126,6 +21212,8 @@ export const SCENE_FIXTURES: readonly SceneFixture[] = [
       left: [],
       joined: [],
       mergedFrom: [],
+      nearby: null,
+      silenced: [],
     },
     log: {
       roomId: "1794387600000-37",

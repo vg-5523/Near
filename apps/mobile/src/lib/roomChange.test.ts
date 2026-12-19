@@ -63,7 +63,12 @@ const PANDA = member("m4", "Brisk Panda");
 const LYNX = member("m11", "Quiet Lynx");
 
 function room(id: string, members: readonly RoomMember[]): Room {
-  return { id, beganAtMs: NOW_MS - 600_000, members };
+  return {
+    id,
+    callSign: "Kilo 7",
+    beganAtMs: NOW_MS - 600_000,
+    members,
+  };
 }
 
 function stateOf(

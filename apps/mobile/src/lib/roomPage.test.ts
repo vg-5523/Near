@@ -57,6 +57,7 @@ function roomOf(
 ): Room {
   return {
     id: ROOM,
+    callSign: "Kilo 7",
     beganAtMs: BEGAN_AT_MS,
     members: members.map(([memberKey, nickname, isLive]) => ({
       memberKey,
@@ -239,6 +240,7 @@ describe("roomPageModel, in a room", () => {
   it("gives the members sheet its header's values and every member, the reader never away", () => {
     expect(roomPageModel(inputs()).members).toEqual({
       count: 3,
+      callSign: "Kilo 7",
       beganAtMs: BEGAN_AT_MS,
       reachM: 120,
       members: [

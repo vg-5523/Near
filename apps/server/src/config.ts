@@ -20,6 +20,8 @@
  *   the server serves no page. A relative path is taken from the folder the
  *   server is started in, and the folder must hold `index.html`.
  * - `DEV_SLOT`: the worktree's slot number, reported by `/whoami`. Optional.
+ * - `VOICE_NOTES` and `SHOUTS`: `on` for a server that takes voice notes
+ *   (spec 009) and shouts (spec 012); off when unset, as a published server is.
  * - `LOG_LEVEL`: one of `LOG_LEVELS`. Optional, `info` when unset.
  * - The room settings of `docs/specs/001-room-clustering.md` and
  *   `docs/specs/002-core-loop.md`, each optional with the spec's starting value:
@@ -144,6 +146,31 @@ export const STARTING_VOICE_CONFIG: VoiceConfig = Object.freeze({
   uploadMs: 60_000,
 });
 
+/** The settings of Shout (spec 012), checked by `shout/shoutConfig.ts`. */
+export interface ShoutConfig {
+  /** How far from its sender a shout is heard, in metres, between the centres of privacy squares. */
+  readonly radiusM: number;
+  /** How long a shout is still told to whoever joins a room it reached. */
+  readonly lifeMs: number;
+  /** How long a member waits between two shouts. */
+  readonly cooldownMs: number;
+  /** The longest shout, in code points. */
+  readonly maxLength: number;
+  /** The most shouts from other rooms one room is told within `roomWindowMs`. */
+  readonly roomLimit: number;
+  readonly roomWindowMs: number;
+}
+
+/** The spec's starting values. */
+export const STARTING_SHOUT_CONFIG: ShoutConfig = Object.freeze({
+  radiusM: 1_000,
+  lifeMs: 3 * 60_000,
+  cooldownMs: 10 * 60_000,
+  maxLength: 140,
+  roomLimit: 6,
+  roomWindowMs: 60_000,
+});
+
 /** The addresses `SERVER_HOST` may name. */
 const LISTEN_HOSTS = ["127.0.0.1", "0.0.0.0"] as const;
 
@@ -166,6 +193,8 @@ export interface ServerConfig {
   readonly polls?: PollConfig;
   /** Voice memos' settings (spec 009), the starting values when `VOICE_NOTES` is `on`. Absent: the server takes no memos, which is how a published server runs while nobody can silence or report a person. */
   readonly voice?: VoiceConfig;
+  /** Shout's settings (spec 012), the starting values when `SHOUTS` is `on`. Absent: the server takes no shouts, which is how a published server runs while nobody can report one. */
+  readonly shout?: ShoutConfig;
   /** The limits on clients; absent, nothing is limited, as when every limit is unset. */
   readonly limits?: LimitConfig;
   /** `WEB_DIR`, as a full path to a folder holding `index.html`: the app's web export to serve. Absent: no page is served. */
@@ -310,6 +339,12 @@ export function parseConfig(
     );
   }
 
+  const rawShouts = env["SHOUTS"] ?? "";
+  if (!["", "on", "off"].includes(rawShouts)) {
+    throw new ConfigError(
+      `SHOUTS must be on, or off or unset to take no shouts (got ${JSON.stringify(rawShouts)}).`,
+    );
+  }
   const webDir = parseWebDir(env["WEB_DIR"]);
   const limits = parseLimitConfig(env);
   return {
@@ -322,6 +357,7 @@ export function parseConfig(
       ? {}
       : { limits }),
     ...(rawVoice === "on" ? { voice: STARTING_VOICE_CONFIG } : {}),
+    ...(rawShouts === "on" ? { shout: STARTING_SHOUT_CONFIG } : {}),
     ...(webDir === null ? {} : { webDir }),
   };
 }

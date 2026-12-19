@@ -13,6 +13,7 @@ import { z } from "zod";
 import { countCodePoints } from "../code-points.ts";
 import { holdsUnshownCharacter } from "../shown-text.ts";
 import { defineEvent, serverCounterIdSchema, timeMsSchema } from "./common.ts";
+import { nearbySchema, type NearbyBand } from "./nearby.ts";
 import { reachMSchema } from "./reach.ts";
 
 /** The most code points a nickname has. */
@@ -50,10 +51,20 @@ export const memberSchema = z
 /** A member of a room, as the other members see them. */
 export type RoomMember = z.output<typeof memberSchema>;
 
-/** A room: its id, when it began in epoch milliseconds, and its members in member-key order. */
+/**
+ * A room's call sign, a listed word and a number, as "Kilo 7"
+ * (`docs/specs/014-room-call-signs.md`): what its people call it, drawn by the
+ * server when the room begins and the same for as long as it lasts.
+ */
+export const callSignSchema = z
+  .string()
+  .regex(/^[A-Z][A-Za-z-]{1,11} [1-9][0-9]{0,8}$/u);
+
+/** A room: its id, its call sign, when it began in epoch milliseconds, and its members in member-key order. */
 export const roomSchema = z
   .object({
     id: roomIdSchema,
+    callSign: callSignSchema,
     beganAtMs: timeMsSchema,
     members: z.array(memberSchema).readonly(),
   })
@@ -119,6 +130,11 @@ export type Renames = z.output<typeof renamesSchema>;
  * So is `renames`, the nickname changes they have left in this room, `null`
  * with no room.
  *
+ * `nearby` is roughly how many people are in the reader's part of town
+ * (`nearby.ts`), `null` in a room. `silenced` lists the members the reader has
+ * silenced, wherever those are now, in member keys and in the order they were
+ * silenced (`silenced.ts`); it is never told to anyone else.
+ *
  * `mergedFrom` is the reader's own too, in every state: the rooms they were
  * merged out of, oldest first, since they last entered a room any other way,
  * and empty with no room. The app's rule (rule 10): a room id other than the
@@ -136,6 +152,8 @@ export const roomStateSchema = z
     left: z.array(memberKeySchema).readonly(),
     joined: z.array(joinedRoomSchema).readonly(),
     mergedFrom: z.array(roomIdSchema).max(MAX_MERGED_FROM).readonly(),
+    nearby: nearbySchema,
+    silenced: z.array(memberKeySchema).readonly(),
   })
   .readonly();
 
@@ -144,7 +162,8 @@ export type RoomState = z.output<typeof roomStateSchema>;
 
 /**
  * A room state that tells no change of members: `arrived`, `left` and
- * `joined` empty, `mergedFrom` empty and `renames` null unless given. Every
+ * `joined` empty, `mergedFrom` and `silenced` empty, and `renames` and
+ * `nearby` null unless given. Every
  * room state is built through it, so a field added to a room state is added here once.
  */
 export function roomStateOf(parts: {
@@ -154,6 +173,8 @@ export function roomStateOf(parts: {
   readonly reachM: number | null;
   readonly renames?: Renames | null;
   readonly mergedFrom?: readonly string[];
+  readonly nearby?: NearbyBand | null;
+  readonly silenced?: readonly string[];
 }): RoomState {
   return {
     reason: parts.reason,
@@ -165,6 +186,8 @@ export function roomStateOf(parts: {
     left: [],
     joined: [],
     mergedFrom: parts.mergedFrom ?? [],
+    nearby: parts.nearby ?? null,
+    silenced: parts.silenced ?? [],
   };
 }
 

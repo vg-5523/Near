@@ -61,6 +61,7 @@ function delivered(
 function room(roomId: string): Room {
   return {
     id: roomId,
+    callSign: "Kilo 7",
     beganAtMs: 1,
     members: [
       { memberKey: ME, nickname: "Quiet Otter", isLive: true },
