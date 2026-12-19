@@ -532,7 +532,7 @@ const SENTENCES = {
 
   "voice.record": () => "Record a voice note",
   "voice.discard": () => "Discard",
-  "voice.starting": () => "Getting the microphone ready…",
+  "voice.starting": () => "Starting…",
   "voice.recording": (values: { elapsedMs: number; maxMs: number }) =>
     `Recording ${formatLength(values.elapsedMs)} of ${formatLength(values.maxMs)}`,
   "voice.waiting": (values: { durationMs: number }) =>
