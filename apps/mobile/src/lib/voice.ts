@@ -151,3 +151,16 @@ export async function fetchVoice(
   }
   return { kind: "audio", audio };
 }
+
+/** The memo whose time is over first; `undefined` when there are none. */
+export function firstToExpire(
+  memos: readonly VoiceMemo[],
+): VoiceMemo | undefined {
+  return memos.reduce<VoiceMemo | undefined>(
+    (first, memo) =>
+      first === undefined || memo.expiresAtMs < first.expiresAtMs
+        ? memo
+        : first,
+    undefined,
+  );
+}

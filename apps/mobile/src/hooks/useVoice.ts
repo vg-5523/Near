@@ -27,7 +27,12 @@ import { AppState } from "react-native";
 import type { LogEntry } from "../lib/messageLog";
 import type { RoomPageActions, VoiceInputs } from "../lib/roomPage";
 import { serverNowMs } from "../lib/serverClock";
-import { VOICE_SOURCE, fetchVoice, sendVoice } from "../lib/voice";
+import {
+  VOICE_SOURCE,
+  fetchVoice,
+  firstToExpire,
+  sendVoice,
+} from "../lib/voice";
 import { createVoicePlayer, type VoicePlayer } from "../lib/voicePlayer";
 import {
   createVoiceRecorder,
@@ -142,7 +147,7 @@ export function useVoice(
   useEffect(() => {
     const memos = playable(entries);
     player?.hold(new Set(memos.map((memo) => memo.memoId)));
-    const next = memos.toSorted((a, b) => a.expiresAtMs - b.expiresAtMs)[0];
+    const next = firstToExpire(memos);
     if (client === null || next === undefined) {
       return undefined;
     }

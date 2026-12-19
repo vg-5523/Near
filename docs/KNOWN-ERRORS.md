@@ -421,3 +421,8 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 ### Symptom: ffmpeg writes no file: `The encoder 'aac' is experimental but experimental codecs are not enabled, add '-strict -2' if you want to use it.`
 - **Where:** making a test recording with the old ffmpeg that comes with a Python package (2026-12-19).
 - **Fix:** add `-strict -2` before the output's name.
+
+### `Render Error: undefined is not a function`, pointing at an array's `toSorted` (logged first as `screen failed {"module":"errorBoundary","error":{"name":"TypeError", ...`)
+- **Where:** the room page on Vrishin's iPhone, in Expo Go, as the app opened (2026-12-19). The same page ran in a browser, and every test and type check passed.
+- **Cause:** confirmed by the source line in the phone's own error page: the JavaScript engine in Expo Go has no `Array.prototype.toSorted`. Node 24 and the browsers have it, and the app's type programs declare it.
+- **Fix:** the one use is gone, and the lint refuses `toSorted`, `toReversed`, `toSpliced` and an array's `with` in `apps/mobile` and `packages/shared`. The server may use them. **A check in Node or a browser does not show that a newer built-in exists on a phone.**

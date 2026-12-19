@@ -6,7 +6,7 @@ import {
   type RequestPayload,
 } from "@proximity/shared/protocol";
 import type { RequestOutcome, SocketClient } from "./socketClient";
-import { audioBytes, fetchVoice, sendVoice } from "./voice";
+import { audioBytes, fetchVoice, sendVoice, firstToExpire } from "./voice";
 import { BARS, VOICE_ROOM, voiceMemo } from "./voice.testing";
 
 type Request = readonly [name: string, payload: unknown];
@@ -110,5 +110,18 @@ describe("audioBytes", () => {
     for (const bytes of [1, 2, 3, 100]) {
       expect(audioBytes(Buffer.alloc(bytes).toString("base64"))).toBe(bytes);
     }
+  });
+});
+
+describe("firstToExpire", () => {
+  it("is the memo with the least time left, wherever it stands, and none of none", () => {
+    const [late, soon, later] = [70_000, 61_000, 80_000].map((expiresAtMs) =>
+      voiceMemo({ expiresAtMs }),
+    );
+    if (late === undefined || soon === undefined || later === undefined) {
+      throw new Error("Three memos were made.");
+    }
+    expect(firstToExpire([late, soon, later])).toBe(soon);
+    expect(firstToExpire([])).toBe(undefined);
   });
 });

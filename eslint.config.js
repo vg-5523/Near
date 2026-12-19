@@ -44,6 +44,18 @@ const APP_RESTRICTED_SYNTAX = [
     message: COLOR_MESSAGE,
   },
 ];
+/**
+ * Array methods the phone's JavaScript engine does not have, though Node, the
+ * browsers and the type programs do: a call type-checks, passes its tests and
+ * stops the app on a phone. `toSorted` was seen to be missing in Expo Go 58 on
+ * an iPhone; the other three came into the language with it.
+ */
+const NOT_ON_PHONES = ["toSorted", "toReversed", "toSpliced", "with"].map(
+  (property) => ({
+    property,
+    message: `A phone's JavaScript engine has no array "${property}": copy the array and change the copy (docs/KNOWN-ERRORS.md, "undefined is not a function").`,
+  }),
+);
 /** The one logging module of each app, the only app code that writes to the console. */
 const LOGGING_MODULES = [
   "apps/server/src/log.ts",
@@ -130,6 +142,7 @@ export default defineConfig(
           property: "random",
           message: "packages/shared uses no randomness.",
         },
+        ...NOT_ON_PHONES,
       ],
     },
   },
@@ -139,6 +152,10 @@ export default defineConfig(
     rules: {
       "no-restricted-syntax": ["error", ...APP_RESTRICTED_SYNTAX],
     },
+  },
+  {
+    files: [`apps/mobile/**/*.${EXTENSIONS}`],
+    rules: { "no-restricted-properties": ["error", ...NOT_ON_PHONES] },
   },
   {
     // The rooms feature's store, view and offer stay its own: every other
