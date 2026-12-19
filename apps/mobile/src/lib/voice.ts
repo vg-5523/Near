@@ -36,6 +36,8 @@ export interface VoiceClip {
   /** The audio as base64. */
   readonly audio: string;
   readonly durationMs: number;
+  /** Its waveform, `VOICE_BARS` levels. */
+  readonly bars: readonly number[];
 }
 
 type RefusalOf<N extends "voice:start" | "voice:piece" | "voice:send"> =
@@ -71,10 +73,11 @@ export async function sendVoice(
   roomId: string,
   clip: VoiceClip,
 ): Promise<VoiceSendResult> {
-  const { audio, durationMs } = clip;
+  const { audio, durationMs, bars } = clip;
   const started = await client.request("voice:start", {
     roomId,
     durationMs,
+    bars: [...bars],
     sizeBytes: audioBytes(audio),
   });
   if (!started.isDelivered) {

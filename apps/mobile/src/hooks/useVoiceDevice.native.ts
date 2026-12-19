@@ -30,6 +30,7 @@ import { useMemo } from "react";
 import { log as rootLog } from "../lib/log";
 import { PLAYING_MODE } from "../lib/playingMode";
 import { deleteFile, readFile } from "../lib/voiceFile";
+import { LEVEL_EVERY_MS, levelOf } from "../lib/voiceLevels";
 import type { VoiceDevice } from "../lib/voiceRecorder";
 
 const log = rootLog.child({ module: "voiceDevice" });
@@ -42,6 +43,7 @@ const FINISH_WAIT_MS = 1_500;
 const PROVEN_SETTINGS: RecordingOptions = {
   ...RecordingPresets.HIGH_QUALITY,
   fileName: "voice-memo",
+  isMeteringEnabled: true,
 };
 
 const VOICE_SETTINGS: RecordingOptions = {
@@ -78,6 +80,23 @@ async function didRun(
 
 function deviceOf(recorder: AudioRecorder): VoiceDevice {
   let current: Recording | null = null;
+  let levels: readonly number[] = [];
+
+  /** Takes a level every `LEVEL_EVERY_MS`, until the returned call. */
+  function hear(): () => void {
+    levels = [];
+    const timer = setInterval(() => {
+      try {
+        levels = [...levels, levelOf(recorder.getStatus().metering)];
+      } catch (error: unknown) {
+        log.debug("voice recorder gave no level", { error });
+        clearInterval(timer);
+      }
+    }, LEVEL_EVERY_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }
 
   /** Stops `recording` if it has not ended, and gives the phone's sound back. Resolves to whether it ended well. */
   async function stop(recording: Recording): Promise<boolean> {
@@ -122,6 +141,7 @@ function deviceOf(recorder: AudioRecorder): VoiceDevice {
         await didRun("playing mode", () => setAudioModeAsync(PLAYING_MODE));
         return false;
       }
+      const stopHearing = hear();
       let resolveEnded: (isWell: boolean) => void = () => undefined;
       const recording: Recording = {
         uri: recorder.uri,
@@ -135,6 +155,7 @@ function deviceOf(recorder: AudioRecorder): VoiceDevice {
             return;
           }
           recording.hasEnded = true;
+          stopHearing();
           subscription.remove();
           resolveEnded(isWell);
           if (!recording.isStopping) {
@@ -162,6 +183,7 @@ function deviceOf(recorder: AudioRecorder): VoiceDevice {
       }
       return hasBegun;
     },
+    levels: () => levels,
     async finish() {
       const recording = current;
       current = null;

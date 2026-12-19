@@ -981,6 +981,7 @@ describe("roomPageModel's voice memos", () => {
   const waiting = {
     phase: "waiting",
     durationMs: 9_000,
+    bars: [],
     isAtMax: false,
   } as const;
 

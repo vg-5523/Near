@@ -7,7 +7,7 @@ import {
 } from "@proximity/shared/protocol";
 import type { RequestOutcome, SocketClient } from "./socketClient";
 import { audioBytes, fetchVoice, sendVoice } from "./voice";
-import { VOICE_ROOM, voiceMemo } from "./voice.testing";
+import { BARS, VOICE_ROOM, voiceMemo } from "./voice.testing";
 
 type Request = readonly [name: string, payload: unknown];
 
@@ -32,6 +32,7 @@ const OK = { ok: true, data: { uploadId: "u", memoId: "m" } };
 const CLIP = {
   audio: "A".repeat(VOICE_SEND_PIECE_CHARS * 5) + "AAA=",
   durationMs: 9_000,
+  bars: BARS,
 };
 
 describe("sendVoice", () => {
@@ -40,7 +41,12 @@ describe("sendVoice", () => {
     expect(await sendVoice(client, VOICE_ROOM, CLIP)).toEqual({ kind: "sent" });
     expect(asked[0]).toEqual([
       "voice:start",
-      { roomId: VOICE_ROOM, durationMs: 9_000, sizeBytes: 45_002 },
+      {
+        roomId: VOICE_ROOM,
+        durationMs: 9_000,
+        bars: BARS,
+        sizeBytes: 45_002,
+      },
     ]);
     const pieces = asked.slice(1, -1).map(([, payload]) => payload) as {
       index: number;

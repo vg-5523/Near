@@ -10,6 +10,8 @@ import type { VoiceSound } from "./voicePlayer";
 
 const log = rootLog.child({ module: "voiceSound" });
 
+const MS_PER_S = 1_000;
+
 /** The audio phones record: AAC in an MP4 container. */
 const AUDIO_TYPE = "audio/mp4";
 
@@ -28,15 +30,20 @@ export function openVoiceSound(
   }
   const element = new Audio(url);
 
-  function stop(): void {
+  function pause(): void {
     element.onended = null;
     element.onerror = null;
     element.pause();
   }
 
+  function stop(): void {
+    pause();
+    element.currentTime = 0;
+  }
+
   return Promise.resolve({
     play(onEnd) {
-      stop();
+      pause();
       let isOver = false;
       const end = (isWell: boolean) => {
         if (!isOver) {
@@ -45,7 +52,6 @@ export function openVoiceSound(
           onEnd(isWell);
         }
       };
-      element.currentTime = 0;
       element.onended = () => {
         end(true);
       };
@@ -60,7 +66,9 @@ export function openVoiceSound(
         }
       });
     },
+    pause,
     stop,
+    positionMs: () => element.currentTime * MS_PER_S,
     close() {
       stop();
       URL.revokeObjectURL(url);

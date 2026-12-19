@@ -359,12 +359,16 @@ export const STILL_VOICE: Pick<
   | "discardVoice"
   | "closeVoiceNotice"
   | "playVoice"
+  | "voicePositionMs"
+  | "voiceLevels"
 > = {
   recordVoice: doNothing,
   sendVoice: doNothing,
   discardVoice: doNothing,
   closeVoiceNotice: doNothing,
   playVoice: doNothing,
+  voicePositionMs: () => 0,
+  voiceLevels: () => [],
 };
 
 function doNothing() {

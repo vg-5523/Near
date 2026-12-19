@@ -145,7 +145,7 @@ function startRequest(
   const { settings, store, counts } = core;
   return handle(
     voiceStart,
-    ({ userId, clock, random }, { roomId, durationMs, sizeBytes }) => {
+    ({ userId, clock, random }, { roomId, durationMs, bars, sizeBytes }) => {
       if (!core.isOn) {
         return { ok: false, code: "OFF" };
       }
@@ -164,7 +164,15 @@ function startRequest(
         return { ok: false, code: "TOO_BIG" };
       }
       const uploadId = drawId(random);
-      if (!store.open(memberKey, { uploadId, roomId, durationMs, sizeBytes })) {
+      if (
+        !store.open(memberKey, {
+          uploadId,
+          roomId,
+          durationMs,
+          bars,
+          sizeBytes,
+        })
+      ) {
         core.log.warn("voice memo refused, the server is full", {
           heldBytes: store.heldBytes,
         });
@@ -190,7 +198,7 @@ function sendRequest(core: VoiceCore, rooms: Rooms): RequestHandler {
     if (memberKey === null || upload === null) {
       return { ok: false, code: "NO_UPLOAD" };
     }
-    const { roomId, durationMs, sizeBytes } = upload;
+    const { roomId, durationMs, bars, sizeBytes } = upload;
     const members = rooms.askerIn(userId, roomId)?.room.members;
     const sender = members?.find((member) => member.memberKey === memberKey);
     if (members === undefined || sender === undefined) {
@@ -217,6 +225,7 @@ function sendRequest(core: VoiceCore, rooms: Rooms): RequestHandler {
       nickname: sender.nickname,
       sentAtMs,
       durationMs,
+      bars,
       sizeBytes,
       expiresAtMs: sentAtMs + settings.playableMs,
     });

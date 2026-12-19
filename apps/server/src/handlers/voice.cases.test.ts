@@ -17,6 +17,7 @@ import {
   type RoomScene,
 } from "../testing/roomScene.ts";
 import {
+  CASE_BARS,
   CASE_VOICE,
   fetchAudio,
   madeUpAudio,
@@ -70,6 +71,7 @@ describe("spec 009: voice memos", () => {
             nickname: scene.nicknameIn(await scene.report(name), "Ana"),
             sentAtMs: scene.now(),
             durationMs: 12_000,
+            bars: CASE_BARS,
             sizeBytes: 100_001,
             expiresAtMs: scene.now() + CASE_VOICE.playableMs,
           },

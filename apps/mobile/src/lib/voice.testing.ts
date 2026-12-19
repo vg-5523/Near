@@ -1,9 +1,19 @@
 /** What the voice memo tests share: a memo, what a member may do, and answers given by hand. */
 
-import type { VoiceMemo, VoiceState } from "@proximity/shared/protocol";
+import {
+  VOICE_BARS,
+  type VoiceMemo,
+  type VoiceState,
+} from "@proximity/shared/protocol";
 
 /** The room the tests' memos are sent to. */
 export const VOICE_ROOM = "1-7";
+
+/** A waveform, the same for every memo of the tests. */
+export const BARS: readonly number[] = Array.from(
+  { length: VOICE_BARS },
+  (_, i) => i % 16,
+);
 
 /** A memo sent at 1,000 that can be played until 61,000, with `change` applied. */
 export function voiceMemo(change: Partial<VoiceMemo> = {}): VoiceMemo {
@@ -14,6 +24,7 @@ export function voiceMemo(change: Partial<VoiceMemo> = {}): VoiceMemo {
     nickname: "Amber Fox",
     sentAtMs: 1_000,
     durationMs: 12_000,
+    bars: BARS,
     sizeBytes: 100_000,
     expiresAtMs: 61_000,
     ...change,

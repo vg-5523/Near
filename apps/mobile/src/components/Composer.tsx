@@ -74,6 +74,7 @@ import {
 import { say } from "../wording";
 import { AppText } from "./AppText";
 import { LineSegment, LineTurn } from "./LineSegment";
+import { VoiceGlyph } from "./VoiceGlyph";
 
 /** Props of `Composer`. */
 export interface ComposerProps {
@@ -213,7 +214,7 @@ function OffOutline() {
   );
 }
 
-/** Send, in its look, or Record in its place: it can be pressed only when ready or to record. */
+/** Send, in its look, or a microphone in its place that starts a recording: it can be pressed only when ready or to record. */
 function SendKey({
   look,
   send,
@@ -232,6 +233,7 @@ function SendKey({
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: !isReady }}
+      accessibilityLabel={say(isRecord ? "voice.record" : "chat.send")}
       disabled={!isReady}
       onPress={isRecord ? record : send}
       onLayout={onLayout}
@@ -243,9 +245,16 @@ function SendKey({
       testID={isRecord ? "record-button" : "send-button"}
     >
       {look === "off" ? <OffOutline /> : null}
-      <AppText role="keyPrimary" variant={look === "off" ? "caption" : "onInk"}>
-        {say(isRecord ? "voice.record" : "chat.send")}
-      </AppText>
+      {isRecord ? (
+        <VoiceGlyph kind="mic" color="paper" />
+      ) : (
+        <AppText
+          role="keyPrimary"
+          variant={look === "off" ? "caption" : "onInk"}
+        >
+          {say("chat.send")}
+        </AppText>
+      )}
     </Pressable>
   );
 }

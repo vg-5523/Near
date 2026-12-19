@@ -20,17 +20,21 @@ import type { VoiceFetchResult } from "./voice";
 
 /** One memo's audio, ready to play on this phone. No call rejects or throws. */
 export interface VoiceSound {
-  /** Plays from the start. `onEnd` is told once, with whether it played to its end, unless it is stopped first. */
+  /** Plays on from where it was paused, or from the start. `onEnd` is told once, with whether it played to its end, unless it is paused or stopped first. */
   readonly play: (onEnd: (isWell: boolean) => void) => void;
+  readonly pause: () => void;
+  /** Stops; the next play is from the start. */
   readonly stop: () => void;
+  /** How far into the sound it is. */
+  readonly positionMs: () => number;
   /** Stops, and leaves nothing of the sound on the phone. */
   readonly close: () => void;
 }
 
-/** The memo that plays, or is being fetched to play. */
+/** The memo that plays, is paused, or is being fetched to play. */
 export interface PlayingMemo {
   readonly memoId: string;
-  readonly phase: "loading" | "playing";
+  readonly phase: "loading" | "playing" | "paused";
 }
 
 /** What the player is made from. */
@@ -47,12 +51,14 @@ export interface PlayerParts {
 
 /** Plays voice memos for one screen. */
 export interface VoicePlayer {
-  /** The memo that plays; the same object until it changes. */
+  /** The memo that plays or is paused; the same object until it changes. */
   readonly snapshot: () => PlayingMemo | null;
   /** Calls `listener` whenever the snapshot changes. Returns the way to stop. */
   readonly subscribe: (listener: () => void) => () => void;
-  /** Plays `memo`, or stops it when it is the one playing. */
+  /** Plays `memo`; pauses it when it plays, plays on when it is paused, and gives up fetching it. */
   readonly press: (memo: VoiceMemo) => void;
+  /** How far into the memo that plays or is paused; 0 when there is none. */
+  readonly positionMs: () => number;
   /** Stops whatever plays. */
   readonly stop: () => void;
   /** Notes the memos that can be played now: every other is stopped and forgotten. */
@@ -131,6 +137,13 @@ export function createVoicePlayer(parts: PlayerParts): VoicePlayer {
     if (sound === null || mine !== run) {
       return;
     }
+    playOn(memoId, sound);
+  }
+
+  /** Plays a sound from where it stands. */
+  function playOn(memoId: string, sound: VoiceSound): void {
+    run += 1;
+    const mine = run;
     set({ memoId, phase: "playing" });
     sound.play((isWell) => {
       if (mine !== run) {
@@ -143,6 +156,20 @@ export function createVoicePlayer(parts: PlayerParts): VoicePlayer {
     });
   }
 
+  /** Pauses the memo that plays, plays on the one paused, or stops fetching. */
+  function pressAgain({ memoId, phase }: PlayingMemo): void {
+    const sound = sounds.get(memoId);
+    if (sound === undefined || phase === "loading") {
+      stop();
+    } else if (phase === "paused") {
+      playOn(memoId, sound);
+    } else {
+      run += 1;
+      sound.pause();
+      set({ memoId, phase: "paused" });
+    }
+  }
+
   return {
     snapshot: () => playing,
     subscribe(listener) {
@@ -152,17 +179,19 @@ export function createVoicePlayer(parts: PlayerParts): VoicePlayer {
       };
     },
     press(memo) {
-      const wasPlaying = playing?.memoId === memo.memoId;
-      stop();
-      if (wasPlaying) {
+      if (playing?.memoId === memo.memoId) {
+        pressAgain(playing);
         return;
       }
+      stop();
       if (parts.serverNowMs() >= memo.expiresAtMs) {
         parts.onGone(memo.memoId);
         return;
       }
       void play(memo);
     },
+    positionMs: () =>
+      playing === null ? 0 : (sounds.get(playing.memoId)?.positionMs() ?? 0),
     stop,
     hold(memoIds) {
       if (playing !== null && !memoIds.has(playing.memoId)) {

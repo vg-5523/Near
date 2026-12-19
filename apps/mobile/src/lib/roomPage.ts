@@ -302,8 +302,12 @@ export interface RoomPageActions {
   readonly sendVoice: () => void;
   readonly discardVoice: () => void;
   readonly closeVoiceNotice: () => void;
-  /** Plays the voice memo whose row has this key, or stops it. */
+  /** Plays the voice memo whose row has this key, pauses it, or plays it on. */
   readonly playVoice: (key: string) => void;
+  /** How far into the voice memo that plays or is paused, read by whatever draws it moving. */
+  readonly voicePositionMs: () => number;
+  /** The levels of the recording so far, read by whatever draws it growing. */
+  readonly voiceLevels: () => readonly number[];
   /** Opens the phone's settings for the app. */
   readonly openSettings: () => void;
   /** Runs one report that may ask for the location permission, from the refused page. */

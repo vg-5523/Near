@@ -26,6 +26,8 @@ export interface VoiceUpload {
   readonly uploadId: string;
   readonly roomId: string;
   readonly durationMs: number;
+  /** The waveform its sender gave. */
+  readonly bars: readonly number[];
   readonly sizeBytes: number;
 }
 

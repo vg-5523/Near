@@ -1,11 +1,12 @@
 /**
  * The gallery's board for voice memos: the recorder bar in each state it
  * stands in, every notice, a memo's row in each thing it can do, and the
- * composer with Record in it, each at the composer board's sample width, or
+ * composer with the microphone in it, each at the composer board's sample width, or
  * the width there is. Nothing here records or plays. The appearance, the face
  * and the text scale are the gallery's controls.
  */
 
+import { VOICE_BARS, VOICE_BAR_MAX } from "@proximity/shared/protocol";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { AppText } from "../../components/AppText";
@@ -32,8 +33,24 @@ function nothing() {
   // The board's keys do nothing.
 }
 
+/** A made-up voice: words with silences between them. */
+function madeUpLevels(count: number): readonly number[] {
+  return Array.from({ length: count }, (_, i) =>
+    i % 11 > 8
+      ? 0
+      : Math.round(
+          VOICE_BAR_MAX * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.23)),
+        ),
+  );
+}
+
+const BARS = madeUpLevels(VOICE_BARS);
+const LEVELS = madeUpLevels(24);
+
 const ACTIONS: RoomPageActions = {
   ...STILL_VOICE,
+  voicePositionMs: () => 5 * SECOND_MS,
+  voiceLevels: () => LEVELS,
   send: nothing,
   changeDraft: nothing,
   openSheet: nothing,
@@ -75,6 +92,7 @@ const ROW: MessageLine = {
   isTimeShown: true,
   text: "",
   voiceMs: 12 * SECOND_MS,
+  voiceBars: BARS,
   voicePhase: "ready",
   state: null,
   stateSentence: null,
@@ -86,7 +104,16 @@ const ROWS: readonly MessageLine[] = [
   ROW,
   { ...ROW, key: "loading", isHead: false, voicePhase: "loading" },
   { ...ROW, key: "playing", isHead: false, voicePhase: "playing" },
-  { ...ROW, key: "own", isOwn: true, name: "Calm Heron", voicePhase: "gone" },
+  { ...ROW, key: "paused", isHead: false, voicePhase: "paused" },
+  { ...ROW, key: "gone", isHead: false, voicePhase: "gone" },
+  { ...ROW, key: "own", isOwn: true, name: "Calm Heron" },
+  {
+    ...ROW,
+    key: "ownPlaying",
+    isOwn: true,
+    isHead: false,
+    voicePhase: "playing",
+  },
   { ...ROW, key: "dense", isDense: true },
 ];
 
@@ -112,9 +139,9 @@ function Bars() {
   const bars: readonly RecorderBarProps["bar"][] = [
     { phase: "starting" },
     { phase: "recording", startedAtMs: openedAtMs, maxMs: MAX_MS },
-    { phase: "waiting", durationMs: 9 * SECOND_MS, isAtMax: false },
-    { phase: "waiting", durationMs: MAX_MS, isAtMax: true },
-    { phase: "sending", durationMs: 9 * SECOND_MS },
+    { phase: "waiting", durationMs: 9 * SECOND_MS, bars: BARS, isAtMax: false },
+    { phase: "waiting", durationMs: MAX_MS, bars: BARS, isAtMax: true },
+    { phase: "sending", durationMs: 9 * SECOND_MS, bars: BARS },
   ];
   return bars.map((bar, i) => (
     <Sample key={String(i)}>
@@ -153,6 +180,7 @@ export function VoiceBoard() {
               row={row}
               tryAgain={nothing}
               playVoice={nothing}
+              voicePositionMs={ACTIONS.voicePositionMs}
             />
           ))}
         </Sample>

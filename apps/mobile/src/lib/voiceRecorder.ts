@@ -29,6 +29,7 @@
 import type { VoiceState } from "@proximity/shared/protocol";
 import { log as rootLog } from "./log";
 import type { VoiceClip, VoiceRefusal, VoiceSendResult } from "./voice";
+import { barsOf } from "./voiceLevels";
 
 const log = rootLog.child({ module: "voiceRecorder" });
 
@@ -41,6 +42,8 @@ export interface VoiceDevice {
     maxMs: number,
     onEnd: (isWell: boolean) => void,
   ) => Promise<boolean>;
+  /** How loud the latest recording has been so far (`voiceLevels.ts`), oldest first; another array whenever there is more, and kept after it ends. */
+  readonly levels: () => readonly number[];
   /** Stops recording if it has not stopped, and reads the audio as base64, leaving no file. `null` when there is nothing to read. */
   readonly finish: () => Promise<string | null>;
   /** Stops recording, and leaves no file. */
@@ -60,10 +63,15 @@ export type RecorderPhase =
   | {
       readonly phase: "waiting";
       readonly durationMs: number;
+      readonly bars: readonly number[];
       /** Whether it stopped at the longest length, which the member is told. */
       readonly isAtMax: boolean;
     }
-  | { readonly phase: "sending"; readonly durationMs: number };
+  | {
+      readonly phase: "sending";
+      readonly durationMs: number;
+      readonly bars: readonly number[];
+    };
 
 /** What the member is to be told about voice memos. */
 export type VoiceNotice =
@@ -308,6 +316,7 @@ class Recorder {
       {
         phase: "waiting",
         durationMs: Math.min(lastedMs, recording.maxMs),
+        bars: barsOf(this.#parts.device.levels()),
         isAtMax,
       },
       null,
@@ -373,13 +382,17 @@ class Recorder {
       return;
     }
     const mine = this.#run;
-    const { durationMs } = recording;
-    this.#set({ phase: "sending", durationMs }, null);
+    const { durationMs, bars } = recording;
+    this.#set({ phase: "sending", durationMs, bars }, null);
     const audio = await this.#audio;
     if (audio === null || mine !== this.#run) {
       return;
     }
-    const result = await this.#parts.send(sentRoomId, { audio, durationMs });
+    const result = await this.#parts.send(sentRoomId, {
+      audio,
+      durationMs,
+      bars,
+    });
     if (mine !== this.#run) {
       return;
     }

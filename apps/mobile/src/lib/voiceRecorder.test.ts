@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { VoiceState } from "@proximity/shared/protocol";
 import type { VoiceClip, VoiceSendResult } from "./voice";
+import { barsOf } from "./voiceLevels";
 import { createVoiceRecorder, type VoiceDevice } from "./voiceRecorder";
 import {
   VOICE_ROOM,
@@ -14,6 +15,9 @@ import {
   voiceStateOf,
   type Answer,
 } from "./voice.testing";
+
+/** The waveform of every recording here. */
+const HEARD = barsOf([4, 12]);
 
 /** A recorder in the room, with everything around it in the test's hands. */
 function setUp(state: VoiceState | null = voiceStateOf()) {
@@ -36,6 +40,7 @@ function setUp(state: VoiceState | null = voiceStateOf()) {
       began.push(answer());
       return began.at(-1)?.promise ?? Promise.resolve(false);
     },
+    levels: () => [4, 12],
     finish: () => {
       did.push("finish");
       return Promise.resolve(audio.text);
@@ -102,14 +107,22 @@ describe("spec 009: recording a voice memo", () => {
     expect(set.did).toEqual(["begin 30000"]);
     await set.ends(true);
     expect(set.recorder.snapshot()).toEqual({
-      recording: { phase: "waiting", durationMs: 30_000, isAtMax: true },
+      recording: {
+        phase: "waiting",
+        durationMs: 30_000,
+        bars: HEARD,
+        isAtMax: true,
+      },
       notice: null,
     });
     expect(set.sent).toEqual([]);
     set.recorder.send();
     await settled();
     expect(set.sent).toEqual([
-      { roomId: VOICE_ROOM, clip: { audio: "AAAA", durationMs: 30_000 } },
+      {
+        roomId: VOICE_ROOM,
+        clip: { audio: "AAAA", durationMs: 30_000, bars: HEARD },
+      },
     ]);
     expect(set.phase()).toBe("sending");
     await set.result({ kind: "sent" });
@@ -139,7 +152,12 @@ describe("spec 009: recording a voice memo", () => {
     set.held.state = voiceStateOf({ nextAtMs: 99_000 });
     await set.result({ kind: "refused", code: "TOO_MANY" });
     expect(set.recorder.snapshot()).toEqual({
-      recording: { phase: "waiting", durationMs: 9_000, isAtMax: false },
+      recording: {
+        phase: "waiting",
+        durationMs: 9_000,
+        bars: HEARD,
+        isAtMax: false,
+      },
       notice: { code: "limit", sendLimit: 4, nextAtMs: 99_000 },
     });
   });

@@ -530,7 +530,7 @@ const SENTENCES = {
   "chat.composer": () => "Message",
   "chat.send": () => "Send",
 
-  "voice.record": () => "Record",
+  "voice.record": () => "Record a voice note",
   "voice.discard": () => "Discard",
   "voice.starting": () => "Getting the microphone ready…",
   "voice.recording": (values: { elapsedMs: number; maxMs: number }) =>
@@ -543,8 +543,9 @@ const SENTENCES = {
   "voice.play": (values: { durationMs: number }) =>
     `Play voice note, ${formatLength(Math.max(1_000, values.durationMs))}`,
   "voice.loading": () => "Getting the voice note…",
-  "voice.stop": (values: { durationMs: number }) =>
-    `Stop voice note, ${formatLength(Math.max(1_000, values.durationMs))}`,
+  "voice.pause": (values: { durationMs: number }) =>
+    `Pause voice note, ${formatLength(Math.max(1_000, values.durationMs))}`,
+  "voice.length": (values: { ms: number }) => formatLength(values.ms),
   "voice.gone": () => "This voice note is gone.",
   "voice.onRoomPage": () => "Voice note. Open the room page to play it.",
   "voice.notice.limit": (values: {

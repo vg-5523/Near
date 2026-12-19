@@ -35,6 +35,12 @@ export const VOICE_SEND_PIECE_BYTES = 9_000;
 /** The bytes of audio in every piece the server sends but the last. */
 export const VOICE_FETCH_PIECE_BYTES = 48_000;
 
+/** How many bars a memo's waveform is drawn with. */
+export const VOICE_BARS = 32;
+
+/** The height of a waveform's tallest bar; 0 is silence. */
+export const VOICE_BAR_MAX = 15;
+
 /** The most bytes a memo may be said to have on the wire; the server's own limit is below it. */
 export const MAX_VOICE_TRANSPORT_BYTES = 10_000_000;
 
@@ -66,9 +72,14 @@ const base64Schema = (maxBytes: number) =>
 
 const sizeBytesSchema = z.number().int().min(1).max(MAX_VOICE_TRANSPORT_BYTES);
 const durationMsSchema = z.number().int().min(1);
+/** How loud each of `VOICE_BARS` equal parts of a memo is, as its sender's phone heard it; all 0 when the phone did not say. */
+const barsSchema = z
+  .array(z.number().int().min(0).max(VOICE_BAR_MAX))
+  .length(VOICE_BARS)
+  .readonly();
 const indexSchema = z.number().int().min(0);
 
-/** A memo as the room is told of it: who sent it, when, how long it is and until when it can be played. */
+/** A memo as the room is told of it: who sent it, when, how long and how loud it is, and until when it can be played. */
 const voiceMemoSchema = z
   .object({
     memoId: voiceIdSchema,
@@ -77,6 +88,7 @@ const voiceMemoSchema = z
     nickname: nicknameSchema,
     sentAtMs: timeMsSchema,
     durationMs: durationMsSchema,
+    bars: barsSchema,
     sizeBytes: sizeBytesSchema,
     /** When the server drops the audio, by the server's clock. */
     expiresAtMs: timeMsSchema,
@@ -140,6 +152,7 @@ export const voiceStart = defineRequest({
     .object({
       roomId: sentRoomIdSchema,
       durationMs: durationMsSchema,
+      bars: barsSchema,
       sizeBytes: sizeBytesSchema,
     })
     .readonly(),

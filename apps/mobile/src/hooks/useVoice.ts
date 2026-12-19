@@ -48,6 +48,8 @@ type VoiceActions = Pick<
   | "discardVoice"
   | "closeVoiceNotice"
   | "playVoice"
+  | "voicePositionMs"
+  | "voiceLevels"
 >;
 
 /** What the page draws of voice memos, and what its keys call: the same object until the connection changes. */
@@ -199,8 +201,10 @@ export function useVoice(
           player?.press(memo);
         }
       },
+      voicePositionMs: () => player?.positionMs() ?? 0,
+      voiceLevels: () => device?.levels() ?? [],
     }),
-    [player, recorder],
+    [device, player, recorder],
   );
 
   const canRecord =

@@ -4,6 +4,8 @@
  */
 
 import {
+  VOICE_BARS,
+  VOICE_BAR_MAX,
   VOICE_FETCH_PIECE_BYTES,
   VOICE_SEND_PIECE_CHARS,
   voiceDelivered,
@@ -24,6 +26,12 @@ export function madeUpAudio(bytes: number, seed = 1): string {
   ).toString("base64");
 }
 
+/** The waveform of every memo the tests send. */
+export const CASE_BARS: readonly number[] = Array.from(
+  { length: VOICE_BARS },
+  (_, i) => i % (VOICE_BAR_MAX + 1),
+);
+
 /** Opens an upload as `name` and sends every piece of `audio`. Returns the upload's id, or the refusal. */
 export async function upload(
   scene: RoomScene,
@@ -37,6 +45,7 @@ export async function upload(
   const started = await client.request("voice:start", {
     roomId,
     durationMs,
+    bars: CASE_BARS,
     sizeBytes: Buffer.from(audio, "base64").length,
   });
   if (!started.ok) {

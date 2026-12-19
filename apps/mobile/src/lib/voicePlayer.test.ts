@@ -31,7 +31,9 @@ function setUp() {
           did.push(`play ${nameOf(memoId)}`);
           ends.set(memoId, onEnd);
         },
+        pause: () => did.push(`pause ${nameOf(memoId)}`),
         stop: () => did.push(`stop ${nameOf(memoId)}`),
+        positionMs: () => 4_000,
         close: () => did.push(`close ${nameOf(memoId)}`),
       }),
     serverNowMs: () => held.nowMs,
@@ -72,7 +74,7 @@ describe("spec 009: playing a voice memo", () => {
     expect(set.did).toEqual(["fetch Ana", "play Ana", "stop Ana", "play Ana"]);
   });
 
-  it("spec 009 case 6: a press on Ben's memo stops Ana's and plays Ben's, and a press on the one playing stops it", async () => {
+  it("spec 009 case 6: a press on Ben's memo stops Ana's and plays Ben's", async () => {
     const set = setUp();
     set.player.press(ANA);
     await set.fetched(AUDIO);
@@ -85,8 +87,31 @@ describe("spec 009: playing a voice memo", () => {
       "fetch Ben",
       "play Ben",
     ]);
-    set.player.press(BEN);
+  });
+
+  it("pauses the memo pressed while it plays, and plays on from there at the next press", async () => {
+    const set = setUp();
+    expect(set.player.positionMs()).toBe(0);
+    set.player.press(ANA);
+    await set.fetched(AUDIO);
+    set.player.press(ANA);
+    expect(set.player.snapshot()?.phase).toBe("paused");
+    expect(set.player.positionMs()).toBe(4_000);
+    set.player.press(ANA);
+    expect(set.player.snapshot()?.phase).toBe("playing");
+    expect(set.did).toEqual(["fetch Ana", "play Ana", "pause Ana", "play Ana"]);
+    set.ended(ANA.memoId, true);
     expect(set.player.snapshot()).toBe(null);
+    expect(set.player.positionMs()).toBe(0);
+  });
+
+  it("gives up fetching a memo pressed again before it came", async () => {
+    const set = setUp();
+    set.player.press(ANA);
+    set.player.press(ANA);
+    expect(set.player.snapshot()).toBe(null);
+    await set.fetched(AUDIO);
+    expect(set.did).toEqual(["fetch Ana"]);
   });
 
   it("spec 009 case 6: a memo pressed over while it was fetched never plays", async () => {

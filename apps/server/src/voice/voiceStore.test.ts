@@ -14,6 +14,7 @@ function withMemo(
     uploadId: `u-${id}`,
     roomId,
     durationMs: 1,
+    bars: [],
     sizeBytes: bytes,
   };
   expect(store.open("m1", upload)).toBe(true);
@@ -28,6 +29,7 @@ describe("VoiceStore", () => {
       uploadId: "a",
       roomId: "r1",
       durationMs: 1,
+      bars: [],
       sizeBytes: 60,
     };
     expect(store.open("m1", upload)).toBe(true);

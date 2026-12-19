@@ -75,8 +75,8 @@ export type LineStateSentence =
   | "chat.notDelivered"
   | `chat.refused.${SendRefusalCode}`;
 
-/** What a voice memo's row can do: play; nothing while its audio is fetched, but to stop that; stop; or nothing for good. */
-export type VoicePhase = "ready" | "loading" | "playing" | "gone";
+/** What a voice memo's row can do: play; stop its fetching; pause; play on; or nothing for good. */
+export type VoicePhase = "ready" | PlayingMemo["phase"] | "gone";
 
 /** A message, delivered or the reader's own on its way, or a voice memo. */
 export interface MessageRow {
@@ -100,6 +100,8 @@ export interface MessageRow {
   readonly text: string;
   /** How long the voice memo is; `null` for a text. */
   readonly voiceMs: number | null;
+  /** The voice memo's waveform; `null` for a text. */
+  readonly voiceBars: readonly number[] | null;
   /** What the voice memo's row can do; `null` for a text. */
   readonly voicePhase: VoicePhase | null;
   /** The state square of the reader's own line not yet delivered; `null` for a delivered message. */
@@ -220,6 +222,7 @@ type ReadLine =
       readonly sentAtMs: number | null;
       readonly text: string;
       readonly voiceMs: number | null;
+      readonly voiceBars: readonly number[] | null;
       readonly voicePhase: VoicePhase | null;
       readonly state: StateSquareKind | null;
       readonly stateSentence: LineStateSentence | null;
@@ -298,6 +301,7 @@ function ownLine(
     sentAtMs: null,
     text: input.hide(line.text),
     voiceMs: null,
+    voiceBars: null,
     voicePhase: null,
     state,
     stateSentence,
@@ -325,6 +329,7 @@ function readLine(entry: LogEntry, input: TranscriptInput): ReadLine {
         sentAtMs: message.sentAtMs,
         text: input.hide(message.text),
         voiceMs: null,
+        voiceBars: null,
         voicePhase: null,
         state: null,
         stateSentence: null,
@@ -345,6 +350,7 @@ function readLine(entry: LogEntry, input: TranscriptInput): ReadLine {
         sentAtMs: memo.sentAtMs,
         text: "",
         voiceMs: memo.durationMs,
+        voiceBars: memo.bars,
         voicePhase: isGone
           ? "gone"
           : playing?.memoId === memo.memoId
@@ -443,6 +449,7 @@ export function transcriptRows(
         !input.isDense && line.sentAtMs !== null && (isFirst || isAfterBreak),
       text: line.text,
       voiceMs: line.voiceMs,
+      voiceBars: line.voiceBars,
       voicePhase: line.voicePhase,
       state: line.state,
       stateSentence: line.stateSentence,

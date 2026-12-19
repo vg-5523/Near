@@ -42,14 +42,16 @@ import { AppButton } from "./AppButton";
 import { Figure } from "./Figure";
 import { Knot } from "./Knot";
 import { StateLine } from "./StateLine";
+import { VoiceMemo } from "./VoiceMemo";
 
 /** Props of `MessageRow`. */
 export interface MessageRowProps {
   readonly row: MessageLine;
   /** Sends the line again by its row's key; called only from the key the row offers. */
   readonly tryAgain: RoomPageActions["tryAgain"];
-  /** Plays the voice memo of its row's key, or stops it. */
+  /** Plays the voice memo of its row's key, pauses it, or plays it on. */
   readonly playVoice: RoomPageActions["playVoice"];
+  readonly voicePositionMs: RoomPageActions["voicePositionMs"];
 }
 
 const useStyles = themedStyles((theme) => ({
@@ -107,16 +109,6 @@ const useStyles = themedStyles((theme) => ({
   inlineName: typeStyle(TYPE.senderInline, theme),
   inlineOwn: { textDecorationLine: "underline" },
   // The press fits its word, at the text's left (`.e-retry`).
-  voice: {
-    flexDirection: "row",
-    marginTop: MESSAGE_ROW.tryAgainTop,
-    marginBottom: MESSAGE_ROW.tryAgainBottom,
-  },
-  gone: {
-    ...typeStyle(TYPE.status, theme),
-    color: theme.palette.grey,
-    paddingVertical: MESSAGE_ROW.textPad,
-  },
   tryAgain: {
     alignSelf: "flex-start",
     marginTop: MESSAGE_ROW.tryAgainTop,
@@ -126,40 +118,25 @@ const useStyles = themedStyles((theme) => ({
 
 type Styles = ReturnType<typeof useStyles>;
 
-/** A voice memo: its press, or that it is gone; `null` for a text. */
-function VoiceMemo({
+/** The row's voice memo; `null` for a text. */
+function Memo({
   row,
   playVoice,
-  styles,
-}: Pick<MessageRowProps, "row" | "playVoice"> & { readonly styles: Styles }) {
-  const { voiceMs: durationMs, voicePhase: phase } = row;
-  if (durationMs === null || phase === null) {
-    return null;
-  }
-  if (phase === "gone") {
-    return (
-      <Text style={styles.gone} testID="voice-gone">
-        {say("voice.gone")}
-      </Text>
-    );
-  }
-  return (
-    <View style={styles.voice}>
-      <AppButton
-        kind="secondary"
-        label={
-          phase === "loading"
-            ? say("voice.loading")
-            : say(phase === "playing" ? "voice.stop" : "voice.play", {
-                durationMs,
-              })
-        }
-        onPress={() => {
-          playVoice(row.key);
-        }}
-        testID="voice-play"
-      />
-    </View>
+  voicePositionMs,
+}: Pick<MessageRowProps, "row" | "playVoice" | "voicePositionMs">) {
+  const { key, isOwn, voiceMs, voiceBars, voicePhase } = row;
+  return voiceMs === null ||
+    voiceBars === null ||
+    voicePhase === null ? null : (
+    <VoiceMemo
+      memoKey={key}
+      isOwn={isOwn}
+      durationMs={voiceMs}
+      bars={voiceBars}
+      phase={voicePhase}
+      playVoice={playVoice}
+      voicePositionMs={voicePositionMs}
+    />
   );
 }
 
@@ -168,7 +145,7 @@ function Status({
   row,
   tryAgain,
   styles,
-}: Omit<MessageRowProps, "playVoice"> & { readonly styles: Styles }) {
+}: Pick<MessageRowProps, "row" | "tryAgain"> & { readonly styles: Styles }) {
   if (row.state === null || row.stateSentence === null) {
     return null;
   }
@@ -221,6 +198,7 @@ function DenseRow({
   row,
   tryAgain,
   playVoice,
+  voicePositionMs,
   styles,
 }: MessageRowProps & { readonly styles: Styles }) {
   return (
@@ -245,14 +223,23 @@ function DenseRow({
           </Text>{" "}
           {row.text}
         </Text>
-        <VoiceMemo row={row} playVoice={playVoice} styles={styles} />
+        <Memo
+          row={row}
+          playVoice={playVoice}
+          voicePositionMs={voicePositionMs}
+        />
         <Status row={row} tryAgain={tryAgain} styles={styles} />
       </View>
     </View>
   );
 }
 
-function MessageRowView({ row, tryAgain, playVoice }: MessageRowProps) {
+function MessageRowView({
+  row,
+  tryAgain,
+  playVoice,
+  voicePositionMs,
+}: MessageRowProps) {
   const styles = useStyles();
   if (row.isDense) {
     return (
@@ -260,6 +247,7 @@ function MessageRowView({ row, tryAgain, playVoice }: MessageRowProps) {
         row={row}
         tryAgain={tryAgain}
         playVoice={playVoice}
+        voicePositionMs={voicePositionMs}
         styles={styles}
       />
     );
@@ -293,7 +281,11 @@ function MessageRowView({ row, tryAgain, playVoice }: MessageRowProps) {
             {row.text}
           </Text>
         ) : (
-          <VoiceMemo row={row} playVoice={playVoice} styles={styles} />
+          <Memo
+            row={row}
+            playVoice={playVoice}
+            voicePositionMs={voicePositionMs}
+          />
         )}
         <Status row={row} tryAgain={tryAgain} styles={styles} />
       </View>

@@ -246,6 +246,7 @@ describe("voice notes", () => {
     expect(say("voice.play", { durationMs: 61_000 })).toBe(
       "Play voice note, 1:01",
     );
+    expect(say("voice.length", { ms: 12_400 })).toBe("0:12");
   });
 
   it("gives the shortest recording a second", () => {

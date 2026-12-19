@@ -125,12 +125,17 @@ function rowKey(row: TranscriptRow): string {
 function renderRow(
   { item }: ListRenderItemInfo<TranscriptRow>,
   openPolls: () => void,
-  { tryAgain, playVoice }: Pick<RoomPageActions, "tryAgain" | "playVoice">,
+  keys: Pick<RoomPageActions, "tryAgain" | "playVoice" | "voicePositionMs">,
 ): ReactElement {
   switch (item.kind) {
     case "message":
       return (
-        <MessageRow row={item} tryAgain={tryAgain} playVoice={playVoice} />
+        <MessageRow
+          row={item}
+          tryAgain={keys.tryAgain}
+          playVoice={keys.playVoice}
+          voicePositionMs={keys.voicePositionMs}
+        />
       );
     case "silence":
     case "notHeard":
@@ -223,11 +228,11 @@ function TranscriptView({ transcript, actions, footInset }: TranscriptProps) {
   const openPolls = useCallback(() => {
     openSheet("polls");
   }, [openSheet]);
-  const { tryAgain, playVoice } = actions;
+  const { tryAgain, playVoice, voicePositionMs } = actions;
   const renderItem = useCallback(
     (info: ListRenderItemInfo<TranscriptRow>) =>
-      renderRow(info, openPolls, { tryAgain, playVoice }),
-    [openPolls, tryAgain, playVoice],
+      renderRow(info, openPolls, { tryAgain, playVoice, voicePositionMs }),
+    [openPolls, tryAgain, playVoice, voicePositionMs],
   );
   const list = useRef<ComponentRef<typeof FlatList<TranscriptRow>>>(null);
   const lastKey = transcript.rows.at(-1)?.key ?? null;

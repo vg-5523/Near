@@ -17,6 +17,7 @@ The lead's defaults, each open to the author:
 
 - **The app put away while it records** stops the recording, which waits to be sent or discarded. Playing stops when the app is put away.
 - **A memo that reached nobody for certain** (no answer before it was whole, the limit, a full server) waits, and can be sent again. One whose last answer never came is let go, and the member is told it may or may not have been sent.
+- **A second press on a memo pauses it, and a third plays on from there.** Another memo pressed, or a recording started, sends it back to its start.
 - **A press on a memo while recording does nothing,** so the microphone never hears the app.
 - **The bytes one memo may have are 600,000,** which is 30 seconds at 128 kbit/s with room for the file around it. The app records at 32 kbit/s, about 120 KB for 30 seconds, and at the library's own preset, 128 kbit/s, only on a phone that refuses the first.
 - **An upload may stay open for 60 seconds.** A member has at most one.

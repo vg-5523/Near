@@ -8,6 +8,7 @@ import { VOICE_SEND_PIECE_BYTES } from "@proximity/shared/protocol";
 import { ConfigError } from "../config.ts";
 import { ORIGIN, startScene, type RoomScene } from "../testing/roomScene.ts";
 import {
+  CASE_BARS,
   CASE_VOICE,
   madeUpAudio,
   sendMemo,
@@ -79,6 +80,7 @@ describe("the bounds of a voice memo", () => {
     const started = await client.request("voice:start", {
       roomId,
       durationMs: 1_000,
+      bars: CASE_BARS,
       sizeBytes: VOICE_SEND_PIECE_BYTES + 5,
     });
     const uploadId = started.ok ? started.data.uploadId : "";
