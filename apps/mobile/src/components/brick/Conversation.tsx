@@ -38,6 +38,7 @@ import { BrickText } from "./BrickText";
 import { ChangeRow, GapRow, JoinRow } from "./EventRow";
 import { MessageBrick } from "./MessageBrick";
 import { PollBrick } from "./PollBrick";
+import { ShoutBrick } from "./ShoutBrick";
 import { useGround } from "./useGround";
 
 /** Props of `Conversation`. */
@@ -98,6 +99,7 @@ function Row({
             playVoice={actions.playVoice}
             seekVoice={actions.seekVoice}
             voicePositionMs={actions.voicePositionMs}
+            pickMember={actions.pickMember}
           />
         </>
       );
@@ -105,11 +107,14 @@ function Row({
     case "notHeard":
       return <GapRow gap={row} timeAtMs={timeAtMs} />;
     case "marker":
-      return row.sentence === "chat.pollOpened" ? (
-        <PollBrick row={row} isNew={isNew} />
-      ) : (
-        <JoinRow row={row} isNew={isNew} />
-      );
+      switch (row.sentence) {
+        case "chat.pollOpened":
+          return <PollBrick row={row} isNew={isNew} />;
+        case "chat.shout":
+          return <ShoutBrick row={row} isNew={isNew} />;
+        default:
+          return <JoinRow row={row} isNew={isNew} />;
+      }
   }
 }
 

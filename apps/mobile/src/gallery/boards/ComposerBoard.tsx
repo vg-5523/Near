@@ -26,7 +26,7 @@ import { COMPOSER_BOARD } from "../../theme/parts/composer";
 import { GALLERY_SPACE } from "../../theme/parts/gallery";
 import { themedStyles } from "../../theme/themedStyles";
 import { PAGE, STROKE, TURN } from "../../theme/tokens";
-import { STILL_VOICE } from "../galleryScenes";
+import { STILL_FEATURES } from "../galleryScenes";
 
 /** A press that does nothing on the board. */
 function nothing() {
@@ -41,7 +41,7 @@ const ACTIONS: RoomPageActions = {
   closeSheet: nothing,
   askAnotherName: nothing,
   switchFilter: nothing,
-  ...STILL_VOICE,
+  ...STILL_FEATURES,
   goToNewest: nothing,
   noteView: nothing,
   closeCard: nothing,

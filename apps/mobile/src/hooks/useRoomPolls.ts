@@ -14,7 +14,7 @@
  * changes.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   pollClosedEvent,
   type ClosedPoll,
@@ -36,17 +36,21 @@ import {
   type PollNotice,
 } from "../lib/polls";
 import { serverNowMs } from "../lib/serverClock";
+import { closingsHeard, pollsHeard } from "../lib/silencedMembers";
 import { useAppServices } from "./appServices";
 import { useConnection } from "./useConnection";
 import { useFeatureState } from "./useFeatureState";
+import { useSilenced } from "./useSilenced";
 
 /** How often the panel's times are brought up to date while it is shown. */
 const CLOCK_MS = 1_000;
 
 /** The room's polls and what the reader can do with them. */
 export interface RoomPolls {
-  /** The room's open polls; `null` with no room, or before the server has told them. */
+  /** The room's open polls, without those of whoever the reader has silenced; `null` with no room, or before the server has told them. */
   readonly state: PollsState | null;
+  /** Every open poll of the room, silenced or not, for the log, which keeps its lines whole. */
+  readonly told: PollsState | null;
   /** Final counts told lately, in any room; the panel shows its room's. */
   readonly closings: readonly ClosedPoll[];
   /** The reader's member key in the room; `null` with no room state. */
@@ -70,7 +74,9 @@ export interface RoomPolls {
 
 /** The room's polls, for the room the screen holds. */
 export function useRoomPolls(roomState: RoomState | null): RoomPolls {
-  const state = useFeatureState(roomState, POLLS_SOURCE);
+  const told = useFeatureState(roomState, POLLS_SOURCE);
+  const silenced = useSilenced(roomState);
+  const state = useMemo(() => pollsHeard(told, silenced), [told, silenced]);
   const { client } = useAppServices();
   const connection = useConnection();
   const roomId = roomState?.room?.id ?? null;
@@ -79,16 +85,16 @@ export function useRoomPolls(roomState: RoomState | null): RoomPolls {
   const [notices, setNotices] = useState<NoticeBook>(NO_NOTICE);
   const [isAsking, setIsAsking] = useState(false);
   // Read when an answer arrives: the room held then, and the state the wait is worked out from.
-  const held = useRef({ state, you, roomId });
-  held.current = { state, you, roomId };
+  const held = useRef({ state: told, you, roomId });
+  held.current = { state: told, you, roomId };
   const requests = useRef(0);
   const [closing, setClosing] = useState<ReadonlySet<string>>(() => new Set());
   // The polls whose close is out, read at the press so that a second press before the next render is ignored too.
   const closingNow = useRef(new Set<string>());
 
   useEffect(() => {
-    setNotices((book) => refreshNotice(book, { state, you }));
-  }, [state, you]);
+    setNotices((book) => refreshNotice(book, { state: told, you }));
+  }, [told, you]);
 
   useEffect(() => {
     if (client === null) {
@@ -170,9 +176,15 @@ export function useRoomPolls(roomState: RoomState | null): RoomPolls {
     [client, roomId, file],
   );
 
+  const closingsShown = useMemo(
+    () => closingsHeard(closings, silenced),
+    [closings, silenced],
+  );
+
   return {
     state,
-    closings,
+    told,
+    closings: closingsShown,
     you,
     notices,
     canSend:

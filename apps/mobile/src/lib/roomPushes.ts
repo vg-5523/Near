@@ -1,6 +1,6 @@
 /**
  * The pushed events the message log follows: each `room:state` and each
- * `message:delivered`, dispatched to the log the moment it arrives.
+ * `message:delivered`, and each voice memo and shout, dispatched to the log the moment it arrives.
  *
  * A pushed room state is dispatched here, not left to the screen, whose state
  * reaches the log a render later. A message for the new room right behind its
@@ -13,7 +13,7 @@
 import { roomAction, type MessageLogAction } from "./messageLog";
 import type { SocketClient } from "./socketClient";
 
-/** Dispatches every pushed room state delivered message and voice memo from `client` to the log, as each arrives. Returns the way to stop. */
+/** Dispatches every pushed room state, delivered message, voice memo and shout from `client` to the log, as each arrives. Returns the way to stop. */
 export function followRoomPushes(
   client: Pick<SocketClient, "on">,
   dispatch: (action: MessageLogAction) => void,
@@ -27,7 +27,11 @@ export function followRoomPushes(
   const stopVoice = client.on("voice:delivered", (memo) => {
     dispatch({ type: "voice", memo });
   });
+  const stopShouts = client.on("shout:heard", (shout) => {
+    dispatch({ type: "shout", shout });
+  });
   return () => {
+    stopShouts();
     stopRooms();
     stopMessages();
     stopVoice();

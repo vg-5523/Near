@@ -1,6 +1,7 @@
 /**
  * The reader's own page: who they are in this room, the key to another name
- * and how many changes are left, and the filter that hides listed words in what they read.
+ * and how many changes are left, the way into a pause, and the filter that
+ * hides listed words in what they read.
  */
 
 import type { Renames } from "@proximity/shared/protocol";
@@ -20,6 +21,7 @@ import { BrickKey } from "./BrickKey";
 import { BrickText } from "./BrickText";
 import { FullPage } from "./FullPage";
 import { Move, useGliding } from "./Move";
+import { PauseBand } from "./PauseBand";
 import { PersonTile } from "./PersonTile";
 
 /** Props of `NamePage`. */
@@ -274,6 +276,7 @@ export function NamePage({
           </View>
         )}
         <View style={styles.space} />
+        <PauseBand pause={actions.pause} />
         {filter === null ? null : (
           <Filter filter={filter} switchFilter={actions.switchFilter} />
         )}

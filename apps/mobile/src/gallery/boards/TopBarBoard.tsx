@@ -49,7 +49,7 @@ import { themedStyles } from "../../theme/themedStyles";
 import { ThemeProvider, useTheme } from "../../theme/ThemeProvider";
 import type { GalleryScale, SceneData } from "../galleryControls";
 import {
-  STILL_VOICE,
+  STILL_FEATURES,
   sceneHide,
   sceneInputs,
   sceneStart,
@@ -199,7 +199,7 @@ function boardActions(openSheet: (sheet: OpenSheet) => void): RoomPageActions {
     closeSheet: nothing,
     askAnotherName: nothing,
     switchFilter: nothing,
-    ...STILL_VOICE,
+    ...STILL_FEATURES,
     goToNewest: nothing,
     noteView: nothing,
     closeCard: nothing,

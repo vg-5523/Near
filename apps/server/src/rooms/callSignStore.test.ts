@@ -46,26 +46,27 @@ describe("CallSignStore", () => {
     expect(store.callSignOf("b")).toBe(null);
   });
 
-  it("rests an ended room's call sign for six hours", () => {
-    const store = new CallSignStore(createWalkRandom(), STARTING_CALL_SIGNS);
-    const rooms = ids(EVERY - 1);
-    store.follow(["first", ...rooms], 0);
-    const first = store.callSignOf("first");
-    store.follow(rooms, 0);
-    // With every other one in use, a room that begins can only be given the one at rest.
-    const atRest = new CallSignStore(createWalkRandom(), {
-      ...STARTING_CALL_SIGNS,
-      maxNumber: 1,
-    });
-    const nine = ids(9);
-    atRest.follow(["first", ...nine.slice(0, 8)], 0);
-    const resting = atRest.callSignOf("first");
-    atRest.follow(nine.slice(0, 8), 0);
-    atRest.follow(nine, 6 * HOUR_MS - 1);
-    expect(atRest.callSignOf("r8")).not.toBe(resting);
-    store.follow([...rooms, "next"], 6 * HOUR_MS);
-    expect(store.callSignOf("next")).toBe(first);
-  });
+  it.each([
+    ["first", () => 0],
+    ["last", (count: number) => count - 1],
+  ])(
+    "rests an ended room's call sign for six hours, drawing the %s of what is free",
+    (_which, below) => {
+      // Ten call signs for nine rooms: one is free, and the ended room's rests.
+      const store = new CallSignStore(
+        { below },
+        { ...STARTING_CALL_SIGNS, maxNumber: 1 },
+      );
+      const eight = ids(8);
+      store.follow(["ended", ...eight], 0);
+      const resting = store.callSignOf("ended");
+      store.follow(eight, 0);
+      store.follow([...eight, "soon"], 6 * HOUR_MS - 1);
+      expect(store.callSignOf("soon")).not.toBe(resting);
+      store.follow([...eight, "soon", "later"], 6 * HOUR_MS);
+      expect(store.callSignOf("later")).toBe(resting);
+    },
+  );
 
   it("gives the one that has rested longest when none is free, then numbers past the highest", () => {
     const store = new CallSignStore(createWalkRandom(), {

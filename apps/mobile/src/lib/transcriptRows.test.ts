@@ -139,6 +139,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
         kind: "message",
         key: "1-1",
         listKey: "1-1",
+        sender: OTHER,
         isOwn: false,
         isHead: true,
         isDense: false,
@@ -159,6 +160,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
         kind: "message",
         key: "1-2",
         listKey: "1-2",
+        sender: OTHER,
         isOwn: false,
         isHead: false,
         isDense: false,
@@ -179,6 +181,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
         kind: "message",
         key: "1-3",
         listKey: "token1-3",
+        sender: READER,
         isOwn: true,
         isHead: true,
         isDense: false,
@@ -199,6 +202,7 @@ describe("transcriptRows, heads, names, figures and times", () => {
         kind: "message",
         key: "p1",
         listKey: "p1",
+        sender: READER,
         isOwn: true,
         isHead: false,
         isDense: false,
@@ -873,5 +877,55 @@ describe("transcriptRows, what the list knows a line by", () => {
       transcriptRows(input([delivered("1-4", T0, OTHER)])),
     );
     expect(row?.listKey).toBe("1-4");
+  });
+});
+
+describe("transcriptRows, shouts", () => {
+  /** The row of a shout by `from`, under `change`. */
+  function shoutRow(
+    from: { memberKey: string; nickname: string } | null,
+    change: Partial<TranscriptInput> = {},
+  ): TranscriptRow | undefined {
+    return transcriptRows(
+      input(
+        [
+          {
+            kind: "marker",
+            key: "shout:1-1",
+            marker: { code: "shout", text: "free pizza", sentAtMs: T0, from },
+          },
+        ],
+        change,
+      ),
+    )[0];
+  }
+
+  it("names nobody for a shout from another room, and gives it no figure", () => {
+    expect(shoutRow(null)).toEqual({
+      kind: "marker",
+      key: "shout:1-1",
+      sentence: "chat.shout",
+      count: null,
+      nickname: null,
+      text: "free pizza",
+      figure: null,
+      isOwn: false,
+      sentAtMs: T0,
+    });
+  });
+
+  it("names whoever shouted in the reader's room as they are named now, marks the reader's own, and hides listed words", () => {
+    const theirs = shoutRow(
+      { memberKey: OTHER, nickname: "An Older Name" },
+      { hide: (text) => text.replace("free", "****") },
+    );
+    expect(theirs).toMatchObject({
+      nickname: OTHER_NAME,
+      isOwn: false,
+      text: "**** pizza",
+    });
+    expect(
+      shoutRow({ memberKey: READER, nickname: READER_NAME }),
+    ).toMatchObject({ isOwn: true });
   });
 });

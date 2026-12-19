@@ -129,6 +129,9 @@ function openSheet(
           <View style={styles.pollsBody}>{pollsPanel}</View>
         </Sheet>
       );
+    case "shout":
+      // This look has no page to shout from, and no key that opens one.
+      return null;
   }
 }
 

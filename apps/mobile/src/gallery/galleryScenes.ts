@@ -39,6 +39,7 @@ import {
   roomStateOf,
   roomStateSchema,
   type RoomState,
+  type ShoutState,
 } from "@proximity/shared/protocol";
 import type { WordHider } from "../lib/cussFilter";
 import {
@@ -54,7 +55,7 @@ import {
   type RoomChange,
 } from "../lib/roomChange";
 import { FIRST_HOLD, type ListHold } from "../lib/listPlace";
-import { NO_VOICE, type RoomPageActions } from "../lib/roomPage";
+import { NO_SILENCE, NO_VOICE, type RoomPageActions } from "../lib/roomPage";
 import type { OpenSheet, PageInsets, RoomPageInputs } from "../lib/roomPage";
 import {
   OFFLINE_AFTER_MS,
@@ -286,6 +287,16 @@ function sceneChange(fixture: SceneFixture): RoomChange {
   return noteRoomState(noted, fixture.roomState, lines);
 }
 
+/** What the reader of a scene may do with shouts: the server takes them, and they have not shouted. */
+const SCENE_SHOUTS: ShoutState = {
+  roomId: "0-1",
+  isOn: true,
+  maxLength: 140,
+  radiusM: 1_000,
+  cooldownMs: 600_000,
+  nextAtMs: null,
+};
+
 /**
  * The room page's inputs for `fixture`, with what the gallery holds of it:
  * held, with what the app holds today; as the mockup has it, with the
@@ -316,10 +327,14 @@ export function sceneInputs(
     isAskingLocationAgain: false,
     canOpenSettings: isMock || held.canOpenSettings,
     cues: isMock ? fixture.apart.figureNumbers : null,
-    roomName: isMock ? fixture.apart.roomName : null,
+    roomName: isMock
+      ? fixture.apart.roomName
+      : (fixture.roomState?.room?.callSign ?? null),
     isBeforeQuestion: fixture.apart.isBeforeLocation,
     change: held.change,
     voice: NO_VOICE,
+    silence: NO_SILENCE,
+    shouts: SCENE_SHOUTS,
   };
 }
 
@@ -356,8 +371,8 @@ export function sceneInsets(fixture: SceneFixture): PageInsets {
   return { top: fixture.frame.topInset, bottom: fixture.frame.bottomInset };
 }
 
-/** The voice memo keys of a scene, which do nothing: no scene records or plays. */
-export const STILL_VOICE: Pick<
+/** The keys of a scene's later features, which do nothing: no scene records, plays, silences, shouts or pauses. */
+export const STILL_FEATURES: Pick<
   RoomPageActions,
   | "recordVoice"
   | "sendVoice"
@@ -367,7 +382,15 @@ export const STILL_VOICE: Pick<
   | "seekVoice"
   | "voicePositionMs"
   | "voiceLevels"
+  | "pickMember"
+  | "silenceMember"
+  | "shout"
+  | "pause"
 > = {
+  pickMember: doNothing,
+  silenceMember: doNothing,
+  shout: () => Promise.resolve(null),
+  pause: doNothing,
   recordVoice: doNothing,
   sendVoice: doNothing,
   discardVoice: doNothing,

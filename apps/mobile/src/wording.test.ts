@@ -129,6 +129,48 @@ describe("the room", () => {
     expect(say("room.members", { count: 1 })).toBe("1 person in this room");
   });
 
+  it("says the room's facts, leaving out what stands elsewhere or has no space", () => {
+    const facts = { hereCount: 3, ageMs: 5_000, awayCount: null };
+    expect(say("room.facts", facts)).toBe("3 here, 5 seconds old");
+    expect(say("room.facts", { ...facts, awayCount: 1 })).toBe(
+      "3 here, 5 seconds old, 1 away",
+    );
+    expect(say("room.facts", { ...facts, hereCount: null })).toBe(
+      "5 seconds old",
+    );
+    expect(say("room.facts", { ...facts, ageMs: null })).toBe("3 here");
+  });
+
+  it("names a shout's sender inside their room only", () => {
+    const shout = { isReader: false, sentAtMs: 0 };
+    expect(say("shout.from", { ...shout, nickname: "Curious Otter" })).toMatch(
+      /^Curious Otter shouted at /,
+    );
+    expect(say("shout.from", { ...shout, nickname: null })).toMatch(
+      /^Shouted from another room at /,
+    );
+    expect(
+      say("shout.from", {
+        ...shout,
+        nickname: "Curious Otter",
+        isReader: true,
+      }),
+    ).toMatch(/^You shouted at /);
+    expect(say("chat.shout", { nickname: null, text: "Hello" })).toBe(
+      "Someone in another room shouted: “Hello”",
+    );
+  });
+
+  it("says how long until a shout or the end of a pause", () => {
+    expect(say("shout.wait", { waitMs: 600_000 })).toBe(
+      "You can shout again in 10 minutes.",
+    );
+    expect(say("pause.goOnIn", { waitMs: 119_200 })).toBe("Go on in 2:00");
+    expect(say("pause.goOnIn", { waitMs: 400 })).toBe("Go on in 0:01");
+    expect(say("shout.left", { left: 12 })).toBe("12 left");
+    expect(say("shout.left", { left: -3 })).toBe("3 too many");
+  });
+
   it("says the room's age", () => {
     expect(say("room.age", { ageMs: 38 * 60_000 })).toBe("38 minutes old");
     expect(say("room.age", { ageMs: 1_000 })).toBe("1 second old");

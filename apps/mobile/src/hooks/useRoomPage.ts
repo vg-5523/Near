@@ -29,7 +29,11 @@
  * screen stands the position keeper is held until the reader goes on. Retry
  * sends again from the original line through `useRoomMessages`.
  *
- * Owns: the draft, which sheet is open, and the order of the hooks.
+ * A pause is the screen's, which takes this page away whole while it lasts
+ * (`usePause`); the page only holds the key to it.
+ *
+ * Owns: the draft, which sheet is open and who is picked in it, and the order
+ * of the hooks.
  * Delegates: every decision about the page to `roomPage.ts`, sending to
  * `useRoomMessages`, the record of what was not heard to `useListening`, the
  * clock to `usePageClock`, the record of what changed and its card's Close to
@@ -62,6 +66,8 @@ import { useRoomMessages } from "./useRoomMessages";
 import { useRoomPolls, type RoomPolls } from "./useRoomPolls";
 import { useRoomState } from "./useRoomState";
 import { useSeenNicknames } from "./useSeenNicknames";
+import { useShouts } from "./useShouts";
+import { useSilencing } from "./useSilencing";
 import { useListHold } from "./useTranscriptFollow";
 import { useVoice } from "./useVoice";
 
@@ -88,24 +94,65 @@ export interface RoomPageWiring {
 interface OpenedSheet {
   readonly roomId: string | null;
   readonly sheet: OpenSheet | null;
+  /** The member picked in the members sheet; `null` with none. */
+  readonly picked: string | null;
 }
 
-/** The sheet open in the room held, and what opens or closes one; another room has none open. */
+/** The sheet open in the room held, with the member picked in it, and what opens or closes one; another room has none open. */
 function useOpenedSheet(roomId: string | null): {
   readonly open: OpenSheet | null;
-  readonly setOpen: (sheet: OpenSheet | null) => void;
+  readonly picked: string | null;
+  readonly actions: Pick<
+    RoomPageActions,
+    "openSheet" | "closeSheet" | "pickMember"
+  >;
 } {
-  const [opened, setOpened] = useState<OpenedSheet>({ roomId, sheet: null });
+  const none: OpenedSheet = { roomId, sheet: null, picked: null };
+  const [opened, setOpened] = useState(none);
   if (opened.roomId !== roomId) {
-    setOpened({ roomId, sheet: null });
+    setOpened(none);
   }
-  const setOpen = useCallback(
-    (sheet: OpenSheet | null) => {
-      setOpened({ roomId, sheet });
-    },
+  const actions = useMemo(
+    () => ({
+      openSheet: (sheet: OpenSheet) => {
+        setOpened({ roomId, sheet, picked: null });
+      },
+      closeSheet: () => {
+        setOpened({ roomId, sheet: null, picked: null });
+      },
+      pickMember: (picked: string | null) => {
+        setOpened({ roomId, sheet: "members", picked });
+      },
+    }),
     [roomId],
   );
-  return { open: opened.roomId === roomId ? opened.sheet : null, setOpen };
+  const { sheet, picked } = opened.roomId === roomId ? opened : none;
+  return { open: sheet, picked, actions };
+}
+
+/** What the reader has written and not sent, and the ways to change it and to send it by `send`, which clears it when taken. */
+function useDraft(send: (text: string) => boolean): {
+  readonly draft: string;
+  readonly actions: Pick<RoomPageActions, "send" | "changeDraft">;
+} {
+  const [draft, setDraft] = useState("");
+  // The draft as last changed, read and cleared at the press of Send.
+  const draftNow = useRef("");
+  const actions = useMemo(() => {
+    const changeDraft = (text: string) => {
+      draftNow.current = text;
+      setDraft(text);
+    };
+    return {
+      changeDraft,
+      send: () => {
+        if (send(draftNow.current)) {
+          changeDraft("");
+        }
+      },
+    };
+  }, [send]);
+  return { draft, actions };
 }
 
 /** An action with nothing behind it yet; no part offers its key. */
@@ -113,11 +160,12 @@ function nothing() {
   // Use it here is not built.
 }
 
-/** The room page's model, actions, draft and polls, from the app's services. */
-export function useRoomPage(): RoomPageWiring {
+/** The room page's model, actions, draft and polls, from the app's services, with the way into a pause. */
+export function useRoomPage(pause: () => void): RoomPageWiring {
   const connection = useConnection();
   const { roomState, replies } = useRoomState();
   const polls = useRoomPolls(roomState);
+  const { state: shouts, shout } = useShouts(roomState);
   const firstScreen = useFirstScreen();
   const {
     status: reportStatus,
@@ -127,17 +175,19 @@ export function useRoomPage(): RoomPageWiring {
   const roomId = roomState?.room?.id ?? null;
   const { entries, send, tryAgain, markVoiceGone } = useRoomMessages(
     roomState,
-    polls.state,
+    polls.told,
   );
   const voice = useVoice(roomState, entries, markVoiceGone);
   const another = useAnotherNickname(roomId);
   const seen = useSeenNicknames(roomState);
   const cussFilter = useCussFilter();
   const openDebug = useOpenDebug();
-  const [draft, setDraft] = useState("");
-  // The draft as last changed, read and cleared at the press of Send.
-  const draftNow = useRef("");
-  const { open, setOpen } = useOpenedSheet(roomId);
+  const { draft, actions: draftActions } = useDraft(send);
+  const { open, picked, actions: sheetActions } = useOpenedSheet(roomId);
+  const { inputs: silence, silence: silenceMember } = useSilencing(
+    roomState,
+    picked,
+  );
   const { change, closeCard } = useRoomChange(roomState, entries);
   const listening = useListening(entries);
   const nowMs = usePageClock(
@@ -178,10 +228,12 @@ export function useRoomPage(): RoomPageWiring {
       isAskingLocationAgain: isAskingAgain,
       canOpenSettings,
       cues: null,
-      roomName: null,
+      roomName: roomState?.room?.callSign ?? null,
       isBeforeQuestion: firstScreen.stands,
       change,
       voice: voice.inputs,
+      silence,
+      shouts,
     });
     previous.current = next;
     return next.model;
@@ -206,24 +258,17 @@ export function useRoomPage(): RoomPageWiring {
     isAskingAgain,
     firstScreen.stands,
     voice.inputs,
+    silence,
+    shouts,
   ]);
 
   const actions = useMemo<RoomPageActions>(
     () => ({
-      send: () => {
-        if (send(draftNow.current)) {
-          draftNow.current = "";
-          setDraft("");
-        }
-      },
-      changeDraft: (text) => {
-        draftNow.current = text;
-        setDraft(text);
-      },
-      openSheet: setOpen,
-      closeSheet: () => {
-        setOpen(null);
-      },
+      ...draftActions,
+      ...sheetActions,
+      silenceMember,
+      shout,
+      pause,
       askAnotherName: ask,
       switchFilter: toggle,
       goToNewest,
@@ -238,9 +283,12 @@ export function useRoomPage(): RoomPageWiring {
       openDebug,
     }),
     [
-      send,
+      draftActions,
       tryAgain,
-      setOpen,
+      sheetActions,
+      silenceMember,
+      shout,
+      pause,
       ask,
       toggle,
       openDebug,

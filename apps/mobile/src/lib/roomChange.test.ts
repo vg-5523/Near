@@ -36,6 +36,7 @@ import {
   type RoomChange,
 } from "./roomChange";
 import {
+  NO_SILENCE,
   NO_VOICE,
   nextRoomPage,
   roomPageModel,
@@ -824,6 +825,8 @@ describe("the change, as the room page's model carries it", () => {
       isAskingLocationAgain: false,
       cues: null,
       voice: NO_VOICE,
+      silence: NO_SILENCE,
+      shouts: null,
       roomName: null,
       isBeforeQuestion: false,
       change,

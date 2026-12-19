@@ -1,12 +1,15 @@
 /**
  * Everyone in the room, a brick each in their own colour, the reader first
  * and whoever is away hollow. Past `MEMBERS_WALL.most` people the bricks are
- * low and two across.
+ * low and two across. Pressing anyone but the reader picks them, and a band
+ * at the foot silences them or lets them be heard again; whoever is silenced
+ * has a grey brick.
  */
 
 import { memo } from "react";
 import {
   FlatList,
+  Pressable,
   StyleSheet,
   View,
   type ListRenderItemInfo,
@@ -35,6 +38,7 @@ import { BrickText } from "./BrickText";
 import { FullPage } from "./FullPage";
 import { Move } from "./Move";
 import { PersonTile } from "./PersonTile";
+import { PickedMemberBand } from "./PickedMemberBand";
 
 /** Props of `MembersPage`. */
 export interface MembersPageProps {
@@ -50,8 +54,16 @@ const styles = StyleSheet.create({
   note: {
     paddingHorizontal: BRICK_PAGE.wideSide,
     paddingBottom: MEMBERS_PAGE.notePadBottom,
+    gap: MEMBERS_PAGE.noteGap,
   },
   member: { flex: 1 },
+  brick: { flexGrow: 1 },
+  silenced: { backgroundColor: BRICK_FIXED.quietKey },
+  picked: {
+    ...StyleSheet.absoluteFill,
+    borderWidth: MEMBERS_PAGE.pickedBorder,
+    borderColor: BRICK_FIXED.white,
+  },
   low: {
     flexDirection: "row",
     alignItems: "center",
@@ -72,6 +84,7 @@ const styles = StyleSheet.create({
     paddingLeft: MEMBERS_PAGE.lowNamePadLeft,
     paddingRight: MEMBERS_PAGE.lowNamePadRight,
     paddingTop: MEMBERS_PAGE.lowNamePadTop,
+    paddingBottom: MEMBERS_PAGE.lowNamePadBottom,
   },
 });
 
@@ -80,54 +93,73 @@ const Member = memo(function Member({
   member,
   isLow,
   index,
+  isPicked,
+  pickMember,
 }: {
   readonly member: MemberEntry | null;
   readonly isLow: boolean;
+  readonly isPicked: boolean;
+  readonly pickMember: RoomPageActions["pickMember"];
   /** Where they are in the list. */
   readonly index: number;
 }) {
   if (member === null) {
     return <View style={styles.member} />;
   }
-  const { nickname, figure, isReader, isAway } = member;
+  const { memberKey, nickname, figure, isReader, isAway, isSilenced } = member;
+  const isPlain = isAway || isSilenced;
   return (
     <Move
       way="rise"
       isNew={index < MEMBERS_FALLING}
       delayMs={MOTION_MS.pageIn / 2 + index * MOTION_EVERY_MS.member}
-      style={[
-        styles.member,
-        isLow ? styles.low : null,
-        isAway
-          ? styles.away
-          : { backgroundColor: pairOf(figure, isReader).face },
-      ]}
+      style={styles.member}
       testID="member-row"
     >
-      <PersonTile
-        figure={figure}
-        isReader={isReader}
-        isAway={isAway}
-        size={isLow ? 46 : 96}
-        figureSize={isLow ? 28 : 54}
-        isWide={!isLow}
-      />
-      <View style={isLow ? styles.lowName : styles.name}>
-        <BrickText
-          role={isLow ? "keySmall" : "member"}
-          color={isAway ? BRICK_FIXED.onInkSoft : BRICK_FIXED.ink}
-          testID="member-name"
-        >
-          {say("chat.member", { nickname, isReader, isAway })}
-        </BrickText>
-      </View>
+      <Pressable
+        accessibilityRole={isReader ? undefined : "button"}
+        accessibilityState={{ selected: isPicked }}
+        disabled={isReader}
+        onPress={() => {
+          pickMember(isPicked ? null : memberKey);
+        }}
+        style={[
+          styles.brick,
+          isLow ? styles.low : null,
+          isSilenced
+            ? styles.silenced
+            : isAway
+              ? styles.away
+              : { backgroundColor: pairOf(figure, isReader).face },
+        ]}
+        testID="member-key"
+      >
+        <PersonTile
+          figure={figure}
+          isReader={isReader}
+          isAway={isPlain}
+          size={isLow ? 46 : 96}
+          figureSize={isLow ? 28 : 54}
+          isWide={!isLow}
+        />
+        <View style={isLow ? styles.lowName : styles.name}>
+          <BrickText
+            role={isLow ? "keySmall" : "member"}
+            color={isPlain ? BRICK_FIXED.onInkSoft : BRICK_FIXED.ink}
+            testID="member-name"
+          >
+            {say("chat.member", { nickname, isReader, isAway, isSilenced })}
+          </BrickText>
+        </View>
+        {isPicked ? <View style={styles.picked} /> : null}
+      </Pressable>
     </Move>
   );
 });
 
 /** Everyone in the room. */
 export function MembersPage({
-  members: { count, reachM, members },
+  members: { callSign, count, reachM, members, picked },
   actions,
   bottomInset,
 }: MembersPageProps) {
@@ -158,20 +190,36 @@ export function MembersPage({
           item,
           index,
         }: ListRenderItemInfo<MemberEntry | null>) => (
-          <Member member={item} isLow={isLow} index={index} />
+          <Member
+            member={item}
+            isLow={isLow}
+            index={index}
+            isPicked={item !== null && item.memberKey === picked?.memberKey}
+            pickMember={actions.pickMember}
+          />
         )}
         keyExtractor={(member, i) => member?.memberKey ?? `empty:${String(i)}`}
         ListHeaderComponent={
-          reachM === null ? undefined : (
-            <View style={styles.note}>
+          <View style={styles.note}>
+            <BrickText
+              role="body"
+              color={BRICK_FIXED.onInkSoft}
+              testID="room-note"
+            >
+              {say("room.callSign", { callSign, reachM })}
+            </BrickText>
+            {members.length === 1 ? null : (
               <BrickText role="body" color={BRICK_FIXED.onInkSoft}>
-                {say("room.reach", { reachM })}
+                {say("silence.hint")}
               </BrickText>
-            </View>
-          )
+            )}
+          </View>
         }
         testID="members-list"
       />
+      {picked === null ? null : (
+        <PickedMemberBand member={picked} actions={actions} />
+      )}
     </FullPage>
   );
 }

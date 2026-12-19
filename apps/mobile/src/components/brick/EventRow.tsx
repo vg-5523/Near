@@ -120,7 +120,10 @@ export const JoinRow = memo(function JoinRow({
   row,
   isNew,
 }: {
-  readonly row: Exclude<MarkerRow, { readonly sentence: "chat.pollOpened" }>;
+  readonly row: Exclude<
+    MarkerRow,
+    { readonly sentence: "chat.pollOpened" | "chat.shout" }
+  >;
   readonly isNew: boolean;
 }) {
   return (

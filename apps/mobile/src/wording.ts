@@ -81,6 +81,13 @@ function roomReach(reachM: number | null): string {
   return ` that reaches about ${formatDistance(reachM)} from you,`;
 }
 
+/** How far the room reaches, as a sentence of its own. */
+function reachesFromYou(reachM: number): string {
+  return reachM >= REACH_CAP_M
+    ? `It reaches ${formatDistance(REACH_CAP_M)} or more from you.`
+    : `It reaches about ${formatDistance(reachM)} from you.`;
+}
+
 /**
  * Who came or went, as a quiet row says it: one name, two names joined by
  * "and", or with no names their count.
@@ -482,8 +489,9 @@ const SENTENCES = {
     nickname: string;
     isReader: boolean;
     isAway: boolean;
+    isSilenced?: boolean;
   }) =>
-    `${values.nickname}${values.isReader ? READER_MARK : ""}${values.isAway ? " (away)" : ""}`,
+    `${values.nickname}${values.isReader ? READER_MARK : ""}${values.isAway ? " (away)" : ""}${values.isSilenced === true ? " (silenced)" : ""}`,
   "chat.noMessages": () =>
     "No messages yet. Only messages sent while you are in this room appear here.",
   "chat.from": (values: {
@@ -518,6 +526,8 @@ const SENTENCES = {
   "change.roomEnded": () => "You're no longer in a room.",
   "chat.pollOpened": (values: { nickname: string | null; question: string }) =>
     `${values.nickname ?? "Someone no longer in the room"} asked the room: “${values.question}” Tap to vote.`,
+  "chat.shout": (values: { nickname: string | null; text: string }) =>
+    `${values.nickname ?? "Someone in another room"} shouted: “${values.text}”`,
   "chat.pending": () => "Sending…",
   "chat.sent": () => "Sent.",
   "chat.notDelivered": () =>
@@ -603,19 +613,85 @@ const SENTENCES = {
     values.count === 1
       ? "1 person in this room"
       : `${String(values.count)} people in this room`,
-  "room.facts": (values: { ageMs: number; awayCount: number | null }) =>
-    `${formatAge(values.ageMs)} old${values.awayCount === null ? "" : `, ${String(values.awayCount)} away`}`,
-  "room.who": (values: { hereCount: number; awayCount: number | null }) =>
-    `Who is in this room: ${String(values.hereCount)} here${values.awayCount === null ? "" : `, ${String(values.awayCount)} away`}`,
-  "room.reach": (values: { reachM: number }) =>
-    values.reachM >= REACH_CAP_M
-      ? `It reaches ${formatDistance(REACH_CAP_M)} or more from you.`
-      : `It reaches about ${formatDistance(values.reachM)} from you.`,
+  "room.facts": (values: {
+    /** `null` when it stands elsewhere. */
+    hereCount: number | null;
+    /** `null` when there is no space for it. */
+    ageMs: number | null;
+    awayCount: number | null;
+  }) =>
+    [
+      values.hereCount === null ? null : `${String(values.hereCount)} here`,
+      values.ageMs === null ? null : `${formatAge(values.ageMs)} old`,
+      values.awayCount === null ? null : `${String(values.awayCount)} away`,
+    ]
+      .filter((fact) => fact !== null)
+      .join(", "),
+  "room.callSign": (values: { callSign: string; reachM: number | null }) =>
+    `This room is ${values.callSign}, the same for everyone in it.${values.reachM === null ? "" : ` ${reachesFromYou(values.reachM)}`}`,
+  "room.who": (values: {
+    callSign: string | null;
+    hereCount: number;
+    awayCount: number | null;
+  }) =>
+    `${values.callSign === null ? "" : `${values.callSign}. `}Who is in this room: ${String(values.hereCount)} here${values.awayCount === null ? "" : `, ${String(values.awayCount)} away`}`,
+  "room.reach": (values: { reachM: number }) => reachesFromYou(values.reachM),
   "name.title": () => "Your name",
   "name.youAre": () => "You are",
   "name.open": (values: { nickname: string }) =>
     `Your name here: ${values.nickname}`,
   "room.age": (values: { ageMs: number }) => `${formatAge(values.ageMs)} old`,
+  "silence.about": (values: { nickname: string }) => `About ${values.nickname}`,
+  "silence.hint": () => "Press somebody to silence them.",
+  "silence.note": () =>
+    "Silence them and you stop seeing what they write and say. They aren't told.",
+  "silence.isOn": () =>
+    "You don't see what they write or say. They aren't told.",
+  "silence.failed": () => "That didn't work. Try again.",
+  "silence.do": () => "Silence",
+  "silence.hear": () => "Hear them again",
+  "nearby.few": () => "Fewer than 5",
+  "nearby.some": () => "5 to 19",
+  "nearby.lots": () => "20 or more",
+  "nearby.note": () => "other people with the app in this part of town",
+  "pause.title": () => "Take a pause",
+  "pause.note": () => "Leave the room without closing the app.",
+  "pause.warning": (values: { waitMs: number }) =>
+    `This conversation and your name here will be gone. You can go on after ${formatWait(values.waitMs)}.`,
+  "pause.key": () => "Pause",
+  "pause.now": () => "Pause now",
+  "pause.stay": () => "Stay",
+  "pause.head": () => "You're paused.",
+  "pause.why": () =>
+    "You're in no room, and the app tells nobody where you are.",
+  "pause.goOn": () => "Go on",
+  "pause.goOnIn": (values: { waitMs: number }) =>
+    `Go on in ${formatLength(Math.ceil(values.waitMs / 1_000) * 1_000)}`,
+  "shout.title": () => "Shout",
+  "shout.open": () => "Shout to the rooms near you",
+  "shout.field": () => "What do you want to shout?",
+  "shout.left": (values: { left: number }) =>
+    values.left < 0
+      ? `${String(-values.left)} too many`
+      : `${String(values.left)} left`,
+  "shout.note": (values: { radiusM: number; cooldownMs: number }) =>
+    `Your room hears it, and so does every room within about ${formatDistance(values.radiusM)}. Other rooms don't see your name. You can shout once every ${formatWait(values.cooldownMs)}.`,
+  "shout.go": () => "Shout",
+  "shout.sending": () => "Shouting…",
+  "shout.wait": (values: { waitMs: number }) =>
+    `You can shout again in ${formatWait(values.waitMs)}.`,
+  "shout.offline": () => "You're not connected, so nothing can be shouted.",
+  "shout.notAnswered": () =>
+    "The server didn't answer in time. Your shout may or may not have gone out.",
+  "shout.tooSoon": () => "Not shouted: you shouted a little while ago.",
+  "shout.roomChanged": () => "Not shouted: your room has changed.",
+  "shout.notTaken": () => "The server didn't take your shout.",
+  "shout.from": (values: {
+    nickname: string | null;
+    isReader: boolean;
+    sentAtMs: number;
+  }) =>
+    `${values.isReader ? "You shouted" : values.nickname === null ? "Shouted from another room" : `${values.nickname} shouted`} at ${formatShortTime(values.sentAtMs)}`,
   "name.asking": () => "Getting another name…",
   "name.changesLeft": ({ left }: { left: number }) =>
     left === 0

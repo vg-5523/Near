@@ -34,6 +34,7 @@ import { PollContext, type PollsHere } from "./pollContext";
 import { PollsPage } from "./PollsPage";
 import { RecordBand } from "./RecordBand";
 import { RoomBar } from "./RoomBar";
+import { ShoutPage } from "./ShoutPage";
 import { useGround } from "./useGround";
 
 /** Props of `BrickRoomPage`. */
@@ -99,6 +100,14 @@ function OpenPage({
           bottomInset={bottomInset}
         />
       );
+    case "shout":
+      return model.shout === null ? null : (
+        <ShoutPage
+          shout={model.shout}
+          actions={actions}
+          bottomInset={bottomInset}
+        />
+      );
   }
 }
 
@@ -155,7 +164,7 @@ function Main({
           <Conversation transcript={transcript} actions={actions} />
         )}
         {noRoom === null ? null : (
-          <NoRoomPage part={noRoom} actions={actions} />
+          <NoRoomPage part={noRoom} nearby={model.nearby} actions={actions} />
         )}
       </View>
     </>
@@ -250,6 +259,7 @@ export function BrickRoomPage({ wiring, bottomInset }: BrickRoomPageProps) {
                         bar={model.bar}
                         members={wall}
                         call={book.call}
+                        canShout={model.shout !== null}
                         actions={actions}
                       />
                     )}

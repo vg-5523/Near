@@ -6,6 +6,7 @@
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
+  type HeardShout,
   roomStateOf,
   type PollsState,
   type RoomState,
@@ -1684,5 +1685,41 @@ describe("spec 009: voice memos in the log", () => {
     const left = messageLogReducer(withMemo, inRoom(null));
     expect(left.entries).toEqual([]);
     expect(messageLogReducer(left, inRoom(VOICE_ROOM)).entries).toEqual([]);
+  });
+});
+
+describe("messageLogReducer, shouts", () => {
+  const SHOUT: HeardShout = {
+    id: "1-1",
+    sentAtMs: 5,
+    roomId: "1-7",
+    text: "free pizza",
+    from: null,
+  };
+
+  it("adds a shout once, as a line with the text and who shouted, when it was told in the log's room", () => {
+    const log = run(
+      IN_ROOM,
+      { type: "shout", shout: SHOUT },
+      { type: "delivered", message: delivered() },
+      { type: "shout", shout: SHOUT },
+    );
+    expect(log.entries.map((entry) => entry.kind)).toEqual([
+      "marker",
+      "delivered",
+    ]);
+    expect(log.entries[0]).toEqual({
+      kind: "marker",
+      key: "shout:1-1",
+      marker: { code: "shout", text: "free pizza", sentAtMs: 5, from: null },
+    });
+  });
+
+  it("returns the same log for a shout told in another room", () => {
+    const told = run(IN_ROOM, { type: "shout", shout: SHOUT });
+    const elsewhere = { ...SHOUT, id: "1-2", roomId: "1-9" };
+    expect(messageLogReducer(told, { type: "shout", shout: elsewhere })).toBe(
+      told,
+    );
   });
 });

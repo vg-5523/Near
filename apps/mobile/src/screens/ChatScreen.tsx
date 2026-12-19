@@ -37,6 +37,7 @@ import {
 } from "../lib/chatSummary";
 import type { LogEntry, MergeMarker } from "../lib/messageLog";
 import { resultTone } from "../lib/nicknameChoice";
+import { resumeWaitMs } from "../lib/pause";
 import { canPressSend, chooseSend } from "../lib/sendChoice";
 import { isConnectionStopped } from "../lib/socketClient";
 import { useAnotherNickname } from "../hooks/useAnotherNickname";
@@ -44,6 +45,7 @@ import { useCussFilter, type CussFilter } from "../hooks/useCussFilter";
 import { useSeenNicknames } from "../hooks/useSeenNicknames";
 import { connectionWords, useConnection } from "../hooks/useConnection";
 import { useOpenDebug } from "../hooks/useOpenDebug";
+import { usePause } from "../hooks/usePause";
 import { usePositionKeeper } from "../hooks/usePositionKeeper";
 import { useRoomMessages } from "../hooks/useRoomMessages";
 import { useRoomPolls } from "../hooks/useRoomPolls";
@@ -235,8 +237,8 @@ function entryKey(entry: LogEntry): string {
   }
 }
 
-/** The chat screen. */
-export function ChatScreen() {
+/** The chat page, for a reader who is not paused. */
+function ChatPage() {
   const connection = useConnection();
   const { roomState, replies } = useRoomState();
   const polls = useRoomPolls(roomState);
@@ -311,7 +313,17 @@ export function ChatScreen() {
         keyExtractor={entryKey}
         renderItem={({ item }) =>
           item.kind === "marker" ? (
-            item.marker.code === "pollOpened" ? null : (
+            item.marker.code === "pollOpened" ? null : item.marker.code ===
+              "shout" ? (
+              <View style={styles.marker} testID="shout-marker">
+                <AppText isSelectable>
+                  {say("chat.shout", {
+                    nickname: item.marker.from?.nickname ?? null,
+                    text: cussFilter.hide(item.marker.text),
+                  })}
+                </AppText>
+              </View>
+            ) : (
               <MarkerLine marker={item.marker} />
             )
           ) : (
@@ -352,6 +364,40 @@ export function ChatScreen() {
       </View>
     </FixedScreenFrame>
   );
+}
+
+/** The page of a reader who is paused. */
+function Paused({
+  atMs,
+  goOn,
+}: {
+  readonly atMs: number;
+  readonly goOn: () => void;
+}) {
+  return (
+    <FixedScreenFrame title={say("chat.title")}>
+      <AppText testID="paused">{say("pause.head")}</AppText>
+      <AppText variant="caption">{say("pause.why")}</AppText>
+      <AppButton
+        label={say("pause.goOn")}
+        onPress={() => {
+          if (resumeWaitMs(atMs, Date.now()) === 0) {
+            goOn();
+          }
+        }}
+        testID="pause-go-on"
+      />
+    </FixedScreenFrame>
+  );
+}
+
+/** The chat screen: the chat page, or a word about the pause while the reader is paused. */
+export function ChatScreen() {
+  const { atMs, goOn } = usePause();
+  if (atMs === undefined) {
+    return null;
+  }
+  return atMs === null ? <ChatPage /> : <Paused atMs={atMs} goOn={goOn} />;
 }
 
 const styles = StyleSheet.create({

@@ -9,6 +9,7 @@ function message(key: string, more: Partial<MessageRow> = {}): MessageRow {
     kind: "message",
     key,
     listKey: key,
+    sender: "m2",
     isOwn: false,
     isHead: false,
     isDense: false,

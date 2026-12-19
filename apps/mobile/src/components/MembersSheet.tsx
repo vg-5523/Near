@@ -97,6 +97,7 @@ function labelOf(member: MemberEntry): string {
     nickname: member.nickname,
     isReader: member.isReader,
     isAway: member.isAway,
+    isSilenced: member.isSilenced,
   });
 }
 
