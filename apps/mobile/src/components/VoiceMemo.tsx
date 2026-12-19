@@ -2,18 +2,26 @@
  * A voice memo in the conversation: one press, a pill with the play or pause
  * sign, the memo's waveform and its length, filled in ink when it is the
  * reader's own. While it plays the waveform fills and the length counts up;
- * paused, both stay where they are. A memo that can no longer be played is a
+ * paused, both stay where they are. In both, a press on the waveform plays the
+ * memo on from the part pressed. A memo that can no longer be played is a
  * sentence in its place.
  *
  * Where the sound is comes from `voicePositionMs`, read here while it plays
  * or is paused, so that nothing but this pill is drawn again as it moves.
  */
 
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  Text,
+  View,
+  type GestureResponderEvent,
+} from "react-native";
 import { useSampled } from "../hooks/useSampled";
 import type { RoomPageActions } from "../lib/roomPage";
 import type { VoicePhase } from "../lib/transcriptRows";
-import { playedBars } from "../lib/voiceLevels";
+import { playedBars, pressedMs } from "../lib/voiceLevels";
 import { GLYPH_BOX, VOICE_PILL } from "../theme/parts/voice";
 import { typeStyle } from "../theme/theme";
 import { themedStyles } from "../theme/themedStyles";
@@ -35,6 +43,7 @@ export interface VoiceMemoProps {
   readonly bars: readonly number[];
   readonly phase: VoicePhase;
   readonly playVoice: RoomPageActions["playVoice"];
+  readonly seekVoice: RoomPageActions["seekVoice"];
   readonly voicePositionMs: RoomPageActions["voicePositionMs"];
 }
 
@@ -61,6 +70,9 @@ const useStyles = themedStyles((theme) => ({
     borderColor: theme.palette.rule,
   },
   pressed: { opacity: pressedOpacity },
+  // As high as the pill, so that a press need not hit a bar.
+  places: { flex: 1, flexDirection: "row", alignSelf: "stretch" },
+  bars: { flex: 1, flexDirection: "row", alignItems: "center" },
   sign: { width: GLYPH_BOX, height: GLYPH_BOX, justifyContent: "center" },
   time: {
     ...typeStyle(TYPE.status, theme),
@@ -75,6 +87,57 @@ const useStyles = themedStyles((theme) => ({
   },
 }));
 
+/** How far from the left of what was pressed a press was, which a phone and a browser name differently; `null` when the press had no place. */
+function pressedX({ nativeEvent }: GestureResponderEvent): number | null {
+  const at: { readonly locationX?: number; readonly offsetX?: number } =
+    nativeEvent;
+  return at.locationX ?? at.offsetX ?? null;
+}
+
+/**
+ * The waveform of a memo that plays or is paused: a press on it plays the memo
+ * on from there. A screen reader is offered the pill's own press only.
+ */
+function PlacedWave({
+  memo,
+  positionMs,
+}: {
+  readonly memo: VoiceMemoProps;
+  readonly positionMs: number;
+}) {
+  const styles = useStyles();
+  const [width, setWidth] = useState(0);
+  const { memoKey, isOwn, durationMs, bars, playVoice, seekVoice } = memo;
+  return (
+    <Pressable
+      accessible={false}
+      tabIndex={-1}
+      onLayout={(event) => {
+        setWidth(event.nativeEvent.layout.width);
+      }}
+      onPress={(event) => {
+        const x = pressedX(event);
+        if (x === null) {
+          playVoice(memoKey);
+        } else {
+          seekVoice(memoKey, pressedMs(x, width, durationMs));
+        }
+      }}
+      style={styles.places}
+      testID="voice-seek"
+    >
+      {/* Takes no press, so that a press is placed within the whole waveform and not within a bar. */}
+      <View style={styles.bars} pointerEvents="none">
+        <Waveform
+          bars={bars}
+          on={isOwn ? "ink" : "paper"}
+          played={playedBars(positionMs, durationMs)}
+        />
+      </View>
+    </Pressable>
+  );
+}
+
 /** The waveform and the time beside it. */
 function Wave({
   memo,
@@ -86,17 +149,12 @@ function Wave({
 }) {
   const styles = useStyles();
   const { bars, durationMs, isOwn } = memo;
-  const on = isOwn ? "ink" : "paper";
   return (
     <>
       {positionMs === null ? (
-        <Waveform bars={bars} on={on} />
+        <Waveform bars={bars} on={isOwn ? "ink" : "paper"} />
       ) : (
-        <Waveform
-          bars={bars}
-          on={on}
-          played={playedBars(positionMs, durationMs)}
-        />
+        <PlacedWave memo={memo} positionMs={positionMs} />
       )}
       <Text
         style={[styles.time, isOwn ? styles.timeOwn : styles.timeOthers]}
@@ -155,6 +213,9 @@ function labelOf(phase: VoicePhase, durationMs: number): string {
 export function VoiceMemo(props: VoiceMemoProps) {
   const styles = useStyles();
   const { memoKey, isOwn, durationMs, phase, playVoice } = props;
+  const press = () => {
+    playVoice(memoKey);
+  };
   if (phase === "gone") {
     return (
       <Text style={styles.gone} testID="voice-gone">
@@ -167,9 +228,9 @@ export function VoiceMemo(props: VoiceMemoProps) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={labelOf(phase, durationMs)}
-        onPress={() => {
-          playVoice(memoKey);
-        }}
+        onPress={press}
+        // Without it VoiceOver touches the middle of the pill, which is the waveform.
+        onAccessibilityTap={press}
         style={({ pressed }) => [
           styles.pill,
           isOwn ? styles.own : styles.others,

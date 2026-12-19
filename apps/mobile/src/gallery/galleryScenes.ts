@@ -359,6 +359,7 @@ export const STILL_VOICE: Pick<
   | "discardVoice"
   | "closeVoiceNotice"
   | "playVoice"
+  | "seekVoice"
   | "voicePositionMs"
   | "voiceLevels"
 > = {
@@ -367,6 +368,7 @@ export const STILL_VOICE: Pick<
   discardVoice: doNothing,
   closeVoiceNotice: doNothing,
   playVoice: doNothing,
+  seekVoice: doNothing,
   voicePositionMs: () => 0,
   voiceLevels: () => [],
 };

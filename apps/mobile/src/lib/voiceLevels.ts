@@ -20,6 +20,9 @@ const QUIET_DB = -50;
 /** The decibels of a voice close to the phone, drawn as the tallest bar. */
 const LOUD_DB = -8;
 
+/** How long before its end a memo is played from at the latest, so that a press on the last bar still plays to an end. */
+const LAST_MS = 250;
+
 /** The level of a reading in decibels; 0 when the phone gave none. */
 export function levelOf(decibels: number | undefined): number {
   if (decibels === undefined || Number.isNaN(decibels)) {
@@ -42,4 +45,17 @@ export function barsOf(levels: readonly number[]): readonly number[] {
 export function playedBars(positionMs: number, durationMs: number): number {
   const share = Math.min(1, Math.max(0, positionMs / durationMs));
   return Math.round(share * VOICE_BARS);
+}
+
+/** The place in a memo that is drawn `x` from the left of its waveform, `width` wide. */
+export function pressedMs(
+  x: number,
+  width: number,
+  durationMs: number,
+): number {
+  if (width <= 0) {
+    return 0;
+  }
+  const latest = Math.max(0, durationMs - LAST_MS);
+  return Math.min(latest, Math.max(0, (x / width) * durationMs));
 }

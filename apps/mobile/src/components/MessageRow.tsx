@@ -51,6 +51,7 @@ export interface MessageRowProps {
   readonly tryAgain: RoomPageActions["tryAgain"];
   /** Plays the voice memo of its row's key, pauses it, or plays it on. */
   readonly playVoice: RoomPageActions["playVoice"];
+  readonly seekVoice: RoomPageActions["seekVoice"];
   readonly voicePositionMs: RoomPageActions["voicePositionMs"];
 }
 
@@ -122,8 +123,12 @@ type Styles = ReturnType<typeof useStyles>;
 function Memo({
   row,
   playVoice,
+  seekVoice,
   voicePositionMs,
-}: Pick<MessageRowProps, "row" | "playVoice" | "voicePositionMs">) {
+}: Pick<
+  MessageRowProps,
+  "row" | "playVoice" | "seekVoice" | "voicePositionMs"
+>) {
   const { key, isOwn, voiceMs, voiceBars, voicePhase } = row;
   return voiceMs === null ||
     voiceBars === null ||
@@ -135,6 +140,7 @@ function Memo({
       bars={voiceBars}
       phase={voicePhase}
       playVoice={playVoice}
+      seekVoice={seekVoice}
       voicePositionMs={voicePositionMs}
     />
   );
@@ -198,6 +204,7 @@ function DenseRow({
   row,
   tryAgain,
   playVoice,
+  seekVoice,
   voicePositionMs,
   styles,
 }: MessageRowProps & { readonly styles: Styles }) {
@@ -226,6 +233,7 @@ function DenseRow({
         <Memo
           row={row}
           playVoice={playVoice}
+          seekVoice={seekVoice}
           voicePositionMs={voicePositionMs}
         />
         <Status row={row} tryAgain={tryAgain} styles={styles} />
@@ -238,6 +246,7 @@ function MessageRowView({
   row,
   tryAgain,
   playVoice,
+  seekVoice,
   voicePositionMs,
 }: MessageRowProps) {
   const styles = useStyles();
@@ -247,6 +256,7 @@ function MessageRowView({
         row={row}
         tryAgain={tryAgain}
         playVoice={playVoice}
+        seekVoice={seekVoice}
         voicePositionMs={voicePositionMs}
         styles={styles}
       />
@@ -284,6 +294,7 @@ function MessageRowView({
           <Memo
             row={row}
             playVoice={playVoice}
+            seekVoice={seekVoice}
             voicePositionMs={voicePositionMs}
           />
         )}

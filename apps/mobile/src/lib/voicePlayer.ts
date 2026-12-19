@@ -3,7 +3,8 @@
  * with the phone's own sound behind `open` and the server behind `fetch`.
  *
  * Only a press plays. One memo plays at a time: a press on another stops the
- * first, and a press on the one playing stops it. A memo's audio is fetched
+ * first, a press on the one playing pauses it, and a press on a part of its
+ * waveform jumps there (`seek`). A memo's audio is fetched
  * at its first press and kept for a replay, for as long as the conversation
  * holds the memo as playable (`hold`); then its sound is closed, which stops
  * it and leaves nothing of it on the phone.
@@ -25,6 +26,8 @@ export interface VoiceSound {
   readonly pause: () => void;
   /** Stops; the next play is from the start. */
   readonly stop: () => void;
+  /** Goes to a place in the sound, playing or paused as it was; only between a play and its end. */
+  readonly seek: (positionMs: number) => void;
   /** How far into the sound it is. */
   readonly positionMs: () => number;
   /** Stops, and leaves nothing of the sound on the phone. */
@@ -57,6 +60,8 @@ export interface VoicePlayer {
   readonly subscribe: (listener: () => void) => () => void;
   /** Plays `memo`; pauses it when it plays, plays on when it is paused, and gives up fetching it. */
   readonly press: (memo: VoiceMemo) => void;
+  /** Plays the memo on from `positionMs`, when it is the one that plays or is paused. */
+  readonly seek: (memoId: string, positionMs: number) => void;
   /** How far into the memo that plays or is paused; 0 when there is none. */
   readonly positionMs: () => number;
   /** Stops whatever plays. */
@@ -67,9 +72,31 @@ export interface VoicePlayer {
   readonly close: () => void;
 }
 
+/** Those told of each change. */
+function createListeners() {
+  const listeners = new Set<() => void>();
+  return {
+    /** Returns the way to stop being told. */
+    add(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    tell() {
+      for (const listener of [...listeners]) {
+        listener();
+      }
+    },
+    clear() {
+      listeners.clear();
+    },
+  };
+}
+
 /** A player for one screen. */
 export function createVoicePlayer(parts: PlayerParts): VoicePlayer {
-  const listeners = new Set<() => void>();
+  const listeners = createListeners();
   const sounds = new Map<string, VoiceSound>();
   let playing: PlayingMemo | null = null;
   /** Counts the presses, so that an answer for one left behind is known. */
@@ -80,9 +107,7 @@ export function createVoicePlayer(parts: PlayerParts): VoicePlayer {
       return;
     }
     playing = next;
-    for (const listener of [...listeners]) {
-      listener();
-    }
+    listeners.tell();
   }
 
   function stop(): void {
@@ -172,12 +197,7 @@ export function createVoicePlayer(parts: PlayerParts): VoicePlayer {
 
   return {
     snapshot: () => playing,
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe: (listener) => listeners.add(listener),
     press(memo) {
       if (playing?.memoId === memo.memoId) {
         pressAgain(playing);
@@ -189,6 +209,16 @@ export function createVoicePlayer(parts: PlayerParts): VoicePlayer {
         return;
       }
       void play(memo);
+    },
+    seek(memoId, positionMs) {
+      const sound = sounds.get(memoId);
+      if (playing?.memoId !== memoId || playing.phase === "loading") {
+        return;
+      }
+      sound?.seek(positionMs);
+      if (sound !== undefined && playing.phase === "paused") {
+        playOn(memoId, sound);
+      }
     },
     positionMs: () =>
       playing === null ? 0 : (sounds.get(playing.memoId)?.positionMs() ?? 0),

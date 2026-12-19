@@ -53,6 +53,7 @@ type VoiceActions = Pick<
   | "discardVoice"
   | "closeVoiceNotice"
   | "playVoice"
+  | "seekVoice"
   | "voicePositionMs"
   | "voiceLevels"
 >;
@@ -205,6 +206,9 @@ export function useVoice(
           setPlayNotice(null);
           player?.press(memo);
         }
+      },
+      seekVoice: (key, positionMs) => {
+        player?.seek(key, positionMs);
       },
       voicePositionMs: () => player?.positionMs() ?? 0,
       voiceLevels: () => device?.levels() ?? [],

@@ -176,6 +176,7 @@ Not here: the wire types, which are in `packages/shared/src/protocol/`. The gate
 - **What moves in a voice memo is read, not pushed.** `voicePositionMs` and `voiceLevels` are read by the one component that draws them, through `useSampled`, so neither the page's model nor another row is made again ten times a second. The time under a memo is the sound's own place: in a browser just started it stands at 0:00 until sound comes out (1.3 s in a headless Edge, 2026-12-19).
 - **The voice memo signs are drawn from blocks** (`VoiceGlyph`, `GLYPHS` in `theme/parts/voice.ts`): the app has no icon font and no drawing library.
 - **Nothing plays a memo but a press,** and the player lets go of a memo the conversation no longer holds as playable: gone by its time, its room, or a merge. `useVoice` tells it through `hold`.
+- **The waveform of a memo that plays is a press inside the pill's press** (`PlacedWave` in `VoiceMemo.tsx`). Its children take no press, because a press is placed within the view it lands on, which would be a bar. The pill has an `onAccessibilityTap`, because VoiceOver otherwise touches the middle of the pill, which is the waveform, and jumps where the reader meant to pause. `seekTo` is given a tolerance of 0 both ways: on an iPhone the default is any distance.
 - **A browser may refuse the first play of a memo,** because fetching it comes between the press and the sound. The audio is kept, so the next press plays.
 
 ## What has gone wrong

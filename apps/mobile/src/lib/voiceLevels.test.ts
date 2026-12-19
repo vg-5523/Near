@@ -1,6 +1,6 @@
 import { VOICE_BARS, VOICE_BAR_MAX } from "@proximity/shared/protocol";
 import { describe, expect, it } from "vitest";
-import { barsOf, levelOf, playedBars } from "./voiceLevels";
+import { barsOf, levelOf, playedBars, pressedMs } from "./voiceLevels";
 
 describe("a voice memo's waveform", () => {
   it("draws a quiet room as nothing, a close voice as the tallest bar, and no reading as nothing", () => {
@@ -27,5 +27,13 @@ describe("a voice memo's waveform", () => {
     expect(
       [0, 6_000, 12_000, 12_400].map((atMs) => playedBars(atMs, 12_000)),
     ).toEqual([0, VOICE_BARS / 2, VOICE_BARS, VOICE_BARS]);
+  });
+
+  it("is pressed at the part of the memo drawn there, and at its end a little before it", () => {
+    expect(
+      [-3, 0, 50, 150, 199, 200, 230].map((x) => pressedMs(x, 200, 12_000)),
+    ).toEqual([0, 0, 3_000, 9_000, 11_750, 11_750, 11_750]);
+    expect(pressedMs(200, 200, 200)).toBe(0);
+    expect(pressedMs(10, 0, 12_000)).toBe(0);
   });
 });

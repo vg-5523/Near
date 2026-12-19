@@ -180,6 +180,7 @@ export function VoiceBoard() {
               row={row}
               tryAgain={nothing}
               playVoice={nothing}
+              seekVoice={nothing}
               voicePositionMs={ACTIONS.voicePositionMs}
             />
           ))}

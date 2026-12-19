@@ -68,6 +68,9 @@ export function openVoiceSound(
     },
     pause,
     stop,
+    seek(positionMs) {
+      element.currentTime = positionMs / MS_PER_S;
+    },
     positionMs: () => element.currentTime * MS_PER_S,
     close() {
       stop();

@@ -74,6 +74,12 @@ export async function openVoiceSound(
       player?.pause();
     },
     stop,
+    seek(positionMs) {
+      // Without the tolerances an iPhone goes to whatever place is near and easy.
+      player?.seekTo(positionMs / MS_PER_S, 0, 0).catch((error: unknown) => {
+        log.warn("voice memo could not be jumped in", { error });
+      });
+    },
     positionMs: () => (player?.currentTime ?? 0) * MS_PER_S,
     close() {
       stop();

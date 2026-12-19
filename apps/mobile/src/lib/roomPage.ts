@@ -304,6 +304,8 @@ export interface RoomPageActions {
   readonly closeVoiceNotice: () => void;
   /** Plays the voice memo whose row has this key, pauses it, or plays it on. */
   readonly playVoice: (key: string) => void;
+  /** Plays the voice memo whose row has this key on from a place in it, when it plays or is paused. */
+  readonly seekVoice: (key: string, positionMs: number) => void;
   /** How far into the voice memo that plays or is paused, read by whatever draws it moving. */
   readonly voicePositionMs: () => number;
   /** The levels of the recording so far, read by whatever draws it growing. */

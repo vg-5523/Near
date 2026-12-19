@@ -33,6 +33,8 @@ function setUp() {
         },
         pause: () => did.push(`pause ${nameOf(memoId)}`),
         stop: () => did.push(`stop ${nameOf(memoId)}`),
+        seek: (positionMs) =>
+          did.push(`seek ${nameOf(memoId)} ${String(positionMs)}`),
         positionMs: () => 4_000,
         close: () => did.push(`close ${nameOf(memoId)}`),
       }),
@@ -103,6 +105,45 @@ describe("spec 009: playing a voice memo", () => {
     set.ended(ANA.memoId, true);
     expect(set.player.snapshot()).toBe(null);
     expect(set.player.positionMs()).toBe(0);
+  });
+
+  it("jumps within the memo that plays, which plays on and still ends", async () => {
+    const set = setUp();
+    set.player.press(ANA);
+    await set.fetched(AUDIO);
+    set.player.seek(ANA.memoId, 9_000);
+    expect(set.player.snapshot()?.phase).toBe("playing");
+    expect(set.did).toEqual(["fetch Ana", "play Ana", "seek Ana 9000"]);
+    set.ended(ANA.memoId, true);
+    expect(set.player.snapshot()).toBe(null);
+  });
+
+  it("plays a paused memo on from where it is pressed", async () => {
+    const set = setUp();
+    set.player.press(ANA);
+    await set.fetched(AUDIO);
+    set.player.press(ANA);
+    set.player.seek(ANA.memoId, 1_000);
+    expect(set.player.snapshot()?.phase).toBe("playing");
+    expect(set.did.slice(2)).toEqual([
+      "pause Ana",
+      "seek Ana 1000",
+      "play Ana",
+    ]);
+  });
+
+  it("jumps in no memo but the one that plays or is paused", async () => {
+    const set = setUp();
+    set.player.seek(ANA.memoId, 1_000);
+    set.player.press(ANA);
+    set.player.seek(ANA.memoId, 1_000);
+    expect(set.player.snapshot()?.phase).toBe("loading");
+    await set.fetched(AUDIO);
+    set.player.seek(BEN.memoId, 1_000);
+    set.ended(ANA.memoId, true);
+    set.player.seek(ANA.memoId, 1_000);
+    expect(set.player.snapshot()).toBe(null);
+    expect(set.did).toEqual(["fetch Ana", "play Ana", "stop Ana"]);
   });
 
   it("gives up fetching a memo pressed again before it came", async () => {
