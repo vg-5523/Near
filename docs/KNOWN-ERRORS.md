@@ -431,3 +431,8 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** an Android 15 emulator on Vrishin's Windows machine, emulator 37.3.10, 2026-12-19. The recording was sent and arrived, and ffmpeg measured it at -91 dB. It was started with `-allow-host-audio`.
 - **Cause:** confirmed by the fix: the emulator's virtual microphone does not take the machine's own until it is told to, and `-allow-host-audio` only permits it.
 - **Fix:** once it has booted, `adb -s emulator-5554 emu avd hostmicon`, after each start. The next recording held the room's sound.
+
+### Symptom: on Android, with the keyboard open, the message box stands a whole keyboard too high, with an empty stretch between it and the keyboard
+- **Where:** the room page on an Android 15 emulator, Expo Go 58.0.7, `react-native-safe-area-context` 5.11.1 (2026-12-19). The page drawn before it read the same value, so it would have done the same there; that was not tried.
+- **Cause:** confirmed by logging both values as the keyboard opened: `useSafeAreaInsets().bottom` went from 24 to 336, the keyboard's height, after the root layout's `KeyboardAvoidingView` had already made the page that much shorter. The page gave the inset up as if it were the phone's own bar. What puts the keyboard into the inset is not known; the library asks Android for the bars only.
+- **Fix:** `useFootInset` (`apps/mobile/src/hooks/useFootInset.ts`) takes an inset taller than any phone's bar, 100, for the keyboard's and keeps the last one that was a bar's. The root layout and the room page both use it.
