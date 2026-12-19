@@ -56,7 +56,11 @@ function book(more: Partial<PollBookInputs> & { polls?: readonly OpenPoll[] }) {
     memory: NO_POLL_MEMORY,
     roomId: ROOM,
     you: "you",
-    seen: { roomId: ROOM, byKey: new Map([["wombat", "Plucky Wombat"]]) },
+    seen: {
+      roomId: ROOM,
+      roomIds: new Set([ROOM]),
+      byKey: new Map([["wombat", "Plucky Wombat"]]),
+    },
     hide: (text) => text,
     ...rest,
   });
