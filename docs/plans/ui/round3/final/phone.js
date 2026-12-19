@@ -8,6 +8,7 @@ const ICONS = {
   stop: "11011 11011 11011 11011 11011 11011 11011",
   mic: "0011100 0011100 0011100 1011101 1011101 1100011 0111110 0001000 0011100",
   x: "1100011 1110111 0111110 0011100 0111110 1110111 1100011",
+  poll: "0000011 0000011 0011011 0011011 1111011 1111011 1111011",
   add: "00100 00100 11111 00100 00100",
 };
 const icon = (name) => {
@@ -77,7 +78,15 @@ const clock = (sec) => `0:${String(Math.round(sec)).padStart(2, "0")}`;
 
 // --- one thing in the conversation ---
 const total = (poll) => poll.a.reduce((n, [, v]) => n + v, 0);
-const closes = (poll) => `${total(poll)} ${total(poll) === 1 ? "vote" : "votes"}, ${poll.left} min left`;
+const closes = (poll) => (poll.closed ? `Voting closed. ${outcome(poll)}` : `${total(poll)} ${total(poll) === 1 ? "vote" : "votes"}, ${poll.left} min left`);
+const outcome = (poll) => {
+  const most = Math.max(...poll.a.map((a) => a[1]));
+  const won = poll.a.filter((a) => a[1] === most);
+  return !most ? "Nobody voted." : won.length > 1 ? "It's a tie." : `${esc(won[0][0])} won, ${most} of ${total(poll)}.`;
+};
+/** What the Polls key is for: polls the reader has not voted in, then results they have not seen. */
+const toVote = (s) => s.polls.filter((p) => !p.closed && p.mine == null && p.by !== "you").length;
+const toSee = (s) => s.polls.some((p) => p.fresh);
 function brick(s, m) {
   if (m.v) {
     const at = m.at ?? 0;
@@ -86,7 +95,7 @@ function brick(s, m) {
   if (m.q) {
     const poll = s.polls.find((p) => p.id === m.q);
     const voted = poll.mine != null;
-    return `<div class="br pq"><h5>${esc(poll.q)}</h5><div class="cw">${standing(s, total(poll), voted, 10)}</div><div class="pf"><span>${voted ? `You voted <b>${esc(poll.a[poll.mine][0])}</b>` : closes(poll)}</span>${press("go:polls", voted ? "See votes" : "Vote", voted ? "key plain" : "key")}</div></div>`;
+    return `<div class="br pq"><h5>${esc(poll.q)}</h5><div class="cw">${standing(s, total(poll), voted, 10)}</div><div class="pf"><span>${poll.closed ? `Voting closed<b>${outcome(poll)}</b>` : voted ? `You voted<b>${esc(poll.a[poll.mine][0])}</b>` : closes(poll)}</span>${press("go:polls", poll.closed ? "Results" : voted || poll.by === "you" ? "See votes" : "Vote", poll.fresh || (!poll.closed && !voted && poll.by !== "you") ? "key" : "key plain")}</div></div>`;
   }
   const why = m.bad
     ? `<div class="why">${m.bad}${press("retry", "Try again", "key small")}</div>`
@@ -134,10 +143,9 @@ function wall(s) {
     .join("")}</svg>`;
 }
 const head = (s) => {
-  const open = s.polls.filter((p) => !p.closed);
-  const due = open.some((p) => p.mine == null);
+  const due = toVote(s);
   const gone = s.gone ?? s.people.filter((id) => away(s, id)).length;
-  return `<header class="hd">${press("go:members", `${wall(s)}<span class="ct"><b>${s.people.length - gone} here</b><small>${s.age} old${gone ? `, ${gone} away` : ""}</small></span>`, "room", `aria-label="Who is in this room"`)}${press("go:polls", `Polls${open.length ? `<em>${open.length}</em>` : ""}`, `key ${due ? "" : "plain"}`)}</header>`;
+  return `<header class="hd">${press("go:members", `${wall(s)}<span class="ct"><b>${s.people.length - gone} here</b><small>${s.age} old${gone ? `, ${gone} away` : ""}</small></span>`, "room", `aria-label="Who is in this room"`)}${due ? press("go:polls", `Polls<em>${due}</em>`) : toSee(s) ? press("go:polls", "Results") : ""}</header>`;
 };
 const box = (s, inner) => `<div class="box">${press("go:name", tile(s, "you"), "mine", `aria-label="Your name here"`)}${inner}</div>`;
 function composer(s) {
@@ -149,7 +157,7 @@ function composer(s) {
   const field = s.live
     ? `<input class="fl" type="text" maxlength="500" autocomplete="off" enterkeyhint="send" aria-label="${hint}" placeholder="${hint}">`
     : `<span class="fl ${s.draft ? "has" : ""}">${s.draft ? `${s.draft}<u></u>` : hint}</span>`;
-  return `<footer class="cp">${box(s, field)}${press("send", `Send`, "key send")}${press("mic", icon("mic"), "key dim mic", `aria-label="Record a voice note"`)}</footer>`;
+  return `<footer class="cp">${box(s, field)}${press("send", `Send`, "key send")}${press("go:polls", icon("poll"), "key dim", `aria-label="Polls"`)}${press("mic", icon("mic"), "key dim mic", `aria-label="Record a voice note"`)}</footer>`;
 }
 const KEYS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 const keyboard = () =>
@@ -161,7 +169,7 @@ const ORDER = [0, 2, 1, 3];
 const band = (s, p, i) => {
   const [text, n] = p.a[i];
   const mine = p.mine === i;
-  return `<button type="button" class="bd c${ORDER[i % 4]} ${n === Math.max(...p.a.map((a) => a[1])) && n ? "top" : ""}" style="--g:${n + 0.6}" data-do="vote:${p.id}:${i}" aria-pressed="${mine}"><span class="at">${esc(text)}</span><b class="n">${n}</b><span class="cw">${standing(s, n, mine)}</span></button>`;
+  return `<button type="button" class="bd c${ORDER[i % 4]} ${n === Math.max(...p.a.map((a) => a[1])) && n ? "top" : ""}" style="--g:${n + 0.6}" data-do="vote:${p.id}:${i}" aria-pressed="${mine}" ${p.closed ? "disabled" : ""}><span class="at">${esc(text)}</span><b class="n">${n}</b><span class="cw">${standing(s, n, mine)}</span></button>`;
 };
 const PAGE = {
   landing: () => `<div class="scr ink ld"><svg class="lg" viewBox="0 0 20 20" aria-hidden="true"><path d="M0 0h6v6H0zM7 0h6v6H7zM14 0h6v6h-6zM0 7h6v6H0z"/><path class="c0" d="M7 7h6v6H7z"/><path class="c1" d="M14 14h6v6h-6z"/></svg>
@@ -175,9 +183,9 @@ const PAGE = {
   chat: (s) =>
     `<div class="scr">${head(s)}${s.strip ? `<div class="str">${s.strip}</div>` : ""}<main class="tx"><div class="in-tx">${conversation(s)}</div></main>${s.below ? press("down", `${s.below}${icon("down")}`, "key pill") : ""}${s.card ? `<div class="cd">${tile(s, "you")}<div><p>You're in a different room now. Messages from the room before aren't shown here.</p><b>Your name here is ${who(s, "you")[0]}.</b></div>${press("card", icon("x"), "x", `aria-label="Close"`)}</div>` : ""}${composer(s)}${s.board ? keyboard() : ""}</div>`,
   polls: (s) => {
-    const open = s.polls.filter((p) => !p.closed);
-    const shut = s.polls.filter((p) => p.closed);
-    return `<div class="scr ink pg">${bar("Polls")}<div class="roll">${open
+    const open = s.polls.filter((p) => !p.closed || p.fresh);
+    const shut = s.polls.filter((p) => p.closed && !p.fresh);
+    return `<div class="scr ink pg">${bar("Polls")}<div class="roll">${open.length ? "" : `<p class="nt">No poll is open right now.</p>`}${open
       .map((p) => `<section class="po" data-poll="${p.id}"><h5>${esc(p.q)}</h5><div class="by">${tile(s, p.by, "tiny")}<span>${p.by === "you" ? "You" : who(s, p.by)[0]} asked. ${closes(p)}</span></div><div class="bds">${p.a.map((_, i) => band(s, p, i)).join("")}</div></section>`)
       .join("")}${shut
       .map((p) => `<section class="shut"><h5>Closed: ${esc(p.q)}</h5>${p.a.map(([t, n]) => `<p class="${n === Math.max(...p.a.map((a) => a[1])) ? "won" : ""}"><span>${esc(t)}</span><b>${n}</b></p>`).join("")}</section>`)
@@ -239,10 +247,14 @@ const LONG = [
 ];
 const POLLS = () => [
   { id: "p1", by: "wombat", q: "Where do we sit?", left: 4, mine: null, a: [["Fountain steps", 5], ["The lawn", 2], ["Library wall", 1]] },
-  { id: "p0", by: "elk", q: "Hot chocolate first?", closed: true, a: [["Yes", 7], ["After", 3]] },
+  { id: "p0", by: "elk", q: "Hot chocolate first?", closed: true, mine: 0, a: [["Yes", 7], ["After", 3]] },
 ];
 const VOTED = () => {
   const [open, shut] = POLLS();
   return [{ ...open, mine: 0, a: [["Fountain steps", 6], ["The lawn", 2], ["Library wall", 1]] }, shut];
 };
-const BASE = () => ({ page: "chat", people: HERE, age: "38 minutes", polls: POLLS(), list: EVENING, left: 2, swears: true });
+const RESULT = () => {
+  const [open, shut] = POLLS();
+  return [{ ...open, mine: 0, closed: true, fresh: true, a: [["Fountain steps", 8], ["The lawn", 3], ["Library wall", 2]] }, shut];
+};
+const BASE = () => ({ page: "chat", people: HERE, age: "38 minutes", polls: POLLS().slice(1), list: EVENING, left: 2, swears: true });

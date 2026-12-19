@@ -23,9 +23,19 @@ function redraw() {
   lay(live);
   toEnd();
 }
+/** The Polls key drops in when there is something for the reader, and goes when there is not. */
+function topbar() {
+  const at = $(".hd", live);
+  if (!at) return;
+  const had = $(".hd > .key", live)?.textContent;
+  at.outerHTML = head(s);
+  const key = $(".hd > .key", live);
+  if (key && key.textContent !== had) key.classList.add("in");
+}
 function say(m) {
   s.list.push({ ...m, in: true });
   redraw();
+  topbar();
   delete s.list[s.list.length - 1].in;
 }
 function go(page) {
@@ -39,6 +49,7 @@ function count(id, changed, isMine) {
   const poll = pollOf(id);
   const at = live.querySelector(`[data-poll="${id}"]`);
   if (!at) return s.page === "chat" ? redraw() : undefined;
+  if (poll.closed) return;
   const most = Math.max(...poll.a.map((a) => a[1]));
   $(".by span:last-child", at).textContent = `${poll.by === "you" ? "You" : who(s, poll.by)[0]} asked. ${closes(poll)}`;
   at.querySelectorAll(".bd").forEach((bd, i) => {
@@ -58,7 +69,7 @@ function vote(id, i) {
   poll.a[i][1] += 1;
   poll.mine = i;
   count(id, i, true);
-  if (!poll.joined) { poll.joined = true; crowd(id, [0, 1, 0, 2]); }
+  if (!poll.joined) { poll.joined = true; crowd(id, [0, 1, 0, 2]); shut(id, 8500); }
 }
 const crowd = (id, order) =>
   order.forEach((i, k) => after(1300 + k * 1100, () => {
@@ -67,6 +78,14 @@ const crowd = (id, order) =>
     poll.a[at][1] += 1;
     count(id, at, false);
   }));
+
+/** Voting ends after `ms` here, so that the results can be seen without waiting five minutes. */
+const shut = (id, ms) => after(ms, () => {
+  Object.assign(pollOf(id), { closed: true, fresh: true });
+  if (s.page === "polls") return show();
+  redraw();
+  topbar();
+});
 
 let playing = 0;
 function play(id) {
@@ -124,7 +143,7 @@ function start() {
     s.list = EVENING.slice(0, 5);
     go("chat");
     const more = [line("kestrel", "queue is already huge"), { w: "lemur", v: 12, id: "v1" }, { w: "wombat", q: "p1" }, line("capybara", "steps are filling up, vote quick")];
-    more.forEach((m, k) => after(1800 + k * 2300, () => say(m)));
+    more.forEach((m, k) => after(1800 + k * 2300, () => { if (m.q) s.polls.unshift(POLLS()[0]); say(m); }));
   });
 }
 function reset() {
@@ -138,7 +157,10 @@ const DO = {
   start,
   send,
   go: (page) => { if (page === "ask") s.ask ??= { q: "", a: ["", ""] }; go(page); },
-  back: () => go(s.page === "ask" ? "polls" : "chat"),
+  back: () => {
+    if (s.page === "polls") for (const p of s.polls) p.fresh = false;
+    go(s.page === "ask" ? "polls" : "chat");
+  },
   vote: (id, i) => vote(id, Number(i)),
   play,
   mic: () => tape(true),
@@ -156,6 +178,7 @@ const DO = {
     go("chat");
     say({ w: "you", q: id });
     crowd(id, [0, 1, 0, 0, 1]);
+    shut(id, 10000);
   },
 };
 live.addEventListener("click", (e) => {
