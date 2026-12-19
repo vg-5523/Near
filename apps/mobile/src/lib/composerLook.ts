@@ -6,7 +6,8 @@
  * cannot disagree with what a press would do: off, with the line dashed,
  * whenever nothing can be sent in a room (no server, offline, replaced,
  * stopped); ready when a press sends the draft or marks it too long; quiet
- * when there is nothing to send. With no room the line is the reader's own
+ * when there is nothing to send, or then the Record key, where a voice memo
+ * can be recorded. With no room the line is the reader's own
  * dotted thread. A reconnecting connection takes a message, so its line is
  * the room's and Send works.
  *
@@ -21,8 +22,8 @@ import { isConnectionStopped, type ConnectionState } from "./socketClient";
 /** The line the reader writes on: the room's, dashed when nothing can be sent, or the dotted thread with no room. */
 export type WritingLine = "room" | "dashed" | "dotted";
 
-/** Send's look: filled in ink when a press does something, grey when there is nothing to send, outlined and dashed when nothing can be sent. Send can be pressed exactly when it is `ready`. */
-export type SendLook = "ready" | "quiet" | "off";
+/** Send's look: filled in ink when a press does something, grey when there is nothing to send, outlined and dashed when nothing can be sent; or `record`, the Record key in its place, when there is nothing to send and a voice memo can be recorded. It can be pressed when it is `ready` or `record`. */
+export type SendLook = "ready" | "quiet" | "off" | "record";
 
 /** The code of the hint in an empty field: the field's label, `chat.composer`, or either of the others, which say why nothing can be written. */
 export type ComposerHint =
@@ -42,6 +43,8 @@ export function composerLook(input: {
   readonly roomId: string | null;
   /** The connection's state; `null` when the app has no server. */
   readonly connectionState: ConnectionState | null;
+  /** Whether a voice memo can be recorded in this room. */
+  readonly canRecord: boolean;
 }): ComposerLook {
   const choice = chooseSend({
     text: input.draft,
@@ -68,7 +71,9 @@ export function composerLook(input: {
         ? "off"
         : canPressSend(choice)
           ? "ready"
-          : "quiet",
+          : input.canRecord
+            ? "record"
+            : "quiet",
     hint,
   };
 }

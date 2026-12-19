@@ -26,6 +26,7 @@ import type { AddressParams } from "./lib/addressParams";
 import {
   formatAge,
   formatDistance,
+  formatLength,
   formatPosition,
   formatShortTime,
   formatTime,
@@ -529,6 +530,43 @@ const SENTENCES = {
   "chat.composer": () => "Message",
   "chat.send": () => "Send",
 
+  "voice.record": () => "Record a voice note",
+  "voice.discard": () => "Discard",
+  "voice.starting": () => "Starting…",
+  "voice.recording": (values: { elapsedMs: number; maxMs: number }) =>
+    `Recording ${formatLength(values.elapsedMs)} of ${formatLength(values.maxMs)}`,
+  "voice.waiting": (values: { durationMs: number }) =>
+    `Recorded ${formatLength(values.durationMs)}. Send it or discard it.`,
+  "voice.stoppedAtMax": (values: { durationMs: number }) =>
+    `Stopped at ${formatLength(values.durationMs)}, the longest a voice note can be. Send it or discard it.`,
+  "voice.sending": () => "Sending the voice note…",
+  "voice.play": (values: { durationMs: number }) =>
+    `Play voice note, ${formatLength(Math.max(1_000, values.durationMs))}`,
+  "voice.loading": () => "Getting the voice note…",
+  "voice.pause": (values: { durationMs: number }) =>
+    `Pause voice note, ${formatLength(Math.max(1_000, values.durationMs))}`,
+  "voice.length": (values: { ms: number }) => formatLength(values.ms),
+  "voice.gone": () => "This voice note is gone.",
+  "voice.onRoomPage": () => "Voice note. Open the room page to play it.",
+  "voice.notice.limit": (values: {
+    sendLimit: number;
+    nextAtMs: number | null;
+  }) =>
+    `You've sent ${String(values.sendLimit)} voice notes in a short time. You can send another ${values.nextAtMs === null ? "in a few minutes" : `at ${formatShortTime(values.nextAtMs)}`}.`,
+  "voice.notice.roomChanged": () =>
+    "Your recording was discarded, because your room changed.",
+  "voice.notice.noMicrophone": () =>
+    "Near can't use the microphone. Allow it in your phone's settings to record. You can still play voice notes.",
+  "voice.notice.recordFailed": () => "The recording didn't work. Try again.",
+  "voice.notice.notSent": () => "Your voice note wasn't sent. Try again.",
+  "voice.notice.maybeSent": () =>
+    "The server did not answer in time. Your voice note may or may not have been sent.",
+  "voice.notice.serverFull": () =>
+    "The server can't take more voice notes right now. Try again in a few minutes.",
+  "voice.notice.notTaken": () => "The server didn't take your voice note.",
+  "voice.notice.playFailed": () =>
+    "The voice note couldn't be played. Tap it to try again.",
+
   "room.here": (values: { count: number }) => `${String(values.count)} here`,
   "room.away": (values: { count: number }) => `${String(values.count)} away`,
   "room.youAre": (values: { nickname: string }) =>
@@ -608,8 +646,6 @@ const SENTENCES = {
 
   "debug.title": () => "Debug",
   "debug.gallery": () => "Gallery",
-  // DIAG(audio-trial)
-  "debug.recordingTrial": () => "Recording trial",
   "debug.plainPage": () => "Plain page",
   "debug.section.bundle": () => "This bundle",
   "debug.section.server": () => "The server",

@@ -34,6 +34,7 @@ import { TRANSCRIPT_BOARD } from "../../theme/parts/transcript";
 import { themedStyles } from "../../theme/themedStyles";
 import { SILENCE } from "../../theme/tokens";
 import { OwnScroll } from "../OwnScroll";
+import { STILL_VOICE } from "../galleryScenes";
 
 const ROOM = "1794387600000-12";
 const YOU = "m1";
@@ -69,6 +70,7 @@ const ACTIONS: RoomPageActions = {
   closeSheet: nothing,
   askAnotherName: nothing,
   switchFilter: nothing,
+  ...STILL_VOICE,
   goToNewest: nothing,
   noteView: nothing,
   closeCard: nothing,
@@ -124,6 +126,7 @@ function conversationOf(sample: {
     hide: SHOW_EVERYTHING,
     isDense: sample.isDense ?? false,
     listening,
+    playing: null,
     cues: null,
     canSend: sample.canSend ?? true,
   });

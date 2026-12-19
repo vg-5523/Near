@@ -35,7 +35,12 @@ import {
   roomEndedOf,
   type RoomChange,
 } from "./roomChange";
-import { nextRoomPage, roomPageModel, type RoomPageInputs } from "./roomPage";
+import {
+  NO_VOICE,
+  nextRoomPage,
+  roomPageModel,
+  type RoomPageInputs,
+} from "./roomPage";
 
 const ROOM_A = "1794387600000-3";
 const ROOM_B = "1794387600000-9";
@@ -813,6 +818,7 @@ describe("the change, as the room page's model carries it", () => {
       canAskLocationAgain: false,
       isAskingLocationAgain: false,
       cues: null,
+      voice: NO_VOICE,
       roomName: null,
       isBeforeQuestion: false,
       change,

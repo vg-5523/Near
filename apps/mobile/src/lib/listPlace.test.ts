@@ -94,6 +94,7 @@ function rowsOf(entries: readonly LogEntry[]): readonly TranscriptRow[] {
     listening: HEARD,
     canSend: true,
     cues: null,
+    playing: null,
   });
 }
 

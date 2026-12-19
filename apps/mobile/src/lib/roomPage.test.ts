@@ -29,6 +29,7 @@ import type { LogEntry } from "./messageLog";
 import type { ReportStatus } from "./positionKeeper";
 import { NO_CHANGE } from "./roomChange";
 import {
+  NO_VOICE,
   MEMBERS_KEY_FIGURES,
   clockStepMs,
   isDenseRoom,
@@ -141,6 +142,7 @@ function inputs(change: Partial<RoomPageInputs> = {}): RoomPageInputs {
     canAskLocationAgain: false,
     isAskingLocationAgain: false,
     cues: null,
+    voice: NO_VOICE,
     roomName: null,
     isBeforeQuestion: false,
     change: NO_CHANGE,
@@ -972,5 +974,44 @@ describe("clockStepMs", () => {
 
   it("does not step with no room", () => {
     expect(clockStepMs(null)).toBeNull();
+  });
+});
+
+describe("roomPageModel's voice memos", () => {
+  const waiting = {
+    phase: "waiting",
+    durationMs: 9_000,
+    bars: [],
+    isAtMax: false,
+  } as const;
+
+  it("draws the composer with Record in it, and the bar only with a recording", () => {
+    const canRecord = { ...NO_VOICE, canRecord: true };
+    const still = roomPageModel(inputs({ voice: canRecord }));
+    expect(still.composer.send).toBe("record");
+    expect(still.voice).toEqual({ bar: null, notice: null });
+    const going = roomPageModel(
+      inputs({ voice: { ...canRecord, recording: waiting } }),
+    );
+    expect(going.voice.bar).toBe(waiting);
+  });
+
+  it("tells of a discarded recording with no room too", () => {
+    const notice = { code: "roomChanged" } as const;
+    const model = roomPageModel(
+      inputs({ roomState: stateOf(null), voice: { ...NO_VOICE, notice } }),
+    );
+    expect(model.voice.notice).toBe(notice);
+    expect(model.composer.send).toBe("off");
+  });
+
+  it("keeps the rows while only the recording changes", () => {
+    const first = nextRoomPage(null, inputs());
+    const second = nextRoomPage(first, {
+      ...inputs(),
+      voice: { ...NO_VOICE, recording: waiting },
+    });
+    expect(second.model.voice).not.toBe(first.model.voice);
+    expect(second.model.composer).toBe(first.model.composer);
   });
 });

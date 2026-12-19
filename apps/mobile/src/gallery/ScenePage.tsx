@@ -40,6 +40,7 @@ import {
   type SceneData,
 } from "./galleryControls";
 import {
+  STILL_VOICE,
   sceneHide,
   sceneInputs,
   sceneInsets,
@@ -97,6 +98,7 @@ export function ScenePage({ scene, data, frame }: ScenePageProps) {
       },
       askAnotherName: nothing,
       switchFilter: nothing,
+      ...STILL_VOICE,
       goToNewest: nothing,
       closeCard: () => {
         setChange(closeCard);

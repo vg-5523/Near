@@ -25,7 +25,7 @@ import {
 } from "../../theme/parts/gallery";
 import { themedStyles } from "../../theme/themedStyles";
 import { ThemeProvider, useTheme } from "../../theme/ThemeProvider";
-import { sceneInsets } from "../galleryScenes";
+import { STILL_VOICE, sceneInsets } from "../galleryScenes";
 import { PhoneFrame } from "../PhoneFrame";
 import { installPartReader } from "../readParts";
 import { SCENE_FIXTURES } from "../scenes";
@@ -84,6 +84,7 @@ const ACTIONS: RoomPageActions = {
   closeSheet: nothing,
   askAnotherName: nothing,
   switchFilter: nothing,
+  ...STILL_VOICE,
   goToNewest: nothing,
   noteView: nothing,
   closeCard: nothing,

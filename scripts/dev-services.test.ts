@@ -45,6 +45,7 @@ describe("the dev services table", () => {
       SERVER_PORT: "3107",
       SERVER_HOST: "127.0.0.1",
       DEV_SLOT: "7",
+      VOICE_NOTES: "on",
     });
     expect(server.proof).toEqual({ kind: "whoami" });
   });

@@ -12,6 +12,9 @@
  * its word (`.e-retry`), which sends the line again by its key; the row gives
  * the word, "Try again" or "Send to this room", which is also its spoken name.
  *
+ * A voice memo's row has, in the text's place, the press that plays it or
+ * stops it, or the sentence that it is gone.
+ *
  * It draws what the row says and decides nothing: the text arrives as the
  * reader is shown it, and the time as a time, set in the phone's own form at
  * draw time. A message's text can be selected. The underline under the
@@ -39,12 +42,17 @@ import { AppButton } from "./AppButton";
 import { Figure } from "./Figure";
 import { Knot } from "./Knot";
 import { StateLine } from "./StateLine";
+import { VoiceMemo } from "./VoiceMemo";
 
 /** Props of `MessageRow`. */
 export interface MessageRowProps {
   readonly row: MessageLine;
   /** Sends the line again by its row's key; called only from the key the row offers. */
   readonly tryAgain: RoomPageActions["tryAgain"];
+  /** Plays the voice memo of its row's key, pauses it, or plays it on. */
+  readonly playVoice: RoomPageActions["playVoice"];
+  readonly seekVoice: RoomPageActions["seekVoice"];
+  readonly voicePositionMs: RoomPageActions["voicePositionMs"];
 }
 
 const useStyles = themedStyles((theme) => ({
@@ -111,12 +119,39 @@ const useStyles = themedStyles((theme) => ({
 
 type Styles = ReturnType<typeof useStyles>;
 
+/** The row's voice memo; `null` for a text. */
+function Memo({
+  row,
+  playVoice,
+  seekVoice,
+  voicePositionMs,
+}: Pick<
+  MessageRowProps,
+  "row" | "playVoice" | "seekVoice" | "voicePositionMs"
+>) {
+  const { key, isOwn, voiceMs, voiceBars, voicePhase } = row;
+  return voiceMs === null ||
+    voiceBars === null ||
+    voicePhase === null ? null : (
+    <VoiceMemo
+      memoKey={key}
+      isOwn={isOwn}
+      durationMs={voiceMs}
+      bars={voiceBars}
+      phase={voicePhase}
+      playVoice={playVoice}
+      seekVoice={seekVoice}
+      voicePositionMs={voicePositionMs}
+    />
+  );
+}
+
 /** The state line under the reader's own line not yet delivered, and its Try again key when the row offers one; `null` for a delivered message. */
 function Status({
   row,
   tryAgain,
   styles,
-}: MessageRowProps & { readonly styles: Styles }) {
+}: Pick<MessageRowProps, "row" | "tryAgain"> & { readonly styles: Styles }) {
   if (row.state === null || row.stateSentence === null) {
     return null;
   }
@@ -168,6 +203,9 @@ function HeadLine({
 function DenseRow({
   row,
   tryAgain,
+  playVoice,
+  seekVoice,
+  voicePositionMs,
   styles,
 }: MessageRowProps & { readonly styles: Styles }) {
   return (
@@ -192,16 +230,37 @@ function DenseRow({
           </Text>{" "}
           {row.text}
         </Text>
+        <Memo
+          row={row}
+          playVoice={playVoice}
+          seekVoice={seekVoice}
+          voicePositionMs={voicePositionMs}
+        />
         <Status row={row} tryAgain={tryAgain} styles={styles} />
       </View>
     </View>
   );
 }
 
-function MessageRowView({ row, tryAgain }: MessageRowProps) {
+function MessageRowView({
+  row,
+  tryAgain,
+  playVoice,
+  seekVoice,
+  voicePositionMs,
+}: MessageRowProps) {
   const styles = useStyles();
   if (row.isDense) {
-    return <DenseRow row={row} tryAgain={tryAgain} styles={styles} />;
+    return (
+      <DenseRow
+        row={row}
+        tryAgain={tryAgain}
+        playVoice={playVoice}
+        seekVoice={seekVoice}
+        voicePositionMs={voicePositionMs}
+        styles={styles}
+      />
+    );
   }
   return (
     <View
@@ -220,16 +279,25 @@ function MessageRowView({ row, tryAgain }: MessageRowProps) {
       </View>
       <View style={styles.body}>
         {row.isHead ? <HeadLine row={row} styles={styles} /> : null}
-        <Text
-          style={styles.text}
-          numberOfLines={
-            row.state === "refused" ? MESSAGE_ROW.refusedLines : undefined
-          }
-          selectable
-          testID="message-text"
-        >
-          {row.text}
-        </Text>
+        {row.voicePhase === null ? (
+          <Text
+            style={styles.text}
+            numberOfLines={
+              row.state === "refused" ? MESSAGE_ROW.refusedLines : undefined
+            }
+            selectable
+            testID="message-text"
+          >
+            {row.text}
+          </Text>
+        ) : (
+          <Memo
+            row={row}
+            playVoice={playVoice}
+            seekVoice={seekVoice}
+            voicePositionMs={voicePositionMs}
+          />
+        )}
         <Status row={row} tryAgain={tryAgain} styles={styles} />
       </View>
     </View>

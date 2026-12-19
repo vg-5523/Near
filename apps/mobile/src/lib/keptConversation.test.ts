@@ -29,6 +29,7 @@ import { NO_NICKNAMES_SEEN, rememberNicknames } from "./memberList";
 import {
   EMPTY_MESSAGE_LOG,
   MAX_LOG_ENTRIES,
+  isOwnLine,
   messageLogReducer,
   roomAction,
   type DeliveredMessage,
@@ -36,6 +37,8 @@ import {
   type MessageLog,
   type MessageLogAction,
 } from "./messageLog";
+import { voiceMemo } from "./voice.testing";
+import { lineKey } from "./roomChange";
 
 const ME = "m1";
 const ROOM = "1-7";
@@ -136,17 +139,14 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
  * not to the kept schema, or the other way round: the schema would then
  * discard every kept log holding one.
  */
-const keptEntryIsLogEntry: Same<KeptEntry, LogEntry> = true;
+const keptEntryIsLogEntry: Same<
+  KeptEntry,
+  Exclude<LogEntry, { kind: "voice" }>
+> = true;
 
 /** The key each line's row is drawn under. */
 function rowKeys(entries: readonly LogEntry[]): readonly string[] {
-  return entries.map((entry) =>
-    entry.kind === "delivered"
-      ? entry.message.id
-      : entry.kind === "marker"
-        ? entry.key
-        : entry.token,
-  );
+  return entries.map(lineKey);
 }
 
 describe("the kept schema", () => {
@@ -174,6 +174,16 @@ describe("keeping the log", () => {
   it("reads back a log equal to the one kept", () => {
     const log = busyLog();
     expect(readKeptLog(keptLogText(log))).toEqual(log);
+  });
+
+  it("spec 009 case 8: leaves a voice memo out, and keeps every other line", () => {
+    const log = busyLog();
+    const withMemo = messageLogReducer(log, {
+      type: "voice",
+      memo: voiceMemo({ roomId: ROOM }),
+    });
+    expect(withMemo.entries).toHaveLength(log.entries.length + 1);
+    expect(readKeptLog(keptLogText(withMemo))?.entries).toEqual(log.entries);
   });
 
   it("keeps nothing for a log with no room", () => {
@@ -279,9 +289,7 @@ describe("restoring the log at the first room state", () => {
 
   it("brings an own line still waiting back as not delivered, and the rest as they were", () => {
     const state = reload(busyLog(), roomAction(roomState(ROOM)));
-    const own = state.log.entries.filter(
-      (entry) => entry.kind !== "delivered" && entry.kind !== "marker",
-    );
+    const own = state.log.entries.filter(isOwnLine);
     expect(own.map((entry) => [entry.kind, entry.token])).toEqual([
       ["sent", "sentOne"],
       ["notDelivered", "waiting"],

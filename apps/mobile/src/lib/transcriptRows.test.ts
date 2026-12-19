@@ -26,6 +26,7 @@ import {
   type TranscriptInput,
   type TranscriptRow,
 } from "./transcriptRows";
+import { voiceMemo } from "./voice.testing";
 
 const ROOM = "1794387600000-12";
 const MERGED_INTO = "1794387600000-13";
@@ -90,6 +91,7 @@ function input(
     isDense: false,
     listening: NOT_YET_LISTENING,
     cues: null,
+    playing: null,
     canSend: true,
     ...change,
   };
@@ -143,6 +145,9 @@ describe("transcriptRows, heads, names, figures and times", () => {
         sentAtMs: T0,
         isTimeShown: true,
         text: "text of 1-1",
+        voiceMs: null,
+        voiceBars: null,
+        voicePhase: null,
         state: null,
         stateSentence: null,
         tryAgainWord: null,
@@ -159,6 +164,9 @@ describe("transcriptRows, heads, names, figures and times", () => {
         sentAtMs: T0 + 10 * SECOND_MS,
         isTimeShown: false,
         text: "text of 1-2",
+        voiceMs: null,
+        voiceBars: null,
+        voicePhase: null,
         state: null,
         stateSentence: null,
         tryAgainWord: null,
@@ -175,6 +183,9 @@ describe("transcriptRows, heads, names, figures and times", () => {
         sentAtMs: T0 + 20 * SECOND_MS,
         isTimeShown: false,
         text: "text of 1-3",
+        voiceMs: null,
+        voiceBars: null,
+        voicePhase: null,
         state: null,
         stateSentence: null,
         tryAgainWord: null,
@@ -191,6 +202,9 @@ describe("transcriptRows, heads, names, figures and times", () => {
         sentAtMs: null,
         isTimeShown: false,
         text: "text of p1",
+        voiceMs: null,
+        voiceBars: null,
+        voicePhase: null,
         state: "pending",
         stateSentence: "chat.pending",
         tryAgainWord: null,
@@ -788,5 +802,43 @@ describe("transcriptTail", () => {
     const at = (nowMs: number) =>
       transcriptTail({ entries, listening: NOT_YET_LISTENING, nowMs });
     expect(at(T0 + 30 * MINUTE_MS)).toBe(at(T0 + 31 * MINUTE_MS));
+  });
+});
+
+describe("a voice memo's row", () => {
+  const memo = voiceMemo({ roomId: ROOM, memberKey: OTHER, sentAtMs: 5_000 });
+  const line = (isGone: boolean): LogEntry => ({
+    kind: "voice",
+    memo,
+    isOwn: false,
+    isGone,
+  });
+  const rowOf = (entry: LogEntry, playing: TranscriptInput["playing"]) =>
+    messages(transcriptRows(input([entry], { playing })))[0];
+
+  it("is a message of its sender's with a time, no text and the press it can take", () => {
+    expect(rowOf(line(false), null)).toMatchObject({
+      key: memo.memoId,
+      name: OTHER_NAME,
+      isHead: true,
+      isTimeShown: true,
+      sentAtMs: 5_000,
+      text: "",
+      voiceMs: 12_000,
+      voicePhase: "ready",
+    });
+  });
+
+  it("follows what plays, and is gone whatever plays", () => {
+    const { memoId } = memo;
+    expect(rowOf(line(false), { memoId, phase: "playing" })?.voicePhase).toBe(
+      "playing",
+    );
+    expect(
+      rowOf(line(false), { memoId: "other", phase: "playing" })?.voicePhase,
+    ).toBe("ready");
+    expect(rowOf(line(true), { memoId, phase: "playing" })?.voicePhase).toBe(
+      "gone",
+    );
   });
 });
