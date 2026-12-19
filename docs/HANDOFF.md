@@ -22,14 +22,14 @@ Written by the lead (an agent session, Claude Fable 5.2) on 2026-11-23, when the
 
 ## What exists today
 
-**The app, Blip.** A chat that puts each person in a room with the people physically around them. One TypeScript repository: `packages/shared` (protocol and the room calculation), `apps/server` (Node, socket.io, all state in memory), `apps/mobile` (Expo, runs in Expo Go and as a web build), `apps/sandbox` (a browser page of draggable dots).
+**The app, Near** (called Blip until November 2026). A chat that puts each person in a room with the people physically around them. One TypeScript repository: `packages/shared` (protocol and the room calculation), `apps/server` (Node, socket.io, all state in memory), `apps/mobile` (Expo, runs in Expo Go and as a web build), `apps/sandbox` (a browser page of draggable dots).
 
 **On `main`** (the gate ran 2,768 tests at the last landing, `b4f9086`, on 2026-11-23; the last landing that changed the app or the server was `29e9b41`, on 2026-11-15):
 
 - Rooms formed from positions: people within 50 m chain into a room; a lone person looks up to 1 km; a room is never wider than 1 km; a change of room holds for a minute; rooms that meet merge and keep their conversations (`docs/specs/001-room-clustering.md`, `docs/specs/002-core-loop.md`, and the width design in `docs/plans/room-width-design.md`).
 - Names the server gives for each room (spec 004), the room's rough size (003), messages, a send limit (007), polls with a line in the chat when one opens (005), a word filter each person can switch off (006), and rough positions ignored (008). The specs are in `docs/specs/`.
 - The new look, called Lineage, on the room page at `/`: top bar, conversation, composer and its strip, sheets for members and for the name, polls behind a key, the pages with no room. The old page is kept at `/plain`. A gallery of the look's scenes is at `/gallery` in a development bundle.
-- Blip's logo as the app icon, the web icon and a mark on the pages with no room.
+- Near's logo as the app icon, the web icon and a mark on the pages with no room.
 - For the published web build: the server serves the web export; a browser is asked for its position by its own call, with a "Try again" key when refused; the conversation is kept over a reload in the browser tab; limits against a flood.
 - Three diagnostics on the debug screen, each with a row in `docs/diagnostics.md` saying when it can be deleted: device readings, the browser's keyboard, and the page's session. Two more are registered there: the recording trial and the caller's address tag in `/whoami`.
 
