@@ -81,6 +81,7 @@ railway down --service blip          # remove the latest deployment: the link st
 - **`PORT=8080`** on the service, with the public domain pointed at port 8080 (on the first owner's project the lead set both with the deploy token on 2026-11-15, before the first deploy; on a new project, set both before its first build). The server takes `PORT` because `SERVER_PORT` is absent there; the dev tools always set `SERVER_PORT`, so a dev slot never reads `PORT`.
 - **A public domain before the first build.** The page's server address is written into it at build time from `RAILWAY_PUBLIC_DOMAIN`. If the domain changes, build again.
 - **`VOICE_NOTES` is left unset,** and then the server takes no voice memos and the app shows no Record key. `VOICE_NOTES=on` on the service switches them on. Before that, the control that silences one person has to exist (`docs/DECISIONS.md`, "Open"), and the machine needs 100 MB of memory to spare for the audio, the most the server holds at once.
+- **`SHOUTS` is left unset,** and then the server takes no shouts and the app shows no megaphone. `SHOUTS=on` on the service switches them on (`docs/specs/012-shout.md`). Whether to is open in `docs/DECISIONS.md`.
 - **Nothing else.** No secret, no account value. `SERVER_HOST`, `WEB_DIR` and the limits come from `apps/server/hosted.env`.
 
 ## Limits

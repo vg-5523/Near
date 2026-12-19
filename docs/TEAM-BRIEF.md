@@ -52,6 +52,11 @@ Built:
 - **A position the phone says is very rough is not used:** rougher than 500 m counts as no position, and a phone that allows only approximate location is told to allow precise.
 - **A line in the chat when a poll opens,** naming who asked and the question; pressing it opens the polls.
 - **Voice notes.** A member records up to 30 seconds, then sends or discards it. It shows as a line in the chat that each person plays with a tap; it never plays by itself. 4 in any 5 minutes, and each can be played for 15 minutes. Only people who had the app open in the room when it was sent have it. A browser plays them and cannot record. On for a team member's own server, off on the public link (Vrishin's, `docs/specs/009-voice-memos.md`).
+- **Silencing one person, for yourself.** Press their tile: you stop seeing what they write and say, they are not told, and you can hear them again.
+- **How many are about, when you have no room:** fewer than 5, 5 to 19, or 20 or more, in a fixed square of 3 km. Never a distance or a direction.
+- **Shout.** One line of up to 140 characters that every room within about 1 km hears, once in 10 minutes. Other rooms are not told who said it. Off on the public link.
+- **Pause.** On the page for your name: you leave the room at once and the app tells nobody where you are, until you go on, 2 minutes later at the soonest.
+- **A call sign for each room,** such as Kilo 7, the same for everyone in it.
 - **The new look, Lineage,** on the room page: the room's age, your name, the members and the polls in a bar at the top, the conversation drawn along one line, and pages of their own for when you have no room.
 - **A web version on a public link,** open in a phone's browser: it asks the browser for your position, offers "Try again" when the browser refuses, and gives back the conversation you had seen after a reload.
 - **Built, reviewed and not yet landed** (`docs/HANDOFF.md`): reading older messages without being pulled down; a card and quiet lines that tell you your room changed and who arrived or left; a first screen before the location question; a key to the phone's settings; and trying a failed message again.
