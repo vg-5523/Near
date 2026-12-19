@@ -10,6 +10,7 @@ import {
   type AudioPlayer,
 } from "expo-audio";
 import { log as rootLog } from "./log";
+import { PLAYING_MODE } from "./playingMode";
 import { deleteFile, writeCacheFile } from "./voiceFile";
 import type { VoiceSound } from "./voicePlayer";
 
@@ -23,13 +24,7 @@ export async function openVoiceSound(
   let uri: string;
   try {
     uri = await writeCacheFile(`voice-${memoId}.m4a`, audio);
-    await setAudioModeAsync({
-      allowsRecording: false,
-      playsInSilentMode: true,
-      interruptionMode: "mixWithOthers",
-      shouldPlayInBackground: false,
-      shouldRouteThroughEarpiece: false,
-    });
+    await setAudioModeAsync(PLAYING_MODE);
   } catch (error: unknown) {
     log.warn("voice memo could not be kept to play", { error });
     return null;

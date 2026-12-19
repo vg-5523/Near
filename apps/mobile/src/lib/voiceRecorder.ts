@@ -191,6 +191,8 @@ class Recorder {
   #wasPutAway = false;
   /** The audio of the recording that waits. */
   #audio: Promise<string | null> = Promise.resolve(null);
+  /** Ends with the last thing asked of the recorder. */
+  #turn: Promise<unknown> = Promise.resolve();
 
   constructor(parts: RecorderParts) {
     this.#parts = parts;
@@ -261,6 +263,17 @@ class Recorder {
     }
   }
 
+  /**
+   * Asks the device for `step` once it has done everything asked before. The
+   * phone has one recorder, so a recording discarded as it starts is over
+   * before the next begins, and discarding it cannot stop the next.
+   */
+  #inTurn<T>(step: () => Promise<T>): Promise<T> {
+    const done = this.#turn.then(step, step);
+    this.#turn = done;
+    return done;
+  }
+
   #set(recording: RecorderPhase, notice: VoiceNotice | null): void {
     this.#snapshot = { recording, notice };
     for (const listener of [...this.#listeners]) {
@@ -277,7 +290,7 @@ class Recorder {
   /** Leaves the recording behind, and says `notice`. */
   #leave(notice: VoiceNotice | null): void {
     this.#run += 1;
-    void this.#parts.device.discard();
+    void this.#inTurn(() => this.#parts.device.discard());
     this.#set(IDLE, notice);
   }
 
@@ -288,7 +301,7 @@ class Recorder {
       return;
     }
     const mine = this.#run;
-    const audio = this.#parts.device.finish();
+    const audio = this.#inTurn(() => this.#parts.device.finish());
     this.#audio = audio;
     const lastedMs = Math.max(1, this.#parts.nowMs() - recording.startedAtMs);
     this.#set(
@@ -327,7 +340,7 @@ class Recorder {
       this.#leave({ code: "noMicrophone" });
       return;
     }
-    const hasBegun = await device.begin(maxMs, (isWell) => {
+    const onEnd = (isWell: boolean) => {
       if (mine !== this.#run) {
         return;
       }
@@ -336,9 +349,11 @@ class Recorder {
       } else {
         this.#leave({ code: "recordFailed" });
       }
-    });
+    };
+    const hasBegun = await this.#inTurn(() =>
+      mine === this.#run ? device.begin(maxMs, onEnd) : Promise.resolve(false),
+    );
     if (mine !== this.#run) {
-      void device.discard();
       return;
     }
     if (!hasBegun) {

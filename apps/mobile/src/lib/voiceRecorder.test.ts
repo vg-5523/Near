@@ -282,4 +282,20 @@ describe("spec 009: recording a voice memo", () => {
     expect(set.phase()).toBe("idle");
     expect(set.did.at(-1)).toBe("discard");
   });
+
+  it("begins a second recording only once the one discarded before it is over", async () => {
+    const set = setUp();
+    set.recorder.start();
+    await set.allow(true);
+    set.recorder.discard();
+    set.recorder.start();
+    await set.allow(true);
+    expect(set.did).toEqual(["begin 30000"]);
+    await set.began(true);
+    expect(set.did).toEqual(["begin 30000", "discard", "begin 30000"]);
+    expect(set.phase()).toBe("starting");
+    await set.began(true);
+    expect(set.phase()).toBe("recording");
+    expect(set.did).toHaveLength(3);
+  });
 });

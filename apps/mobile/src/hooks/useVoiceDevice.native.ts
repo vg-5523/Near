@@ -23,12 +23,12 @@ import {
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
   useAudioRecorder,
-  type AudioMode,
   type AudioRecorder,
   type RecordingOptions,
 } from "expo-audio";
 import { useMemo } from "react";
 import { log as rootLog } from "../lib/log";
+import { PLAYING_MODE } from "../lib/playingMode";
 import { deleteFile, readFile } from "../lib/voiceFile";
 import type { VoiceDevice } from "../lib/voiceRecorder";
 
@@ -49,15 +49,6 @@ const VOICE_SETTINGS: RecordingOptions = {
   sampleRate: 24_000,
   numberOfChannels: 1,
   bitRate: 32_000,
-};
-
-/** The audio mode while nothing records. */
-export const PLAYING_MODE: AudioMode = {
-  allowsRecording: false,
-  playsInSilentMode: true,
-  interruptionMode: "mixWithOthers",
-  shouldPlayInBackground: false,
-  shouldRouteThroughEarpiece: false,
 };
 
 /** One recording, from its start until it has been read or discarded. */

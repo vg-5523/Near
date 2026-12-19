@@ -131,15 +131,15 @@ export interface VoiceConfig {
 
 /**
  * The spec's starting values, with the server's own three after them.
- * `maxBytes` holds a whole 30 seconds at 128 kbit/s, twice the highest rate
- * the app records at.
+ * `maxBytes` holds 30 seconds at 128 kbit/s, the highest rate the app records
+ * at, with room for the file around it.
  */
 export const STARTING_VOICE_CONFIG: VoiceConfig = Object.freeze({
   maxDurationMs: 30_000,
   sendLimit: 4,
   sendWindowMs: 5 * 60_000,
   playableMs: 15 * 60_000,
-  maxBytes: 512_000,
+  maxBytes: 600_000,
   maxTotalBytes: 100_000_000,
   uploadMs: 60_000,
 });
