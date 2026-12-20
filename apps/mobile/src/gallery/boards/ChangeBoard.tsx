@@ -49,7 +49,7 @@ import { CHANGE_BOARD } from "../../theme/parts/change";
 import { GALLERY_FRAMES, GALLERY_SPACE } from "../../theme/parts/gallery";
 import { themedStyles } from "../../theme/themedStyles";
 import { PAGE, ROOM_LINE_LEFT, STROKE } from "../../theme/tokens";
-import { STILL_VOICE } from "../galleryScenes";
+import { STILL_FEATURES } from "../galleryScenes";
 
 const ROOM_BEFORE = "1794387600000-3";
 const ROOM_NOW = "1794387600000-9";
@@ -70,7 +70,12 @@ const CROWD = Array.from({ length: 10 }, (_, i) =>
 );
 
 function room(id: string, members: readonly RoomMember[]): Room {
-  return { id, beganAtMs: BOARD_NOW_MS - 600_000, members };
+  return {
+    id,
+    callSign: "Kilo 7",
+    beganAtMs: BOARD_NOW_MS - 600_000,
+    members,
+  };
 }
 
 function stateOf(reason: RoomStateReason, inRoom: Room | null): RoomState {
@@ -264,7 +269,7 @@ const ACTIONS: RoomPageActions = {
   closeSheet: nothing,
   askAnotherName: nothing,
   switchFilter: nothing,
-  ...STILL_VOICE,
+  ...STILL_FEATURES,
   goToNewest: nothing,
   noteView: nothing,
   closeCard: nothing,

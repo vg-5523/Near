@@ -96,6 +96,7 @@ describe("room:state", () => {
     you: "m1",
     room: {
       id: "1767225600000-3",
+      callSign: "Kilo 7",
       beganAtMs: 1_767_225_605_000,
       members: [{ memberKey: "m1", nickname: "Quiet Otter", isLive: true }],
     },
@@ -105,6 +106,8 @@ describe("room:state", () => {
     left: [],
     joined: [{ fromRoomId: "1767225600000-2", count: 3 }],
     mergedFrom: ["1767225600000-1"],
+    nearby: null,
+    silenced: [],
   };
 
   it("is found by its name and refuses a user id in a member list", () => {
@@ -204,5 +207,43 @@ describe("room:state", () => {
         room: { ...state.room, beganAtMs },
       }).success,
     ).toBe(false);
+  });
+
+  it.each(["Kilo 7", "X-ray 99", "Alfa 100"])(
+    "takes %s as a call sign",
+    (callSign) => {
+      expect(
+        roomStateSchema.safeParse({
+          ...state,
+          room: { ...state.room, callSign },
+        }).success,
+      ).toBe(true);
+    },
+  );
+
+  it.each(["", "Kilo", "kilo 7", "Kilo 0", "Kilo 07", "Kilo 7 km", "48.8566"])(
+    "refuses %j as a call sign",
+    (callSign) => {
+      expect(
+        roomStateSchema.safeParse({
+          ...state,
+          room: { ...state.room, callSign },
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  it("tells the people about as a band alone, never as a number", () => {
+    const told = (nearby: unknown) =>
+      roomStateSchema.safeParse({ ...state, room: null, nearby }).success;
+    expect(["few", "some", "lots", null].map(told)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect([0, 1, 12, "none", "1"].map(told)).toEqual(
+      Array.from({ length: 5 }, () => false),
+    );
   });
 });

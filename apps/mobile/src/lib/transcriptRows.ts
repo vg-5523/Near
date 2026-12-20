@@ -85,6 +85,8 @@ export interface MessageRow {
   readonly key: string;
   /** What the list knows the row by: its key, or on the reader's own line its token, which it keeps as it is delivered, so that the row that was drawn stays. */
   readonly listKey: string;
+  /** The sender's member key: the reader's own for the reader's lines. */
+  readonly sender: string;
   readonly isOwn: boolean;
   /** Whether it heads a run: its sender's name and figure, and the space above. */
   readonly isHead: boolean;
@@ -133,7 +135,7 @@ export interface NotHeardRow {
   readonly beforeJoin: null;
 }
 
-/** A line that marks a merge or a poll that opened, with its sentence's code. */
+/** A line that marks a merge, a poll that opened or a shout, with its sentence's code. */
 export type MarkerRow =
   | {
       readonly kind: "marker";
@@ -164,6 +166,21 @@ export type MarkerRow =
       readonly figure: number;
       /** Whether the reader asked it. */
       readonly isOwn: boolean;
+    }
+  | {
+      /** A shout the reader heard. */
+      readonly kind: "marker";
+      readonly key: string;
+      readonly sentence: "chat.shout";
+      readonly count: null;
+      /** Who shouted, as the conversation names them now; `null` for a shout from another room. */
+      readonly nickname: string | null;
+      /** What was shouted, drawn through the reader's cuss filter. */
+      readonly text: string;
+      /** The figure of who shouted; `null` for a shout from another room. */
+      readonly figure: number | null;
+      readonly isOwn: boolean;
+      readonly sentAtMs: number;
     };
 
 /** One row of the conversation. */
@@ -258,6 +275,26 @@ function markerRow(
         figure: memberFigure(input.cues, input.roomId, marker.creator),
         isOwn: marker.creator === input.you,
       };
+    case "shout": {
+      const { from, text, sentAtMs } = marker;
+      return {
+        kind: "marker",
+        key,
+        sentence: "chat.shout",
+        count: null,
+        nickname:
+          from === null
+            ? null
+            : senderNickname({ roomId: input.roomId, ...from }, input.seen),
+        text: input.hide(text),
+        figure:
+          from === null
+            ? null
+            : memberFigure(input.cues, input.roomId, from.memberKey),
+        isOwn: from?.memberKey === input.you,
+        sentAtMs,
+      };
+    }
     case "roomJoined":
       return {
         kind: "marker",
@@ -454,6 +491,7 @@ export function transcriptRows(
       kind: "message",
       key: line.key,
       listKey: line.listKey,
+      sender: line.sender,
       isOwn: line.isOwn,
       isHead: isFirst || isAfterBreak || line.sender !== lastSender,
       isDense: input.isDense,

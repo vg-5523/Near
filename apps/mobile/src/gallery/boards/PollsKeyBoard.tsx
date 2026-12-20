@@ -54,7 +54,7 @@ import { WIDEST_COUNT } from "../../theme/parts/topBar";
 import { themedStyles } from "../../theme/themedStyles";
 import { useTheme } from "../../theme/ThemeProvider";
 import {
-  STILL_VOICE,
+  STILL_FEATURES,
   sceneHide,
   sceneInputs,
   sceneInsets,
@@ -151,7 +151,7 @@ function boardActions(
     },
     askAnotherName: nothing,
     switchFilter: nothing,
-    ...STILL_VOICE,
+    ...STILL_FEATURES,
     goToNewest: nothing,
     noteView: nothing,
     closeCard: nothing,
@@ -329,6 +329,7 @@ function MadeUpPanel({
   const polls = useMemo<RoomPolls>(
     () => ({
       state: madeUpState(seen, you, count, startMs),
+      told: madeUpState(seen, you, count, startMs),
       closings: [madeUpClosing(roomId, you, startMs)],
       you,
       notices: {

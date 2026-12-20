@@ -57,10 +57,12 @@
  */
 
 import type {
+  NearbyBand,
   PollsState,
   Renames,
   Room,
   RoomState,
+  ShoutState,
 } from "@proximity/shared/protocol";
 import { PAGE } from "../theme/tokens";
 import { gaugeOf, type Gauge } from "./ageGauge";
@@ -94,6 +96,7 @@ import {
 } from "./roomChange";
 import type { ReportStatus } from "./positionKeeper";
 import { canSendOver } from "./sendChoice";
+import type { ShoutFault } from "./shouts";
 import { isConnectionStopped, type ConnectionState } from "./socketClient";
 import { standingOf, type Standing } from "./standing";
 import {
@@ -109,7 +112,7 @@ import type { PlayingMemo } from "./voicePlayer";
 import type { RecorderPhase, VoiceNotice } from "./voiceRecorder";
 
 /** A sheet over the page. */
-export type OpenSheet = "members" | "name" | "polls";
+export type OpenSheet = "members" | "name" | "polls" | "shout";
 
 /** The page's top and bottom insets: the safe area, or the gallery frame's own. */
 export interface PageInsets {
@@ -138,7 +141,7 @@ export interface MembersKeyPart {
 
 /** The top bar. */
 export interface TopBarPart {
-  /** The room's name; `null` until rooms have one. */
+  /** The room's call sign, such as "Kilo 7"; `null` with none given. */
   readonly roomName: string | null;
   /** How old the room is, by the server's clock: its words (`room.age`) and its gauge. */
   readonly ageMs: number;
@@ -182,16 +185,30 @@ export interface MemberEntry {
   readonly nickname: string;
   readonly isReader: boolean;
   readonly isAway: boolean;
+  /** Whether the reader has silenced them. */
+  readonly isSilenced: boolean;
   readonly figure: number;
+}
+
+/** The member the reader picked, to silence them or hear them again. */
+export interface PickedMember extends MemberEntry {
+  /** Whether the request for it is on its way, or the last one failed; `null` with neither. */
+  readonly request: "asking" | "failed" | null;
+  /** Whether a request can be made: none is on its way, and the connection stands. */
+  readonly canAsk: boolean;
 }
 
 /** The members sheet: the values of its two header sentences (`room.members`; `chat.room`), and every member in the room's order. */
 export interface MembersSheetPart {
+  /** The room's call sign. */
+  readonly callSign: string;
   readonly count: number;
   readonly beganAtMs: number;
   /** How far the room reaches from the reader; `null` with no number. */
   readonly reachM: number | null;
   readonly members: readonly MemberEntry[];
+  /** The member picked, never the reader; `null` with none. */
+  readonly picked: PickedMember | null;
 }
 
 /** The sentence a request for another name ended with. */
@@ -245,6 +262,32 @@ export interface VoiceInputs {
   readonly playing: PlayingMemo | null;
 }
 
+/** What the page holds of silencing: whom the reader has silenced and picked, and how the last request stands. */
+export interface SilenceInputs {
+  readonly silenced: ReadonlySet<string>;
+  /** The member key picked in the members sheet; `null` with none. */
+  readonly picked: string | null;
+  readonly silencing: {
+    readonly memberKey: string | null;
+    readonly isAsking: boolean;
+    readonly isFailed: boolean;
+  };
+}
+
+/** Nobody silenced, picked or asked for. */
+export const NO_SILENCE: SilenceInputs = {
+  silenced: new Set(),
+  picked: null,
+  silencing: { memberKey: null, isAsking: false, isFailed: false },
+};
+
+/** The page a shout is written on. */
+export interface ShoutPart {
+  readonly state: ShoutState;
+  /** Whether the connection stands, without which nothing goes. */
+  readonly canSend: boolean;
+}
+
 /** No voice memos: what a page without them is made from. */
 export const NO_VOICE: VoiceInputs = {
   canRecord: false,
@@ -271,6 +314,8 @@ export interface RoomPageModel {
   readonly voice: VoicePart;
   /** The page with no room; `null` in a room. */
   readonly beforeRoom: BeforeRoomPart | null;
+  /** How many other people are about, as a band, on the page that says nobody is near or of a room that ended; `null` otherwise. */
+  readonly nearby: NearbyBand | null;
   /** The page of a room that ended, in place of the page with no room while it says nobody is near; `null` otherwise. */
   readonly roomEnded: RoomEndedPart | null;
   /** The first screen, over the whole page while the reader is before the location question; `null` after. */
@@ -281,6 +326,8 @@ export interface RoomPageModel {
   readonly members: MembersSheetPart | null;
   /** The name sheet's part, whenever there is a room. */
   readonly name: NameSheetPart | null;
+  /** The shout page's part; `null` with no room, or where the server takes no shouts, and then no key leads to it. */
+  readonly shout: ShoutPart | null;
 }
 
 /**
@@ -293,6 +340,14 @@ export interface RoomPageActions {
   readonly changeDraft: (draft: string) => void;
   readonly openSheet: (sheet: OpenSheet) => void;
   readonly closeSheet: () => void;
+  /** Opens the members sheet with the member picked, or picks them there; `null` picks nobody. */
+  readonly pickMember: (memberKey: string | null) => void;
+  /** Silences the member for the reader, or lets them be heard again. */
+  readonly silenceMember: (memberKey: string, isSilenced: boolean) => void;
+  /** Shouts the text. Resolves to why it did not go out, `null` when it did. */
+  readonly shout: (text: string) => Promise<ShoutFault | null>;
+  /** Leaves the room and stops reporting, until the reader goes on. */
+  readonly pause: () => void;
   readonly askAnotherName: () => void;
   /** Turns the cuss filter the other way. */
   readonly switchFilter: () => void;
@@ -370,6 +425,9 @@ export interface RoomPageInputs {
   /** What the page has noted of the reader's room states, to tell what changed. */
   readonly change: RoomChange;
   readonly voice: VoiceInputs;
+  readonly silence: SilenceInputs;
+  /** What the reader may do with shouts; `null` when the server takes none or has not said. */
+  readonly shouts: ShoutState | null;
 }
 
 /** How many figures the members key draws, at most. */
@@ -442,16 +500,48 @@ function membersSheetOf(
   room: Room,
   you: string,
   reachM: number | null,
-  cues: MemberCues | null,
+  inputs: Pick<RoomPageInputs, "cues" | "silence" | "connectionState">,
 ): MembersSheetPart {
+  const { cues, silence } = inputs;
+  const members = memberChips(room, you).map((chip) => ({
+    ...chip,
+    isSilenced: silence.silenced.has(chip.memberKey),
+    figure: memberFigure(cues, room.id, chip.memberKey),
+  }));
   return {
+    callSign: room.callSign,
     count: room.members.length,
     beganAtMs: room.beganAtMs,
     reachM,
-    members: memberChips(room, you).map((chip) => ({
-      ...chip,
-      figure: memberFigure(cues, room.id, chip.memberKey),
-    })),
+    members,
+    picked: pickedOf(members, inputs),
+  };
+}
+
+/** The member the reader picked among `members`, and where the request for them stands; `null` with none, for the reader, and for somebody who has left. */
+function pickedOf(
+  members: readonly MemberEntry[],
+  {
+    silence: { picked, silencing },
+    connectionState,
+  }: Pick<RoomPageInputs, "silence" | "connectionState">,
+): PickedMember | null {
+  const member = members.find(({ memberKey }) => memberKey === picked);
+  if (member === undefined || member.isReader) {
+    return null;
+  }
+  const { isAsking, isFailed } = silencing;
+  const isForThem = silencing.memberKey === member.memberKey;
+  return {
+    ...member,
+    request: !isForThem
+      ? null
+      : isAsking
+        ? "asking"
+        : isFailed
+          ? "failed"
+          : null,
+    canAsk: !isAsking && canSendOver(connectionState),
   };
 }
 
@@ -513,6 +603,7 @@ interface KeptParts {
   readonly roomEnded: Kept<RoomEndedPart | null>;
   readonly members: Kept<MembersSheetPart | null>;
   readonly name: Kept<NameSheetPart | null>;
+  readonly shout: Kept<ShoutPart | null>;
 }
 
 /** The model, and what it was made from, to make the next one from. */
@@ -537,9 +628,14 @@ interface PageContext {
 function keepRoomParts(
   was: KeptParts | undefined,
   { inputs, room, you, open }: PageContext,
-): Pick<KeptParts, "bar" | "pollsKey" | "strip" | "members" | "name"> {
+): Pick<
+  KeptParts,
+  "bar" | "pollsKey" | "strip" | "members" | "name" | "shout"
+> {
   const { another, connectionState, reportStatus, nowMs, filter, cues } =
     inputs;
+  const { silence, shouts } = inputs;
+  const canSend = canSendOver(connectionState);
   const reachM = inputs.roomState?.reachM ?? null;
   const renames = inputs.roomState?.renames ?? null;
   const pollsCount = inputs.polls?.polls.length ?? null;
@@ -563,8 +659,22 @@ function keepRoomParts(
       () =>
         room === null ? null : standingOf({ connectionState, reportStatus }),
     ),
-    members: keep(was?.members, [room, you, reachM, cues], () =>
-      room === null ? null : membersSheetOf(room, you, reachM, cues),
+    members: keep(
+      was?.members,
+      [
+        room,
+        you,
+        reachM,
+        cues,
+        silence.silenced,
+        silence.picked,
+        silence.silencing,
+        canSend,
+      ],
+      () => (room === null ? null : membersSheetOf(room, you, reachM, inputs)),
+    ),
+    shout: keep(was?.shout, [room === null, shouts, canSend], () =>
+      room === null || shouts === null ? null : { state: shouts, canSend },
     ),
     name: keep(
       was?.name,
@@ -770,10 +880,15 @@ export function nextRoomPage(
     voice: voice.value,
     beforeRoom: roomEnded.value === null ? beforeRoom.value : null,
     roomEnded: roomEnded.value,
+    nearby:
+      roomEnded.value !== null || beforeRoom.value?.state === "nobodyNear"
+        ? (roomState?.nearby ?? null)
+        : null,
     intro: inputs.isBeforeQuestion ? INTRO_PART : null,
     open: context.open,
     members: kept.members.value,
     name: kept.name.value,
+    shout: kept.shout.value,
   };
   return {
     model:

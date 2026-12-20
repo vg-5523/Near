@@ -34,7 +34,7 @@ import { TRANSCRIPT_BOARD } from "../../theme/parts/transcript";
 import { themedStyles } from "../../theme/themedStyles";
 import { SILENCE } from "../../theme/tokens";
 import { OwnScroll } from "../OwnScroll";
-import { STILL_VOICE } from "../galleryScenes";
+import { STILL_FEATURES } from "../galleryScenes";
 
 const ROOM = "1794387600000-12";
 const YOU = "m1";
@@ -70,7 +70,7 @@ const ACTIONS: RoomPageActions = {
   closeSheet: nothing,
   askAnotherName: nothing,
   switchFilter: nothing,
-  ...STILL_VOICE,
+  ...STILL_FEATURES,
   goToNewest: nothing,
   noteView: nothing,
   closeCard: nothing,

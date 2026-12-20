@@ -19,9 +19,17 @@
  * measured from them. It is worked out from the positions the last
  * calculation used, and from another member's position only through the
  * centre of its privacy square, which `roomReachM` alone does.
+ *
+ * A reader with no room is told instead, as `nearby`, the band of how many
+ * others were present in their part of town at the last calculation. The
+ * people of each part are counted once for a view. Whom the reader has
+ * silenced goes beside the room as well, to them alone.
  */
 
 import {
+  areaOf,
+  isInShoutReach,
+  nearbyBandOf,
   roomReachM,
   type Position,
   type ReachSettings,
@@ -30,7 +38,9 @@ import {
   type RoomStepState,
 } from "@proximity/shared";
 import {
+  NEARBY_AREA_M,
   roomStateOf,
+  type NearbyBand,
   type Renames,
   type Room,
   type RoomState,
@@ -38,7 +48,7 @@ import {
 } from "@proximity/shared/protocol";
 import type { MemberKey, RoomStore } from "./roomStore.ts";
 
-/** A room member, or a user told their room state, has no member key, nickname or calculated position, though each has reported. Never expected. */
+/** A room has no call sign, or a room member, or a user told their room state, has no member key, nickname or calculated position, though each has reported. Never expected. */
 export class RoomViewError extends Error {
   override name = "RoomViewError";
 }
@@ -59,6 +69,8 @@ export interface RoomView {
   roomIdOf(userId: string): string | null;
   /** The user ids of the room's members. Returns `null` when the calculation left no such room. */
   memberIdsOf(roomId: string): readonly string[] | null;
+  /** The ids of the rooms with a member within `radiusM` metres of `userId`, their own among them, between the centres of privacy squares. Empty when they have no room. */
+  roomsNear(userId: string, radiusM: number): readonly string[];
 }
 
 /** The user's member key; throws when they have none, which a user who has reported always has, and every room member and every user told a room state has reported. */
@@ -100,8 +112,13 @@ function buildRoom(
   });
   members.sort((a, b) => byMemberKey(a.memberKey, b.memberKey));
   // Frozen whole: the one built room is shared by every reader of this view, features included.
+  const callSign = store.callSignOf(room.id);
+  if (callSign === null) {
+    throw new RoomViewError("A room has no call sign.");
+  }
   return Object.freeze({
     id: room.id,
+    callSign,
     beganAtMs: room.beganAtMs,
     members: Object.freeze(
       members.map((member) =>
@@ -155,6 +172,18 @@ function renamesOf(
       };
 }
 
+/** How many of `positions` fall in each part of town that has any. */
+function countByArea(
+  positions: Iterable<Position>,
+): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const position of positions) {
+    const area = areaOf(position, NEARBY_AREA_M);
+    counts.set(area, (counts.get(area) ?? 0) + 1);
+  }
+  return counts;
+}
+
 /** What a view is made with: the reach's settings, and how many times a member may change their nickname in one room. */
 export interface RoomViewSettings extends ReachSettings {
   readonly nicknameChangesPerRoom: number;
@@ -173,6 +202,22 @@ export function createRoomView(
       room.memberIds.map((userId) => [userId, room.id] as const),
     ),
   );
+
+  let peopleByArea: ReadonlyMap<string, number> | null = null;
+
+  /** The band of how many others were present in the part of town the reader last reported from; `null` when no report of theirs is kept. */
+  function nearbyOf(readerId: string): NearbyBand | null {
+    const own = store.reportedPositionOf(readerId);
+    if (own === null) {
+      return null;
+    }
+    peopleByArea ??= countByArea(store.calculatedPositionsByUser().values());
+    const area = areaOf(own, NEARBY_AREA_M);
+    const counted = store.calculatedPositionOf(readerId);
+    const isCounted =
+      counted !== null && areaOf(counted, NEARBY_AREA_M) === area;
+    return nearbyBandOf((peopleByArea.get(area) ?? 0) - (isCounted ? 1 : 0));
+  }
 
   function roomFor(room: RoomRecord): Room {
     let cached = built.get(room.id);
@@ -203,6 +248,8 @@ export function createRoomView(
       reachM: reachOf(store, settings, userId, room),
       renames: renamesOf(store, settings.nicknameChangesPerRoom, userId, room),
       mergedFrom: room === null ? [] : store.mergedFromOf(userId),
+      nearby: room === null ? nearbyOf(userId) : null,
+      silenced: store.silences.silencedBy(userId),
     });
   }
 
@@ -214,6 +261,24 @@ export function createRoomView(
     },
     roomIdOf: (userId) => roomIdsByUser.get(userId) ?? null,
     memberIdsOf: (roomId) => records.get(roomId)?.memberIds ?? null,
+    roomsNear(userId, radiusM) {
+      if (!roomIdsByUser.has(userId)) {
+        return [];
+      }
+      const from = requireCalculatedPosition(store, userId);
+      const reach = { radiusM, cellM: settings.privacyCellM };
+      return state.rooms
+        .filter(({ memberIds }) =>
+          memberIds.some((memberId) =>
+            isInShoutReach(
+              from,
+              requireCalculatedPosition(store, memberId),
+              reach,
+            ),
+          ),
+        )
+        .map(({ id }) => id);
+    },
     changedRoomState(userId, change) {
       switch (change.kind) {
         case "left":

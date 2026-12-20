@@ -15,6 +15,7 @@ import {
   type PollsState,
   type Room,
   type RoomState,
+  type ShoutState,
 } from "@proximity/shared/protocol";
 import { say } from "../wording";
 import { type BeforeRoomPart } from "./beforeRoomPage";
@@ -29,6 +30,7 @@ import type { LogEntry } from "./messageLog";
 import type { ReportStatus } from "./positionKeeper";
 import { NO_CHANGE } from "./roomChange";
 import {
+  NO_SILENCE,
   NO_VOICE,
   MEMBERS_KEY_FIGURES,
   clockStepMs,
@@ -36,6 +38,7 @@ import {
   nextRoomPage,
   roomPageModel,
   type RoomPageInputs,
+  type SilenceInputs,
   type RoomPageResult,
 } from "./roomPage";
 import type { ConnectionState } from "./socketClient";
@@ -57,6 +60,7 @@ function roomOf(
 ): Room {
   return {
     id: ROOM,
+    callSign: "Kilo 7",
     beganAtMs: BEGAN_AT_MS,
     members: members.map(([memberKey, nickname, isLive]) => ({
       memberKey,
@@ -143,6 +147,8 @@ function inputs(change: Partial<RoomPageInputs> = {}): RoomPageInputs {
     isAskingLocationAgain: false,
     cues: null,
     voice: NO_VOICE,
+    silence: NO_SILENCE,
+    shouts: null,
     roomName: null,
     isBeforeQuestion: false,
     change: NO_CHANGE,
@@ -239,6 +245,7 @@ describe("roomPageModel, in a room", () => {
   it("gives the members sheet its header's values and every member, the reader never away", () => {
     expect(roomPageModel(inputs()).members).toEqual({
       count: 3,
+      callSign: "Kilo 7",
       beganAtMs: BEGAN_AT_MS,
       reachM: 120,
       members: [
@@ -247,6 +254,7 @@ describe("roomPageModel, in a room", () => {
           nickname: "Calm Heron",
           isReader: true,
           isAway: false,
+          isSilenced: false,
           figure: 660,
         },
         {
@@ -254,6 +262,7 @@ describe("roomPageModel, in a room", () => {
           nickname: "Lucky Wren",
           isReader: false,
           isAway: false,
+          isSilenced: false,
           figure: 793,
         },
         expect.objectContaining({
@@ -262,6 +271,7 @@ describe("roomPageModel, in a room", () => {
           isAway: true,
         }),
       ],
+      picked: null,
     });
     expect(
       roomPageModel(inputs({ roomState: stateOf(THREE, null) })).members
@@ -1030,5 +1040,94 @@ describe("roomPageModel's voice memos", () => {
     });
     expect(second.model.voice).not.toBe(first.model.voice);
     expect(second.model.composer).toBe(first.model.composer);
+  });
+});
+
+describe("roomPageModel, silencing a member", () => {
+  function picking(
+    change: Partial<SilenceInputs>,
+    page: Partial<RoomPageInputs> = {},
+  ) {
+    return roomPageModel(
+      inputs({ ...page, silence: { ...NO_SILENCE, ...change } }),
+    ).members;
+  }
+
+  it("marks who is silenced, and gives the member picked with the request for them", () => {
+    const members = picking({ silenced: new Set(["m8"]), picked: "m8" });
+    expect(
+      members?.members.map(({ memberKey, isSilenced }) => [
+        memberKey,
+        isSilenced,
+      ]),
+    ).toEqual([
+      ["m7", false],
+      ["m8", true],
+      ["m9", false],
+    ]);
+    expect(members?.picked).toMatchObject({
+      memberKey: "m8",
+      nickname: "Lucky Wren",
+      isSilenced: true,
+      request: null,
+      canAsk: true,
+    });
+  });
+
+  it("picks neither the reader nor somebody who has left", () => {
+    expect(picking({ picked: READER })?.picked).toBeNull();
+    expect(picking({ picked: "m99" })?.picked).toBeNull();
+  });
+
+  it("holds the key off while a request is out or nothing can go, and tells a failure only of the member it was for", () => {
+    const asking = { memberKey: "m8", isAsking: true, isFailed: false };
+    const failed = { memberKey: "m8", isAsking: false, isFailed: true };
+    expect(picking({ picked: "m8", silencing: asking })?.picked).toMatchObject({
+      request: "asking",
+      canAsk: false,
+    });
+    expect(picking({ picked: "m9", silencing: failed })?.picked).toMatchObject({
+      request: null,
+      canAsk: true,
+    });
+    expect(picking({ picked: "m8", silencing: failed })?.picked?.request).toBe(
+      "failed",
+    );
+    expect(
+      picking({ picked: "m8" }, { connectionState: "offline" })?.picked?.canAsk,
+    ).toBe(false);
+  });
+});
+
+describe("roomPageModel, shouts and the people about", () => {
+  const SHOUTS: ShoutState = {
+    roomId: ROOM,
+    isOn: true,
+    maxLength: 140,
+    radiusM: 1_000,
+    cooldownMs: 600_000,
+    nextAtMs: null,
+  };
+
+  it("has a shout's page only in a room whose server takes them", () => {
+    expect(roomPageModel(inputs({ shouts: SHOUTS })).shout).toMatchObject({
+      state: SHOUTS,
+      canSend: true,
+    });
+    expect(
+      roomPageModel(inputs({ shouts: SHOUTS, connectionState: "offline" }))
+        .shout?.canSend,
+    ).toBe(false);
+    expect(roomPageModel(inputs()).shout).toBeNull();
+    expect(
+      roomPageModel(inputs({ shouts: SHOUTS, roomState: stateOf(null) })).shout,
+    ).toBeNull();
+  });
+
+  it("tells the band of people about only where it says nobody is near", () => {
+    const alone = { ...stateOf(null), nearby: "some" } as const;
+    expect(roomPageModel(inputs({ roomState: alone })).nearby).toBe("some");
+    expect(roomPageModel(inputs({ roomState: null })).nearby).toBeNull();
+    expect(roomPageModel(inputs()).nearby).toBeNull();
   });
 });

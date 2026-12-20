@@ -194,7 +194,10 @@ export const MEMBERS_PAGE = {
   namePadBottom: 7,
   lowNamePadLeft: 9,
   lowNamePadRight: 6,
-  lowNamePadTop: 3,
+  lowNamePadTop: 5,
+  lowNamePadBottom: 5,
+  pickedBorder: 4,
+  noteGap: 4,
 } as const;
 
 /** The measures of `MessageBox`, each named for what it is on. */
@@ -246,6 +249,68 @@ export const NAME_PAGE = {
   blockWidth: 26,
   blockHeight: 26,
   blockTravel: 26,
+} as const;
+
+/** The measures of `NearbyBand`: its little wall, the bricks of each band in it, and the space round its words. */
+export const NEARBY_BAND = {
+  gap: 14,
+  padX: 22,
+  padY: 14,
+  wordsGap: 2,
+  high: 4,
+  brick: 11,
+  brickGap: 3,
+  brickBorder: 2,
+  bricks: { few: 4, some: 12, lots: 24 },
+} as const;
+
+/** The measures of `PausedPage`, each named for what it is on. */
+export const PAUSED = { keyPadX: 14, keyPadTop: 20 } as const;
+
+/** The measures of `PauseBand`, each named for what it is on. */
+export const PAUSE_BAND = {
+  gap: 14,
+  padY: 16,
+  marginBottom: 3,
+  wordsGap: 3,
+  keysGap: 10,
+} as const;
+
+/** The measures of `PickedMemberBand`, each named for what it is on. */
+export const PICKED_BAND = {
+  padTop: 14,
+  padBottom: 14,
+  gap: 12,
+  whoGap: 12,
+  wordsGap: 2,
+  wordsPadTop: 3,
+} as const;
+
+/** The measures of `ShoutBrick`, each named for what it is on. */
+export const SHOUT_BRICK = {
+  padX: 13,
+  padTop: 8,
+  padBottom: 9,
+  gap: 2,
+  labelGap: 7,
+} as const;
+
+/** The measures of `ShoutPage`, each named for what it is on. */
+export const SHOUT_PAGE = {
+  contentPadTop: 8,
+  brickPadX: 8,
+  brickPadTop: 8,
+  fieldPad: 8,
+  brickPadBottom: 12,
+  brickGap: 10,
+  fieldMinHeight: 140,
+  /** The most characters written large; a longer shout is written as it will stand in the room. */
+  fieldLargeMost: 56,
+  wordsPadTop: 18,
+  wordsGap: 10,
+  keyPadX: 14,
+  keyPadTop: 20,
+  keyPadBottom: 18,
 } as const;
 
 /** The measures of `NoRoomPage`, each named for what it is on. */
@@ -340,6 +405,10 @@ export const ROOM_BAR = {
   roomGap: 12,
   roomMinHeight: 50,
   awayBorder: 1.5,
+  /** What the longest call sign and each key take across, at the usual text size. */
+  nameWidth: 106,
+  pollsWidth: 102,
+  shoutWidth: 48,
 } as const;
 
 /** The measures of `VoiceBrick`, each named for what it is on. */

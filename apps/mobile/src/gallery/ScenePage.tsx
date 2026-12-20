@@ -8,8 +8,8 @@
  *
  * The scene's clock stands at the fixture's present. The gallery holds what
  * the reader changes while the scene is open, the sheet open, the draft and
- * whether the card is closed, so a sheet opens and closes and a card closes
- * as on the page; every other press does nothing, but the corner's long
+ * whether the card is closed, with who is picked and silenced, so a sheet
+ * opens and closes, a card closes and a member is silenced as on the page; every other press does nothing, but the corner's long
  * press, which opens the debug screen. The
  * model is kept as the page keeps it, from the previous one through
  * `nextRoomPage`, so a part whose inputs did not change is the same object.
@@ -26,6 +26,7 @@ import { CUSS_LIST } from "../lib/cussList";
 import { closeCard } from "../lib/roomChange";
 import { canOpenSettings } from "../lib/openSettings";
 import {
+  NO_SILENCE,
   nextRoomPage,
   type OpenSheet,
   type PageInsets,
@@ -40,7 +41,7 @@ import {
   type SceneData,
 } from "./galleryControls";
 import {
-  STILL_VOICE,
+  STILL_FEATURES,
   sceneHide,
   sceneInputs,
   sceneInsets,
@@ -76,29 +77,48 @@ export function ScenePage({ scene, data, frame }: ScenePageProps) {
   const [open, setOpen] = useState<OpenSheet | null>(start.open);
   const [draft, setDraft] = useState(start.draft);
   const [change, setChange] = useState(start.change);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [silenced, setSilenced] = useState<ReadonlySet<string>>(new Set());
   const previous = useRef<RoomPageResult | null>(null);
   const openDebug = useOpenDebug();
   const deviceBottom = useSafeAreaInsets().bottom;
   useEffect(() => installPartReader(), []);
   const model = useMemo(() => {
-    const result = nextRoomPage(
-      previous.current,
-      sceneInputs(fixture, { ...start, open, draft, change }, data),
-    );
+    const result = nextRoomPage(previous.current, {
+      ...sceneInputs(fixture, { ...start, open, draft, change }, data),
+      silence: { ...NO_SILENCE, silenced, picked },
+    });
     previous.current = result;
     return result.model;
-  }, [fixture, start, open, draft, change, data]);
+  }, [fixture, start, open, draft, change, data, silenced, picked]);
   const actions = useMemo<RoomPageActions>(
     () => ({
       send: nothing,
       changeDraft: setDraft,
-      openSheet: setOpen,
+      openSheet: (sheet) => {
+        setPicked(null);
+        setOpen(sheet);
+      },
       closeSheet: () => {
         setOpen(null);
       },
       askAnotherName: nothing,
       switchFilter: nothing,
-      ...STILL_VOICE,
+      ...STILL_FEATURES,
+      pickMember: (memberKey) => {
+        setPicked(memberKey);
+        setOpen("members");
+      },
+      silenceMember: (memberKey, isSilenced) => {
+        setSilenced(
+          (held) =>
+            new Set(
+              isSilenced
+                ? [...held, memberKey]
+                : [...held].filter((key) => key !== memberKey),
+            ),
+        );
+      },
       goToNewest: nothing,
       closeCard: () => {
         setChange(closeCard);

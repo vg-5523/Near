@@ -36,6 +36,8 @@ export interface MessageBrickProps extends Pick<
   readonly isHead: boolean;
   /** Whether it came while the page was open, and drops into place. */
   readonly isNew: boolean;
+  /** Opens the members page with the sender picked; run when their tile is pressed. */
+  readonly pickMember: RoomPageActions["pickMember"];
 }
 
 const styles = StyleSheet.create({
@@ -124,6 +126,7 @@ function MessageBrickView({
   playVoice,
   seekVoice,
   voicePositionMs,
+  pickMember,
 }: MessageBrickProps) {
   const { text: onGround } = useGround();
   const { isOwn, name, figure, state } = row;
@@ -133,10 +136,16 @@ function MessageBrickView({
   const arrives = useGliding(["opacity"], MOTION_MS.fade);
   const pair = pairOf(figure, isOwn);
   const speaker = { name, figure, isReader: isOwn };
+  const pressTile = isOwn
+    ? undefined
+    : () => {
+        pickMember(row.sender);
+      };
   if (row.voicePhase !== null) {
     return (
       <MessageRun
         speaker={speaker}
+        pressTile={pressTile}
         isHead={isHead}
         isWide
         isNew={isNew}
@@ -158,6 +167,7 @@ function MessageBrickView({
   return (
     <MessageRun
       speaker={speaker}
+      pressTile={pressTile}
       isHead={isHead}
       isNew={isComing}
       testID="message-row"

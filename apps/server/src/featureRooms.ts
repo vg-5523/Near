@@ -104,6 +104,15 @@ export interface Rooms {
   askerIn(userId: UserId, roomId: string): Asker | null;
   /** The member key of the user behind a request or a hook; `null` before their first report. */
   memberKeyOf(userId: UserId): string | null;
+  /** Whether the member `byMemberKey` has silenced `memberKey` for themselves. A feature that tells a member something another wrote asks first, and never says the answer. */
+  hasSilenced(byMemberKey: string, memberKey: string): boolean;
+  /**
+   * The rooms with at least one member within `radiusM` metres of this
+   * member, their own among them, measured between the centres of privacy
+   * squares; none for a member with no room. Which rooms are near says where
+   * people are: never tell it, or their number, to anyone.
+   */
+  roomsNear(memberKey: string, radiusM: number): readonly string[];
   /** The room this member is in, as its members' phones are told it; `null` when they have none. */
   roomOf(memberKey: string): Room | null;
   /** The room with this id; `null` when no such room exists now. */

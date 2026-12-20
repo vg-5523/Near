@@ -18,6 +18,7 @@ import {
 
 const ROOM: Room = {
   id: "1-7",
+  callSign: "Kilo 7",
   beganAtMs: 1,
   members: [
     { memberKey: "m1", nickname: "Kind Owl", isLive: true },

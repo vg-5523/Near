@@ -1101,9 +1101,15 @@ export function renamesAfter(
   };
 }
 
-/** The reply to a report from the user whose member key is `you`, who has no room. */
+/** The reply to a report from the user whose member key is `you`, who has no room and fewer than five people about them. */
 export function noRoomReply(you: string): RoomState {
-  return roomStateOf({ reason: "reply", you, room: null, reachM: null });
+  return roomStateOf({
+    reason: "reply",
+    you,
+    room: null,
+    reachM: null,
+    nearby: "few",
+  });
 }
 
 /** The fields of a room state that are the reader's own: their member key, how far the room reaches from them, and the rooms they were merged out of. */

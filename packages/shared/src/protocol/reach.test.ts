@@ -11,6 +11,7 @@ const STATE = {
   you: "m1",
   room: {
     id: "1767225600000-3",
+    callSign: "Kilo 7",
     beganAtMs: 1_767_225_605_000,
     members: [
       { memberKey: "m1", nickname: "Quiet Otter", isLive: true },
@@ -23,6 +24,8 @@ const STATE = {
   left: [],
   joined: [],
   mergedFrom: [],
+  nearby: null,
+  silenced: [],
 };
 
 describe("reachM in a room state", () => {

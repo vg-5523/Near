@@ -67,6 +67,12 @@ const markerSchema = z.discriminatedUnion("code", [
     question: z.string(),
     creator: z.string(),
   }),
+  z.object({
+    code: z.literal("shout"),
+    text: z.string(),
+    sentAtMs: z.number(),
+    from: z.object({ memberKey: z.string(), nickname: z.string() }).nullable(),
+  }),
 ]);
 
 const entrySchema = z.discriminatedUnion("kind", [

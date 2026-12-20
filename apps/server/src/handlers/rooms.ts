@@ -5,6 +5,11 @@
  * connected user whose room changed, delivers messages to the connected
  * members of a room within each sender's send limit (spec 007), and gives a member another nickname when they ask.
  *
+ * A person who pauses (spec 013) has their report forgotten at once, so they
+ * are not eligible at the next calculation and leave their room there with no
+ * hold, as someone whose time ran out does. Whom a member silences (spec 010)
+ * is told to nobody but them.
+ *
  * A calculation runs from the skip test to its last send without an `await`, so
  * no request is handled in the middle of one, and every room state it sends
  * goes out before any message that follows it. A change of nickname likewise
@@ -43,13 +48,16 @@ import {
   type RoomStepInput,
 } from "@proximity/shared";
 import {
+  memberSilence,
   messageSend,
   nicknameAnother,
   positionReport,
+  roomPause,
 } from "@proximity/shared/protocol";
 import { checkRoomConfig } from "../config.ts";
 import { handle, type FeatureFactory } from "../feature.ts";
 import { deliverMessage } from "../rooms/messageDelivery.ts";
+import { silenceMember } from "../rooms/memberSilence.ts";
 import { changeNickname } from "../rooms/nicknameChange.ts";
 import { RoomStore } from "../rooms/roomStore.ts";
 import { createRoomView } from "../rooms/roomView.ts";
@@ -83,7 +91,7 @@ export function slowCalculation(
     : null;
 }
 
-/** Answers `position:report`, `message:send` and `nickname:another`, recalculates the rooms every `RECALC_INTERVAL`, and offers the rooms to every later feature. */
+/** Answers `position:report`, `room:pause`, `message:send`, `nickname:another` and `member:silence`, recalculates the rooms every `RECALC_INTERVAL`, and offers the rooms to every later feature. */
 export const roomsFeature: FeatureFactory = (start) => {
   const settings = start.config.rooms;
   checkRoomConfig(settings);
@@ -124,7 +132,7 @@ export const roomsFeature: FeatureFactory = (start) => {
     if (slow !== null) {
       log.warn(CALCULATION_SLOW, slow);
     }
-    store.setStepState(result.state, result.changes);
+    store.setStepState(result.state, result.changes, input.nowMs);
     view = createRoomView(store, result.state, settings);
     let sent = 0;
     let failed = 0;
@@ -189,6 +197,13 @@ export const roomsFeature: FeatureFactory = (start) => {
           ),
         };
       }),
+      handle(roomPause, ({ userId }) => {
+        store.forgetReport(userId);
+        return { ok: true, data: {} };
+      }),
+      handle(memberSilence, (context, payload) =>
+        silenceMember({ context, store, view, payload }),
+      ),
       handle(messageSend, (context, payload) =>
         deliverMessage({
           context,

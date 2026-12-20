@@ -118,6 +118,7 @@ import type {
   RequestReply,
   RoomState,
   VoiceMemo,
+  HeardShout,
 } from "@proximity/shared/protocol";
 
 /** How many lines the log keeps; older ones are dropped. */
@@ -149,8 +150,18 @@ export interface PollMarker {
   readonly creator: string;
 }
 
+/** What a marker line says about a shout the reader heard. */
+export interface ShoutMarker {
+  readonly code: "shout";
+  /** The text as it was shouted; drawn through the reader's cuss filter. */
+  readonly text: string;
+  readonly sentAtMs: number;
+  /** Who shouted, with the nickname they had; `null` for a shout from another room. */
+  readonly from: HeardShout["from"];
+}
+
 /** What a marker line says. */
-export type LogMarker = MergeMarker | PollMarker;
+export type LogMarker = MergeMarker | PollMarker | ShoutMarker;
 
 /** A delivered message, as the server sends it. */
 export type DeliveredMessage = EventPayload<"message:delivered">;
@@ -193,7 +204,7 @@ export type LogEntry =
       readonly isGone: boolean;
     }
   | {
-      /** A line that marks a merge, `merged:<room id entered>` or `joined:<room id that joined>`, or a poll that opened, `poll:<poll id>`. */
+      /** A line that marks a merge, `merged:<room id entered>` or `joined:<room id that joined>`, a poll that opened, `poll:<poll id>`, or a shout, `shout:<shout id>`. */
       readonly kind: "marker";
       readonly key: string;
       readonly marker: LogMarker;
@@ -296,6 +307,7 @@ export type MessageLogAction =
       readonly roomId: string;
     }
   | { readonly type: "polls"; readonly state: PollsState }
+  | { readonly type: "shout"; readonly shout: HeardShout }
   | { readonly type: "voice"; readonly memo: VoiceMemo }
   | { readonly type: "voiceGone"; readonly memoId: string };
 
@@ -607,6 +619,26 @@ function withPolls(log: MessageLog, state: PollsState): MessageLog {
   };
 }
 
+/** `log` with a line for `shout`, when it was told in the log's room and has no line yet; `log` itself otherwise. */
+function withShout(
+  log: MessageLog,
+  { id, roomId, text, sentAtMs, from }: HeardShout,
+): MessageLog {
+  const key = `shout:${id}`;
+  const isTold = log.entries.some(
+    (entry) => entry.kind === "marker" && entry.key === key,
+  );
+  if (roomId !== log.roomId || isTold) {
+    return log;
+  }
+  const line: LogEntry = {
+    kind: "marker",
+    key,
+    marker: { code: "shout", text, sentAtMs, from },
+  };
+  return { ...log, ...newest(log, [...log.entries, line]) };
+}
+
 /** The log with the app's own message `token` added at the foot as pending: a carried line when it names a room other than the log's. */
 function sent(
   log: MessageLog,
@@ -685,6 +717,8 @@ export function messageLogReducer(
       }));
     case "polls":
       return withPolls(log, action.state);
+    case "shout":
+      return withShout(log, action.shout);
     case "voice":
       return withVoice(log, action.memo);
     case "voiceGone":

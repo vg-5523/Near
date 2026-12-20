@@ -2,7 +2,9 @@
  * The page with no room: where the reader stands, in a headline, and a wall
  * of empty places with their own brick in it. It is the page while the app is
  * looking, when nobody is near, when it has no position to go by, and when a
- * room has ended.
+ * room has ended. With nobody near it also says how many people are about, as
+ * a band (`NearbyBand.tsx`). The page of a reader who is paused is laid out as
+ * this one is (`PausedPage.tsx`).
  */
 
 import { memo, useMemo, type ReactNode } from "react";
@@ -18,6 +20,7 @@ import type {
   BeforeRoomPart,
   BeforeRoomSentence,
 } from "../../lib/beforeRoomPage";
+import type { NearbyBand as NearbyBandName } from "@proximity/shared/protocol";
 import { comersByPlace, type Comer } from "../../lib/forming";
 import type { MemberEntry, RoomPageActions } from "../../lib/roomPage";
 import type { RoomEndedPart } from "../../lib/roomChange";
@@ -33,17 +36,20 @@ import { say } from "../../wording";
 import { BrickKey } from "./BrickKey";
 import { BrickText } from "./BrickText";
 import { Move, useSearch } from "./Move";
+import { NearbyBand } from "./NearbyBand";
 import { PersonTile } from "./PersonTile";
 import { useGround } from "./useGround";
 
 /** Props of `NoRoomPage`. */
 export interface NoRoomPageProps {
   readonly part: BeforeRoomPart | RoomEndedPart;
+  /** How many other people are about; `null` when the page does not say. */
+  readonly nearby: NearbyBandName | null;
   readonly actions: RoomPageActions;
 }
 
 /** The figure in the wall of a reader with no room, who has none of their own yet. */
-const NOBODY_YET = 7;
+export const NOBODY_YET = 7;
 
 /** The space between two places, and the page's side. */
 const GAP = 4;
@@ -102,6 +108,7 @@ const NOBODY: ReadonlyMap<number, Comer<MemberEntry>> = new Map();
 function Places({
   figure,
   isPlaced,
+  isOut = false,
   isLooking,
   comers = NOBODY,
   width,
@@ -109,6 +116,8 @@ function Places({
 }: {
   readonly figure: number;
   readonly isPlaced: boolean;
+  /** Whether the reader's brick is hollow: they have stepped out. */
+  readonly isOut?: boolean;
   readonly isLooking: boolean;
   readonly comers?: ReadonlyMap<number, Comer<MemberEntry>>;
   readonly width: number;
@@ -122,7 +131,15 @@ function Places({
     <View style={styles.places} aria-hidden testID="places">
       {Array.from({ length: PLACES.across * rows }, (_, i) => {
         if (i === PLACES.reader && isPlaced) {
-          return <PersonTile key={i} figure={figure} isReader size={side} />;
+          return isOut ? (
+            <View key={i} style={[styles.place, { width: side, height: side }]}>
+              <View style={styles.comer}>
+                <PersonTile figure={figure} isReader isAway size={side} />
+              </View>
+            </View>
+          ) : (
+            <PersonTile key={i} figure={figure} isReader size={side} />
+          );
         }
         const comer = comers.get(i);
         return (
@@ -197,7 +214,7 @@ function sentencesOf(part: NoRoomPageProps["part"]): readonly string[] {
 }
 
 /** A headline and the sentences under it, over the wall, with what stands at the foot. Another headline comes up in the last one's place. */
-function Page({
+export function StandingPage({
   headline,
   sentences,
   places,
@@ -256,12 +273,12 @@ function Page({
   );
 }
 
-function NoRoomPageView({ part, actions }: NoRoomPageProps) {
+function NoRoomPageView({ part, nearby, actions }: NoRoomPageProps) {
   const isEnded = "was" in part;
   const isLost =
     !isEnded && (part.state === "refused" || part.state === "noPosition");
   return (
-    <Page
+    <StandingPage
       headline={
         part.headline === "chat.noRoom"
           ? say("chat.noRoom.head")
@@ -275,10 +292,11 @@ function NoRoomPageView({ part, actions }: NoRoomPageProps) {
       }}
       testID={isEnded ? "room-ended" : "before-room"}
     >
+      {nearby === null ? null : <NearbyBand nearby={nearby} />}
       {isEnded || part.key === null ? null : (
         <MendKey name={part.key} actions={actions} />
       )}
-    </Page>
+    </StandingPage>
   );
 }
 
@@ -305,7 +323,7 @@ export const FormingPage = memo(function FormingPage({
     [members, isShort],
   );
   return (
-    <Page
+    <StandingPage
       headline={say("chat.forming.head")}
       sentences={[say("chat.forming.why")]}
       places={{ figure, isPlaced: true, isLooking: false, comers }}

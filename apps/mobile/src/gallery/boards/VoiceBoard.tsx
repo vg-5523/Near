@@ -24,7 +24,7 @@ import type { VoiceNotice as Notice } from "../../lib/voiceRecorder";
 import { COMPOSER_BOARD } from "../../theme/parts/composer";
 import { GALLERY_SPACE } from "../../theme/parts/gallery";
 import { themedStyles } from "../../theme/themedStyles";
-import { STILL_VOICE } from "../galleryScenes";
+import { STILL_FEATURES } from "../galleryScenes";
 
 const SECOND_MS = 1_000;
 const MAX_MS = 30 * SECOND_MS;
@@ -48,7 +48,7 @@ const BARS = madeUpLevels(VOICE_BARS);
 const LEVELS = madeUpLevels(24);
 
 const ACTIONS: RoomPageActions = {
-  ...STILL_VOICE,
+  ...STILL_FEATURES,
   voicePositionMs: () => 5 * SECOND_MS,
   voiceLevels: () => LEVELS,
   send: nothing,
@@ -84,6 +84,7 @@ const ROW: MessageLine = {
   kind: "message",
   key: "memo",
   listKey: "memo",
+  sender: "m2",
   isOwn: false,
   isHead: true,
   isDense: false,

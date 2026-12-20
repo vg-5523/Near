@@ -8,7 +8,8 @@
  * It draws the sentence alone: the room's line coming in or curving away at
  * the merge is not drawn here.
  *
- * A poll's line is a button: pressing it runs `openPolls`, which opens the
+ * A shout's line says who shouted, when it was somebody in the room, and the
+ * text. A poll's line is a button: pressing it runs `openPolls`, which opens the
  * polls sheet. The row carries `marker-row` and its sentence `marker-text`.
  */
 
@@ -61,6 +62,8 @@ export function sentenceOf(row: MarkerLine): string {
   switch (row.sentence) {
     case "chat.merge.roomJoined":
       return say(row.sentence, { count: row.count });
+    case "chat.shout":
+      return say(row.sentence, { nickname: row.nickname, text: row.text });
     case "chat.pollOpened":
       return say(row.sentence, {
         nickname: row.nickname,

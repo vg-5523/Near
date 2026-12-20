@@ -101,6 +101,7 @@ describe("spec 002: rooms that hold", () => {
           you: scene.keyIn(formed, name),
           room: {
             id: formed.room?.id,
+            callSign: formed.room?.callSign,
             beganAtMs: formed.room?.beganAtMs,
             members: formed.room?.members.slice(0, 2),
           },
@@ -113,6 +114,8 @@ describe("spec 002: rooms that hold", () => {
           left: [scene.keyIn(formed, "Dee")],
           joined: [],
           mergedFrom: [],
+          nearby: null,
+          silenced: [],
         });
       }
       expect.soft(await scene.endOfCaseProblems()).toEqual([]);

@@ -26,6 +26,9 @@
  * it changes or the screen's room changes, after the room action, so each
  * poll that opens in the room adds its marker line (`messageLog.ts`).
  *
+ * The lines handed out leave out those of whoever the reader has silenced
+ * (`silencedMembers.ts`); the log itself keeps them, so they come back.
+ *
  * In the web build the log is kept in the tab after each change and given
  * back after a reload, at the first room state, when it names the same room
  * and reader (`keptConversation.ts`); on a phone nothing is kept.
@@ -45,6 +48,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -71,10 +75,12 @@ import { makeToken } from "../lib/random";
 import { followRoomPushes } from "../lib/roomPushes";
 import type { SocketClient } from "../lib/socketClient";
 import { chooseSend } from "../lib/sendChoice";
+import { entriesHeard } from "../lib/silencedMembers";
 import { claimTryAgain } from "../lib/tryAgain";
 import { useAppServices } from "./appServices";
 // DIAG(web-session)
 import { useConversationTrace } from "./useConversationTrace";
+import { useSilenced } from "./useSilenced";
 
 const log = rootLog.child({ module: "roomMessages" });
 
@@ -148,6 +154,11 @@ export function useRoomMessages(
   const messageLog = restoring.log;
   // DIAG(web-session)
   useConversationTrace(restoring, start.keptCopy);
+  const silenced = useSilenced(roomState);
+  const entries = useMemo(
+    () => entriesHeard(messageLog.entries, silenced),
+    [messageLog.entries, silenced],
+  );
   const isMounted = useRef(true);
   // The log's lines as last rendered, read at a press of Try again.
   const entriesNow = useRef(messageLog.entries);
@@ -250,5 +261,5 @@ export function useRoomMessages(
     dispatch({ type: "voiceGone", memoId });
   }, []);
 
-  return { entries: messageLog.entries, send, tryAgain, markVoiceGone };
+  return { entries, send, tryAgain, markVoiceGone };
 }

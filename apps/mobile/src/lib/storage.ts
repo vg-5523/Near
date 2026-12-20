@@ -19,6 +19,7 @@ export const STORAGE_KEYS = {
   userId: "proximity.userId",
   savedPosition: "proximity.savedPosition",
   cussFilter: "proximity.cussFilter",
+  pausedAt: "proximity.pausedAt",
 } as const;
 
 /** A key the app stores under. */

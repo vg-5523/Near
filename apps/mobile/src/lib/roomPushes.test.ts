@@ -54,6 +54,7 @@ function roomState(roomId: string | null): RoomState {
         ? null
         : {
             id: roomId,
+            callSign: "Kilo 7",
             beganAtMs: 1,
             members: [
               { memberKey: "m1", nickname: "Quiet Otter", isLive: true },
@@ -112,6 +113,22 @@ describe("followRoomPushes", () => {
       { kind: "pending", token: "mine", text: "hi", roomId: "1-7" },
       { kind: "delivered", message, isOwn: false },
     ]);
+  });
+
+  it("keeps a shout told in the new room right behind its room state", () => {
+    const { pushes, log } = followedLog();
+    pushes.push("room:state", roomState("1-9"));
+    pushes.push("shout:heard", {
+      id: "1-1",
+      sentAtMs: 5,
+      roomId: "1-9",
+      text: "free pizza",
+      from: null,
+    });
+    expect(log().entries.at(-1)).toMatchObject({
+      kind: "marker",
+      key: "shout:1-1",
+    });
   });
 
   it("dispatches nothing once stopped, neither a room state nor a message", () => {

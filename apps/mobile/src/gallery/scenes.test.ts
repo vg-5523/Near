@@ -445,12 +445,12 @@ describe("the gallery's scenes", () => {
     expect(typed.model.composer).not.toBe(first.model.composer);
   });
 
-  it("draw a scene held with the stand-in figures, and no room's name", () => {
+  it("draw a scene held with the stand-in figures, and the room's call sign", () => {
     const fixture = fixtureOf("busy-twelve");
     const model = modelOf(fixture, "held");
     const roomId = fixture.roomState?.room?.id ?? "";
     const you = fixture.roomState?.you ?? "";
-    expect(model.bar?.roomName).toBeNull();
+    expect(model.bar?.roomName).toBe("Kilo 7");
     expect(model.bar?.nameKey.figure).toBe(memberCue(roomId, you));
   });
 

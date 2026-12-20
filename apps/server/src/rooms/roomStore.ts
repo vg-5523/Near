@@ -15,7 +15,8 @@
  * positions the last calculation used, each user's lineage of rooms merged
  * out of (`mergedFromOf`), and the counters for member keys,
  * report sequences and message ids.
- * Delegates: nicknames, to `nicknameStore.ts`.
+ * Delegates: nicknames, to `nicknameStore.ts`; rooms' call signs, to
+ * `callSignStore.ts`; whom each user has silenced, to `silenceStore.ts`.
  * Lifecycle: one per server, made by the rooms feature's factory. Everything is
  * lost when the server stops (rule 16). A user's report is forgotten at the
  * first calculation at which they are not eligible; their member key is kept
@@ -30,7 +31,9 @@ import {
   type UserRoomChange,
 } from "@proximity/shared";
 import { MAX_MERGED_FROM } from "@proximity/shared/protocol";
+import { CallSignStore, STARTING_CALL_SIGNS } from "./callSignStore.ts";
 import { NicknameStore, type NicknameSettings } from "./nicknameStore.ts";
+import { SilenceStore } from "./silenceStore.ts";
 
 /** A user's member key, and the number that orders it among the others. */
 export interface MemberKey {
@@ -50,6 +53,10 @@ export class RoomStore {
   private nextMessageNumber = 1;
   private state: RoomStepState = initialRoomState();
   private readonly mergedFrom = new Map<string, readonly string[]>();
+  private readonly callSigns: CallSignStore;
+
+  /** Whom each user has silenced. */
+  readonly silences = new SilenceStore();
 
   /** The server's start time, which begins every room id and message id. */
   readonly serverStartMs: number;
@@ -57,6 +64,7 @@ export class RoomStore {
   constructor(serverStartMs: number, naming: NicknameSettings) {
     this.serverStartMs = serverStartMs;
     this.nicknames = new NicknameStore(naming);
+    this.callSigns = new CallSignStore(naming.random, STARTING_CALL_SIGNS);
   }
 
   /** Keeps a user's newest report, and gives them a member key the first time. */
@@ -73,6 +81,26 @@ export class RoomStore {
       this.memberKeys.set(userId, { key, number });
       this.userIdsByKey.set(key, userId);
     }
+  }
+
+  /** Forgets the user's newest report, so that they are not eligible at the next calculation. Their member key and what is kept by it stay. */
+  forgetReport(userId: string): void {
+    this.reports.delete(userId);
+  }
+
+  /** The position of the user's newest report. Returns `null` when none is kept. */
+  reportedPositionOf(userId: string): Position | null {
+    return this.reports.get(userId)?.position ?? null;
+  }
+
+  /** The position of every user eligible at the last calculation, as it used them, by user id. */
+  calculatedPositionsByUser(): ReadonlyMap<string, Position> {
+    return this.calculatedPositions;
+  }
+
+  /** The call sign of a living room. Returns `null` for any other. */
+  callSignOf(roomId: string): string | null {
+    return this.callSigns.callSignOf(roomId);
   }
 
   /** The newest report of every user kept, one each. */
@@ -119,15 +147,24 @@ export class RoomStore {
   }
 
   /**
-   * Keeps the room step's state after a calculation, once the nicknames of its
-   * `changes` are given and released, forgets the reports of everyone not
+   * Keeps the room step's state after a calculation at `nowMs`, once the
+   * nicknames of its `changes` are given and released and each room that began
+   * has its call sign, forgets the reports of everyone not
    * eligible at it, and takes the positions of the reports left. When naming
    * throws, nothing is kept.
    */
-  setStepState(state: RoomStepState, changes: readonly UserRoomChange[]): void {
+  setStepState(
+    state: RoomStepState,
+    changes: readonly UserRoomChange[],
+    nowMs: number,
+  ): void {
     this.nicknames.applyChanges(
       changes,
       new Set(state.rooms.map((room) => room.id)),
+    );
+    this.callSigns.follow(
+      state.rooms.map((room) => room.id),
+      nowMs,
     );
     this.state = state;
     this.keepLineage(changes);

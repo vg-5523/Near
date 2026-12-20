@@ -55,7 +55,7 @@ describe("the room view's reach", () => {
       store.setReport(id, positions.get(id) ?? HERE, 10);
     }
     const state = oneRoom(ids);
-    store.setStepState(state, everyoneEntered(state));
+    store.setStepState(state, everyoneEntered(state), 0);
     const room = state.rooms[0] ?? null;
     const view = createRoomView(store, state, STARTING_ROOM_CONFIG);
 
@@ -86,7 +86,7 @@ describe("the room view's reach", () => {
     store.setReport("u-alpha", HERE, 10);
     store.setReport("u-beta", positionAt(HERE, 500, 0), 10);
     const state = oneRoom(["u-alpha", "u-beta"]);
-    store.setStepState(state, everyoneEntered(state));
+    store.setStepState(state, everyoneEntered(state), 0);
     const view = createRoomView(store, state, STARTING_ROOM_CONFIG);
     expect(() =>
       view.plainRoomState("u-alpha", state.rooms[0] ?? null, "reply"),
@@ -104,7 +104,7 @@ describe("the room view's reach", () => {
     store.setReport("u-alpha", reader, 10);
     store.setReport("u-beta", other, 10);
     const state = oneRoom(["u-alpha", "u-beta"]);
-    store.setStepState(state, everyoneEntered(state));
+    store.setStepState(state, everyoneEntered(state), 0);
     const view = createRoomView(store, state, settings);
     // The layout tells a reader who counted themselves something else.
     expect(roomReachM(reader, [reader, other], settings)).toBe(200);
@@ -117,7 +117,7 @@ describe("the room view's reach", () => {
     const store = new RoomStore(1, naming());
     store.setReport("u-alpha", HERE, 10);
     const state = oneRoom(["u-alpha"]);
-    store.setStepState(state, everyoneEntered(state));
+    store.setStepState(state, everyoneEntered(state), 0);
     const view = createRoomView(store, state, STARTING_ROOM_CONFIG);
     expect(view.plainRoomState("u-alpha", null, "reply").reachM).toBeNull();
     expect(
@@ -142,7 +142,7 @@ describe("the room view's lookups for the rooms offer", () => {
       eligibleIds: new Set(["u-a", "u-b", "u-c", "u-d"]),
       liveIds: new Set(["u-a", "u-b", "u-c", "u-d"]),
     };
-    store.setStepState(state, everyoneEntered(state));
+    store.setStepState(state, everyoneEntered(state), 0);
     return { store, view: createRoomView(store, state, STARTING_ROOM_CONFIG) };
   }
 

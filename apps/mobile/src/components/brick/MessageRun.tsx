@@ -5,7 +5,7 @@
  */
 
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { BRICK, BRICK_PAGE, JOINT, TILE } from "../../theme/parts/brick";
 import { say } from "../../wording";
 import { Move } from "./Move";
@@ -26,6 +26,10 @@ export interface MessageRunProps {
   readonly isHead: boolean;
   /** Whether the brick runs to the edge of the phone. */
   readonly isWide?: boolean;
+  /** What stands in the place of the speaker's tile, when it is nobody's. */
+  readonly tile?: ReactNode;
+  /** Opens what there is about the speaker, from their tile; left out when there is nothing. */
+  readonly pressTile?: (() => void) | undefined;
   /** Whether it has just come, so that the tile comes in with it. */
   readonly isNew?: boolean;
   readonly children: ReactNode;
@@ -52,6 +56,8 @@ export function MessageRun({
   speaker: { name, figure, isReader },
   isHead,
   isWide = false,
+  tile,
+  pressTile,
   isNew = false,
   children,
   testID,
@@ -60,6 +66,13 @@ export function MessageRun({
     isReader && name !== null
       ? say("chat.member", { nickname: name, isReader, isAway: false })
       : undefined;
+  const standing = (
+    <Move way="pop" isNew={isNew}>
+      {tile ?? (
+        <PersonTile figure={figure} isReader={isReader} size={TILE.message} />
+      )}
+    </Move>
+  );
   return (
     <View
       style={[
@@ -70,17 +83,20 @@ export function MessageRun({
       testID={testID}
     >
       <View style={styles.tile}>
-        {isHead ? (
+        {!isHead ? null : pressTile !== undefined && name !== null ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={say("silence.about", { nickname: name })}
+            onPress={pressTile}
+            testID="speaker-tile"
+          >
+            {standing}
+          </Pressable>
+        ) : (
           <View accessible={label !== undefined} accessibilityLabel={label}>
-            <Move way="pop" isNew={isNew}>
-              <PersonTile
-                figure={figure}
-                isReader={isReader}
-                size={TILE.message}
-              />
-            </Move>
+            {standing}
           </View>
-        ) : null}
+        )}
       </View>
       <View
         style={

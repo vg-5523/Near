@@ -71,6 +71,8 @@ describe("spec 002: leaving and coming back", () => {
           left: [],
           joined: [],
           mergedFrom: [],
+          nearby: null,
+          silenced: [],
         });
       }
 

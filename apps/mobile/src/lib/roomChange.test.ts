@@ -36,6 +36,7 @@ import {
   type RoomChange,
 } from "./roomChange";
 import {
+  NO_SILENCE,
   NO_VOICE,
   nextRoomPage,
   roomPageModel,
@@ -63,7 +64,12 @@ const PANDA = member("m4", "Brisk Panda");
 const LYNX = member("m11", "Quiet Lynx");
 
 function room(id: string, members: readonly RoomMember[]): Room {
-  return { id, beganAtMs: NOW_MS - 600_000, members };
+  return {
+    id,
+    callSign: "Kilo 7",
+    beganAtMs: NOW_MS - 600_000,
+    members,
+  };
 }
 
 function stateOf(
@@ -819,6 +825,8 @@ describe("the change, as the room page's model carries it", () => {
       isAskingLocationAgain: false,
       cues: null,
       voice: NO_VOICE,
+      silence: NO_SILENCE,
+      shouts: null,
       roomName: null,
       isBeforeQuestion: false,
       change,
