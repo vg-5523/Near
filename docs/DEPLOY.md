@@ -82,6 +82,7 @@ railway down --service blip          # remove the latest deployment: the link st
 - **A public domain before the first build.** The page's server address is written into it at build time from `RAILWAY_PUBLIC_DOMAIN`. If the domain changes, build again.
 - **`VOICE_NOTES` is left unset,** and then the server takes no voice memos and the app shows no Record key. `VOICE_NOTES=on` on the service switches them on. Before that, the control that silences one person has to exist (`docs/DECISIONS.md`, "Open"), and the machine needs 100 MB of memory to spare for the audio, the most the server holds at once.
 - **`SHOUTS` is left unset,** and then the server takes no shouts and the app shows no megaphone. `SHOUTS=on` on the service switches them on (`docs/specs/012-shout.md`). Whether to is open in `docs/DECISIONS.md`.
+- **`LIGHT_UP` is left unset,** and then no room can be asked to light up and the app shows no key for it. `LIGHT_UP=on` on the service switches it on (`docs/specs/018-light-up.md`). Whether to is open in `docs/DECISIONS.md`.
 - **Nothing else.** No secret, no account value. `SERVER_HOST`, `WEB_DIR` and the limits come from `apps/server/hosted.env`.
 
 ## Limits

@@ -452,6 +452,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Cause:** confirmed by putting the line height back and changing nothing else. Why a field without one does this was not looked for.
 - **Fix:** a field keeps its role's line height.
 
+### `TypeError: Cannot use 'in' operator to search for 'key' in undefined`
+- **Where:** the web build, Enter pressed on a focused `Pressable` with a long press, in headless Chrome, 2026-12-19.
+- **Cause:** react-native-web calls `onPress` for a key with the browser's own event, which has no `nativeEvent`, though the type says it has.
+- **Fix:** `event.nativeEvent ?? event` (`components/brick/useHoldToReact.ts`).
+
 ### `[runtime not ready]: TypeError: Cannot read property 'EventEmitter' of undefined`
 - **Where:** the first time the app is opened in Expo Go after an Android 15 emulator starts, on both starts of 2026-12-19. Never at a later open, and not on Vrishin's iPhone.
 - **Cause:** not confirmed. It comes before any of the app's own code runs.

@@ -17,5 +17,10 @@
 - `012-shout.md` lets a member say one short thing that every room near theirs hears. The idea is Ethan's; the spec is the lead's. It is off on a published server.
 - `013-pause.md` lets a person leave every room without closing the app. It is the lead's, from the first owner's decision.
 - `014-room-call-signs.md` gives each room a name such as "Kilo 7". It is the lead's, from the first owner's choice.
+- `015-reactions.md` lets a member press and hold a message and give it any emoji, with the three most used shown under it. Vrishin's; the spec is the lead's.
+- `016-wave.md` lets a person say hello to the room with one press. It is the lead's, for Vrishin.
+- `017-room-pulse.md` tells whoever comes into a room how much was said in it lately. It is the lead's, for Vrishin.
+- `018-light-up.md` turns the screens of everyone who says yes one colour for a minute, so that a room can find each other. It is the lead's, for Vrishin. It is off on a published server.
+- `019-ready-made-polls.md` gives the page for asking a poll five that are already written. It is the lead's, for Vrishin.
 
 A spec is numbered when it lands. Two branches that meet on a number: the later one takes the next free number.

@@ -57,6 +57,11 @@ Built:
 - **Shout.** One line of up to 140 characters that every room within about 1 km hears, once in 10 minutes. Other rooms are not told who said it. Off on the public link.
 - **Pause.** On the page for your name: you leave the room at once and the app tells nobody where you are, until you go on, 2 minutes later at the soonest.
 - **A call sign for each room,** such as Kilo 7, the same for everyone in it.
+- **Reactions.** Press and hold a message or a voice note and give it any emoji, one for each person. The three most used are shown under it, and holding one shows who gave it. The only place in the app with emoji.
+- **Wave.** One press says hello to the room, when you come in or while nobody has written; waves share one line in the chat, with a key to wave back. Once in 5 minutes.
+- **How lively a room is,** on the card that says you have come into one: how many messages were sent in the last 10 minutes, never what or by whom.
+- **Light up.** A member asks, and everyone who says yes has the same colour on their whole screen for a minute, to find each other. Nobody is lit who has not said yes. A room is asked once in 10 minutes. Off on the public link.
+- **Five ready-made polls,** which fill in the question and the answers.
 - **The new look, Lineage,** on the room page: the room's age, your name, the members and the polls in a bar at the top, the conversation drawn along one line, and pages of their own for when you have no room.
 - **A web version on a public link,** open in a phone's browser: it asks the browser for your position, offers "Try again" when the browser refuses, and gives back the conversation you had seen after a reload.
 - **Built, reviewed and not yet landed** (`docs/HANDOFF.md`): reading older messages without being pulled down; a card and quiet lines that tell you your room changed and who arrived or left; a first screen before the location question; a key to the phone's settings; and trying a failed message again.
@@ -118,7 +123,7 @@ To calibrate, not to pick from:
 |---|---|
 | What you see while nobody is near you | Direct messages |
 | What the room shows when a split takes half of it away | Friends lists and profiles |
-| Knowing roughly how wide your room is | Reactions, GIFs, themes |
+| Knowing roughly how wide your room is | GIFs, themes |
 | What a newcomer learns about the room they landed in | Read receipts and typing indicators |
 
 The right-hand column is fine in a chat app. It is just not this app's idea, and we have one day.
