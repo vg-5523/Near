@@ -8,7 +8,7 @@
  * calculation that moved someone and of every delivered message.
  *
  * Nothing here is a position, a distance, a hold, who is eligible, a
- * message's text or sender, or a user id other than the one a feature hands
+ * message's text, or a user id other than the one a feature hands
  * in. A user id never comes out.
  *
  * Order: a listener is called after everything the rooms feature sends for
@@ -74,9 +74,13 @@ export interface RoomsChange {
   readonly ended: readonly EndedRoom[];
 }
 
-/** A message the rooms feature delivered: where and when. Never who sent it or what it says. */
+/** A message that was delivered, written or spoken: its id, where, when and whose. Never what it says. */
 export interface MessageNotice {
+  /** The id the members' phones know it by: a message's, or a voice memo's. */
+  readonly id: string;
   readonly roomId: string;
+  /** Its sender's member key. */
+  readonly memberKey: string;
   readonly sentAtMs: number;
 }
 
@@ -142,6 +146,8 @@ export interface Rooms {
     event: N,
     payload: EventPayload<N>,
   ): void;
+  /** Tells every `messageDelivered` listener of a message this feature delivered itself, as a voice memo is. Never throws. */
+  noteDelivered(message: MessageNotice): void;
   /**
    * Registers this feature's listeners, once, in its factory.
    *

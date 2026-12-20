@@ -20,8 +20,9 @@
  *   the server serves no page. A relative path is taken from the folder the
  *   server is started in, and the folder must hold `index.html`.
  * - `DEV_SLOT`: the worktree's slot number, reported by `/whoami`. Optional.
- * - `VOICE_NOTES` and `SHOUTS`: `on` for a server that takes voice notes
- *   (spec 009) and shouts (spec 012); off when unset, as a published server is.
+ * - `VOICE_NOTES`, `SHOUTS` and `LIGHT_UP`: `on` for a server that takes voice
+ *   notes (spec 009) and shouts (spec 012), and lets a room light up (spec
+ *   018); off when unset, as a published server is.
  * - `LOG_LEVEL`: one of `LOG_LEVELS`. Optional, `info` when unset.
  * - The room settings of `docs/specs/001-room-clustering.md` and
  *   `docs/specs/002-core-loop.md`, each optional with the spec's starting value:
@@ -195,6 +196,8 @@ export interface ServerConfig {
   readonly voice?: VoiceConfig;
   /** Shout's settings (spec 012), the starting values when `SHOUTS` is `on`. Absent: the server takes no shouts, which is how a published server runs while nobody can report one. */
   readonly shout?: ShoutConfig;
+  /** Whether a room may light up (spec 018), when `LIGHT_UP` is `on`. Absent: none does, which is how a published server runs while nobody can report a person. */
+  readonly isLightOn?: boolean;
   /** The limits on clients; absent, nothing is limited, as when every limit is unset. */
   readonly limits?: LimitConfig;
   /** `WEB_DIR`, as a full path to a folder holding `index.html`: the app's web export to serve. Absent: no page is served. */
@@ -345,6 +348,12 @@ export function parseConfig(
       `SHOUTS must be on, or off or unset to take no shouts (got ${JSON.stringify(rawShouts)}).`,
     );
   }
+  const rawLight = env["LIGHT_UP"] ?? "";
+  if (!["", "on", "off"].includes(rawLight)) {
+    throw new ConfigError(
+      `LIGHT_UP must be on, or off or unset to let no room light up (got ${JSON.stringify(rawLight)}).`,
+    );
+  }
   const webDir = parseWebDir(env["WEB_DIR"]);
   const limits = parseLimitConfig(env);
   return {
@@ -358,6 +367,7 @@ export function parseConfig(
       : { limits }),
     ...(rawVoice === "on" ? { voice: STARTING_VOICE_CONFIG } : {}),
     ...(rawShouts === "on" ? { shout: STARTING_SHOUT_CONFIG } : {}),
+    ...(rawLight === "on" ? { isLightOn: true } : {}),
     ...(webDir === null ? {} : { webDir }),
   };
 }
