@@ -204,6 +204,7 @@ Said in the lead's thread, about three specs a teammate, Vrishin, handed in thro
   - **Shout reaches 1 km, once in 10 minutes, 140 characters,** and is off on a published server until `SHOUTS=on`.
   - **The megaphone stands in the top bar,** and where it and the Polls key leave too little space the wall and the room's age give way to the call sign.
   - **Pause is on the page for one's own name,** and asks once.
+- **The five features land** (Vrishin, 2026-12-19, in the thread: "land it"), after a trial on a phone in which it joined a room of scripted people and its shout reached another room. What else was looked at on it was not said, so nothing more is recorded as seen on an iPhone.
 
 ## Carried on from (2026-11-13)
 
