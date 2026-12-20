@@ -213,6 +213,7 @@ Said in the lead's thread, about three specs a teammate, Vrishin, handed in thro
   - **Holding a message is for reacting, so its text is no longer selected in the chat but on the page that opens** (the lead). Open to Vrishin.
   - **Light up is off on a published server until `LIGHT_UP=on`,** as Shout is, and the other four are on (the lead, shown with the design).
   - **`expo-keep-awake` is a dependency of the app** (the lead). It was installed already, as a part of Expo. It keeps a lit screen from going dark by itself.
+  - **The five land, and are pushed to GitHub** (Vrishin, 2026-12-19, in the thread: "land it and push to Git IN MY NAME"), after a trial on their iPhone in a room of scripted people. They answered "works" to each of six steps: the count of messages on arrival, waving back, reactions with the three most used shown and the hold that lists who reacted, silencing somebody from a reaction, a ready-made poll, and Light up with their name shown. The public link is not deployed.
 
 ## Carried on from (2026-11-13)
 
