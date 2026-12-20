@@ -125,6 +125,7 @@ export const ROOM_PAGE = {
 
 /** The measures of `Conversation`, each named for what it is on. */
 export const CONVERSATION = {
+  wavePadTop: 12,
   emptyPadTop: 14,
   emptyMaxWidth: 300,
 } as const;
@@ -326,6 +327,7 @@ export const NO_ROOM = {
 
 /** The measures of `Notices`, each named for what it is on. */
 export const NOTICES = {
+  waveKeyTop: 9,
   stripGap: 10,
   stripPadX: 14,
   stripPadTop: 10,
@@ -372,6 +374,9 @@ export const POLL_VIEW = {
 
 /** The measures of `PollsPage`, each named for what it is on. */
 export const POLLS_PAGE = {
+  readyPadBottom: 10,
+  readyGap: 10,
+  readyKeysGap: 8,
   pollGap: 12,
   contentGap: 24,
   contentPadBottom: 4,
@@ -425,4 +430,79 @@ export const VOICE_BRICK = {
 /** The measures of `Voters`, each named for what it is on. */
 export const VOTERS_ROW = {
   readerGap: 6,
+} as const;
+
+/** The measures of `ReactionChips`, each named for what it is on. */
+export const REACTION_CHIPS = {
+  height: 28,
+  padX: 8,
+  gap: 5,
+  emojiSize: 14,
+  countPadTop: 2,
+  /** How much past a chip a press on it still counts, above and below. */
+  slop: 8,
+} as const;
+
+/** The measures of `ReactPage`, each named for what it is on. */
+export const REACT_PAGE = {
+  quoteMaxHeight: 118,
+  quoteGap: 2,
+  quoteGapBelow: 14,
+  quickHeight: 56,
+  quickSize: 28,
+  searchPadX: 14,
+  searchHeight: 50,
+  searchPadTop: 3,
+  searchGapBelow: 4,
+  cell: 46,
+  cellSize: 27,
+  groupPadTop: 14,
+  groupPadBottom: 4,
+  side: 8,
+  contentPadBottom: 24,
+} as const;
+
+/** The measures of `ReactionsPage`, each named for what it is on. */
+export const REACTIONS_PAGE = {
+  groupPadTop: 18,
+  groupPadBottom: 8,
+  groupGap: 10,
+  groupSize: 30,
+  personPadLeft: 12,
+  personPadRight: 10,
+  personPadY: 4,
+  keyPadRight: 10,
+  contentPadBottom: 24,
+} as const;
+
+/** The measures of `WaveRow`, each named for what it is on. */
+export const WAVE_ROW = { gap: 10, sign: 25 } as const;
+
+/** The measures of `LightBrick`, each named for what it is on. */
+export const LIGHT_BRICK = {
+  sign: 25,
+  padX: 13,
+  padTop: 8,
+  padBottom: 7,
+  gap: 2,
+  underPadTop: 10,
+  underPadBottom: 12,
+  underGap: 11,
+  keysGap: 8,
+} as const;
+
+/** The most characters of a name that is written in the largest face on the lit page. */
+export const BRICK_LONG_NAME = 14;
+
+/** The measures of `LitPage`, each named for what it is on. */
+export const LIT_PAGE = {
+  /** How wide a letter of the room's name is, as a share of its size, at most. */
+  letterShare: 0.66,
+  padX: 20,
+  padTop: 24,
+  padBottom: 18,
+  nameGap: 12,
+  footGap: 8,
+  keysGap: 10,
+  keysPadTop: 14,
 } as const;

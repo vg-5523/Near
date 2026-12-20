@@ -105,6 +105,11 @@ export function deliverMessage(
     members: room.memberIds.length,
     failed,
   });
-  request.onDelivered({ roomId: room.id, sentAtMs: delivered.sentAtMs });
+  request.onDelivered({
+    id: delivered.id,
+    roomId: room.id,
+    memberKey: delivered.memberKey,
+    sentAtMs: delivered.sentAtMs,
+  });
   return { ok: true, data: {} };
 }

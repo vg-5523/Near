@@ -35,7 +35,8 @@ import {
   roomSummary,
   type RoomSummary,
 } from "../lib/chatSummary";
-import type { LogEntry, MergeMarker } from "../lib/messageLog";
+import type { WordHider } from "../lib/cussFilter";
+import type { LogEntry, LogMarker, MergeMarker } from "../lib/messageLog";
 import { resultTone } from "../lib/nicknameChoice";
 import { resumeWaitMs } from "../lib/pause";
 import { canPressSend, chooseSend } from "../lib/sendChoice";
@@ -137,6 +138,72 @@ function RoomHeader({
           ))}
         </View>
       </ScrollView>
+    </View>
+  );
+}
+
+/** A line that is not a message. A poll has none here: the polls stand above the messages. */
+function Marker({
+  marker,
+  you,
+  hide,
+}: {
+  readonly marker: LogMarker;
+  readonly you: string | null;
+  readonly hide: WordHider;
+}) {
+  switch (marker.code) {
+    case "pollOpened":
+      return null;
+    case "shout":
+      return (
+        <TextLine testID="shout-marker">
+          {say("chat.shout", {
+            nickname: marker.from?.nickname ?? null,
+            text: hide(marker.text),
+          })}
+        </TextLine>
+      );
+    case "waves": {
+      const others = marker.wavers.filter(({ memberKey }) => memberKey !== you);
+      return (
+        <TextLine testID="waves-marker">
+          {say("chat.waves", {
+            count: marker.wavers.length,
+            first: others[0]?.nickname ?? null,
+            second: others[1]?.nickname ?? null,
+            isReaderIn: others.length < marker.wavers.length,
+          })}
+        </TextLine>
+      );
+    }
+    case "light":
+      return (
+        <TextLine testID="light-marker">
+          {say("chat.light", {
+            nickname: marker.from.nickname,
+            isOwn: marker.from.memberKey === you,
+            stage: marker.stage,
+            most: marker.most,
+          })}
+        </TextLine>
+      );
+    default:
+      return <MarkerLine marker={marker} />;
+  }
+}
+
+/** A marker's line of words. */
+function TextLine({
+  children,
+  testID,
+}: {
+  readonly children: string;
+  readonly testID: string;
+}) {
+  return (
+    <View style={styles.marker} testID={testID}>
+      <AppText isSelectable>{children}</AppText>
     </View>
   );
 }
@@ -313,19 +380,11 @@ function ChatPage() {
         keyExtractor={entryKey}
         renderItem={({ item }) =>
           item.kind === "marker" ? (
-            item.marker.code === "pollOpened" ? null : item.marker.code ===
-              "shout" ? (
-              <View style={styles.marker} testID="shout-marker">
-                <AppText isSelectable>
-                  {say("chat.shout", {
-                    nickname: item.marker.from?.nickname ?? null,
-                    text: cussFilter.hide(item.marker.text),
-                  })}
-                </AppText>
-              </View>
-            ) : (
-              <MarkerLine marker={item.marker} />
-            )
+            <Marker
+              marker={item.marker}
+              you={roomState?.you ?? null}
+              hide={cussFilter.hide}
+            />
           ) : (
             <Entry entry={item} seen={seen} hide={cussFilter.hide} />
           )

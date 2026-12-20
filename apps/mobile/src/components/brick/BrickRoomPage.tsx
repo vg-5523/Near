@@ -4,7 +4,13 @@
  * draws the model and passes on what is pressed; it decides nothing.
  */
 
-import { useEffect, useMemo, useRef, type ReactElement } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   Keyboard,
   Pressable,
@@ -19,19 +25,31 @@ import { usePollBook } from "../../hooks/usePollBook";
 import { MotionContext, useReducedMotion } from "../../hooks/useReducedMotion";
 import type { RoomPageWiring } from "../../hooks/useRoomPage";
 import { readerFirst } from "../../lib/memberList";
+import type { MessageRow } from "../../lib/transcriptRows";
 import { ROOM_PAGE } from "../../theme/parts/brick";
 import { DEBUG_CORNER, PAGE_GREATEST_WIDTH } from "../../theme/parts/page";
 import { BRICK_YOU } from "../../theme/tokens";
 import { Conversation } from "./Conversation";
+import { LifeContext, type LifeHere } from "./lifeContext";
+import { LitPage } from "./LitPage";
 import { LandingPage } from "./LandingPage";
 import { MembersPage } from "./MembersPage";
 import { MessageBox } from "./MessageBox";
 import { FORMED, usePageMove } from "./Move";
 import { NamePage } from "./NamePage";
 import { FormingPage, NoRoomPage } from "./NoRoomPage";
-import { ChangeCard, NewBelow, StandingStrip, VoiceCard } from "./Notices";
+import {
+  ChangeCard,
+  hasWaveKey,
+  LifeCard,
+  NewBelow,
+  StandingStrip,
+  VoiceCard,
+} from "./Notices";
 import { PollContext, type PollsHere } from "./pollContext";
 import { PollsPage } from "./PollsPage";
+import { ReactionsPage } from "./ReactionsPage";
+import { ReactPage } from "./ReactPage";
 import { RecordBand } from "./RecordBand";
 import { RoomBar } from "./RoomBar";
 import { ShoutPage } from "./ShoutPage";
@@ -59,9 +77,15 @@ const styles = StyleSheet.create({
   over: { position: "absolute", left: 0, right: 0 },
 });
 
+/** Closes the open page as it is drawn, for a page with nothing left to be about. */
+function CloseNow({ close }: { readonly close: () => void }) {
+  useEffect(close, [close]);
+  return null;
+}
+
 /** The page open over the room, if any. */
 function OpenPage({
-  wiring: { model, actions, pollsPanel },
+  wiring: { model, actions, pollsPanel, about },
   here,
   bottomInset,
 }: {
@@ -108,6 +132,34 @@ function OpenPage({
           bottomInset={bottomInset}
         />
       );
+    case "react":
+    case "reactions": {
+      const row = model.transcript?.rows.find(
+        (each): each is MessageRow =>
+          each.kind === "message" && each.key === about?.messageId,
+      );
+      if (row === undefined || pollsPanel === null || model.members === null) {
+        // The message has gone from the conversation, and its page with it.
+        return <CloseNow close={actions.closeSheet} />;
+      }
+      return model.open === "react" ? (
+        <ReactPage
+          row={row}
+          close={actions.closeSheet}
+          bottomInset={bottomInset}
+        />
+      ) : (
+        <ReactionsPage
+          row={row}
+          held={about?.emoji ?? null}
+          members={model.members}
+          seen={pollsPanel.seen}
+          roomId={pollsPanel.roomId}
+          actions={actions}
+          bottomInset={bottomInset}
+        />
+      );
+    }
   }
 }
 
@@ -173,11 +225,11 @@ function Main({
 
 /** What stands at the foot: what there is to tell, and the message box or the recording. */
 function Foot({
-  wiring: { model, actions, draft },
+  wiring: { model, actions, draft, life },
 }: {
   readonly wiring: RoomPageWiring;
 }) {
-  const { overlay, voice, bar, composer } = model;
+  const { overlay, voice, bar, composer, transcript } = model;
   const reader = bar?.nameKey ?? null;
   return (
     <>
@@ -188,8 +240,14 @@ function Foot({
         <ChangeCard
           card={overlay.card}
           figure={reader?.figure ?? 0}
+          quietForMs={
+            transcript?.emptySentence == null ? null : (bar?.ageMs ?? 0)
+          }
           actions={actions}
         />
+      )}
+      {life.notice === null ? null : (
+        <LifeCard notice={life.notice} close={life.closeNotice} />
       )}
       {voice.notice === null ? null : (
         <VoiceCard notice={voice.notice} actions={actions} />
@@ -205,6 +263,59 @@ function Foot({
         <RecordBand bar={voice.bar} actions={actions} />
       )}
     </>
+  );
+}
+
+/** Gives the room's life to everything on the page that draws it. */
+function LifeGiven({
+  wiring: { model, actions, life },
+  children,
+}: {
+  readonly wiring: RoomPageWiring;
+  readonly children: ReactNode;
+}) {
+  const { openMessage } = actions;
+  const isWaveOnCard = hasWaveKey(model.overlay?.card ?? null);
+  const here = useMemo<LifeHere>(
+    () => ({ life, openMessage, isWaveOnCard }),
+    [life, openMessage, isWaveOnCard],
+  );
+  return <LifeContext value={here}>{children}</LifeContext>;
+}
+
+/** The phone lit up, over everything, while the reader is in a light that is on. */
+function Lit({
+  wiring: { model, life },
+  bottomInset,
+}: {
+  readonly wiring: RoomPageWiring;
+  readonly bottomInset: number;
+}) {
+  const { light } = life;
+  const now = light?.now ?? null;
+  if (
+    light === null ||
+    light.isDeclined ||
+    now?.isLit !== true ||
+    !now.isYours ||
+    now.colour === null
+  ) {
+    return null;
+  }
+  return (
+    <LitPage
+      key={now.id}
+      roomName={model.bar?.roomName ?? ""}
+      name={model.bar?.nameKey.name ?? ""}
+      count={now.count}
+      colour={now.colour}
+      endsAtMs={now.endsAtMs}
+      litMs={light.litMs}
+      goDark={() => {
+        life.answerLight(false);
+      }}
+      bottomInset={bottomInset}
+    />
   );
 }
 
@@ -235,77 +346,80 @@ export function BrickRoomPage({ wiring, bottomInset }: BrickRoomPageProps) {
   return (
     <MotionContext value={stillness}>
       <PollContext value={here}>
-        <View
-          ref={frame}
-          style={[styles.around, { backgroundColor: ground.bar }]}
-        >
-          <View style={styles.column}>
-            <View
-              style={[
-                styles.page,
-                {
-                  paddingTop: keyboard.top,
-                  paddingBottom: model.intro === null ? foot : 0,
-                  backgroundColor:
-                    model.voice.bar === null ? ground.bar : BRICK_YOU.face,
-                },
-              ]}
-            >
-              {model.intro === null ? (
-                <>
-                  <View style={styles.room}>
-                    {model.bar === null ? null : (
-                      <RoomBar
-                        bar={model.bar}
-                        members={wall}
-                        call={book.call}
-                        canShout={model.shout !== null}
-                        actions={actions}
-                      />
-                    )}
-                    <Main wiring={wiring} />
-                    {isForming ? (
-                      <Animated.View
-                        style={StyleSheet.absoluteFill}
-                        exiting={FORMED}
-                      >
-                        <FormingPage members={wall} figure={readerFigure} />
-                      </Animated.View>
-                    ) : null}
-                  </View>
-                  <Foot wiring={wiring} />
-                </>
-              ) : (
-                <LandingPage
-                  intro={model.intro}
-                  actions={actions}
-                  bottomInset={bottomInset}
+        <LifeGiven wiring={wiring}>
+          <View
+            ref={frame}
+            style={[styles.around, { backgroundColor: ground.bar }]}
+          >
+            <View style={styles.column}>
+              <View
+                style={[
+                  styles.page,
+                  {
+                    paddingTop: keyboard.top,
+                    paddingBottom: model.intro === null ? foot : 0,
+                    backgroundColor:
+                      model.voice.bar === null ? ground.bar : BRICK_YOU.face,
+                  },
+                ]}
+              >
+                {model.intro === null ? (
+                  <>
+                    <View style={styles.room}>
+                      {model.bar === null ? null : (
+                        <RoomBar
+                          bar={model.bar}
+                          members={wall}
+                          call={book.call}
+                          canShout={model.shout !== null}
+                          actions={actions}
+                        />
+                      )}
+                      <Main wiring={wiring} />
+                      {isForming ? (
+                        <Animated.View
+                          style={StyleSheet.absoluteFill}
+                          exiting={FORMED}
+                        >
+                          <FormingPage members={wall} figure={readerFigure} />
+                        </Animated.View>
+                      ) : null}
+                    </View>
+                    <Foot wiring={wiring} />
+                  </>
+                ) : (
+                  <LandingPage
+                    intro={model.intro}
+                    actions={actions}
+                    bottomInset={bottomInset}
+                  />
+                )}
+              </View>
+              {model.bar === null ? (
+                <Pressable
+                  style={[styles.corner, { top: keyboard.top }]}
+                  onLongPress={actions.openDebug}
+                  accessible={false}
+                  focusable={false}
+                  importantForAccessibility="no-hide-descendants"
+                  accessibilityElementsHidden
+                  aria-hidden
+                  testID="debug-corner"
                 />
+              ) : null}
+              {model.open === null ? null : (
+                <Over top={keyboard.top} bottom={keyboard.bottom}>
+                  <OpenPage
+                    wiring={wiring}
+                    here={here}
+                    bottomInset={bottomInset}
+                  />
+                </Over>
               )}
             </View>
-            {model.bar === null ? (
-              <Pressable
-                style={[styles.corner, { top: keyboard.top }]}
-                onLongPress={actions.openDebug}
-                accessible={false}
-                focusable={false}
-                importantForAccessibility="no-hide-descendants"
-                accessibilityElementsHidden
-                aria-hidden
-                testID="debug-corner"
-              />
-            ) : null}
-            {model.open === null ? null : (
-              <Over top={keyboard.top} bottom={keyboard.bottom}>
-                <OpenPage
-                  wiring={wiring}
-                  here={here}
-                  bottomInset={bottomInset}
-                />
-              </Over>
-            )}
+            <Lit wiring={wiring} bottomInset={bottomInset} />
           </View>
-        </View>
+        </LifeGiven>
       </PollContext>
     </MotionContext>
   );

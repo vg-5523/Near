@@ -119,6 +119,22 @@ export function createRoomsOffer(parts: RoomsOfferParts): RoomsOffer {
     }
   }
 
+  function tellDelivered(notice: MessageNotice): void {
+    const told = Object.freeze({
+      id: notice.id,
+      roomId: notice.roomId,
+      memberKey: notice.memberKey,
+      sentAtMs: notice.sentAtMs,
+    });
+    hasTold = true;
+    for (const each of registered) {
+      const { messageDelivered } = each;
+      if (messageDelivered !== undefined) {
+        tell(each.feature, "messageDelivered", () => messageDelivered(told));
+      }
+    }
+  }
+
   const rooms: Rooms = {
     askerIn(userId, roomId) {
       const memberKey = store.memberKeyOf(userId);
@@ -156,6 +172,7 @@ export function createRoomsOffer(parts: RoomsOfferParts): RoomsOffer {
         context.sendToUser(userId, event, payload);
       }
     },
+    noteDelivered: tellDelivered,
     listen(feature, listeners) {
       if (hasTold) {
         throw new FeatureWiringError(
@@ -193,18 +210,6 @@ export function createRoomsOffer(parts: RoomsOfferParts): RoomsOffer {
         }
       }
     },
-    delivered(notice) {
-      const told = Object.freeze({
-        roomId: notice.roomId,
-        sentAtMs: notice.sentAtMs,
-      });
-      hasTold = true;
-      for (const each of registered) {
-        const { messageDelivered } = each;
-        if (messageDelivered !== undefined) {
-          tell(each.feature, "messageDelivered", () => messageDelivered(told));
-        }
-      }
-    },
+    delivered: tellDelivered,
   };
 }

@@ -6,7 +6,8 @@
  * has a grey brick.
  */
 
-import { memo } from "react";
+import { MIN_LIT } from "@proximity/shared/protocol";
+import { memo, use } from "react";
 import {
   FlatList,
   Pressable,
@@ -36,6 +37,8 @@ import { BRICK_FIXED } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BrickText } from "./BrickText";
 import { FullPage } from "./FullPage";
+import { LifeContext } from "./lifeContext";
+import { LightBand } from "./LightBand";
 import { Move } from "./Move";
 import { PersonTile } from "./PersonTile";
 import { PickedMemberBand } from "./PickedMemberBand";
@@ -163,6 +166,9 @@ export function MembersPage({
   actions,
   bottomInset,
 }: MembersPageProps) {
+  const {
+    life: { light, askLight },
+  } = use(LifeContext);
   const isLow = members.length > MEMBERS_WALL.most;
   const { fontScale } = useTheme();
   const across =
@@ -217,8 +223,16 @@ export function MembersPage({
         }
         testID="members-list"
       />
-      {picked === null ? null : (
+      {picked !== null ? (
         <PickedMemberBand member={picked} actions={actions} />
+      ) : light === null || members.length < MIN_LIT ? null : (
+        <LightBand
+          light={light}
+          ask={() => {
+            askLight();
+            actions.closeSheet();
+          }}
+        />
       )}
     </FullPage>
   );

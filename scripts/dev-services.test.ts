@@ -47,6 +47,7 @@ describe("the dev services table", () => {
       DEV_SLOT: "7",
       VOICE_NOTES: "on",
       SHOUTS: "on",
+      LIGHT_UP: "on",
     });
     expect(server.proof).toEqual({ kind: "whoami" });
   });

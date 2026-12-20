@@ -230,6 +230,7 @@ function sendRequest(core: VoiceCore, rooms: Rooms): RequestHandler {
       expiresAtMs: sentAtMs + settings.playableMs,
     });
     core.tellState(roomId, memberKey);
+    rooms.noteDelivered({ id: memoId, roomId, memberKey, sentAtMs });
     core.log.debug("voice memo delivered", {
       roomId,
       durationMs,

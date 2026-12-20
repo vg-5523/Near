@@ -193,6 +193,13 @@ Not here: the wire types, which are in `packages/shared/src/protocol/`. The gate
 - **A pause unmounts the whole room page** (`RoomScreen`, `ChatScreen`; `usePause` is called above both), so nothing of the room is left running, and the conversation a tab keeps is removed. What has to outlast a pause is kept above the page or by the server.
 - **The room's call sign is never cut.** `hasWallSpace` (`components/brick/roomWall.ts`) takes the wall out of the top bar where the keys leave too little beside the longest call sign, by widths written in `ROOM_BAR`. A third key there, or a wider one, changes them.
 - **What a silenced member sent is left out where the page's rows are made, not in what is kept,** so it is there again when they are heard.
+- **What the room is besides its conversation comes to the Brickwork parts by context** (`lifeContext.ts`, given once in `BrickRoomPage`): the reactions, the wave, the light, and what each of them can do. A row reads its own message's reactions from it, so a reaction does not make the page's rows again. Outside a provider it is `NO_LIFE`, where nothing can be done, which is how the gallery's scenes stand still.
+- **Holding a message is `useHoldToReact`, and a press inside it has to pass the hold on.** A voice note's play key and its wave take presses of their own, so each is given the same hold; a new key inside a message needs it too.
+- **A message's text can be selected only while it is undelivered.** Selecting and holding are the same touch. The page that a hold opens has the text to select.
+- **An emoji is drawn by `EmojiText` and by nothing else.** It has no font family, so the phone's own emoji font draws it; the page's font would show a box.
+- **`lib/emojiList.ts` is made by `scripts/emoji-list.ts`,** from Unicode's files, and is not edited.
+- **Going dark is done on the phone first.** `answerLight(false)` marks the light as declined, which takes the lit page away with no connection, and an effect tells the server once there is one.
+- **`uiautomator dump` fails while a lit page is up,** because the time left changes each second, and then an earlier dump is read again. Judge that page by a picture.
 
 ## What has gone wrong
 

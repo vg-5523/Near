@@ -114,12 +114,15 @@
 import type {
   EventPayload,
   JoinedRoom,
+  LightState,
   PollsState,
   RequestReply,
   RoomState,
   VoiceMemo,
   HeardShout,
 } from "@proximity/shared/protocol";
+import type { LightStage } from "./light";
+import type { HeardWave, Waver } from "./waves";
 
 /** How many lines the log keeps; older ones are dropped. */
 export const MAX_LOG_ENTRIES = 300;
@@ -160,8 +163,26 @@ export interface ShoutMarker {
   readonly from: HeardShout["from"];
 }
 
+/** What a marker line says about the waves that came one after another: who waved, once each, in order. */
+export interface WavesMarker {
+  readonly code: "waves";
+  readonly wavers: readonly Waver[];
+}
+
+/** What a marker line says about a light the room was asked for. */
+export interface LightMarker {
+  readonly code: "light";
+  readonly lightId: string;
+  /** Who asked, with the nickname they had. */
+  readonly from: Waver;
+  readonly stage: LightStage;
+  /** The most who were lit at once, as far as the app was told; 0 for none. */
+  readonly most: number;
+}
+
 /** What a marker line says. */
-export type LogMarker = MergeMarker | PollMarker | ShoutMarker;
+export type LogMarker =
+  MergeMarker | PollMarker | ShoutMarker | WavesMarker | LightMarker;
 
 /** A delivered message, as the server sends it. */
 export type DeliveredMessage = EventPayload<"message:delivered">;
@@ -204,7 +225,7 @@ export type LogEntry =
       readonly isGone: boolean;
     }
   | {
-      /** A line that marks a merge, `merged:<room id entered>` or `joined:<room id that joined>`, a poll that opened, `poll:<poll id>`, or a shout, `shout:<shout id>`. */
+      /** A line that marks a merge, `merged:<room id entered>` or `joined:<room id that joined>`, a poll that opened, `poll:<poll id>`, a shout, `shout:<shout id>`, waves, `waves:<the first one's id>`, or a light, `light:<light id>`. */
       readonly kind: "marker";
       readonly key: string;
       readonly marker: LogMarker;
@@ -308,6 +329,8 @@ export type MessageLogAction =
     }
   | { readonly type: "polls"; readonly state: PollsState }
   | { readonly type: "shout"; readonly shout: HeardShout }
+  | { readonly type: "wave"; readonly wave: HeardWave }
+  | { readonly type: "light"; readonly state: LightState }
   | { readonly type: "voice"; readonly memo: VoiceMemo }
   | { readonly type: "voiceGone"; readonly memoId: string };
 
@@ -639,6 +662,100 @@ function withShout(
   return { ...log, ...newest(log, [...log.entries, line]) };
 }
 
+/**
+ * `log` with `wave` told in it: in its last line when that is of waves and
+ * this member's is not among them, and otherwise in a line of its own. A wave
+ * of another room is left out.
+ */
+function withWave(
+  log: MessageLog,
+  { id, roomId, memberKey, nickname }: HeardWave,
+): MessageLog {
+  if (roomId !== log.roomId) {
+    return log;
+  }
+  const waver: Waver = { memberKey, nickname };
+  const last = log.entries.at(-1);
+  if (
+    last?.kind === "marker" &&
+    last.marker.code === "waves" &&
+    !last.marker.wavers.some((each) => each.memberKey === memberKey)
+  ) {
+    const wavers = [...last.marker.wavers, waver];
+    return {
+      ...log,
+      entries: [
+        ...log.entries.slice(0, -1),
+        { ...last, marker: { code: "waves", wavers } },
+      ],
+    };
+  }
+  const line: LogEntry = {
+    kind: "marker",
+    key: `waves:${id}`,
+    marker: { code: "waves", wavers: [waver] },
+  };
+  return { ...log, ...newest(log, [...log.entries, line]) };
+}
+
+/**
+ * `log` with the line of the room's light as it stands: a new line when the
+ * light has none, and the line it has, where it is, when its stage or its
+ * count is another. A light that is over ends the line it has and adds none.
+ */
+function withLight(
+  log: MessageLog,
+  { roomId, light, last }: LightState,
+): MessageLog {
+  const lightId = light?.id ?? last?.id;
+  if (roomId !== log.roomId || lightId === undefined) {
+    return log;
+  }
+  const key = `light:${lightId}`;
+  const known = log.entries.find(
+    (entry) => entry.kind === "marker" && entry.key === key,
+  );
+  const was =
+    known?.kind === "marker" && known.marker.code === "light"
+      ? known.marker
+      : null;
+  if (light === null) {
+    const most = last?.most ?? 0;
+    return was === null || (was.stage === "over" && was.most === most)
+      ? log
+      : withMarker(log, key, { ...was, stage: "over", most });
+  }
+  const stage: LightStage = light.isLit ? "lit" : "asking";
+  const most = light.isLit ? Math.max(was?.most ?? 0, light.count) : 0;
+  if (was === null) {
+    const line: LogEntry = {
+      kind: "marker",
+      key,
+      marker: { code: "light", lightId, from: light.from, stage, most },
+    };
+    return { ...log, ...newest(log, [...log.entries, line]) };
+  }
+  return was.stage === stage && was.most === most
+    ? log
+    : withMarker(log, key, { ...was, stage, most });
+}
+
+/** `log` with the marker of the line `key` replaced, where it is. */
+function withMarker(
+  log: MessageLog,
+  key: string,
+  marker: LogMarker,
+): MessageLog {
+  return {
+    ...log,
+    entries: log.entries.map((entry) =>
+      entry.kind === "marker" && entry.key === key
+        ? { ...entry, marker }
+        : entry,
+    ),
+  };
+}
+
 /** The log with the app's own message `token` added at the foot as pending: a carried line when it names a room other than the log's. */
 function sent(
   log: MessageLog,
@@ -719,6 +836,10 @@ export function messageLogReducer(
       return withPolls(log, action.state);
     case "shout":
       return withShout(log, action.shout);
+    case "wave":
+      return withWave(log, action.wave);
+    case "light":
+      return withLight(log, action.state);
     case "voice":
       return withVoice(log, action.memo);
     case "voiceGone":

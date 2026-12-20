@@ -34,11 +34,15 @@ import { NEW_FOR_MS } from "../../theme/parts/motion";
 import { TRANSCRIPT_LIST } from "../../theme/parts/transcript";
 import { say } from "../../wording";
 import { isScrollBarShown } from "../transcriptScrollBar";
+import { BrickKey } from "./BrickKey";
 import { BrickText } from "./BrickText";
 import { ChangeRow, GapRow, JoinRow } from "./EventRow";
+import { LifeContext } from "./lifeContext";
+import { LightBrick } from "./LightBrick";
 import { MessageBrick } from "./MessageBrick";
 import { PollBrick } from "./PollBrick";
 import { ShoutBrick } from "./ShoutBrick";
+import { WaveRow } from "./WaveRow";
 import { useGround } from "./useGround";
 
 /** Props of `Conversation`. */
@@ -62,6 +66,7 @@ const styles = StyleSheet.create({
     paddingTop: CONVERSATION.emptyPadTop,
     maxWidth: CONVERSATION.emptyMaxWidth,
   },
+  wave: { alignItems: "flex-start", paddingTop: CONVERSATION.wavePadTop },
 });
 
 /** What the list knows a row by. */
@@ -112,6 +117,24 @@ function Row({
           return <PollBrick row={row} isNew={isNew} />;
         case "chat.shout":
           return <ShoutBrick row={row} isNew={isNew} />;
+        case "chat.light":
+          return <LightBrick row={row} isNew={isNew} />;
+        case "chat.waves":
+          return (
+            <WaveRow
+              row={row}
+              isNew={isNew}
+              isLast={
+                !rows
+                  .slice(index + 1)
+                  .some(
+                    (later) =>
+                      later.kind === "marker" &&
+                      later.sentence === "chat.waves",
+                  )
+              }
+            />
+          );
         default:
           return <JoinRow row={row} isNew={isNew} />;
       }
@@ -123,6 +146,26 @@ function changeKey(row: QuietRow): string {
   return "count" in row
     ? `${row.kind}:${String(row.count)}:${row.figures.join()}`
     : `${row.kind}:${String(row.figure)}`;
+}
+
+/** The key to wave while nobody has written, unless the card under it has one. */
+function EmptyWave() {
+  const {
+    life: { canWave, wave },
+    isWaveOnCard,
+  } = use(LifeContext);
+  return canWave && !isWaveOnCard ? (
+    <View style={styles.wave}>
+      <BrickKey
+        look="white"
+        size="small"
+        word={say("wave.do")}
+        sign="wave"
+        onPress={wave}
+        testID="empty-wave"
+      />
+    </View>
+  ) : null;
 }
 
 /** What stands under the last row: what changed last in the room, and the sentence of a conversation with no message. */
@@ -142,6 +185,7 @@ const Foot = memo(function Foot({
           <BrickText role="body" color={soft} testID="no-messages">
             {say(emptySentence)}
           </BrickText>
+          <EmptyWave />
         </View>
       )}
     </View>

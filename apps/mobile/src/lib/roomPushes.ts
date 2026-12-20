@@ -30,7 +30,11 @@ export function followRoomPushes(
   const stopShouts = client.on("shout:heard", (shout) => {
     dispatch({ type: "shout", shout });
   });
+  const stopWaves = client.on("wave:waved", (wave) => {
+    dispatch({ type: "wave", wave });
+  });
   return () => {
+    stopWaves();
     stopShouts();
     stopRooms();
     stopMessages();

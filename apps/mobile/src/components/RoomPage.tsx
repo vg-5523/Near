@@ -130,7 +130,9 @@ function openSheet(
         </Sheet>
       );
     case "shout":
-      // This look has no page to shout from, and no key that opens one.
+    case "react":
+    case "reactions":
+      // This look has no page to shout or react from, and no key that opens one.
       return null;
   }
 }

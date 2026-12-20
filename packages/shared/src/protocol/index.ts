@@ -28,3 +28,7 @@ export * from "./nearby.ts";
 export * from "./pause.ts";
 export * from "./silenced.ts";
 export * from "./shout.ts";
+export * from "./reactions.ts";
+export * from "./waves.ts";
+export * from "./pulse.ts";
+export * from "./light.ts";

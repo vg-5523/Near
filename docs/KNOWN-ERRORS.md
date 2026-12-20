@@ -243,6 +243,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Fix:** every test in `scripts/lib/processes.test.ts` that starts PowerShell passes `POWERSHELL_TEST_TIMEOUT_MS` (30 s) as its time limit, and a new test there that starts PowerShell takes the same limit (the lead's brief, 2026-11-15). 30 s is four times the slowest of these tests measured under load, and leaves about 6 s for each of the five or more PowerShell starts in the file's heaviest test. Prettier lays out a test given a named limit over several lines; it keeps the one-line `it("…", () => {` form only for a number literal.
 - **Also seen as:** `FAIL scripts/lib/processes.test.ts > queryCreationTimes > reads this process's creation time the same twice, near its start: Error: Test timed out in 5000ms.`, on 2026-11-14, on a branch that did not touch `scripts/lib/processes.ts`, recorded then with its cause not confirmed.
 - **Also seen as:** `FAIL scripts/lib/setup.test.ts > liveRecords > finds a recorded process that is running, here this test's own`, at 5,725 ms in one whole run of the gate on 2026-12-19. The same test took about 950 ms in each of three runs alone.
+- **Also seen as:** the same `setup.test.ts` test together with `FAIL scripts/lib/slots.test.ts > claimSlot > refuses when every slot is taken`, on 2026-12-19, in the first gate after `npm run setup` had reinstalled the worktree. Run by themselves straight after, they took 1,006 and 665 ms and passed.
 - **Also seen:** 2026-11-15, once in three runs of the gate in the room polls fixes worktree, on a branch that did not touch `scripts/`; the runs before and after passed unchanged.
 
 ### Symptom: a heredoc to `python` from the Bash tool never returns
@@ -451,6 +452,11 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Where:** the poll's question, on an Android 15 emulator in Expo Go 58.0.7, 2026-12-19, with `lineHeight: undefined` in the field's style.
 - **Cause:** confirmed by putting the line height back and changing nothing else. Why a field without one does this was not looked for.
 - **Fix:** a field keeps its role's line height.
+
+### `TypeError: Cannot use 'in' operator to search for 'key' in undefined`
+- **Where:** the web build, Enter pressed on a focused `Pressable` with a long press, in headless Chrome, 2026-12-19.
+- **Cause:** react-native-web calls `onPress` for a key with the browser's own event, which has no `nativeEvent`, though the type says it has.
+- **Fix:** `event.nativeEvent ?? event` (`components/brick/useHoldToReact.ts`).
 
 ### `[runtime not ready]: TypeError: Cannot read property 'EventEmitter' of undefined`
 - **Where:** the first time the app is opened in Expo Go after an Android 15 emulator starts, on both starts of 2026-12-19. Never at a later open, and not on Vrishin's iPhone.

@@ -409,9 +409,17 @@ describe("the rooms offer", () => {
         .soft(await receivedSince(scene, "Ben", since, DELIVERY_NAMES))
         .toEqual(["event message:delivered", "event connection:welcome"]);
       const notices = probe.told.slice(told);
-      expect
-        .soft(notices)
-        .toEqual([{ kind: "message", notice: { roomId, sentAtMs } }]);
+      expect.soft(notices).toEqual([
+        {
+          kind: "message",
+          notice: {
+            id: expect.any(String) as string,
+            roomId,
+            memberKey: scene.keyOf("Ada"),
+            sentAtMs,
+          },
+        },
+      ]);
       expect.soft(JSON.stringify(notices)).not.toContain("quietly");
 
       const refused = await scene.send("Ada", roomIdOf(99), "elsewhere");

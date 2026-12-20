@@ -49,6 +49,7 @@
 import type { WordHider } from "./cussFilter";
 import { isSameFields } from "./keep";
 import { lineSentAtMs, wasNotHeard, type Listening } from "./listening";
+import type { LightStage } from "./light";
 import { memberCue } from "./memberCue";
 import { senderNickname, type SeenNicknames } from "./memberList";
 import {
@@ -135,7 +136,7 @@ export interface NotHeardRow {
   readonly beforeJoin: null;
 }
 
-/** A line that marks a merge, a poll that opened or a shout, with its sentence's code. */
+/** A line that marks a merge, a poll that opened, a shout, waves or a light, with its sentence's code. */
 export type MarkerRow =
   | {
       readonly kind: "marker";
@@ -181,6 +182,35 @@ export type MarkerRow =
       readonly figure: number | null;
       readonly isOwn: boolean;
       readonly sentAtMs: number;
+    }
+  | {
+      /** The waves that came one after another. */
+      readonly kind: "marker";
+      readonly key: string;
+      readonly sentence: "chat.waves";
+      /** How many people waved, the reader among them. */
+      readonly count: number;
+      /** The first two who waved and are not the reader, as the conversation names them now. */
+      readonly first: string | null;
+      readonly second: string | null;
+      readonly isReaderIn: boolean;
+      /** The figure of the first who waved and is not the reader; the reader's own when nobody else did. */
+      readonly figure: number;
+    }
+  | {
+      /** A light the room was asked for. */
+      readonly kind: "marker";
+      readonly key: string;
+      readonly sentence: "chat.light";
+      readonly count: null;
+      readonly lightId: string;
+      /** Who asked, as the conversation names them now. */
+      readonly nickname: string;
+      readonly figure: number;
+      readonly isOwn: boolean;
+      readonly stage: LightStage;
+      /** The most who were lit at once. */
+      readonly most: number;
     };
 
 /** One row of the conversation. */
@@ -293,6 +323,46 @@ function markerRow(
             : memberFigure(input.cues, input.roomId, from.memberKey),
         isOwn: from?.memberKey === input.you,
         sentAtMs,
+      };
+    }
+    case "waves": {
+      const others = marker.wavers.filter(
+        ({ memberKey }) => memberKey !== input.you,
+      );
+      const nameAt = (i: number) => {
+        const waver = others[i];
+        return waver === undefined
+          ? null
+          : senderNickname({ roomId: input.roomId, ...waver }, input.seen);
+      };
+      return {
+        kind: "marker",
+        key,
+        sentence: "chat.waves",
+        count: marker.wavers.length,
+        first: nameAt(0),
+        second: nameAt(1),
+        isReaderIn: others.length < marker.wavers.length,
+        figure: memberFigure(
+          input.cues,
+          input.roomId,
+          others[0]?.memberKey ?? input.you,
+        ),
+      };
+    }
+    case "light": {
+      const { lightId, from, stage, most } = marker;
+      return {
+        kind: "marker",
+        key,
+        sentence: "chat.light",
+        count: null,
+        lightId,
+        nickname: senderNickname({ roomId: input.roomId, ...from }, input.seen),
+        figure: memberFigure(input.cues, input.roomId, from.memberKey),
+        isOwn: from.memberKey === input.you,
+        stage,
+        most,
       };
     }
     case "roomJoined":

@@ -177,6 +177,51 @@ describe("keeping the log", () => {
     expect(readKeptLog(keptLogText(log))).toEqual(log);
   });
 
+  it.each([
+    ["asked for", { isLit: false, count: 1 }, "asking"],
+    ["lit", { isLit: true, count: 2 }, "lit"],
+    ["over", null, "over"],
+  ])(
+    "reads back a line of waves, and that of a light that is %s",
+    (_, light, stage) => {
+      const you = { memberKey: "m2", nickname: "Kind Owl" };
+      const asked = {
+        id: "1-2",
+        from: you,
+        colour: null,
+        isLit: false,
+        count: 1,
+        isYours: false,
+        endsAtMs: 9,
+      };
+      const toldOf = (now: typeof asked | null): MessageLogAction => ({
+        type: "light",
+        state: {
+          roomId: ROOM,
+          isOn: true,
+          light: now,
+          last: now === null ? { id: asked.id, most: 2 } : null,
+          nextAtMs: null,
+          litMs: 60_000,
+        },
+      });
+      const log = run(
+        roomAction(roomState(ROOM)),
+        {
+          type: "wave",
+          wave: { id: "1-1", roomId: ROOM, sentAtMs: 1, ...you },
+        },
+        toldOf(asked),
+        toldOf(light === null ? null : { ...asked, ...light }),
+      );
+      expect(log.entries).toHaveLength(2);
+      expect(log.entries[1]).toMatchObject({
+        marker: { code: "light", stage },
+      });
+      expect(readKeptLog(keptLogText(log))).toEqual(log);
+    },
+  );
+
   it("spec 009 case 8: leaves a voice memo out, and keeps every other line", () => {
     const log = busyLog();
     const withMemo = messageLogReducer(log, {

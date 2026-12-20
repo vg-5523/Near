@@ -21,6 +21,7 @@ import {
   // DIAG(android-position)
   REPORT_INTERVAL_MS,
   type Whoami,
+  MAX_PULSE_MESSAGES,
 } from "@proximity/shared/protocol";
 import type { AddressParams } from "./lib/addressParams";
 import {
@@ -32,6 +33,7 @@ import {
   formatTime,
   formatWait,
 } from "./lib/format";
+import type { LightStage } from "./lib/light";
 import type { PollOutcome } from "./lib/pollBook";
 import type { PollNotice } from "./lib/polls";
 import type { MadeUpPosition, SavedPosition } from "./lib/positionSource";
@@ -431,6 +433,40 @@ function pollOutcome(outcome: PollOutcome, votes: number): string {
 /** What follows the reader's own name, on their messages and in the member list. */
 const READER_MARK = " (you)";
 
+/** Who waved, by name while there are few. */
+function whoWaved({
+  count,
+  first,
+  second,
+  isReaderIn,
+}: {
+  count: number;
+  first: string | null;
+  second: string | null;
+  isReaderIn: boolean;
+}): string {
+  const others = isReaderIn ? count - 1 : count;
+  if (isReaderIn) {
+    return others === 0
+      ? "You waved."
+      : others === 1
+        ? `You and ${first ?? "someone"} waved.`
+        : `You and ${String(others)} others waved.`;
+  }
+  return others === 1
+    ? `${first ?? "Someone"} waved.`
+    : others === 2
+      ? `${first ?? "Someone"} and ${second ?? "someone"} waved.`
+      : `${String(others)} people waved.`;
+}
+
+/** How a light ended. */
+function lightOver(most: number): string {
+  return most === 0
+    ? "Nobody else said yes, so nobody lit up."
+    : `${String(most)} people lit up.`;
+}
+
 const SENTENCES = {
   "app.loading": () => "Starting…",
   "app.crashed": () => "Something in the app failed. The details are below.",
@@ -528,6 +564,21 @@ const SENTENCES = {
     `${values.nickname ?? "Someone no longer in the room"} asked the room: “${values.question}” Tap to vote.`,
   "chat.shout": (values: { nickname: string | null; text: string }) =>
     `${values.nickname ?? "Someone in another room"} shouted: “${values.text}”`,
+  "chat.waves": (values: {
+    count: number;
+    first: string | null;
+    second: string | null;
+    isReaderIn: boolean;
+  }) => whoWaved(values),
+  "chat.light": (values: {
+    nickname: string;
+    isOwn: boolean;
+    stage: LightStage;
+    most: number;
+  }) =>
+    values.stage === "over"
+      ? lightOver(values.most)
+      : `${values.isOwn ? "You" : values.nickname} asked the room to light up together.`,
   "chat.pending": () => "Sending…",
   "chat.sent": () => "Sent.",
   "chat.notDelivered": () =>
@@ -644,9 +695,9 @@ const SENTENCES = {
   "silence.about": (values: { nickname: string }) => `About ${values.nickname}`,
   "silence.hint": () => "Press somebody to silence them.",
   "silence.note": () =>
-    "Silence them and you stop seeing what they write and say. They aren't told.",
+    "Silence them and you stop seeing what they write, say and react with. They aren't told.",
   "silence.isOn": () =>
-    "You don't see what they write or say. They aren't told.",
+    "You don't see what they write, say or react with. They aren't told.",
   "silence.failed": () => "That didn't work. Try again.",
   "silence.do": () => "Silence",
   "silence.hear": () => "Hear them again",
@@ -667,6 +718,95 @@ const SENTENCES = {
   "pause.goOn": () => "Go on",
   "pause.goOnIn": (values: { waitMs: number }) =>
     `Go on in ${formatLength(Math.ceil(values.waitMs / 1_000) * 1_000)}`,
+  "pulse.lately": (values: { messages: number; windowMs: number }) =>
+    `${values.messages >= MAX_PULSE_MESSAGES ? `More than ${String(MAX_PULSE_MESSAGES - 1)} messages` : values.messages === 1 ? "1 message" : `${String(values.messages)} messages`} in the last ${formatWait(values.windowMs)}.`,
+  "pulse.quiet": (values: { windowMs: number }) =>
+    `Nobody has written in the last ${formatWait(values.windowMs)}.`,
+  "pulse.new": () => "Nobody has written yet.",
+
+  "wave.do": () => "Wave",
+  "wave.back": () => "Wave back",
+  "wave.offline": () => "You're not connected, so nobody saw you wave.",
+  "wave.notAnswered": () =>
+    "The server didn't answer. Your wave may not have arrived.",
+  "wave.tooSoon": () => "You waved a little while ago.",
+  "wave.notTaken": () => "Your wave didn't go through.",
+
+  "react.title": () => "React",
+  "react.hint": () => "Press and hold to react.",
+  "react.open": () => "React to this message",
+  "react.search": () => "Find an emoji",
+  "react.none": () => "No emoji goes by that.",
+  "react.group.faces": () => "Faces",
+  "react.group.people": () => "People",
+  "react.group.animals": () => "Animals and plants",
+  "react.group.food": () => "Food and drink",
+  "react.group.places": () => "Places and travel",
+  "react.group.activities": () => "Things to do",
+  "react.group.objects": () => "Objects",
+  "react.group.symbols": () => "Symbols",
+  "react.group.flags": () => "Flags",
+  "react.takeBack": () => "Take yours back",
+  "reactions.title": () => "Who reacted",
+  "reactions.key": (values: {
+    name: string;
+    count: number;
+    isYours: boolean;
+  }) =>
+    `${values.name}, ${String(values.count)}${values.isYours ? ", yours too" : ""}. Press and hold to see who.`,
+  "reactions.nobody": () => "Nobody's reaction is left.",
+  "reactions.left": () => "Someone who left",
+  "reactions.voice": (values: { durationMs: number }) =>
+    `Voice note, ${formatLength(values.durationMs)}`,
+  "reaction.offline": () =>
+    "You're not connected, so your reaction wasn't sent.",
+  "reaction.notAnswered": () =>
+    "The server didn't answer. Your reaction may not have arrived.",
+  "reaction.tooFast": () => "That's a lot of reactions. Wait a moment.",
+  "reaction.gone": () => "That message can't be reacted to any more.",
+  "reaction.notEmoji": () => "That isn't an emoji the room can show.",
+  "reaction.notTaken": () => "Your reaction didn't go through.",
+
+  "light.open": () => "Light up together",
+  "light.about": (values: { litMs: number }) =>
+    `Everyone here is asked, with your name on it. Whoever says yes gets the same colour on their whole screen for ${formatWait(values.litMs)}, and so do you.`,
+  "light.askNow": () => "Ask the room",
+  "light.notNow": () => "Not now",
+  "light.rest": (values: { waitMs: number }) =>
+    `This room was asked not long ago. You can ask in ${formatWait(values.waitMs)}.`,
+  "light.standing": () => "Somebody has asked. The question is in the chat.",
+  "light.asks": (values: {
+    nickname: string;
+    isOwn: boolean;
+    isPast: boolean;
+  }) =>
+    `${values.isOwn ? "You" : values.nickname} ${values.isPast ? "asked" : values.isOwn ? "ask" : "asks"}`,
+  "light.question": () => "Light up together?",
+  "light.why": () =>
+    "Your whole screen turns one colour, the same for everyone who says yes, so people here can see who you are.",
+  "light.waiting": () =>
+    "Nobody is lit yet. Your screen lights up when somebody else says yes.",
+  "light.lit": (values: { count: number }) =>
+    `${String(values.count)} people are lit up. Say yes and your whole screen turns the same colour, so people here can see who you are.`,
+  "light.declined": () => "You're staying dark.",
+  "light.passed": () => "That's over.",
+  "light.yes": () => "Light up",
+  "light.no": () => "Not me",
+  "light.takeBack": () => "Take it back",
+  "light.count": (values: { count: number }) => `${String(values.count)} lit`,
+  "light.left": (values: { leftMs: number }) =>
+    `Goes dark in ${formatLength(values.leftMs)}`,
+  "light.showName": () => "Show my name",
+  "light.hideName": () => "Hide my name",
+  "light.dark": () => "Go dark",
+  "light.offline": () => "You're not connected, so that wasn't sent.",
+  "light.notAnswered": () =>
+    "The server didn't answer. That may not have arrived.",
+  "light.tooSoon": () => "This room was asked not long ago.",
+  "light.alreadyAsked": () => "Somebody has asked already.",
+  "light.ended": () => "That's over already.",
+  "light.notTaken": () => "That didn't go through.",
+
   "shout.title": () => "Shout",
   "shout.open": () => "Shout to the rooms near you",
   "shout.field": () => "What do you want to shout?",
@@ -737,6 +877,20 @@ const SENTENCES = {
   "polls.noneOpen": () => "No poll is open right now.",
   "polls.askSomething": () => "Ask the room something",
   "polls.askTitle": () => "Ask the room",
+  "polls.ready": () => "Ready to ask. Press one to fill it in.",
+  "polls.ownWords": () => "Or write your own.",
+  // The words of each ready-made poll, and its answers, one on each line.
+  "polls.ready.loud": () => "Too loud in here?",
+  "polls.ready.loud.answers": () => "Yes, too loud\nIt's fine\nLouder, please",
+  "polls.ready.hungry": () => "Anyone hungry?",
+  "polls.ready.hungry.answers": () => "Starving\nA little\nNo",
+  "polls.ready.staying": () => "Staying or going?",
+  "polls.ready.staying.answers": () => "Staying\nLeaving soon\nNot sure",
+  "polls.ready.firstTime": () => "First time here?",
+  "polls.ready.firstTime.answers": () =>
+    "First time\nBeen before\nI'm always here",
+  "polls.ready.from": () => "Where's everyone from?",
+  "polls.ready.from.answers": () => "Nearby\nAnother town\nAnother country",
   "polls.yourQuestion": () => "Your question",
   "polls.askNote": (values: { openForMs: number }) =>
     `It stays open for ${formatWait(values.openForMs)}. The room sees how many voted for each answer, never who.`,

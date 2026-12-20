@@ -25,6 +25,7 @@ import { createWordHider } from "../lib/cussFilter";
 import { CUSS_LIST } from "../lib/cussList";
 import { closeCard } from "../lib/roomChange";
 import { canOpenSettings } from "../lib/openSettings";
+import { NO_LIFE } from "../lib/roomLife";
 import {
   NO_SILENCE,
   nextRoomPage,
@@ -136,7 +137,14 @@ export function ScenePage({ scene, data, frame }: ScenePageProps) {
   const page = (insets: PageInsets) => (
     <View style={[styles.device, { paddingTop: insets.top }]}>
       <BrickRoomPage
-        wiring={{ model, actions, draft, pollsPanel: null }}
+        wiring={{
+          model,
+          actions,
+          draft,
+          pollsPanel: null,
+          life: NO_LIFE,
+          about: null,
+        }}
         bottomInset={insets.bottom}
       />
     </View>

@@ -6,7 +6,7 @@
  */
 
 import { memo, useEffect, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { pairOf } from "../../lib/personLook";
 import type { RoomPageActions } from "../../lib/roomPage";
@@ -20,7 +20,9 @@ import { BrickKey } from "./BrickKey";
 import { BrickText } from "./BrickText";
 import { MessageRun } from "./MessageRun";
 import { Move, useGliding } from "./Move";
+import { ReactionChips } from "./ReactionChips";
 import { useGround } from "./useGround";
+import { useHoldToReact } from "./useHoldToReact";
 import { VoiceBrick } from "./VoiceBrick";
 
 /** How long a line may be on its way before the page says so. */
@@ -52,6 +54,7 @@ const styles = StyleSheet.create({
   onItsWay: { opacity: MESSAGE_BRICK.onItsWayOpacity },
   here: { opacity: 1 },
   failed: { borderWidth: MESSAGE_BRICK.failedBorder },
+  held: { flexShrink: 1, cursor: "auto" },
   why: {
     alignItems: "flex-end",
     gap: MESSAGE_BRICK.whyGap,
@@ -74,6 +77,29 @@ function AfterAWhile({ children }: { readonly children: ReactNode }) {
     };
   }, []);
   return isLate ? children : null;
+}
+
+/** A brick, to be held to react to it once it is delivered. It is the same element before and after, so that the brick stays as it is drawn. */
+function Held({
+  row,
+  children,
+}: {
+  readonly row: MessageRow;
+  readonly children: ReactNode;
+}) {
+  const held = useHoldToReact(row);
+  return (
+    <Pressable
+      {...held?.hold}
+      onPress={held?.onKey}
+      disabled={held === null}
+      accessibilityHint={held === null ? undefined : say("react.hint")}
+      style={styles.held}
+      testID="message-hold"
+    >
+      {children}
+    </Pressable>
+  );
 }
 
 /** How the reader's own line stands, under it; nothing once it is delivered. */
@@ -160,6 +186,7 @@ function MessageBrickView({
             voicePositionMs={voicePositionMs}
           />
         </Move>
+        <ReactionChips messageId={row.key} isOwn={isOwn} />
       </MessageRun>
     );
   }
@@ -172,36 +199,42 @@ function MessageBrickView({
       isNew={isComing}
       testID="message-row"
     >
-      <Move
-        way={way}
-        isNew={isComing}
-        style={[
-          styles.brick,
-          isOwn && isHead ? styles.ownHead : null,
-          isFailed
-            ? [styles.failed, { borderColor: onGround }]
-            : { backgroundColor: pair.face },
-        ]}
-      >
-        <Animated.View
-          style={[state === "pending" ? styles.onItsWay : styles.here, arrives]}
+      <Held row={row}>
+        <Move
+          way={way}
+          isNew={isComing}
+          style={[
+            styles.brick,
+            isOwn && isHead ? styles.ownHead : null,
+            isFailed
+              ? [styles.failed, { borderColor: onGround }]
+              : { backgroundColor: pair.face },
+          ]}
         >
-          {isHead && !isOwn ? (
-            <BrickText role="sender" color={pair.deep} testID="sender">
-              {name}
-            </BrickText>
-          ) : null}
-          <BrickText
-            role="message"
-            color={isFailed ? onGround : BRICK_FIXED.ink}
-            lines={state === "refused" ? MESSAGE_ROW.refusedLines : undefined}
-            isSelectable
-            testID="message-text"
+          <Animated.View
+            style={[
+              state === "pending" ? styles.onItsWay : styles.here,
+              arrives,
+            ]}
           >
-            {row.text}
-          </BrickText>
-        </Animated.View>
-      </Move>
+            {isHead && !isOwn ? (
+              <BrickText role="sender" color={pair.deep} testID="sender">
+                {name}
+              </BrickText>
+            ) : null}
+            <BrickText
+              role="message"
+              color={isFailed ? onGround : BRICK_FIXED.ink}
+              lines={state === "refused" ? MESSAGE_ROW.refusedLines : undefined}
+              isSelectable={state !== null}
+              testID="message-text"
+            >
+              {row.text}
+            </BrickText>
+          </Animated.View>
+        </Move>
+      </Held>
+      <ReactionChips messageId={row.key} isOwn={isOwn} />
       <Standing row={row} tryAgain={tryAgain} />
     </MessageRun>
   );
