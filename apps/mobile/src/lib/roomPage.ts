@@ -112,7 +112,8 @@ import type { PlayingMemo } from "./voicePlayer";
 import type { RecorderPhase, VoiceNotice } from "./voiceRecorder";
 
 /** A sheet over the page. */
-export type OpenSheet = "members" | "name" | "polls" | "shout";
+export type OpenSheet =
+  "members" | "name" | "polls" | "shout" | "react" | "reactions";
 
 /** The page's top and bottom insets: the safe area, or the gallery frame's own. */
 export interface PageInsets {
@@ -339,6 +340,12 @@ export interface RoomPageActions {
   readonly send: () => void;
   readonly changeDraft: (draft: string) => void;
   readonly openSheet: (sheet: OpenSheet) => void;
+  /** Opens the page to react to a message from, or the one of who reacted to it with `emoji` first. */
+  readonly openMessage: (
+    sheet: "react" | "reactions",
+    messageId: string,
+    emoji: string | null,
+  ) => void;
   readonly closeSheet: () => void;
   /** Opens the members sheet with the member picked, or picks them there; `null` picks nobody. */
   readonly pickMember: (memberKey: string | null) => void;

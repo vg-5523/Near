@@ -24,6 +24,7 @@ import { BlockWave } from "./BlockWave";
 import { BrickText } from "./BrickText";
 import { Move, useGive } from "./Move";
 import { PixelIcon } from "./PixelIcon";
+import { useHoldToReact } from "./useHoldToReact";
 
 /** How often the place reached is read while it plays. */
 const POSITION_EVERY_MS = 100;
@@ -71,6 +72,7 @@ function Sound({
   readonly positionMs: number | null;
 }) {
   const [width, setWidth] = useState(0);
+  const hold = useHoldToReact(row);
   const durationMs = row.voiceMs ?? 0;
   const press = ({ nativeEvent }: GestureResponderEvent) => {
     // A browser gives the place within what was pressed under another name.
@@ -92,6 +94,8 @@ function Sound({
           setWidth(event.nativeEvent.layout.width);
         }}
         onPress={press}
+        onLongPress={hold?.hold.onLongPress}
+        delayLongPress={hold?.hold.delayLongPress}
         style={styles.sound}
         testID="voice-seek"
       >
@@ -181,6 +185,7 @@ function PlayKey({ row, pair, playVoice }: VoiceBrickProps) {
       accessibilityLabel={labelOf(voicePhase, row.voiceMs ?? 0)}
       onPress={press}
       onAccessibilityTap={press}
+      {...useHoldToReact(row)?.hold}
       testID="voice-play"
     >
       {({ pressed }) => (

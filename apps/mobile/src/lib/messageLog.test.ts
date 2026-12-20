@@ -7,6 +7,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   type HeardShout,
+  type LightState,
   roomStateOf,
   type PollsState,
   type RoomState,
@@ -1721,5 +1722,112 @@ describe("messageLogReducer, shouts", () => {
     expect(messageLogReducer(told, { type: "shout", shout: elsewhere })).toBe(
       told,
     );
+  });
+});
+
+describe("messageLogReducer, waves", () => {
+  const wave = (
+    id: string,
+    memberKey: string,
+    roomId = "1-7",
+  ): MessageLogAction => ({
+    type: "wave",
+    wave: { id, roomId, sentAtMs: 5, memberKey, nickname: memberKey },
+  });
+  const wavers = (log: MessageLog) =>
+    log.entries.map((entry) =>
+      entry.kind === "marker" && entry.marker.code === "waves"
+        ? `${entry.key} ${entry.marker.wavers.map((each) => each.memberKey).join()}`
+        : entry.kind,
+    );
+
+  it("joins waves that come one after another into one line, and begins another after a message", () => {
+    const log = run(
+      IN_ROOM,
+      wave("1-1", "m2"),
+      wave("1-2", "m3"),
+      { type: "delivered", message: delivered() },
+      wave("1-3", ME),
+    );
+    expect(wavers(log)).toEqual([
+      "waves:1-1 m2,m3",
+      "delivered",
+      `waves:1-3 ${ME}`,
+    ]);
+  });
+
+  it("begins another line for somebody who waves a second time", () => {
+    expect(wavers(run(IN_ROOM, wave("1-1", "m2"), wave("1-2", "m2")))).toEqual([
+      "waves:1-1 m2",
+      "waves:1-2 m2",
+    ]);
+  });
+
+  it("leaves out a wave told in another room", () => {
+    const log = run(IN_ROOM);
+    expect(messageLogReducer(log, wave("1-1", "m2", "1-9"))).toBe(log);
+  });
+});
+
+describe("messageLogReducer, a light", () => {
+  const FROM = { memberKey: "m2", nickname: "Kind Owl" };
+  const light = (
+    now: { readonly isLit: boolean; readonly count: number } | null,
+    last: LightState["last"] = null,
+    roomId = "1-7",
+  ): MessageLogAction => ({
+    type: "light",
+    state: {
+      roomId,
+      isOn: true,
+      light:
+        now === null
+          ? null
+          : {
+              id: "1-1",
+              from: FROM,
+              colour: null,
+              isYours: false,
+              endsAtMs: 9,
+              ...now,
+            },
+      last,
+      nextAtMs: null,
+      litMs: 60_000,
+    },
+  });
+  const ASKED = light({ isLit: false, count: 1 });
+  const line = (stage: string, most: number) => ({
+    kind: "marker",
+    key: "light:1-1",
+    marker: { code: "light", lightId: "1-1", from: FROM, stage, most },
+  });
+
+  it("is one line, where it was asked, from the question to how many lit up", () => {
+    const asked = run(IN_ROOM, ASKED, {
+      type: "delivered",
+      message: delivered(),
+    });
+    expect(asked.entries[0]).toEqual(line("asking", 0));
+    const lit = messageLogReducer(asked, light({ isLit: true, count: 3 }));
+    expect(lit.entries[0]).toEqual(line("lit", 3));
+    const fewer = messageLogReducer(lit, light({ isLit: true, count: 2 }));
+    expect(fewer).toBe(lit);
+    const over = messageLogReducer(fewer, light(null, { id: "1-1", most: 4 }));
+    expect(over.entries).toEqual([line("over", 4), asked.entries[1]]);
+    expect(messageLogReducer(over, light(null, { id: "1-1", most: 4 }))).toBe(
+      over,
+    );
+  });
+
+  it("has no line for a light that was over before the reader came, for none, or for another room's", () => {
+    const log = run(IN_ROOM);
+    for (const action of [
+      light(null, { id: "1-1", most: 4 }),
+      light(null),
+      light({ isLit: true, count: 2 }, null, "1-9"),
+    ]) {
+      expect(messageLogReducer(log, action)).toBe(log);
+    }
   });
 });

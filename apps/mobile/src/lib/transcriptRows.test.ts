@@ -19,7 +19,7 @@ import {
 } from "./listening";
 import { memberCue } from "./memberCue";
 import type { SeenNicknames } from "./memberList";
-import type { LogEntry } from "./messageLog";
+import type { LogEntry, LogMarker } from "./messageLog";
 import {
   transcriptRows,
   transcriptTail,
@@ -927,5 +927,45 @@ describe("transcriptRows, shouts", () => {
     expect(
       shoutRow({ memberKey: READER, nickname: READER_NAME }),
     ).toMatchObject({ isOwn: true });
+  });
+});
+
+describe("transcriptRows, waves and a light", () => {
+  const rowOf = (marker: LogMarker) =>
+    transcriptRows(input([{ kind: "marker", key: "k", marker }]))[0];
+  const other = { memberKey: OTHER, nickname: "An Older Name" };
+  const reader = { memberKey: READER, nickname: READER_NAME };
+  const left = { memberKey: "gone", nickname: "Merry Wren" };
+
+  it("names the first two who waved and are not the reader, as they are named now", () => {
+    expect(
+      rowOf({ code: "waves", wavers: [reader, other, left] }),
+    ).toMatchObject({
+      sentence: "chat.waves",
+      count: 3,
+      first: OTHER_NAME,
+      second: "Merry Wren",
+      isReaderIn: true,
+    });
+    expect(rowOf({ code: "waves", wavers: [reader] })).toMatchObject({
+      count: 1,
+      first: null,
+      second: null,
+      isReaderIn: true,
+    });
+  });
+
+  it("names who asked to light up as they are named now, and marks the reader's own", () => {
+    const light = (from: typeof other) =>
+      rowOf({ code: "light", lightId: "1-1", from, stage: "lit", most: 2 });
+    expect(light(other)).toMatchObject({
+      sentence: "chat.light",
+      lightId: "1-1",
+      nickname: OTHER_NAME,
+      isOwn: false,
+      stage: "lit",
+      most: 2,
+    });
+    expect(light(reader)).toMatchObject({ isOwn: true });
   });
 });

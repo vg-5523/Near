@@ -386,7 +386,9 @@ export const STILL_FEATURES: Pick<
   | "silenceMember"
   | "shout"
   | "pause"
+  | "openMessage"
 > = {
+  openMessage: () => undefined,
   pickMember: doNothing,
   silenceMember: doNothing,
   shout: () => Promise.resolve(null),

@@ -98,6 +98,38 @@ describe("entriesHeard", () => {
     expect(entriesHeard(entries, SILENCED)).toEqual(kept);
   });
 
+  it("leaves the silenced member's light out, and their wave out of a line of waves, which goes when it was theirs alone", () => {
+    const waves = (key: string, ...memberKeys: readonly string[]) =>
+      marker(key, {
+        code: "waves",
+        wavers: memberKeys.map((memberKey) => ({
+          memberKey,
+          nickname: "Kind Owl",
+        })),
+      });
+    const light = (key: string, memberKey: string) =>
+      marker(key, {
+        code: "light",
+        lightId: key,
+        from: { memberKey, nickname: "Kind Owl" },
+        stage: "asking",
+        most: 0,
+      });
+    const untouched = waves("c", "m3");
+    const heard = entriesHeard(
+      [
+        waves("a", "m2"),
+        waves("b", "m2", "m3"),
+        untouched,
+        light("d", "m2"),
+        light("e", "m3"),
+      ],
+      SILENCED,
+    );
+    expect(heard).toEqual([waves("b", "m3"), untouched, light("e", "m3")]);
+    expect(heard[1]).toBe(untouched);
+  });
+
   it("returns the same lines when nobody's are left out", () => {
     const entries = [text("a", "m3")];
     expect(entriesHeard(entries, SILENCED)).toBe(entries);

@@ -55,7 +55,11 @@ import {
   type Dispatch,
   type RefObject,
 } from "react";
-import type { PollsState, RoomState } from "@proximity/shared/protocol";
+import type {
+  LightState,
+  PollsState,
+  RoomState,
+} from "@proximity/shared/protocol";
 import {
   keptLogWrite,
   readKeptLog,
@@ -114,10 +118,32 @@ function requestDelivery(
   });
 }
 
+/** Tells the log of the room's polls and its light as each changes, and again as the room does. */
+function useTold(
+  dispatch: Dispatch<MessageLogAction>,
+  {
+    polls,
+    light,
+  }: { readonly polls: PollsState | null; readonly light: LightState | null },
+  room: string,
+): void {
+  useEffect(() => {
+    if (polls !== null) {
+      dispatch({ type: "polls", state: polls });
+    }
+  }, [dispatch, polls, room]);
+  useEffect(() => {
+    if (light !== null) {
+      dispatch({ type: "light", state: light });
+    }
+  }, [dispatch, light, room]);
+}
+
 /** The current room's messages, and the way to send one to it, for the room state the screen holds. */
 export function useRoomMessages(
   roomState: RoomState | null,
   polls: PollsState | null = null,
+  light: LightState | null = null,
 ): {
   readonly entries: readonly LogEntry[];
   /**
@@ -194,12 +220,8 @@ export function useRoomMessages(
     dispatch(action);
   }, [roomId, you, lineage]);
 
-  // After the room action above, so the log is in the screen's room when its polls arrive.
-  useEffect(() => {
-    if (polls !== null) {
-      dispatch({ type: "polls", state: polls });
-    }
-  }, [polls, roomId, lineage]);
+  // After the room action above, so the log is in the screen's room when they arrive.
+  useTold(dispatch, { polls, light }, `${roomId ?? ""} ${lineage}`);
 
   useEffect(() => {
     if (client === null) {

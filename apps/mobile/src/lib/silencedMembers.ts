@@ -31,8 +31,11 @@ export function writerOf(entry: LogEntry): string | null {
           return entry.marker.creator;
         case "shout":
           return entry.marker.from?.memberKey ?? null;
+        case "light":
+          return entry.marker.from.memberKey;
         case "joinedOlder":
         case "roomJoined":
+        case "waves":
           return null;
       }
       break;
@@ -49,10 +52,31 @@ export function entriesHeard(
   entries: readonly LogEntry[],
   silenced: ReadonlySet<string>,
 ): readonly LogEntry[] {
-  const isHeard = (entry: LogEntry) => !silenced.has(writerOf(entry) ?? "");
-  return silenced.size === 0 || entries.every(isHeard)
+  if (silenced.size === 0) {
+    return entries;
+  }
+  const heard = entries.flatMap((entry) => entryHeard(entry, silenced) ?? []);
+  return heard.length === entries.length &&
+    heard.every((entry, i) => entry === entries[i])
     ? entries
-    : entries.filter(isHeard);
+    : heard;
+}
+
+/** `entry` as it is heard: `null` when it is by anyone in `silenced`, and a line of waves without theirs. */
+function entryHeard(
+  entry: LogEntry,
+  silenced: ReadonlySet<string>,
+): LogEntry | null {
+  if (entry.kind !== "marker" || entry.marker.code !== "waves") {
+    return silenced.has(writerOf(entry) ?? "") ? null : entry;
+  }
+  const all = entry.marker.wavers;
+  const wavers = all.filter(({ memberKey }) => !silenced.has(memberKey));
+  return wavers.length === all.length
+    ? entry
+    : wavers.length === 0
+      ? null
+      : { ...entry, marker: { code: "waves", wavers } };
 }
 
 /** The room's open polls without those asked by anyone in `silenced`; `state` itself when there is none. */

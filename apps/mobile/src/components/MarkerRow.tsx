@@ -64,6 +64,10 @@ export function sentenceOf(row: MarkerLine): string {
       return say(row.sentence, { count: row.count });
     case "chat.shout":
       return say(row.sentence, { nickname: row.nickname, text: row.text });
+    case "chat.waves":
+      return say(row.sentence, row);
+    case "chat.light":
+      return say(row.sentence, row);
     case "chat.pollOpened":
       return say(row.sentence, {
         nickname: row.nickname,

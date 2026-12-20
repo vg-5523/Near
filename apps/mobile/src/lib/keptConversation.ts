@@ -58,6 +58,9 @@ export const KEPT_VERSION = 2;
 
 const tokenLine = { token: z.string(), text: z.string(), roomId: z.string() };
 
+/** Somebody, with the nickname they had. */
+const personSchema = z.object({ memberKey: z.string(), nickname: z.string() });
+
 const markerSchema = z.discriminatedUnion("code", [
   z.object({ code: z.literal("joinedOlder"), isRenamed: z.boolean() }),
   z.object({ code: z.literal("roomJoined"), count: z.number().int().min(0) }),
@@ -71,7 +74,18 @@ const markerSchema = z.discriminatedUnion("code", [
     code: z.literal("shout"),
     text: z.string(),
     sentAtMs: z.number(),
-    from: z.object({ memberKey: z.string(), nickname: z.string() }).nullable(),
+    from: personSchema.nullable(),
+  }),
+  z.object({
+    code: z.literal("waves"),
+    wavers: z.array(personSchema).readonly(),
+  }),
+  z.object({
+    code: z.literal("light"),
+    lightId: z.string(),
+    from: personSchema,
+    stage: z.enum(["asking", "lit", "over"]),
+    most: z.number().int().min(0),
   }),
 ]);
 

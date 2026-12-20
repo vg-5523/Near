@@ -5,9 +5,12 @@
  * between the bars, so none covers a message.
  */
 
-import type { ReactNode } from "react";
+import type { Pulse } from "@proximity/shared/protocol";
+import { use, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { pulseSentence } from "../../lib/pulse";
 import type { ChangeCardPart } from "../../lib/roomChange";
+import type { LifeNotice } from "../../lib/roomLife";
 import type { RoomPageActions, VoicePart } from "../../lib/roomPage";
 import type { Standing } from "../../lib/standing";
 import { TILE, NOTICES } from "../../theme/parts/brick";
@@ -15,9 +18,10 @@ import { BRICK_FIXED, BRICK_PEOPLE, PRESS_MIN } from "../../theme/tokens";
 import { say } from "../../wording";
 import { BrickKey } from "./BrickKey";
 import { BrickText } from "./BrickText";
+import { LifeContext } from "./lifeContext";
 import { Move } from "./Move";
 import { PersonTile } from "./PersonTile";
-import { PixelIcon } from "./PixelIcon";
+import { PixelIcon, type SignName } from "./PixelIcon";
 import { useGround } from "./useGround";
 
 const styles = StyleSheet.create({
@@ -50,6 +54,7 @@ const styles = StyleSheet.create({
     gap: NOTICES.cardWordsGap,
     paddingRight: NOTICES.cardWordsPadRight,
   },
+  wave: { alignItems: "flex-start", paddingTop: NOTICES.waveKeyTop },
   close: {
     width: PRESS_MIN,
     height: NOTICES.closeHeight,
@@ -159,16 +164,39 @@ function sentenceOf(card: ChangeCardPart): string {
   }
 }
 
+/** Whether the card stands after coming into a room, and so says how lively it is and has the key to wave. */
+export function hasWaveKey(card: ChangeCardPart | null): boolean {
+  return (
+    card?.sentence === "change.joined" || card?.sentence === "change.moved"
+  );
+}
+
+function pulseWords(pulse: Pulse, roomAgeMs: number): string {
+  const sentence = pulseSentence(pulse, roomAgeMs);
+  return sentence === "pulse.new" ? say(sentence) : say(sentence, pulse);
+}
+
 /** Props of `ChangeCard`. */
 export interface ChangeCardProps {
   readonly card: ChangeCardPart;
   /** The reader's figure in the room now. */
   readonly figure: number;
+  /** How long the room has stood; `null` once the reader has seen a message in it, which says more than a count. */
+  readonly quietForMs: number | null;
   readonly actions: RoomPageActions;
 }
 
 /** The card of a change the reader did not make: another room, another name, or nobody left. */
-export function ChangeCard({ card, figure, actions }: ChangeCardProps) {
+export function ChangeCard({
+  card,
+  figure,
+  quietForMs,
+  actions,
+}: ChangeCardProps) {
+  const {
+    life: { pulse, canWave, wave },
+  } = use(LifeContext);
+  const isArriving = hasWaveKey(card);
   return (
     <Card
       sign={<PersonTile figure={figure} isReader size={TILE.message} />}
@@ -184,6 +212,59 @@ export function ChangeCard({ card, figure, actions }: ChangeCardProps) {
           {say("change.newName", { nickname: card.now.name })}
         </BrickText>
       ) : null}
+      {isArriving && pulse !== null && quietForMs !== null ? (
+        <BrickText role="body" color={BRICK_FIXED.onInkSoft} testID="pulse">
+          {pulseWords(pulse, quietForMs)}
+        </BrickText>
+      ) : null}
+      {isArriving && canWave ? (
+        <View style={styles.wave}>
+          <BrickKey
+            look="go"
+            size="small"
+            word={say("wave.do")}
+            sign="wave"
+            onPress={wave}
+            testID="card-wave"
+          />
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+/** What each kind of notice of `LifeCard` is headed by. */
+const LIFE_SIGNS = {
+  reaction: "heart",
+  wave: "wave",
+  light: "light",
+} as const satisfies Readonly<Record<string, SignName>>;
+
+/** Why a reaction, a wave or a light did not go through. */
+export function LifeCard({
+  notice,
+  close,
+}: {
+  readonly notice: LifeNotice;
+  readonly close: () => void;
+}) {
+  const kind = notice.split(".")[0] as keyof typeof LIFE_SIGNS;
+  return (
+    <Card
+      sign={
+        <PixelIcon
+          name={LIFE_SIGNS[kind]}
+          height={26}
+          color={BRICK_PEOPLE[1].face}
+        />
+      }
+      close={close}
+      testID="life-notice"
+      closeID="life-notice-close"
+    >
+      <BrickText role="body" color={BRICK_FIXED.white}>
+        {say(notice)}
+      </BrickText>
     </Card>
   );
 }

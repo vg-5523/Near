@@ -53,6 +53,7 @@ import {
   type RoomPageModel,
   type RoomPageResult,
 } from "../lib/roomPage";
+import type { RoomLife } from "../lib/roomLife";
 import { useAnotherNickname } from "./useAnotherNickname";
 import { useConnection } from "./useConnection";
 import { useCussFilter } from "./useCussFilter";
@@ -66,6 +67,7 @@ import { useRoomMessages } from "./useRoomMessages";
 import { useRoomPolls, type RoomPolls } from "./useRoomPolls";
 import { useRoomState } from "./useRoomState";
 import { useSeenNicknames } from "./useSeenNicknames";
+import { useRoomLife } from "./useRoomLife";
 import { useShouts } from "./useShouts";
 import { useSilencing } from "./useSilencing";
 import { useListHold } from "./useTranscriptFollow";
@@ -88,6 +90,16 @@ export interface RoomPageWiring {
   readonly draft: string;
   /** What the polls panel's body is drawn from; `null` with no room. */
   readonly pollsPanel: PollsPanelInputs | null;
+  readonly life: RoomLife;
+  /** The message the open page is about; `null` while that page is not open. */
+  readonly about: AboutMessage | null;
+}
+
+/** A message a page is opened about. */
+export interface AboutMessage {
+  readonly messageId: string;
+  /** The reaction that was held; `null` for none. */
+  readonly emoji: string | null;
 }
 
 /** A sheet the reader opened, and the room it was opened in. */
@@ -96,18 +108,20 @@ interface OpenedSheet {
   readonly sheet: OpenSheet | null;
   /** The member picked in the members sheet; `null` with none. */
   readonly picked: string | null;
+  readonly about: AboutMessage | null;
 }
 
 /** The sheet open in the room held, with the member picked in it, and what opens or closes one; another room has none open. */
 function useOpenedSheet(roomId: string | null): {
   readonly open: OpenSheet | null;
   readonly picked: string | null;
+  readonly about: AboutMessage | null;
   readonly actions: Pick<
     RoomPageActions,
-    "openSheet" | "closeSheet" | "pickMember"
+    "openSheet" | "openMessage" | "closeSheet" | "pickMember"
   >;
 } {
-  const none: OpenedSheet = { roomId, sheet: null, picked: null };
+  const none: OpenedSheet = { roomId, sheet: null, picked: null, about: null };
   const [opened, setOpened] = useState(none);
   if (opened.roomId !== roomId) {
     setOpened(none);
@@ -115,19 +129,36 @@ function useOpenedSheet(roomId: string | null): {
   const actions = useMemo(
     () => ({
       openSheet: (sheet: OpenSheet) => {
-        setOpened({ roomId, sheet, picked: null });
+        setOpened({ roomId, sheet, picked: null, about: null });
+      },
+      openMessage: (
+        sheet: "react" | "reactions",
+        messageId: string,
+        emoji: string | null,
+      ) => {
+        setOpened({
+          roomId,
+          sheet,
+          picked: null,
+          about: { messageId, emoji },
+        });
       },
       closeSheet: () => {
-        setOpened({ roomId, sheet: null, picked: null });
+        setOpened({ roomId, sheet: null, picked: null, about: null });
       },
       pickMember: (picked: string | null) => {
-        setOpened({ roomId, sheet: "members", picked });
+        // Who reacted stays open under the band of the one who is picked from it.
+        setOpened((was) =>
+          was.sheet === "reactions"
+            ? { ...was, picked }
+            : { roomId, sheet: "members", picked, about: null },
+        );
       },
     }),
     [roomId],
   );
-  const { sheet, picked } = opened.roomId === roomId ? opened : none;
-  return { open: sheet, picked, actions };
+  const { sheet, picked, about } = opened.roomId === roomId ? opened : none;
+  return { open: sheet, picked, about, actions };
 }
 
 /** What the reader has written and not sent, and the ways to change it and to send it by `send`, which clears it when taken. */
@@ -166,6 +197,7 @@ export function useRoomPage(pause: () => void): RoomPageWiring {
   const { roomState, replies } = useRoomState();
   const polls = useRoomPolls(roomState);
   const { state: shouts, shout } = useShouts(roomState);
+  const { life, lightTold } = useRoomLife(roomState);
   const firstScreen = useFirstScreen();
   const {
     status: reportStatus,
@@ -176,14 +208,15 @@ export function useRoomPage(pause: () => void): RoomPageWiring {
   const { entries, send, tryAgain, markVoiceGone } = useRoomMessages(
     roomState,
     polls.told,
+    lightTold,
   );
   const voice = useVoice(roomState, entries, markVoiceGone);
   const another = useAnotherNickname(roomId);
   const seen = useSeenNicknames(roomState);
-  const cussFilter = useCussFilter();
+  const { hide, choice, toggle } = useCussFilter();
   const openDebug = useOpenDebug();
   const { draft, actions: draftActions } = useDraft(send);
-  const { open, picked, actions: sheetActions } = useOpenedSheet(roomId);
+  const { open, picked, about, actions: sheetActions } = useOpenedSheet(roomId);
   const { inputs: silence, silence: silenceMember } = useSilencing(
     roomState,
     picked,
@@ -206,7 +239,6 @@ export function useRoomPage(pause: () => void): RoomPageWiring {
   );
   const connectionState = connection?.state ?? null;
   const { canAsk, isAsking, result, ask } = another;
-  const { hide, choice, toggle } = cussFilter;
 
   const model = useMemo(() => {
     const next = nextRoomPage(previous.current, {
@@ -306,5 +338,7 @@ export function useRoomPage(pause: () => void): RoomPageWiring {
     actions,
     draft,
     pollsPanel: roomId === null ? null : { polls, roomId, seen, hide },
+    life,
+    about,
   };
 }

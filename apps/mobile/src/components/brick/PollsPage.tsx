@@ -8,6 +8,7 @@ import {
   MAX_POLL_ANSWER_TRANSPORT_LENGTH,
   MAX_POLL_QUESTION_TRANSPORT_LENGTH,
   MIN_POLL_ANSWERS,
+  type PollsState,
 } from "@proximity/shared/protocol";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -16,6 +17,11 @@ import { usePanelClock } from "../../hooks/useRoomPolls";
 import type { PollsPanelInputs } from "../../hooks/useRoomPage";
 import { readyToAsk } from "../../lib/pollBook";
 import { canAsk, canClose, shownNotice } from "../../lib/polls";
+import {
+  readyPoll,
+  readyPollsWithin,
+  type PollDraft,
+} from "../../lib/readyPolls";
 import { BRICK_PAGE, JOINT, POLLS_PAGE } from "../../theme/parts/brick";
 import { BRICK_FIXED, BRICK_PEOPLE } from "../../theme/tokens";
 import { say } from "../../wording";
@@ -46,6 +52,16 @@ const styles = StyleSheet.create({
   },
   asking: { flexGrow: 1, paddingTop: POLLS_PAGE.askingPadTop },
   answers: { gap: JOINT, paddingTop: JOINT },
+  ready: {
+    paddingHorizontal: BRICK_PAGE.wideSide,
+    paddingBottom: POLLS_PAGE.readyPadBottom,
+    gap: POLLS_PAGE.readyGap,
+  },
+  readyKeys: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: POLLS_PAGE.readyKeysGap,
+  },
   note: {
     paddingHorizontal: BRICK_PAGE.wideSide,
     paddingVertical: POLLS_PAGE.notePadY,
@@ -157,16 +173,44 @@ function PollList({
   );
 }
 
-/** A poll being written. */
-interface Draft {
-  readonly question: string;
-  readonly answers: readonly string[];
-}
-
-const NOTHING_ASKED: Draft = {
+const NOTHING_ASKED: PollDraft = {
   question: "",
   answers: Array.from({ length: MIN_POLL_ANSWERS }, () => ""),
 };
+
+/** The polls that are ready to ask, above the fields; pressing one fills them in (`docs/specs/019-ready-made-polls.md`). */
+function ReadyPolls({
+  limits,
+  fill,
+}: {
+  readonly limits: PollsState["limits"] | undefined;
+  readonly fill: (draft: PollDraft) => void;
+}) {
+  return (
+    <View style={styles.ready} testID="ready-polls">
+      <BrickText role="body" color={BRICK_FIXED.onInkSoft}>
+        {say("polls.ready")}
+      </BrickText>
+      <View style={styles.readyKeys}>
+        {readyPollsWithin(limits).map((poll) => (
+          <BrickKey
+            key={poll}
+            look="quiet"
+            size="small"
+            word={readyPoll(poll).question}
+            onPress={() => {
+              fill(readyPoll(poll));
+            }}
+            testID="ready-poll"
+          />
+        ))}
+      </View>
+      <BrickText role="body" color={BRICK_FIXED.onInkSoft}>
+        {say("polls.ownWords")}
+      </BrickText>
+    </View>
+  );
+}
 
 /** The page a member asks the room from. */
 function AskPage({
@@ -177,8 +221,8 @@ function AskPage({
   bottomInset,
 }: {
   readonly panel: PollsPanelInputs;
-  readonly draft: Draft;
-  readonly setDraft: (draft: Draft) => void;
+  readonly draft: PollDraft;
+  readonly setDraft: (draft: PollDraft) => void;
   readonly goBack: () => void;
   readonly bottomInset: number;
 }) {
@@ -206,6 +250,7 @@ function AskPage({
         contentContainerStyle={styles.asking}
         keyboardShouldPersistTaps="handled"
       >
+        <ReadyPolls limits={limits} fill={setDraft} />
         <QuestionField
           value={question}
           maxLength={limits?.questionMax ?? MAX_POLL_QUESTION_TRANSPORT_LENGTH}
