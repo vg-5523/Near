@@ -232,6 +232,9 @@ describe("the setup lock", () => {
   });
 });
 
+/** The limit for a test that starts PowerShell, which is slow on a busy machine. */
+const POWERSHELL_TEST_TIMEOUT_MS = 30_000;
+
 describe("liveRecords", () => {
   const record = (pid: number) => ({
     service: "s",
@@ -240,18 +243,22 @@ describe("liveRecords", () => {
     spawnEndMs: 1_000_010,
   });
 
-  it("finds a recorded process that is running, here this test's own", () => {
-    const times = queryCreationTimes([process.pid]);
-    const createdUs = times === "unknown" ? null : times.get(process.pid);
-    expect(Number.isSafeInteger(createdUs)).toBe(true);
-    const ms = Number(createdUs) / 1000;
-    writeRecords(root, [
-      { service: "self", pid: process.pid, spawnStartMs: ms, spawnEndMs: ms },
-    ]);
-    expect(liveRecords(root)).toEqual([
-      `self (pid ${String(process.pid)}, alive)`,
-    ]);
-  });
+  it(
+    "finds a recorded process that is running, here this test's own",
+    () => {
+      const times = queryCreationTimes([process.pid]);
+      const createdUs = times === "unknown" ? null : times.get(process.pid);
+      expect(Number.isSafeInteger(createdUs)).toBe(true);
+      const ms = Number(createdUs) / 1000;
+      writeRecords(root, [
+        { service: "self", pid: process.pid, spawnStartMs: ms, spawnEndMs: ms },
+      ]);
+      expect(liveRecords(root)).toEqual([
+        `self (pid ${String(process.pid)}, alive)`,
+      ]);
+    },
+    POWERSHELL_TEST_TIMEOUT_MS,
+  );
 
   it("reports every record when the system could not be asked", () => {
     writeRecords(root, [record(10), record(20)]);

@@ -244,6 +244,7 @@ A behaviour fix needs a confirmed cause. If nothing confirms the cause, add inst
 - **Also seen as:** `FAIL scripts/lib/processes.test.ts > queryCreationTimes > reads this process's creation time the same twice, near its start: Error: Test timed out in 5000ms.`, on 2026-11-14, on a branch that did not touch `scripts/lib/processes.ts`, recorded then with its cause not confirmed.
 - **Also seen as:** `FAIL scripts/lib/setup.test.ts > liveRecords > finds a recorded process that is running, here this test's own`, at 5,725 ms in one whole run of the gate on 2026-12-19. The same test took about 950 ms in each of three runs alone.
 - **Also seen as:** the same `setup.test.ts` test together with `FAIL scripts/lib/slots.test.ts > claimSlot > refuses when every slot is taken`, on 2026-12-19, in the first gate after `npm run setup` had reinstalled the worktree. Run by themselves straight after, they took 1,006 and 665 ms and passed.
+- **Also seen as:** the same two on 2026-12-22, with two gates at once, and the `setup.test.ts` one again in a gate alone, at 5,638 ms, where the `queryCreationTimes` test, which starts PowerShell as often, took 5,179 ms and passed under its 30 s. Both now have a limit of 30 s of their own.
 - **Also seen:** 2026-11-15, once in three runs of the gate in the room polls fixes worktree, on a branch that did not touch `scripts/`; the runs before and after passed unchanged.
 
 ### Symptom: a heredoc to `python` from the Bash tool never returns
