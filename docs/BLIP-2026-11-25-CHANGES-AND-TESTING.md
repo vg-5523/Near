@@ -3,7 +3,7 @@
 **Date:** November 25, 2026  
 **Repository:** [vg-5523/Near](https://github.com/vg-5523/Near)
 
-This update brings the four requested features into Blip, keeps the app name, and assigns the Expo project manifest to the Expo account `vg_55`. All new integration commits are authored and committed as Vrishin Gera using the GitHub-linked address `140307194+vg-5523@users.noreply.github.com`.
+This update brings the four requested features into the app, keeps its name of that time, Near, and assigns the Expo project manifest to the Expo account `vg_55`. All new integration commits are authored and committed as Vrishin Gera using the GitHub-linked address `140307194+vg-5523@users.noreply.github.com`.
 
 ## What changed
 
@@ -12,7 +12,7 @@ This update brings the four requested features into Blip, keeps the app name, an
 3. **Ask before requesting location.** A first screen explains Blip and waits for Continue before asking the device or browser for location. On the web, a refused permission can be requested again. On a phone, Open settings takes you to the app's system permission page when the platform supports it.
 4. **Retry an unsent message.** A message that was not delivered, or was refused for a reason a retry can fix, gets a Try again action. A carried message from a room you left instead says Send to this room. A retry is only sent after a tap, only once per original line, and goes to the room named on the page.
 
-The Expo config retains the app name Blip and sets `owner` to `vg_55`, so Expo Go can use the account that previously appeared in the QR error. The code in this repository is updated; Leo's existing Railway site is a separate deployment and is not changed by this repository update.
+The Expo config retained the app name of that time, Near, and sets `owner` to `vg_55`, so Expo Go can use the account that previously appeared in the QR error. The code in this repository is updated; Leo's existing Railway site is a separate deployment and is not changed by this repository update.
 
 ## Try the features in the gallery
 

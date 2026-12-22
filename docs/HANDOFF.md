@@ -45,7 +45,7 @@ None of this is in the repository, and none of it can be.
 | The Railway project `blip` (environment `production`, service `blip`) | The first owner's Railway account, on their card, with a hard spending limit they set (the amount is not recorded) | Either an invitation to that project, or a project of their own, which gets a new address. Until one of the two, nobody can deploy: the deploy token the lead used was held only on the first owner's machine and is gone. Only the first owner can take the link down or stop what it costs; nobody agreed when that happens |
 | The Expo account | The older docs call it the team's shared Expo account. It is the account that was signed in on the first owner's dev machine, and its sign-in details are the first owner's to give. Expo Go on an iPhone opens a project only when the phone and the dev machine are signed in to the same Expo account (`docs/PLATFORM.md`, `docs/PHONES.md`) | Either that account's details from the first owner, or an account of their own, which every tester's iPhone then has to sign in to |
 | The Devpost page | https://devpost.com/software/blip-k6tswh, the team's submission. The text last prepared for it is `docs/plans/demo/devpost-final.md`; whether it was pasted in is not known to the lead | Edit rights, if it is to change |
-| The website blipapp.us | Not in this repository. The lead does not know who runs it; the logo was taken from its favicon | Ask the team |
+| The website blipapp.us | Vrishin owns the address (they said so on 2026-12-22); its DNS is at Porkbun. On that day it showed a showcase page for Blip, hosted by ChatGPT and not in this repository; the logo was taken from its favicon | Nothing: the app is to be published there (`docs/DECISIONS.md`) |
 
 ## On a new machine
 
