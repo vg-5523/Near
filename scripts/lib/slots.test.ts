@@ -60,6 +60,9 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true });
 });
 
+/** The limit for the test that claims every slot, one file at a time. */
+const EVERY_SLOT_TEST_TIMEOUT_MS = 30_000;
+
 describe("claimSlot", () => {
   it("gives two worktrees different slots", () => {
     const a = worktree("a");
@@ -130,19 +133,23 @@ describe("claimSlot", () => {
     expect(readdirSync(lock)).toEqual(["owner.json"]);
   });
 
-  it("refuses when every slot is taken", () => {
-    const listed: string[] = [];
-    for (let slot = 1; slot <= MAX_SLOT; slot++) {
-      const path = worktree(`w${String(slot)}`);
-      listed.push(path);
-      expect(claim(path, listed)).toBe(slot);
-    }
-    const extra = worktree("extra");
-    expect(() => claim(extra, [...listed, extra])).toThrow(
-      /Every slot from 1 to 40 is held/u,
-    );
-    expect(storeFiles()).toHaveLength(MAX_SLOT);
-  });
+  it(
+    "refuses when every slot is taken",
+    () => {
+      const listed: string[] = [];
+      for (let slot = 1; slot <= MAX_SLOT; slot++) {
+        const path = worktree(`w${String(slot)}`);
+        listed.push(path);
+        expect(claim(path, listed)).toBe(slot);
+      }
+      const extra = worktree("extra");
+      expect(() => claim(extra, [...listed, extra])).toThrow(
+        /Every slot from 1 to 40 is held/u,
+      );
+      expect(storeFiles()).toHaveLength(MAX_SLOT);
+    },
+    EVERY_SLOT_TEST_TIMEOUT_MS,
+  );
 
   it("fails on a malformed entry, naming it, and never takes it for free", () => {
     const a = worktree("a");

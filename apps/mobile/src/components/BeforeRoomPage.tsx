@@ -21,7 +21,7 @@
  * page, at a large text or on a small screen, they are scrolled to and never
  * cut, and the mark stays beside them.
  *
- * Near's mark heads the column, above the headline at the column's left and
+ * Blip's mark heads the column, above the headline at the column's left and
  * one gap above it, at a place of its own that the words' layout never moves.
  *
  * The part's key, when it names one, is a primary press fitted to its word
@@ -33,7 +33,7 @@
  * A browser instead offers Try again in a key slot at the column's left edge,
  * off while its location report is on its way. Both actions stay below the
  * words and clear of the debug corner. It carries `before-room`; its parts
- * carry `near-mark`, `thread`, `seek`, `thread-break`, `thread-bar`, `knot`,
+ * carry `blip-mark`, `thread`, `seek`, `thread-break`, `thread-bar`, `knot`,
  * `state-headline`, `state-sub`, `before-room-key`, `connection-line` with
  * its `state-square`, and `connection-sentence`.
  */
@@ -54,11 +54,11 @@ import {
   THREAD,
 } from "../theme/parts/beforeRoom";
 import { themedStyles } from "../theme/themedStyles";
-import { NEAR_MARK, PAGE, ROOM_LINE_LEFT, STROKE, TYPE } from "../theme/tokens";
+import { BLIP_MARK, PAGE, ROOM_LINE_LEFT, STROKE, TYPE } from "../theme/tokens";
 import { say } from "../wording";
 import { AppButton } from "./AppButton";
 import { AppText } from "./AppText";
-import { NearMark } from "./NearMark";
+import { BlipMark } from "./BlipMark";
 import { EmptyHead } from "./EmptyHead";
 import { Knot } from "./Knot";
 import { LineSegment } from "./LineSegment";
@@ -138,7 +138,7 @@ const useStyles = themedStyles((theme) => ({
   brand: {
     position: "absolute",
     left: BEFORE_ROOM_COLUMN.left,
-    top: BEFORE_ROOM_COLUMN.top - BEFORE_ROOM_COLUMN.gap - NEAR_MARK.side,
+    top: BEFORE_ROOM_COLUMN.top - BEFORE_ROOM_COLUMN.gap - BLIP_MARK.side,
   },
   // The press fits its word, at the column's left (`.e-settings`).
   key: { alignSelf: "flex-start" },
@@ -233,7 +233,7 @@ function BeforeRoomPageView({ beforeRoom, actions }: BeforeRoomPageProps) {
       </View>
       <View style={styles.column}>
         <View style={styles.brand}>
-          <NearMark />
+          <BlipMark />
         </View>
         <AppText role="stateHeadline" variant="title" testID="state-headline">
           {say(headline)}

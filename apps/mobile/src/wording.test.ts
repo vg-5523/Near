@@ -213,7 +213,7 @@ describe("line.time", () => {
 
 describe("chat.title", () => {
   it("names the app", () => {
-    expect(say("chat.title")).toBe("Near");
+    expect(say("chat.title")).toBe("Blip");
   });
 });
 

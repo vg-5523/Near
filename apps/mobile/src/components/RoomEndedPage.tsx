@@ -8,7 +8,7 @@
  * it the column holds the reader's figure in that room, faint, and their name
  * there; the sentence that they are no longer in a room; and, as the page with
  * nobody near would, the report's sentence under it and the connection's
- * line. Near's mark, which heads the page with nobody near, is not drawn here:
+ * line. Blip's mark, which heads the page with nobody near, is not drawn here:
  * the reader's figure stands where it would, and the mark would read as a
  * person's.
  *

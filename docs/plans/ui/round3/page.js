@@ -2,7 +2,7 @@
 {
   const $ = (id) => document.getElementById(id);
   const NOTES = {
-    landing: "The first thing anyone sees. It has to say what Near is and promise that nobody sees where you are, before the phone asks for location.",
+    landing: "The first thing anyone sees. It has to say what Blip is and promise that nobody sees where you are, before the phone asks for location.",
     nobody: "Nobody with the app is close enough. It should look like waiting, not like something broke.",
     chat: "Twelve people on a campus lawn. This is the page people spend nearly all their time on.",
     long: "How plain reading holds up: one very long message, short replies, and two messages in a row from one person.",

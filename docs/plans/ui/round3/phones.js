@@ -181,7 +181,7 @@ const NAME = `<div class="na"><div class="who">${tile("you", "big")}<p>You are <
 
 // --- pages with no room, one drawing for each design ---
 const SAY = {
-  head: "Near puts you in a chat with the people around you.",
+  head: "Blip puts you in a chat with the people around you.",
   uses: "It uses your location to find who is near.",
   sees: "People in your room see a made-up name for you and roughly how big the room is.",
   promise: "Nobody is shown where you are.",

@@ -214,6 +214,8 @@ Said in the lead's thread, about three specs a teammate, Vrishin, handed in thro
   - **Light up is off on a published server until `LIGHT_UP=on`,** as Shout is, and the other four are on (the lead, shown with the design).
   - **`expo-keep-awake` is a dependency of the app** (the lead). It was installed already, as a part of Expo. It keeps a lit screen from going dark by itself.
   - **The five land, and are pushed to GitHub** (Vrishin, 2026-12-19, in the thread: "land it and push to Git IN MY NAME"), after a trial on their iPhone in a room of scripted people. They answered "works" to each of six steps: the count of messages on arrival, waving back, reactions with the three most used shown and the hold that lists who reacted, silencing somebody from a reaction, a ready-made poll, and Light up with their name shown. The public link is not deployed.
+- **Blip is released as a public website before the app stores** (Vrishin, 2026-12-22, in the thread: "i want it to  be a released website first").
+- **The app is called Blip again, in every file, and the website is at blipapp.us** (Vrishin, 2026-12-22, choosing among the lead's options, then in the thread: "change every name in the app and everything back to Blip, and all the github files as well"). This undoes "The app is Near everywhere" of 2026-12-19. They own the address. The app takes blipapp.us itself, and the showcase site that stood there moves to an address such as about.blipapp.us, or comes down. Left as they are, by the lead: quotes, and names of branches and of the repository that commands use. They said yes to landing it and pushing it to GitHub the same day, for this change only.
 
 ## Carried on from (2026-11-13)
 
@@ -242,7 +244,7 @@ Said in the lead's thread, about three specs a teammate, Vrishin, handed in thro
 - Incoming messages are validated with one schema library, shared by both sides. Tests run on Vitest.
 - No rented Mac. The friend's Mac changes nothing on the first day; later it could put a build on an iPhone that uses libraries Expo Go lacks.
 - Reasons and limits are in `docs/PLATFORM.md`. Each choice is checked on a real phone before work is built on it.
-- The workspaces are named `@proximity/shared`, `@proximity/server`, `@proximity/mobile` and `@proximity/sandbox`. The scope follows the repository's working name, which stayed when the app was named Blip and then Near (see "The app's name is Blip" and "The app is Near everywhere").
+- The workspaces are named `@proximity/shared`, `@proximity/server`, `@proximity/mobile` and `@proximity/sandbox`. The scope follows the repository's working name, which stayed when the app was named Blip, then Near, then Blip again (see "The app's name is Blip" and "The app is Near everywhere").
 - `packages/shared` is consumed as TypeScript source, with no build step: Node, Vite, Vitest and Metro each load it through the workspace link.
 - TypeScript is pinned to the version Expo SDK 58's own project templates use.
 - The sandbox is plain TypeScript on Vite, with no interface framework.

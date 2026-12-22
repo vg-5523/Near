@@ -969,7 +969,7 @@ describe("roomPageModel, before the location question", () => {
     expect(intro).not.toBeNull();
     if (intro !== null) {
       expect(say(intro.headline)).toBe(
-        "Near puts you in a chat with the people around you.",
+        "Blip puts you in a chat with the people around you.",
       );
       for (const code of [...intro.sentences, intro.promise, intro.goOn]) {
         expect(say(code)).not.toBe("");

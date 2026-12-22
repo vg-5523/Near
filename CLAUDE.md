@@ -1,6 +1,6 @@
 # proximity-chat
 
-A mobile chat app that puts each user in a room with the people physically around them. The app is called Near. Its package identifiers remain `proximity-chat` and `@proximity`.
+A mobile chat app that puts each user in a room with the people physically around them. The app is called Blip, and is to be a public website at blipapp.us before it goes to the app stores (Vrishin, 2026-12-22). Its package identifiers remain `proximity-chat` and `@proximity`.
 
 **The project changed hands on 2026-11-23.** Its first owner handed it to a teammate through GitHub, with nothing but this repository. `docs/HANDOFF.md` is the page to start from: what exists, what is live, what is built and not landed, and what nobody has seen run. The records that used to be kept outside the repository are in `docs/plans/`.
 

@@ -472,7 +472,7 @@ const SENTENCES = {
   "app.crashed": () => "Something in the app failed. The details are below.",
   "app.retry": () => "Try again",
 
-  "intro.headline": () => "Near puts you in a chat with the people around you.",
+  "intro.headline": () => "Blip puts you in a chat with the people around you.",
   "intro.uses": () => "It uses your location to find who is near.",
   "intro.sees": () =>
     "People in your room see a made-up name for you and roughly how big the room is.",
@@ -484,7 +484,7 @@ const SENTENCES = {
   "connection.reconnecting": () => "Connecting to the server…",
   "connection.offline": () =>
     "No connection to the server. The app keeps trying.",
-  "connection.busy": () => "Near is busy right now. It will keep trying.",
+  "connection.busy": () => "Blip is busy right now. It will keep trying.",
   "connection.replaced": () =>
     "This user is open somewhere else, in another tab or on another device. Reload the app to use it here.",
   "connection.stopped": () =>
@@ -503,7 +503,7 @@ const SENTENCES = {
   "override.on": (values: MadeUpPosition) =>
     `Made-up position in use (${values.source === "address" ? "from the page address" : "saved on this device"}): ${formatPosition(values.position)}${madeUpFigure(values.accuracyM)}`,
 
-  "chat.title": () => "Near",
+  "chat.title": () => "Blip",
   "chat.debug": () => "Debug",
   "chat.waiting": () => "Finding out which room you are in…",
   "chat.unknownRoom": () =>
@@ -645,7 +645,7 @@ const SENTENCES = {
   "voice.notice.roomChanged": () =>
     "Your recording was discarded, because your room changed.",
   "voice.notice.noMicrophone": () =>
-    "Near can't use the microphone. Allow it in your phone's settings to record. You can still play voice notes.",
+    "Blip can't use the microphone. Allow it in your phone's settings to record. You can still play voice notes.",
   "voice.notice.recordFailed": () => "The recording didn't work. Try again.",
   "voice.notice.notSent": () => "Your voice note wasn't sent. Try again.",
   "voice.notice.maybeSent": () =>
