@@ -173,7 +173,7 @@ const band = (s, p, i) => {
 };
 const PAGE = {
   landing: () => `<div class="scr ink ld"><svg class="lg" viewBox="0 0 20 20" aria-hidden="true"><path d="M0 0h6v6H0zM7 0h6v6H7zM14 0h6v6h-6zM0 7h6v6H0z"/><path class="c0" d="M7 7h6v6H7z"/><path class="c1" d="M14 14h6v6h-6z"/></svg>
-    <h3>Near puts you in a chat with the people around you.</h3>
+    <h3>Blip puts you in a chat with the people around you.</h3>
     <div class="say"><p class="c0">It uses your location to find who is near.</p><p class="c2">People in your room see a made-up name for you and roughly how big the room is.</p><p class="c1">Nobody is shown where you are.</p></div>
     ${press("start", `<b>Continue</b><span>${icon("arrow")}</span>`, "go")}<p class="nx">Next, your phone asks for your location.</p></div>`,
   nobody: (s) => {

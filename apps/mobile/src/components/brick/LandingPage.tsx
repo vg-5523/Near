@@ -1,5 +1,5 @@
 /**
- * The first page, before the phone asks for its location: what Near is, the
+ * The first page, before the phone asks for its location: what Blip is, the
  * three things to know, each on a band of colour, and the one key to go on.
  */
 

@@ -1,4 +1,4 @@
-# Putting Near on the internet
+# Putting Blip on the internet
 
 How the app is hosted so testers open one link in their phone's browser, on any network, with no Expo Go and no shared Wi-Fi. Written by a builder on 2026-11-15. The host, Railway, is the owner's choice of 2026-11-15; the shape below (one service for the page and the socket) is the lead's brief of the same day.
 
@@ -93,7 +93,7 @@ What keeps one client, or a few, from knocking the server over. Built by a build
 
 | Variable | Hosted value | What it caps | What a person sees at it |
 |---|---|---|---|
-| `MAX_SOCKETS` | 800 | Sockets open on the whole server | A new tab or phone shows "Near is busy right now. It will keep trying." Those already in are untouched. |
+| `MAX_SOCKETS` | 800 | Sockets open on the whole server | A new tab or phone shows "Blip is busy right now. It will keep trying." Those already in are untouched. |
 | `MAX_SOCKETS_PER_ADDRESS` | 80 | Sockets open from one address | The same sentence, for a newcomer on that address |
 | `MAX_NEW_SOCKETS_PER_ADDRESS_PER_MINUTE` | 120 | Sockets one address may open in a minute; only admitted ones count | The same sentence, until the minute that began with the address's first counted socket ends |
 | `MAX_IDS_PER_ADDRESS` | 400 | Different user ids present from one address. An id is present for 30 minutes (`ACTIVE_WINDOW`) after its last report, whether or not its socket is still open, so a browser that came and went holds a place for half an hour. | The same sentence for an id not present, for up to 30 minutes, until enough of the address's ids have gone 30 minutes without a report; an id already present gets in |
